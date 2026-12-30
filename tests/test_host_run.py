@@ -313,9 +313,9 @@ class PlantedFaults(unittest.TestCase):
         record["recovery"]["browserResult"]["result"] = 15
         self.assertEqual(refusal(record), "host run: recovery: the record has another private result")
 
-    def test_a_lost_answer_leaves_an_uncertain_call_and_a_normal_one_a_submitted_call(self):
+    def test_a_lost_answer_leaves_an_uncertain_call_and_a_normal_one_a_committed_call(self):
         for host in ("node", "chrome"):
-            for mode, phase, lost in (("normal", "Submitted", False), ("lost", "Uncertain", True)):
+            for mode, phase, lost in (("normal", "Committed", False), ("lost", "Uncertain", True)):
                 self.assertEqual(CHECK["SEEN"][f"{host}-{mode}"], {
                     "host": host, "phaseAtRestart": phase, "restarted": True, "lostStoreAnswerRecovered": lost})
 
@@ -710,6 +710,21 @@ class Scripts(unittest.TestCase):
             self.assertRegex(source, r"progress\.interrupted\(storeAgain\([\s\S]+= await storeAgain\(")
             self.assertIn("staleWritesRefused: refused.journal + refused.private", source)
             self.assertNotRegex(source, r"(?:staleWritesRefused|privateCommits|storeRetries|phaseAtRestart):\s*[0-9]")
+
+    def test_both_workers_report_the_phase_of_their_own_journal_before_they_change_it(self):
+        node = (ROOT / "sdk/node/tests/localnet-replay.mjs").read_text()
+        chrome = (ROOT / "sdk/web/tests/transaction-replay.mjs").read_text()
+        for source, start, read, report, first_change in (
+                (node, "async function runRecovery(",
+                 "const phaseAtRestart = phaseInJournal(localnetConfig.journalDirectory, identity.attemptId);",
+                 "host: process.release.name, phaseAtRestart, storeRetries,", "Localnet.open("),
+                (chrome, "async function resume(", 'const found = await journal.read("attempt/" + attemptId)',
+                 "phaseAtRestart: found?.phase,", "journal.checkStalePrivateRevision(")):
+            body = source.split(start)[1].split("\n}\n")[0]
+            with self.subTest(worker=start):
+                self.assertEqual((body.count(read), body.count(report)), (1, 1))
+                self.assertLess(body.index(read), body.index(first_change))
+                self.assertNotRegex(source, r"phaseAtRestart = (?!phaseInJournal\()")
 
     def test_the_app_is_a_copy_of_the_compiler_output(self):
         script = (ROOT / "scripts/localnet/run-hosts.sh").read_text()

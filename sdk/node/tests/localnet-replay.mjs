@@ -619,6 +619,11 @@ function readJournal(path) {
   try { return readJson(bytes); } finally { zero(bytes); }
 }
 
+/** Returns the phase of an attempt in the journal of a host, or undefined without the attempt. */
+function phaseInJournal(journalDirectory, attemptId) {
+  return readJournal(join(journalDirectory, 'state.json')).attempts[attemptId]?.phase;
+}
+
 function resolveTerminalRetry(addon, client, localnet, pending, crossedId) {
   assert.ok(client.advance().equals(pending));
   const {abiVersion, requestId, operation, capability, schema, profile} = readJson(pending);
@@ -1354,7 +1359,8 @@ async function runRecovery(scratch) {
   let delayed, recoveryHost, target;
   const delayedDirectory = join(scratch, 'delayed-journal');
   const refused = {journal: 0, private: 0};
-  let revisionBeforeCommit, phaseAtRestart, storeRetries = 0;
+  const phaseAtRestart = phaseInJournal(localnetConfig.journalDirectory, identity.attemptId);
+  let revisionBeforeCommit, storeRetries = 0;
   let continueFromRecovery = false;
   try {
     const lost = process.env.NOCTIUM_ACK_MODE === 'lost';
@@ -1363,7 +1369,6 @@ async function runRecovery(scratch) {
       const current = lost ? join(localnetConfig.journalDirectory, 'state.json') : join(scratch, 'advanced.json');
       const state = readJson(await readFile(lost ? current : join(delayedDirectory, 'state.json')));
       const original = state.attempts[identity.attemptId];
-      phaseAtRestart = original.phase;
       assert.ok(original.phase === (lost ? 'Uncertain' : 'Submitted') &&
         original.revision === (lost ? 3 : 2) && !state.receipts[identity.attemptId]);
       if (!lost) {

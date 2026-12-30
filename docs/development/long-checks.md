@@ -35,8 +35,8 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 
 | Case | What happens |
 | --- | --- |
-| App on Node, app in Chrome | A deployment, a call and a second call. A new process or worker recovers the first call |
-| The same two, the answer is lost | The host program drops the answer to the first call after the node took it. A new process or worker recovers the call |
+| App on Node, app in Chrome | A deployment, a call and a second call. The first call is finished before the restart: the journal says `Committed`. A new process or worker reads it again and must not store it a second time |
+| The same two, the answer is lost | The host program drops the answer to the first call after the node took it. At the restart the journal says `Uncertain`. A new process or worker recovers the call |
 | Rust, restart | The same compiled contract runs in our own Rust host, not in the generated app. The client is dropped before it gets the answer. A new one reads the journal |
 | Chrome, restart | A new worker takes over while the call is pending |
 | Two Chrome workers | Both finish one call |
@@ -58,7 +58,7 @@ A count that a host did not report is `unconfirmed`. [The check](../../scripts/l
 
 - A broadcast that belongs to no case. The run waits for open requests at the end of a case, and keeps the whole log of each counter.
 - A request that the counter could not pass on or could not count, such as a chunked one. The host gets an error that names the counter, and the case fails.
-- An app case whose worker names another host, or found another state of the call when it started again, than the case says.
+- An app case whose worker names another host, or found another state of the call in its journal when it started again, than the case says.
 - A receipt of a host that differs from the finalized transaction of the node.
 - A recovery of another commit, another build or another Chrome, or a private result other than the one of the fixture.
 

@@ -35,7 +35,7 @@ LEDGERS = {"version": ()} | {name: (name,) for name in APP_CASES} | {
 SEEN = {f"{host}-{mode}": {"host": host, "phaseAtRestart": phase, "restarted": True,
                            "lostStoreAnswerRecovered": mode == "lost"}
         for host in ("node", "chrome")
-        for mode, phase in (("normal", "Submitted"), ("lost", "Uncertain"))}
+        for mode, phase in (("normal", "Committed"), ("lost", "Uncertain"))}
 EXTRA = dict.fromkeys(APP_CASES, ("app", "seen", "receipts")) | {
     "chrome-two-workers": ("workers", "receipts")}
 WORKER = ("broadcasts", "privateCommits", "storeRetries")
@@ -46,7 +46,8 @@ PROGRAMS = dict.fromkeys(APP_CASES, GENERATED) | {
     "chrome-restart": CHROME_PAGE, "chrome-two-workers": CHROME_PAGE}
 OUTSIDE, ITSELF = "the counter outside the hosts", "the host about itself"
 TITLES = {
-    "node-normal": "Generated app on Node", "chrome-normal": "The same app in Chrome",
+    "node-normal": "Generated app on Node, restart after the finished call",
+    "chrome-normal": "The same app in Chrome, restart after the finished call",
     "node-lost": "Generated app on Node, the answer to the call is lost",
     "chrome-lost": "The same app in Chrome, the answer to the call is lost",
     "rust-restart": "The same contract in our Rust host, restart before the answer",
@@ -77,7 +78,10 @@ MEANING = (
     "A second attempt to store is a repeat after the private value was stored. It changes nothing, "
     "and it counts neither as a private update nor as a broadcast.",
     "This is a local node with a public development wallet, not a public network.",
-    "The host program drops the answer after the node took the call. The connection stays up.",
+    "In the two normal app cases the call was finished before the restart. The new process or "
+    "worker finds it committed and must not store it a second time.",
+    "In the two app cases with a lost answer the host program drops the answer after the node took "
+    "the call. The connection stays up. The new process or worker finds the call uncertain.",
     "The private updates of the four app cases are those of the first call. Each case then makes a "
     "second call, which the broadcasts count.",
     "The run shows that it worked once. It proves nothing about other calls.")
