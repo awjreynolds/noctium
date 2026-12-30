@@ -101,6 +101,7 @@
   "Noctium/Frontend/Core/Constructor.lean": "de14655f1fcb1f369d2dadcb411c7299c5191630d963176ea6dc506f9a74c6ca",
   "Noctium/Frontend/Core/ConstructorInputs.lean": "bb5b4c84c9e40d675344ac9989a426de969e348543f814ae887e831061bb25ff",
   "Noctium/Frontend/Core/Contract.lean": "fa65f2bd4656e301d5f18ab6f40786b040998329814be6bd1e2f18ca857249f2",
+  "Noctium/Frontend/Core/Documentation.lean": "b1fa7bf2b6d530815304ed14c88ee1e53620ef4d325ec14c2d5fbff739468913",
   "Noctium/Frontend/Core/Effects.lean": "ddb5dacdb57d69f00d199dad935ac093f8808082d60e12090c76d4e84a956566",
   "Noctium/Frontend/Core/Entry.lean": "f7b510c2080766fd3dedd4c093b2079dcbdcb50938735c128c6d58821d3cc244",
   "Noctium/Frontend/Core/EntryChecks.lean": "497ef83e75b879d9a33c340948879467006ff5117754be9910d8092a81846431",

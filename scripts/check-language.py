@@ -13,6 +13,7 @@ ROW = re.compile(
     r"\| ([^|]+) \| (Rule|After|No|Context|Refused) \| <!-- (\w+) (\S+) -->"
 )
 CORRECTIONS = {
+    "orphanDocumentation": "documentedCircuit",
     "unknownSizedType": "nltypeUInt_",
     "infixSubtraction": "nlexprSub(_,_)",
     "solidityEquality": "nlexprEq(_,_)",
