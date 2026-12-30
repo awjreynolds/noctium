@@ -63,7 +63,12 @@ elab_rules : tactic
       | ``Expr.bytes32Literal => `(tactic| exact known_bytes32Literal (by rfl))
       | ``Expr.disclose => `(tactic| (apply known_disclose; accept_value))
       | ``Expr.boolAnd => `(tactic| (apply known_boolAnd <;> accept_value))
-      | ``Expr.uint => `(tactic| (apply known_uint; accept_fits))
+      | ``Expr.uint => `(tactic| (
+        apply known_uint
+        first
+        | exact fits_uint.mpr ⟨by decide, by decide,
+            Nat.lt_of_lt_of_eq (m := Field.modulus) (by decide +kernel) (Eq.symm (by assumption))⟩
+        | accept_fits))
       | ``Expr.native => `(tactic| (apply known_native; accept_fits))
       | ``Expr.ult => `(tactic| (apply known_ult <;> accept_value))
       | ``Expr.letE => `(tactic| (apply known_let <;> accept_value))

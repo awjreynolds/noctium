@@ -5,11 +5,13 @@
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
 that fails here and not there is a fault of this change. A file that ends at the limit runs again alone first. The rest is named as RED BEFORE. When a file lacks
-its build on both sides, a test that the base does not have is NOT JUDGED. A file that builds the whole
+its build on both sides, a test that the base does not have is NOT JUDGED, and so is a new file that a workflow job
+runs by name. A file that builds the whole
 library itself is NOT RUN, because the limit is too short for that.
 
 After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
 be red, with the reason. The list can only shrink: a file that is green must leave it, and a new entry is refused.
+An entry names the evidence step that it waits for. Once that step is no longer open, the entry excuses nothing.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -41,7 +43,9 @@ WHOLE = "the whole file"
 SECONDS = 120
 BUILT_SECONDS = 1500
 KNOWN = "tests/known-red-tests.json"
+OPEN = "docs/compatibility/pending-evidence.json"
 UNFINISHED = "not finished in time"
+NO_JOB = "no job runs it"
 SLOWEST = 10
 BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
 UNBUILT = re.compile(r"/\.lake/build/\S+\W+of module \S+ does not exist|No such file or directory: \S*/\.lake/build/|"
@@ -68,7 +72,7 @@ def other_jobs(root, name):
     """Name the workflow jobs that run a file, for a file that this program cannot judge."""
     jobs = {job for job, text in LISTER["SUITES"]["workflow_steps"](root)
             if any(fnmatch(name, pattern) for pattern in LISTER["named_patterns"]([("", text)]))}
-    return f"{', '.join(sorted(jobs))} runs it" if jobs else "no job runs it"
+    return f"{', '.join(sorted(jobs))} runs it" if jobs else NO_JOB
 
 
 def program(root, name):
@@ -211,8 +215,12 @@ def run(root, names, base):
     unbuilt = {name for name, (_, output) in there.items() if UNBUILT.search(output) and UNBUILT.search(here[name][1])}
     unjudged = {name: not_judged(root, base, name, broken[name]) for name in unbuilt if broken[name]}
     broken |= {name: broken[name] - tests for name, tests in unjudged.items()}
+    added = {name: other_jobs(root, name) for name in red if base and name not in there and UNBUILT.search(here[name][1])}
+    broken |= {name: set() for name, job in added.items() if job != NO_JOB}
     for name in names:
-        if name not in red:
+        if name in added:
+            print(f"{'NOT JUDGED' if not broken[name] else 'NO JOB'} {name}: the file is new and needs a build, {added[name]}")
+        elif name not in red:
             print(f"PASS {name}")
         elif not broken[name]:
             limit = UNFINISHED in here[name][0] | there[name][0]
@@ -226,7 +234,7 @@ def run(root, names, base):
             print(f"FAIL {name}", *sorted(tests), sep="\n  ")
             print(here[name][1][-4000:])
     new = [name for name, tests in broken.items() if tests]
-    print(f"{len(names)} files: {len(names) - len(red)} passed, {len(red) - len(new)} red before, {len(new)} broken here")
+    print(f"{len(names)} files: {len(names) - len(red)} passed, {len(red) - len(new)} red before or not judged, {len(new)} broken here")
     return not new
 
 
@@ -237,7 +245,17 @@ def grown(root, base):
     return sorted(known.keys() - json.loads(shown.stdout).keys()) if shown.returncode == 0 else []
 
 
-def run_built(root, names, known):
+def excused(root, platform=sys.platform):
+    """Return the entries of the red list that count on this platform, and those whose step is closed."""
+    waiting = {item["step"] for item in json.loads((root / OPEN).read_text())["pending"]}
+    known = {name: entry for name, entry in json.loads((root / KNOWN).read_text()).items()
+             if entry.get("platform", platform) == platform}
+    closed = {name for name, entry in known.items() if "step" in entry and entry["step"] not in waiting}
+    return {name: " ".join(filter(None, (entry.get("step"), entry["reason"]))) for name, entry in known.items()
+            if name not in closed}, closed
+
+
+def run_built(root, names, known, closed=frozenset()):
     """Run every file after a build. Only a file of the list may be red, and only while it is red."""
     prepare(root)
     programs = {name: reason for name in names if (reason := program(root, name))}
@@ -247,6 +265,8 @@ def run_built(root, names, known):
     for name, (failed, output) in here.items():
         if failed and name in known:
             print(f"KNOWN RED {name}: {known[name]}")
+        elif name in closed:
+            wrong.append(f"FAIL {name}: its step is closed. " + ("Repair it" if failed else f"Take it off {KNOWN}"))
         elif failed:
             wrong.append("\n  ".join([f"FAIL {name}", *sorted(failed)]) + f"\n{output[-4000:]}")
         elif name in known:
@@ -272,7 +292,7 @@ def main():
         SECONDS = BUILT_SECONDS
         if chrome := shutil.which("google-chrome"):
             os.environ.setdefault("CHROME", chrome)
-        return 0 if run_built(ROOT, names, json.loads((ROOT / KNOWN).read_text())) else 1
+        return 0 if run_built(ROOT, names, *excused(ROOT)) else 1
     if added := grown(ROOT, arguments.base) if arguments.base else []:
         print(f"FAIL {KNOWN} may only shrink. New: {', '.join(added)}")
         return 1

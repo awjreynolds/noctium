@@ -55,7 +55,10 @@ SUITES = {
         " --all-features",
     ],
     "random-contracts": ["lake build noctium Noctium:shared", JUDGE, GENERATOR],
-    "stop-proof": ["bash scripts/proofs/replay-either-key.sh --kernel"],
+    "stop-proof": [
+        "bash scripts/proofs/replay-either-key.sh --kernel",
+        "bash scripts/proofs/check-either-key-plan.sh --kernel",
+    ],
     "published-theorems": [
         "lake build noctium",
         "python3 -B scripts/proofs/published-statements.py",

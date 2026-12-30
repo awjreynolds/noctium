@@ -192,6 +192,23 @@ class OtherTests(unittest.TestCase):
                     named = failed.partition("Traceback")[0].partition("TAP version")[0]
                     self.assertEqual((old in named, new in named), (two == 2, judged), output)
 
+    def test_a_new_file_without_its_build_is_not_judged_when_a_job_runs_it(self):
+        self.git("commit", "-qm", "empty", "--allow-empty")
+        lacks = "self.fail(\"object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist\")"
+        job = [("ci:proofs", "python3 -B tests/test_a.py")]
+        for one, jobs, passed, text in (
+                (lacks, job, True, "NOT JUDGED tests/test_a.py: the file is new and needs a build, ci:proofs runs it"),
+                (lacks, [], False, "NO JOB tests/test_a.py: the file is new and needs a build, no job runs it"),
+                (2, job, False, "FAIL tests/test_a.py")):
+            self.write(".py", one, "self.fail('noctium: command not found')")
+            with patch.dict(CHECK["LISTER"], {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root, jobs=jobs: jobs}}):
+                found, output = self.outcome(".py")
+            self.assertEqual((found, text in output), (passed, True), output)
+            self.assertEqual("FAIL tests/test_a.py" in output, not passed, output)
+            self.git("rm", "-q", "tests/test_a.py")
+            self.git("commit", "-qm", "gone")
+            (self.root / "tests").mkdir(exist_ok=True)
+
     def test_only_a_name_that_the_file_spells_out_can_be_new(self):
         self.write(".mjs", 1, 1)
         self.write(".py", 1, 1)
@@ -238,6 +255,20 @@ class OtherTests(unittest.TestCase):
                 found = CHECK["run_built"](self.root, ["tests/test_a.py"], known)
             self.assertEqual((found, text in output.getvalue()), (passed, True), output.getvalue())
 
+    def test_an_entry_excuses_only_while_its_step_is_open_and_on_its_platform(self):
+        (self.root / "docs/compatibility").mkdir(parents=True)
+        (self.root / CHECK["OPEN"]).write_text(json.dumps({"pending": [{"step": "R1"}]}))
+        (self.root / CHECK["KNOWN"]).write_text(json.dumps({
+            "a": {"step": "R1", "reason": "old"}, "tests/test_a.py": {"step": "R2", "reason": "old"},
+            "c": {"platform": "linux", "reason": "Mac"}, "d": {"reason": "none"}}))
+        self.assertEqual(CHECK["excused"](self.root, "linux"), ({"a": "R1 old", "c": "Mac", "d": "none"}, {"tests/test_a.py"}))
+        self.assertEqual(CHECK["excused"](self.root, "darwin")[0], {"a": "R1 old", "d": "none"})
+        for one, text in ((2, "its step is closed. Repair it"), (1, "its step is closed. Take it off")):
+            self.write(".py", one, 1)
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                found = CHECK["run_built"](self.root, ["tests/test_a.py"], {}, {"tests/test_a.py"})
+            self.assertEqual((found, text in output.getvalue()), (False, True), output.getvalue())
+
     def test_the_red_list_can_only_shrink(self):
         known = self.root / CHECK["KNOWN"]
         self.write(".py", 1, 1)
@@ -247,6 +278,10 @@ class OtherTests(unittest.TestCase):
             self.git("commit", "-qm", "list")
             self.assertEqual(CHECK["grown"](self.root, "HEAD^"), added)
         listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())
+        for name, entry in listed.items():
+            self.assertLessEqual({"reason"}, entry.keys(), name)
+            self.assertLessEqual(entry.keys(), {"reason", "step", "platform"}, name)
+        self.assertEqual(CHECK["excused"](ROOT)[1], set(), "the step of these files is closed: they must be green and leave the list")
         self.assertLessEqual(listed.keys(), {*CHECK["chosen"]()})
         self.assertEqual(runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]["all-tests"][-1],
                          "python3 -B scripts/run-other-tests.py --built")

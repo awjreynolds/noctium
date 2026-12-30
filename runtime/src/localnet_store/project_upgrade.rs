@@ -363,7 +363,23 @@ mod tests {
 
     #[test]
     fn every_change_of_what_a_caller_sees_is_named() {
-        let edits: [(Edit<'_>, &str); 8] = [
+        let edits: [(Edit<'_>, &str); 11] = [
+            (
+                &|plan| plan["circuit"]["inputs"][2]["type"] = json!("UIntRange<1>"),
+                "mint input amount: UInt 32 became UIntRange<1>",
+            ),
+            (
+                &|plan| plan["circuit"]["inputs"][2]["type"] = json!("UIntRange<11>"),
+                "mint input amount: UInt 32 became UIntRange<11>",
+            ),
+            (
+                &|plan| {
+                    plan["circuit"]["inputs"].as_array_mut().unwrap().push(
+                        json!({"name":"memo","type":"Bytes<32>","visibility":"public"}),
+                    );
+                },
+                "mint input memo added",
+            ),
             (
                 &|plan| plan["circuit"]["inputs"][1]["visibility"] = json!("private"),
                 "mint input to: public became private",
