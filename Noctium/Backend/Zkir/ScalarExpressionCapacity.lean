@@ -105,9 +105,12 @@ theorem lowerBytes_copyValue_preservesOutputCapacityFrame {length : Nat}
   apply bind_preservesOutputCapacityFrame _ _ valueFrame
   intro operands
   apply bind_preservesOutputCapacityFrame _ _
-    (listMapM_preservesOutputCapacityFrame operands.values
-      (fun value => unary .copy value)
-      (by intro value; exact copyVal_preservesOutputCapacityFrame value))
+    (listMapM_preservesOutputCapacityFrame operands.values copyByteOperand (by
+      intro value
+      unfold copyByteOperand
+      split
+      · exact pure_preservesOutputCapacityFrame value
+      · exact copyVal_preservesOutputCapacityFrame value))
   intro copied
   exact pure_preservesOutputCapacityFrame {operands with values := copied}
 

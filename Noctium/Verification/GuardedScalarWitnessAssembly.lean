@@ -1,6 +1,7 @@
 import Noctium.Verification.GuardedScalarRows
 import Noctium.Verification.GuardedPublicInputMeaning
 import Noctium.Verification.GuardedScalarWitnessCheck
+import Noctium.Verification.RangeDedupAcceptedArray
 import Noctium.Verification.ScalarWitness
 
 namespace Noctium.Verification.GuardedScalarWitnessAssembly
@@ -106,16 +107,11 @@ def DefinitionEquations (hash : Hash) (witness : Assignment)
     definitionValue hash pair.1 witness pair.2 = some (destination, value) →
       witness destination = value
 
-/-- A defining row agrees with a satisfying producer witness. The comparison
-equation needs the producer's established operand widths. -/
 private theorem definitionValue_holds {hash : Hash} {raw : Json} {row : Row}
     {witness : Assignment} {destination : String} {value : Scalar}
     (defined : definitionValue hash raw witness row = some (destination, value))
     (holds : ∀ instruction, row = .strict instruction →
-      Instruction.Holds hash witness instruction)
-    (lessThanBounds : ∀ left right width output,
-      row = .strict (.lessThan left right width output) →
-        (left.read witness).val < 2 ^ width ∧ (right.read witness).val < 2 ^ width) :
+      Instruction.Holds hash witness instruction) :
     witness destination = value := by
   cases row with
   | publicInput => simp [definitionValue] at defined
@@ -127,11 +123,6 @@ private theorem definitionValue_holds {hash : Hash} {raw : Json} {row : Row}
         rcases defined with ⟨rfl, rfl⟩
         first | exact satisfied | exact satisfied.2
       | cases defined
-    case lessThan left right width output =>
-      obtain ⟨leftBound, rightBound⟩ := lessThanBounds left right width output rfl
-      simp [definitionValue] at defined
-      rcases defined with ⟨rfl, rfl⟩
-      exact satisfied leftBound rightBound
     case equal left right =>
       cases right with
       | immediate => cases defined
@@ -179,22 +170,27 @@ theorem Scope.initial_subset {registered rawRows rows finalNames}
     exact ih name (List.mem_append_right _ present)
 
 /-- The assembler establishes deterministic output equations. Boolean
-selector domains and rows without a definition remain separate obligations. -/
+selector domains, the operand bounds of comparisons and rows without a definition
+remain separate obligations. -/
 def RemainingConstraint (hash : Hash) (witness : Assignment) (raw : Json) (row : Row) : Prop :=
   match row with
   | .strict (.not value _) | .strict (.select value _ _ _) =>
     value.read witness = zero ∨ value.read witness = one
+  | .strict (.lessThan left right width _) =>
+    (left.read witness).val < 2 ^ comparisonBits width ∧
+      (right.read witness).val < 2 ^ comparisonBits width
   | .strict instruction =>
     if (rowDestination raw row).isSome then True else Instruction.Holds hash witness instruction
   | _ => True
 
 def ExplicitConstraint (hash : Hash) (witness : Assignment) (raw : Json) (row : Row) : Prop :=
   match row with
-  | .strict (.not _ _) | .strict (.select _ _ _ _) => True
+  | .strict (.not _ _) | .strict (.select _ _ _ _) | .strict (.lessThan _ _ _ _) => True
   | _ => RemainingConstraint hash witness raw row
 
 /-- Check only the residual rows of a producer-scoped assembly. The producer
-proof accounts for definitions and Boolean selector domains separately. -/
+proof accounts for definitions, Boolean selector domains and comparison bounds
+separately. -/
 def checkExplicitConstraint (hash : Hash) (assignment : Assignment) (raw : Json) : Row → Bool
   | .strict (.not _ _) | .strict (.select _ _ _ _) => true
   | row => if (rowDestination raw row).isSome then true
@@ -225,9 +221,6 @@ private theorem scalar_boolean_of_bound (value : Scalar) (bound : value.val ≤ 
   · exact Or.inl (Fin.ext (by simpa [zero] using isZero))
   · exact Or.inr (Fin.ext (by simpa [one] using isOne))
 
-/-- Accepted native boolean operands stay in the boolean domain of the
-decoded relation row, even when the caller discharges that constraint through
-the producer's checked maximum. -/
 theorem remainingConstraint_of_accepted_row {expected : Backend.Native.Expected}
     {state next : Backend.Native.State} {hash : Hash} {witness : Assignment}
     {raw : Json} {row : Row}
@@ -242,6 +235,13 @@ theorem remainingConstraint_of_accepted_row {expected : Backend.Native.Expected}
   | impact guard inputs => trivial
   | strict instruction =>
     cases instruction with
+    | lessThan left right width output =>
+      obtain ⟨supported, instructionDecoded⟩ := (decodeRow_strict decoded).1
+      cases supported with
+      | lessThan _ _ _ _ opcode =>
+        have bounds := RangeDedupAcceptedArray.accepted_lessThan_witnessBounds meaning opcode
+          instructionDecoded accepted
+        exact ⟨comparison_bounded bounds.1, comparison_bounded bounds.2⟩
     | not value output =>
       have step := (decodeRow_strict decoded).1
       obtain ⟨supported, instructionDecoded⟩ := step
@@ -288,8 +288,7 @@ theorem strict_holds_from_equation (hash : Hash) (witness : Assignment)
     | exact remaining
     | skip
   case lessThan left right width destination =>
-    intro _ _
-    exact equation destination _ rfl
+    exact ⟨remaining, equation destination _ rfl⟩
   case not value destination =>
     exact ⟨remaining, equation destination _ rfl⟩
   case select condition yes no destination =>
@@ -1592,13 +1591,10 @@ private theorem assembleRows_of_scope (hash : Hash) (seed : Assignment)
       ∀ target : Assignment,
         (∀ name ∈ registered, initial.val name = target name) →
         (∀ instruction, .strict instruction ∈ rows → Instruction.Holds hash target instruction) →
-        (∀ left right width destination,
-          .strict (.lessThan left right width destination) ∈ rows →
-          (left.read target).val < 2 ^ width ∧ (right.read target).val < 2 ^ width) →
         ∀ name ∈ finalNames, witness.val name = target name := by
   induction scope generalizing initial with
   | nil => exact ⟨initial, by simp [assembleRows, Pure.pure, Except.pure],
-    fun _ agrees _ _ => agrees⟩
+    fun _ agrees _ => agrees⟩
   | @cons registered raw row rawTail rowTail finalNames refs fresh tail ih =>
     have referenced : ((rowReferences raw row).all registered.contains) = true := by
       apply List.all_eq_true.mpr
@@ -1611,10 +1607,8 @@ private theorem assembleRows_of_scope (hash : Hash) (seed : Assignment)
         rfl
       simp only [destinationEq, Option.toList_none, List.nil_append] at ih
       obtain ⟨witness, runs, agrees⟩ := ih protectedRegistered initial
-      refine ⟨witness, ?_, fun target seedAgreement holds widths => agrees target seedAgreement
-        (fun instruction present => holds instruction (List.mem_cons_of_mem _ present))
-        (fun left right width destination present =>
-          widths left right width destination (List.mem_cons_of_mem _ present))⟩
+      refine ⟨witness, ?_, fun target seedAgreement holds => agrees target seedAgreement
+        (fun instruction present => holds instruction (List.mem_cons_of_mem _ present))⟩
       simpa [assembleRows, referenced, defined, ensure, Bind.bind, Except.bind] using runs
     | some pair =>
       rcases pair with ⟨destination, value⟩
@@ -1640,16 +1634,14 @@ private theorem assembleRows_of_scope (hash : Hash) (seed : Assignment)
       refine ⟨witness, ?_, ?_⟩
       · simpa [assembleRows, referenced, defined, admitted, next,
           ensure, Bind.bind, Except.bind] using runs
-      · intro target seedAgreement holds widths
+      · intro target seedAgreement holds
         have targetDefined : definitionValue hash raw target row = some (destination, value) := by
           rw [← definitionValue_agrees (hash := hash) (raw := raw) (row := row)
             (left := initial.val) (right := target) (fun name used => seedAgreement name (refs name used))]
           exact defined
         have outputEq := definitionValue_holds targetDefined
           (fun instruction same => holds instruction (by simp [same]))
-          (fun left right width output same => widths left right width output (by simp [same]))
         apply agrees target _ (fun instruction present => holds instruction (List.mem_cons_of_mem _ present))
-          (fun left right width dest present => widths left right width dest (List.mem_cons_of_mem _ present))
         intro name present
         rcases List.mem_cons.mp present with same | present
         · subst name
@@ -1673,8 +1665,6 @@ theorem assemble_with_scope (hash : Hash) (seed : Assignment)
       ∀ target : Assignment,
         (∀ name ∈ arguments ++ inputOutputs rows, seed name = target name) →
         (∀ instruction, .strict instruction ∈ rows → Instruction.Holds hash target instruction) →
-        (∀ left right width destination, .strict (.lessThan left right width destination) ∈ rows →
-          (left.read target).val < 2 ^ width ∧ (right.read target).val < 2 ^ width) →
         ∀ name ∈ finalNames, witness.val name = target name := by
   let protectedNames := arguments ++ inputOutputs rows
   let protectedRegistered : ∀ name ∈ protectedNames, name ∈ protectedNames :=
@@ -1721,9 +1711,8 @@ theorem assemble_definition_equations (hash : Hash) (seed : Assignment)
   · exact equations.2
 
 /-- Replay the exact guarded scalar rows from the runtime seed. Given an
-ordered scope and an independent satisfying assignment with the checked
-comparison widths, assembly reconstructs its values on all defined names
-and preserves every ordinary constraint. -/
+ordered scope and an independent satisfying assignment, assembly reconstructs
+its values on all defined names and preserves every ordinary constraint. -/
 theorem assemble_of_scope (hash : Hash) (seed target : Assignment)
     (arguments : List String) (rawRows : List Json) (rows : List Row) (finalNames : List String)
     (validArguments : arguments.all validIdentifier = true)
@@ -1731,9 +1720,7 @@ theorem assemble_of_scope (hash : Hash) (seed target : Assignment)
       (arguments ++ inputOutputs rows).length)
     (scope : Scope (arguments ++ inputOutputs rows) rawRows rows finalNames)
     (inputsAgree : ∀ name ∈ arguments ++ inputOutputs rows, seed name = target name)
-    (holds : ∀ instruction, .strict instruction ∈ rows → Instruction.Holds hash target instruction)
-    (widths : ∀ left right width destination, .strict (.lessThan left right width destination) ∈ rows →
-      (left.read target).val < 2 ^ width ∧ (right.read target).val < 2 ^ width) :
+    (holds : ∀ instruction, .strict instruction ∈ rows → Instruction.Holds hash target instruction) :
     ∃ (witness : FramedAssignment seed (arguments ++ inputOutputs rows)),
       assemble hash seed arguments rawRows rows = .ok witness ∧
       (∀ name ∈ finalNames, witness.val name = target name) ∧
@@ -1741,7 +1728,7 @@ theorem assemble_of_scope (hash : Hash) (seed target : Assignment)
   obtain ⟨witness, runs, agrees⟩ :=
     assemble_with_scope hash seed arguments rawRows rows finalNames validArguments
       distinctInputs scope
-  have agreement := agrees target inputsAgree holds widths
+  have agreement := agrees target inputsAgree holds
   refine ⟨witness, runs, agreement, ?_⟩
   intro instruction present
   apply (Instruction.Holds.agrees hash instruction (fun name used => agreement name

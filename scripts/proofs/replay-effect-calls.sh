@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+kernel=0
+if [[ ${1:-} == --kernel ]]; then
+  kernel=1
+  shift
+fi
 if [[ $# -gt 1 || ( $# == 1 && ( $1 != /* || -e $1 || ! -d $(dirname "$1") ) ) ]]; then
-  echo "usage: $0 [/absolute/path/to/new-rows.jsonl]" >&2
+  echo "usage: $0 [--kernel] [/absolute/path/to/new-rows.jsonl]" >&2
   exit 2
 fi
 kept_rows=${1:-}
@@ -19,7 +24,7 @@ inventory=()
 while IFS= read -r module; do inventory+=("$module"); done \
   < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Testing \
-  Noctium.Verification.HelperShipped "${inventory[@]}" >&2
+  Noctium.Verification.HelperShipped Noctium.Verification.EntryTactic "${inventory[@]}" >&2
 emit() {
   local source_file=$1 output=$2
   lake env lean --run NoctiumMain.lean compile "$source_file" --target "$profile" \
@@ -30,7 +35,7 @@ emit examples/openzeppelin/ConfidentialToken.lean token
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallPlan proofs.ZkirMeaningAgreement \
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallKernel proofs.ZkirMeaningAgreement \
   examples.StandardEvents examples.Owned.Contract >&2
 
 mkdir -p "$scratch/oleans/tests" "$scratch/oleans/contracts" "$scratch/artifacts"
@@ -46,6 +51,8 @@ isolated_lean -D warningAsError=true --root=examples/Owned -o "$scratch/oleans/C
   examples/Owned/Contract.lean >&2
 isolated_lean -D warningAsError=true -o "$scratch/oleans/Proof.olean" \
   examples/Owned/Proof.lean >&2
+isolated_lean -D warningAsError=true -o "$scratch/oleans/OwnedAccounting.olean" \
+  scripts/proofs/OwnedAccounting.lean >&2
 # No rewrite option appears here, so the files are what a user gets.
 for module in "${contracts[@]}" examples/StandardEvents examples/Owned/Contract; do
   emit "$module.lean" "$(basename "$module")"
@@ -56,6 +63,12 @@ isolated_lean -D warningAsError=true --run scripts/proofs/OwnedReplay.lean "$scr
 isolated_lean -D warningAsError=true tests/ZkirConstraints.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
   scripts/proofs/OwnedCalls.lean
+if [[ $kernel == 1 ]]; then
+  EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
+    scripts/proofs/OwnedKernel.lean
+else
+  echo "NOT RUN: the kernel evaluation of the Owned files. Pass --kernel to run it." >&2
+fi
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
   -D warningAsError=true scripts/proofs/EffectCallReplay.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \

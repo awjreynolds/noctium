@@ -21,12 +21,12 @@ private def program : Program := {
       .return none]}]
   exports := [{name := "advance", target := ⟨0, 0⟩}]}
 
-private def calls (compiled : Witness.Compiled) : List (Option String × Option Nat × Bool) :=
+private def calls (compiled : Witness.Compiled) : List (Option String × Option Nat × Option Lean.Json) :=
   match compiled.binding.getObjVal? "ledgerCalls" >>= Lean.Json.getArr? with
   | .error _ => []
   | .ok rows => rows.toList.map fun row =>
     ((row.getObjValAs? String "ordinal").toOption, (row.getObjValAs? Nat "operationEnd").toOption,
-      (row.getObjVal? "read").toOption.any (· != .null))
+      (row.getObjVal? "read").toOption)
 
 private def boundaries (entry : Entrypoint) : List (Option Nat) :=
   match Backend.Impact.lowerWithEffectBoundaries ledger entry with
@@ -46,7 +46,10 @@ private def compiled (rewrites : Backend.Zkir.Rewrites) : Option (Entrypoint × 
   | some (entry, witness) =>
     entry.circuit.name == "Vault.advance" && witness.circuit.name == "Vault.advance" &&
     (calls witness).map (·.2.1) == boundaries entry &&
-    (calls witness).map (·.2.2) == [true, false] &&
+    (match entry.effects with
+     | .readCell _ destination _ :: _ =>
+       (calls witness).map (·.2.2) == [some (.str destination), some .null]
+     | _ => false) &&
     (calls witness).map (·.1) == [some "0", some "2"] &&
     (witness.binding.getObjVal? "nativeRelation").toOption == relation rewrites entry &&
     (witness.plan.getObjValAs? String "binding").toOption == some (witness.binding.compress ++ "\n")

@@ -103,6 +103,23 @@ class Forms(unittest.TestCase):
         self.assertIn("unsupported readable witness expression", json.dumps(name["records"]))
         self.assertTrue(kind["files"])
 
+    def test_a_nominal_operand_keeps_the_inferred_output_type(self):
+        value = "serialize( score , 4 )"
+        self.assertIn(f"core_form (score : FormCases.Score) := {value}", [line for _, line in self.rows()])
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            record, = script["planted_records"](
+                Path(directory).relative_to(ROOT),
+                f"core_form serialized (score : FormCases.Score) := {value}\n")
+        self.assertIn("1/serialized.zkir", record["files"])
+
+    def test_each_try_keeps_its_own_files(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            record, = script["planted_records"](
+                Path(directory).relative_to(ROOT),
+                "core_form both (score : FormCases.Score) := cast(UInt 8, score)\n")
+        tries = {name.split("/")[0] for name in record["files"]}
+        self.assertEqual(tries, {"0", "5"})
+
     def test_lists_reach_each_limit_and_one_more(self):
         name = next(name for name in FORMS if name.startswith("transientHashNativeVector"))
         lengths = {case[0].count("number") for case in script["assignments"](FORMS[name], "core")}

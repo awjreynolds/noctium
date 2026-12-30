@@ -73,7 +73,8 @@ The base comparison matches identical documentation across files once per remova
 | `formatted-output` | a Rust module path points to a generated binding | cargo fmt rewrites the compiler output. Use `include!` instead |
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
-| `family-import` | a file of one expression family that imports another family, a shared file that imports one, a file there without a family, and a file below a family or a shared file. The families are the modules that `Noctium/Frontend/Surface/Form.lean` imports | one form then needs several families to understand, and Lean no longer names each place that misses a case |
+| `family-import` | a file of one expression family that imports another family, a shared file that imports one, a file there without a family, and a file below a family or a shared file. The families are the modules that `Noctium/Frontend/Surface/Tree.lean` imports. Only the two shared files may import that tree | one form then needs several families to understand, and Lean no longer names each place that misses a case |
+| `syntax-walk` | a pattern over the raw syntax of an expression outside `Noctium/Frontend/Surface/` | a second reader answers a new form with its default, and Lean does not name it |
 | `internal-reach`, `stale-internal-user` | an import of an internal module, or a name in an `Internal` namespace, outside its folder and the users in `scripts/code_rules/internal-modules.json`. An entry that nobody needs | many small files that all reach into each other are no better than one large file |
 | `oversized-file` | a hand-written source file over 50,000 bytes. The count is the size in bytes | an agent cannot load it in one read, so it works from a part and misses the rest |
 | `wrong-import` | a Lean import against [the layers](#layers-of-the-lean-code) that is no named exception | a change in one area reaches another that should not know it |
@@ -185,13 +186,13 @@ A local `main` can be old, and then the comparison is wrong. The list of known h
 
 ## Rust function length
 
-From `runtime/`, run `cargo clippy --locked --workspace --all-features --lib --bins`. The Rust function length job runs this command on pull requests changing Rust files. Clippy counts up to 100 lines of code per function, excluding blank lines and comments. The job checks production libraries and binaries and skips test targets.
+From `runtime/`, run `cargo clippy --locked --workspace --all-features --lib --bins`. The Rust function length job runs this command on pull requests changing Rust files. Clippy counts up to 100 lines of code per function, excluding blank lines and comments. Clippy checks production libraries and binaries and skips test targets. The job then runs `cargo +1.100.0 check --locked --workspace --all-features --all-targets`, so a test that does not compile stops the pull request.
 
 Keep an exception on the function with `#[expect(clippy::too_many_lines, reason = "...")]`. Give the reason for keeping the operation together. An unused expectation fails the build.
 
 ## Known hits
 
-`scripts/code_rules/known-hits.json` has one line per file with the number of hits that existed when a rule came. The list may only get shorter.
+`scripts/code_rules/known-hits.json` has one line per file with the number of hits that existed when a rule came. The list may only get shorter. One entry came later: `runtime/examples/hostile_wires/planting.rs` uses `MockProver`. It evaluates the gates, lookups and copies of the unchanged pinned circuit on chosen cell values. It makes no proof and stands in for nothing.
 
 - A new hit fails, with its place and what to do.
 - A repaired hit must leave the list. Run the command with `--update`. That never raises a number.

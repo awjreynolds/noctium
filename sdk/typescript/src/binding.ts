@@ -215,12 +215,86 @@ function decode<T>(codec: Codec<unknown>, raw: unknown): T {
 // A later read must never replace an earlier result's guard.
 const readGuards = new WeakMap<object, () => void>()
 
+type ProjectView = {
+  readonly address: string
+  readonly source: string
+  readonly state: unknown
+  readonly managed: boolean
+  readonly latestTransaction: string
+  readonly approvedTransaction?: string
+}
+
+export type ProjectRequest = { binding: Binding, source: string } & (
+  | { action: "deploy", inputs: unknown }
+  | { action: "call", address: string, callId: string, inputs: unknown }
+  | { action: "read", address: string, callId?: string }
+)
+
+export type ProjectHost = (request: ProjectRequest) => Promise<ProjectView>
+
+function projectClient<S extends Schema>(binding: Binding, schema: S, host: ProjectHost, source: string) {
+  if (mapFields.has(schema.state as RecordCodec<unknown>))
+    throw Error("Choose a project without map fields.")
+  if (Object.keys(schema.witnesses).length || !("names" in schema.private) ||
+      !Array.isArray(schema.private.names) || schema.private.names.length || schema.result !== noResult)
+    throw Error("Choose a public project operation without witnesses or return values.")
+  if (!/^[0-9a-f]{64}$/.test(source)) throw Error("Rebuild the generated project client.")
+
+  type State = ValueOf<S["state"]>
+  function checked(view: ProjectView, address?: string) {
+    if (view.managed !== true) throw Error("Run noctium node start and read the original project.")
+    if (view.source !== source) throw Error("Restore Contract.lean and rebuild the client for the deployed revision.")
+    if (typeof view.address !== "string" || !/^[0-9a-f]{64}$/.test(view.address) ||
+        (address !== undefined && view.address !== address))
+      throw Error("Wrong contract address. Use the address from deployment and read again.")
+    return { address: view.address, state: decode<State>(schema.state, view.state) }
+  }
+
+  async function read(address: string, callId?: string) {
+    const request = { binding, source, action: "read", address, ...(callId ? {callId} : {}) } as const
+    for (;;) {
+      try { return await host(request) }
+      catch (error) {
+        const reason = error instanceof Error ? error.message : "Read failed."
+        if (callId && reason.startsWith("Unsettled attempt.")) continue
+        throw Error(reason + " Run read " + address + ".")
+      }
+    }
+  }
+
+  return Object.freeze({
+    async deploy(input: ValueOf<S["constructor"]>) {
+      return checked(await host({ binding, source, action: "deploy", inputs: schema.constructor.encode(input) }))
+    },
+    async read(address: string) { return checked(await read(address), address) },
+    async call(address: string, input: ValueOf<S["public"]>, applied: (state: State) => boolean) {
+      const inputs = schema.public.encode(input)
+      const {crypto} = globalThis as typeof globalThis & {crypto: {getRandomValues(bytes: Uint8Array): Uint8Array}}
+      const callId = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("")
+      let view: ProjectView
+      try { view = await host({ binding, source, action: "call", address, callId, inputs }) }
+      catch (failure) {
+        const observed = await read(address, callId)
+        const recovered = checked(observed, address)
+        if (typeof observed.approvedTransaction === "string" && /^[0-9a-f]{64}$/.test(observed.approvedTransaction) &&
+            observed.latestTransaction === observed.approvedTransaction && applied(recovered.state)) return recovered
+        const reason = failure instanceof Error ? failure.message : "Reply lost."
+        const advice = /differs from source|Contract.lean/.test(reason) ? "Restore Contract.lean." : reason
+        throw Error(advice + " No matching change. Run read " + address + ".")
+      }
+      const direct = checked(view, address)
+      if (!applied(direct.state)) throw Error("Unexpected result. Run read " + address + ".")
+      return direct
+    }
+  })
+}
+
 export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
   type I = InputOf<S>
   type R = ValueOf<S["result"]>
   type State = ValueOf<S["state"]>
   type D = ValueOf<S["constructor"]>
-  return function client<const C extends readonly Capability[]>(
+  function client<const C extends readonly Capability[]>(
     host: HostInfo, capabilities: C, transport: Transport<NoInfer<C[number]>>
   ): Connected<I, R, State, D, C> {
     const selected = connect<EncodedCall, unknown, unknown, unknown, C>(host, binding, capabilities, transport)
@@ -250,6 +324,7 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
     }
     return connect<I, R, State, D, C>(host, binding, capabilities, operations)
   }
+  return Object.assign(client, { project: (host: ProjectHost, source: string) => projectClient(binding, schema, host, source) })
 }
 
 export interface RecoverySource {

@@ -15,6 +15,7 @@ Authoring.lean elaborates the readable form of a contract. The expression famili
 | `Expression/AggregatesSequence.lean` | Tuples, vectors, elements and slices |
 | `Expression/Control.lean` | Names, bindings, blocks and assertions |
 | `Expression/ControlCall.lean`, `Expression/ControlUses.lean`, `Expression/ControlIteration.lean` | Calls, the names that a body uses, map and fold |
+| `ScanCases.lean` | Cases for the scans over the tree of an expression |
 | `Expression/Shared.lean` | Helpers that several families use |
 
 Shared names stand in `Noctium.Authoring.Internal`, which only this folder may use.

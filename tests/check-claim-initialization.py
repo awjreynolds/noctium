@@ -60,6 +60,27 @@ def check_record(folder, program, plan, arguments):
                 else:
                     raise ValueError(f"{stage.__name__} accepted incorrect initialization: {label}")
     save(run.specification, {"initialization": state})
+
+    def restored_audit(mode, output, *args):
+        if (mode, output) != ("verify", "restored-audit"):
+            raise AssertionError("reconstructed audit reached with changed initialization")
+        save(folder / output / "audit.json", {"currentFinalizedHeight": 2})
+
+    def change_after_restore(seconds):
+        if (folder / "restored-audit/audit.json").exists():
+            save(run.specification, {"initialization": {**state, "acceptedRoot": "42"}})
+
+    with patch("time.sleep", side_effect=change_after_restore), patch.object(
+            run, "controller", side_effect=restored_audit) as controller:
+        try:
+            run.second("offline")
+        except ValueError as error:
+            if str(error) != "deployment initialization differs from evaluated constructor: acceptedRoot":
+                raise
+        else:
+            raise ValueError("accepted a changed root after the restored audit")
+        controller.assert_called_once()
+    save(run.specification, {"initialization": state})
     save(path, {**record, "constructorArguments": {**arguments, "root": "42"}})
     try:
         run.check_constructor()

@@ -67,14 +67,21 @@ WRITERS = (
 )
 COMPLETE_MATCHES = {
     "Noctium/Backend/Impact.lean": ("sourceNames",),
+    "Noctium/Backend/Impact/GuardedEffects.lean": ("appendEffectWithActivity",),
+    "Noctium/Backend/OperationJson.lean": ("operationJsonBare", "effectJson"),
     "Noctium/Backend/StateJson.lean": ("constructorStepJson",),
     "Noctium/IR/Effect.lean": ("Effect.writeTarget",),
+    "Noctium/IR/EntrypointValidation.lean": ("Entrypoint.validateEffectGuard",),
+    "Noctium/Semantics/EffectStep.lean": ("runGuardedEffectStep",),
 }
 BINDER = r"(?:[^\W\d][\w'!?]*)"
-CATCH_ALL = re.compile(
-    rf"(?<!\|)\|(?!\|)(?:[\s(]*(?:{BINDER}\s*@\s*(?:{BINDER}\s*:\s*)?)?[\s(]*{BINDER}"
+ARM = r"(?<!\|)\|(?!\|)"
+DEFAULT_PATTERN = (
+    rf"(?:[\s(]*(?:{BINDER}\s*@\s*(?:{BINDER}\s*:\s*)?)?[\s(]*{BINDER}"
     r"\s*(?::[^|=]*)?[\s)]*(?=\|(?!\|)|=>)|\s*(?==>))"
 )
+CATCH_ALL = re.compile(ARM + DEFAULT_PATTERN)
+GUARDED_CATCH_ALL = re.compile(ARM + rf"\s*\.?some\s+{BINDER}\s*," + DEFAULT_PATTERN)
 
 
 @dataclass(frozen=True)
@@ -167,7 +174,8 @@ def catch_all_hits(path: str, code: str) -> Iterator[Hit]:
             yield Hit("silent-default", path, 1, f"no definition of {name}")
             continue
         following = DECLARATION.search(code, start.end())
-        for found in CATCH_ALL.finditer(code, start.end(), following.start() if following else len(code)):
+        pattern = GUARDED_CATCH_ALL if name == "appendEffectWithActivity" else CATCH_ALL
+        for found in pattern.finditer(code, start.end(), following.start() if following else len(code)):
             line = 1 + code.count("\n", 0, found.start())
             yield Hit("silent-default", path, line, f"{name}: {found[0].strip()}")
 

@@ -1,3 +1,4 @@
+import Noctium.Verification.Outcomes
 import Noctium.Verification.ReuseAccess
 
 /-! A composite type fingerprint spells out the type and every declaration it
@@ -5,6 +6,7 @@ reaches, so two types with one fingerprint have one layout. -/
 namespace Noctium.Verification.ReuseFingerprint
 
 open Noctium.Types
+open Outcomes (bind_ok)
 
 open_composite encodeNat encodeText encodeScalar encodeType encodeField encodeStruct encodeVariant
   encodeEnum stringLt collectClosure reachableEnvironment declarationReferences declarationIds
@@ -437,10 +439,6 @@ private theorem find_agrees {key : α → String} {view : α → β}
       obtain ⟨_, there, _⟩ := cross one (fun _ => same.mem_iff.mpr) inSecond item other
       rw [found] at there
       cases there
-
-theorem bind_ok {first : Except ε α} {next : α → Except ε β} {value : β} :
-    (first >>= next) = .ok value ↔ ∃ item, first = .ok item ∧ next item = .ok value := by
-  cases first <;> simp [bind, Except.bind]
 
 private theorem map_ok {first : Except ε α} {next : α → β} {value : β} :
     next <$> first = .ok value ↔ ∃ item, first = .ok item ∧ next item = value := by

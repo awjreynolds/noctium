@@ -388,13 +388,9 @@ theorem assign_supplies {call : Entrypoint} {p : Parts} {start : EvalEnv}
     (∀ step ∈ steps, Defines ctx w step) ∧ Supplied ctx w call.circuit.inputs env ∧
       ∀ e ∈ log, Carried ctx w e.name e.ty e.value := by
   intro w
-  obtain ⟨i, inputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨k, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨o, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨⟨final, slices⟩, items, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨r, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨arguments, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  cases compiled
+  obtain ⟨inputs, _, _, items, _, _⟩ := parts_compiled compiled
+  obtain ⟨i, k, o, final, slices, r, arguments⟩ := p
+  dsimp only at inputs items known
   simp only [accounts, Bool.and_eq_true, decide_eq_true_eq] at accounted
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, order⟩, _⟩, _⟩, _⟩, distinct⟩, apart⟩ := accounted
   obtain ⟨typed, logNames⟩ := log_seen modulus items known ran

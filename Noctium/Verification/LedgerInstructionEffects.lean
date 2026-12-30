@@ -91,19 +91,19 @@ theorem rooted {limit slot height : Nat} {op : Op} {keys : List Aligned} (oneSlo
     some ▸ narrow⟩
 
 theorem write_positioned (limit : Nat) (ty : Ty) (value : Expr ty) :
-    Yields (Positioned limit) (storageWriteValue ty value) := by
+    Yields (fun op => Positioned limit op ∧ op.stores = true) (storageWriteValue ty value) := by
   cases ty
   case bytes =>
     unfold storageWriteValue
     split <;> first
-      | exact yields_pure (free rfl rfl (List.forall_mem_singleton.mpr trivial))
+      | exact yields_pure ⟨free rfl rfl (List.forall_mem_singleton.mpr trivial), rfl⟩
       | contradiction
       | exact fun _ same => nomatch same
   all_goals first
-    | exact yields_pure (free rfl rfl (List.forall_mem_nil _))
-    | exact yields_pure (free rfl rfl (List.forall_mem_singleton.mpr trivial))
-    | exact yields_pure (free rfl rfl (List.forall_mem_singleton.mpr (uint_narrow _)))
-    | exact yields_pure (free rfl rfl (List.forall_mem_singleton.mpr (bit_narrow _)))
+    | exact yields_pure ⟨free rfl rfl (List.forall_mem_nil _), rfl⟩
+    | exact yields_pure ⟨free rfl rfl (List.forall_mem_singleton.mpr trivial), rfl⟩
+    | exact yields_pure ⟨free rfl rfl (List.forall_mem_singleton.mpr (uint_narrow _)), rfl⟩
+    | exact yields_pure ⟨free rfl rfl (List.forall_mem_singleton.mpr (bit_narrow _)), rfl⟩
 
 theorem read_positioned (limit : Nat) (ty : Ty) (name : String) :
     Yields (Positioned limit) (storageReadValue ty name) := by
@@ -120,8 +120,10 @@ theorem read_positioned (limit : Nat) (ty : Ty) (name : String) :
     | exact yields_pure (free rfl rfl (List.forall_mem_singleton.mpr (uint_narrow _)))
     | exact yields_pure (free rfl rfl (List.forall_mem_singleton.mpr (flag_narrow _)))
 
+abbrev Laid (limit : Nat) : List Op → Prop := RootWrites (Positioned limit) (· < limit)
+
 def Extends (limit : Nat) (before after : Plan) : Prop :=
-  ∃ added, after.operations = before.operations ++ added ∧ ∀ op ∈ added, Positioned limit op
+  ∃ added, after.operations = before.operations ++ added ∧ Laid limit added
 
 private theorem tree_config (state : List StateDecl) (name : String) :
     Yields (fun found : Nat × Nat × _root_.Bool => found.1 < state.length ∧ TreeHeight found.2.1) (do
@@ -177,9 +179,6 @@ private theorem path_config (state : List StateDecl) (name : String) (keys : Lis
     · exact yields_throw
   · exact yields_throw
 
-theorem slot_narrow {limit slot : Nat} (below : slot < limit) (small : limit ≤ 256) :
-    Narrow (slotKey slot) := slot_literal (Nat.lt_of_lt_of_le below small)
-
 private theorem split_narrow (keys : List Aligned) (narrow : ∀ key ∈ keys, Narrow key) :
     Yields (fun found : List Aligned × Aligned => (∀ key ∈ found.1, Narrow key) ∧ Narrow found.2) (do
       if keys.isEmpty then throw "nested map path must contain at least one key"
@@ -200,18 +199,19 @@ theorem key_positioned {limit : Nat} {key : Aligned} (narrow : Narrow key) : Pos
     | exact free rfl rfl (List.forall_mem_singleton.mpr narrow)
 
 private theorem unchanged {limit : Nat} {plan : Plan} {guards : List (Expr .bool)} :
-    Extends limit plan {plan with guards} := ⟨[], (List.append_nil _).symm, List.forall_mem_nil _⟩
+    Extends limit plan {plan with guards} := ⟨[], (List.append_nil _).symm, .nil⟩
 
 macro "settle" : tactic => `(tactic| repeat' first
-  | exact List.forall_mem_nil _
+  | exact RootWrites.nil
   | assumption
-  | refine List.forall_mem_cons.mpr ⟨?_, ?_⟩
-  | refine List.forall_mem_append.mpr ⟨?_, ?_⟩
+  | refine RootWrites.write (by assumption) ?_ (by first | rfl | assumption) ?_
+  | refine RootWrites.empty (by assumption) ?_ (by first | rfl | assumption) ?_
+  | refine RootWrites.one ?_ ?_
+  | refine RootWrites.append ?_ ?_
   | exact key_positioned (by assumption)
   | exact free rfl rfl (List.forall_mem_nil _)
   | exact free rfl rfl (List.forall_mem_singleton.mpr trivial)
   | exact free rfl rfl (List.forall_mem_singleton.mpr (by assumption))
-  | exact free rfl rfl (List.forall_mem_singleton.mpr (slot_narrow (by assumption) (by assumption)))
   | exact placed rfl rfl rfl (by assumption) (by assumption)
   | exact placed rfl rfl rfl (by assumption) (List.forall_mem_nil _)
   | exact placed rfl rfl rfl (by assumption) (List.forall_mem_singleton.mpr (by assumption))
@@ -228,7 +228,7 @@ macro "follow" limit:term : tactic => `(tactic| repeat' first
   | (refine yields_bind (slot_below _ _ _) fun _ _ => ?_)
   | (refine yields_bind (keys_narrow _) fun _ _ => ?_)
   | (refine yields_bind (aligned_narrow _ _) fun _ _ => ?_)
-  | (refine yields_bind (write_positioned $limit _ _) fun _ _ => ?_)
+  | (refine yields_bind (write_positioned $limit _ _) fun _ ⟨_, _⟩ => ?_)
   | (refine yields_bind (read_positioned $limit _ _) fun _ _ => ?_)
   | (cases ‹(_, _) = (_, _)›)
   | (refine yields_pure (⟨_, rfl, ?_⟩ : Extends _ _ _))
@@ -236,7 +236,7 @@ macro "follow" limit:term : tactic => `(tactic| repeat' first
   | (refine yields_guard ?_)
   | dsimp only
   | (refine yields_bind (before := Positioned $limit) ?_ fun _ _ => ?_)
-  | (refine yields_bind (before := fun ops : List Op => ∀ op ∈ ops, Positioned $limit op) ?_ fun _ _ => ?_)
+  | (refine yields_bind (before := Laid $limit) ?_ fun _ _ => ?_)
   | (refine yields_bind (before := fun found : Nat × Lean.Json => found.1 < $limit) ?_ fun ⟨_, _⟩ _ => ?_)
   | (refine yields_bind (before := fun found : Nat × Lean.Json × Ty => found.1 < $limit) ?_ fun ⟨_, _, _⟩ _ => ?_)
   | (refine yields_bind (before := fun found : Nat × Lean.Json × Lean.Json × Types.CompositeType =>
@@ -276,14 +276,14 @@ private def family : Effect → Family
   | .listReset .. | .removeRecordSet .. => .lists
 
 private theorem cells_extend (state : List StateDecl) (effect : Effect) (plan : Plan)
-    (small : state.length ≤ 256) (kind : family effect = .cells) :
+    (kind : family effect = .cells) :
     Yields (Extends state.length plan) (appendEffect state effect plan) := by
   cases effect <;> first
     | (cases kind; done)
     | (follow state.length <;> settle)
 
 private theorem maps_extend (state : List StateDecl) (effect : Effect) (plan : Plan)
-    (small : state.length ≤ 256) (kind : family effect = .maps) :
+    (kind : family effect = .maps) :
     Yields (Extends state.length plan) (appendEffect state effect plan) := by
   cases effect <;> first
     | (cases kind; done)
@@ -297,7 +297,7 @@ private theorem records_extend (state : List StateDecl) (effect : Effect) (plan 
     | (follow state.length <;> settle)
 
 private theorem composites_extend (state : List StateDecl) (effect : Effect) (plan : Plan)
-    (small : state.length ≤ 256) (kind : family effect = .composites) :
+    (kind : family effect = .composites) :
     Yields (Extends state.length plan) (appendEffect state effect plan) := by
   cases effect <;> first
     | (cases kind; done)
@@ -324,14 +324,13 @@ private theorem others_extend (state : List StateDecl) (effect : Effect) (plan :
     | (cases kind; done)
     | (follow state.length <;> settle)
 
-theorem effect_extends (state : List StateDecl) (effect : Effect) (plan : Plan)
-    (small : state.length ≤ 256) :
+theorem effect_extends (state : List StateDecl) (effect : Effect) (plan : Plan) :
     Yields (Extends state.length plan) (appendEffect state effect plan) := by
   cases kind : family effect
-  case cells => exact cells_extend state effect plan small kind
-  case maps => exact maps_extend state effect plan small kind
+  case cells => exact cells_extend state effect plan kind
+  case maps => exact maps_extend state effect plan kind
   case records => exact records_extend state effect plan kind
-  case composites => exact composites_extend state effect plan small kind
+  case composites => exact composites_extend state effect plan kind
   case lists => exact lists_extend state effect plan kind
   case trees => exact trees_extend state effect plan kind
   case others => exact others_extend state effect plan kind

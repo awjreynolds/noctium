@@ -133,6 +133,45 @@ private def attachedNativeEcho : Entrypoint :=
 #guard attachedEcho.returns.map (·.ty) == [.native]
 #guard attachedNativeEcho.returns.map (·.ty) == [.native]
 
+noctium_circuit fieldLetWithSmallDefault where
+  private amount : Amount
+  output result : UInt 8 := disclose(let kept := amount in default(Small))
+end
+
+noctium_circuit fieldLetWithSmallSum where
+  private amount : Amount
+  private score : Small
+  output result : UInt 8 := disclose(let kept := amount in add(score, score))
+end
+
+noctium_circuit fieldLetWithSmallChoice where
+  private amount : Amount
+  private score : Small
+  private flag : Bool
+  output result : UInt 8 := disclose(let kept := amount in select(flag, score, score))
+end
+
+noctium_circuit fieldLetWithSmallName where
+  private amount : Amount
+  private score : Small
+  output result : UInt 16 := disclose(let kept := amount in let small := score in add(small, small))
+end
+
+noctium_circuit fieldLetWithShadowedSmall where
+  private amount : Amount
+  private score : Small
+  private plain : UInt 8
+  output result : UInt 8 := disclose(let kept := amount in let score := plain in add(score, score))
+end
+
+noctium_circuit fieldLetFallsBackThroughLet where
+  private amount : Amount
+  private score : Small
+  private flag : Bool
+  output result : UInt 8 := disclose(let kept := amount in
+    select(flag, let held := score in add(held, held), score))
+end
+
 private def fieldModulus := Field.modulus
 private def fieldContext : EvalContext := {
   modulus := fieldModulus
@@ -154,6 +193,37 @@ private def fieldContext : EvalContext := {
 #guard match inlineFieldCasts.run fieldContext [
     ("left", .native (fieldModulus - 1)), ("right", .native 2)] with
   | .ok values => values == [("result", .native 1)]
+  | _ => Bool.false
+
+#guard match fieldLetWithSmallDefault.run fieldContext [("amount", .native 1)] with
+  | .ok values => values == [("result", .uint 255 0)]
+  | _ => Bool.false
+
+#guard match fieldLetWithSmallSum.run fieldContext [("amount", .native 1), ("score", .uint 255 9)] with
+  | .ok values => values == [("result", .uint 255 18)]
+  | _ => Bool.false
+
+#guard match fieldLetWithSmallSum.run fieldContext [("amount", .native 1), ("score", .uint 255 200)] with
+  | .error message => message == "scalar conversion exceeds unsigned bound"
+  | _ => Bool.false
+
+#guard match fieldLetWithSmallChoice.run fieldContext [
+    ("amount", .native 1), ("score", .uint 255 9), ("flag", .bool Bool.true)] with
+  | .ok values => values == [("result", .uint 255 9)]
+  | _ => Bool.false
+
+#guard match fieldLetWithSmallName.run fieldContext [("amount", .native 1), ("score", .uint 255 200)] with
+  | .ok values => values == [("result", .uint 65535 400)]
+  | _ => Bool.false
+
+#guard match fieldLetWithShadowedSmall.run fieldContext [
+    ("amount", .native 1), ("score", .uint 255 1), ("plain", .uint 255 9)] with
+  | .ok values => values == [("result", .uint 255 18)]
+  | _ => Bool.false
+
+#guard match fieldLetFallsBackThroughLet.run fieldContext [
+    ("amount", .native 1), ("score", .uint 255 9), ("flag", .bool Bool.true)] with
+  | .ok values => values == [("result", .uint 255 18)]
   | _ => Bool.false
 
 end OrdinaryNominalField

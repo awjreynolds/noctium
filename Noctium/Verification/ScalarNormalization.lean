@@ -411,6 +411,10 @@ private theorem represent_with_bound (hash : Hash) (inputs : Assignment) (ty : T
     | bytes _ | opaqueBytes | opaqueString | jubjubScalar | jubjubPoint | foreign _ => cases canonical
   · exact requirements.2
 
+theorem selectedTerm_scalar {ty : Ty} (scalarType : ScalarType ty) (term : Term) :
+    selectedTerm ty term = term := by
+  cases scalarType <;> rfl
+
 /-- Successful source evaluation establishes every range and assertion retained
 by normalization, including unused partial computations and both select arms. -/
 theorem normalize_success (ctx : EvalContext) (hash : Hash)
@@ -908,8 +912,7 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
             simpa [Expr.eval, ec, ea, eb, bind, Except.bind, pure, Except.pure] using success.symm
           subst value
           refine ⟨_, by simp only [normalize, nc, na, nb]; rfl, ?_⟩
-          simp only [requireSourceType_eq]
-          change Represents hash inputs ty {term := selectTerm cn.term an.term bn.term, bounds := typeBounds ty (selectTerm cn.term an.term bn.term) (cn.bounds ++ an.bounds ++ bn.bounds), assertions := cn.assertions ++ an.assertions ++ bn.assertions} (if cv then av else bv)
+          simp only [requireSourceType_eq, selectedTerm_scalar scalarType]
           apply represent_with_bound hash inputs ty (selectTerm cn.term an.term bn.term)
             (cn.bounds ++ an.bounds ++ bn.bounds) (cn.assertions ++ an.assertions ++ bn.assertions) (if cv then av else bv)
           · cases cv

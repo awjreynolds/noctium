@@ -64,27 +64,25 @@ theorem unique {raw : InputStreams} {a b : Inputs} {s t : Nat}
     (first : Encodes raw a s) (second : Encodes raw b t) : a = b ∧ s = t :=
   Prod.mk.inj (Option.some.inj ((unpack_iff.mpr first).symm.trans (unpack_iff.mpr second)))
 
-private theorem bounded_public {x out : Scalar} (width : x.val < 2 ^ 9)
-    (lt : x.val < 2 ^ 9 → (scalar 511).val < 2 ^ 9 →
-      out = bit (decide (x.val < (scalar 511).val)))
+private theorem bounded_public {x out : Scalar}
+    (h : out = bit (decide (x.val < (scalar 511).val)))
     (asserted : out ≠ zero) : x.val ≤ 510 := by
-  have h := lt width (by decide)
   change out = bit (decide (x.val < 511)) at h
   by_cases good : x.val < 511
   · exact Nat.le_of_lt_succ good
   · simp [h, good, bit] at asserted
 
-/-- Obtain both less-than premises from the circuit's own width checks and the
-constant's width. Input lengths and field values come from the assignment. -/
+/-- The circuit bounds the operands of both comparisons. Input lengths and field
+values come from the assignment. -/
 theorem recover {hash : Hash} {raw : InputStreams} {w : Assignment} {groups : List (List Scalar)}
     (sat : CircuitSatisfies hash program raw w groups) :
     ∃ input prior, Encodes raw input prior := by
   have row (n : Nat) (h : n < program.instructions.length) :=
     sat.instructions _ (List.getElem_mem (l := program.instructions) (n := n) h)
   have he := bounded_public (x := w "%input_expected") (out := w "%v0")
-    (row 1 (by decide)) (row 2 (by decide)) (row 3 (by decide))
+    (row 2 (by decide)).2 (row 3 (by decide))
   have ht := bounded_public (x := w "%input_old") (out := w "%v7")
-    (row 21 (by decide)) (row 22 (by decide)) (row 23 (by decide))
+    (row 22 (by decide)).2 (row 23 (by decide))
   have hl : (w "%input_left").val < 256 := row 5 (by decide)
   have hr : (w "%input_right").val < 256 := row 7 (by decide)
   refine ⟨⟨_, _, _⟩, _, ?_, he, Nat.le_of_lt_succ hl, Nat.le_of_lt_succ hr, ht⟩

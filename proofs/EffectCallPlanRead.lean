@@ -285,7 +285,8 @@ def readDeclared (argument : _root_.Bool) (types : Types) (raw : Json) : Except 
   exactFields raw (["name", "type"] ++ (if parted then ["projections"] else []) ++
     if (optional raw "guard").isSome then ["guard"] else [])
   if parted then
-    ensure ((← raw.getObjVal? "projections") == projections name) "wrong parts of a declared value"
+    ensure (sameJson 3 (← raw.getObjVal? "projections") (projections name))
+      "wrong parts of a declared value"
   match optional raw "guard" with
   | none => return ⟨name, ty, none⟩
   | some guard => return ⟨name, ty, some (← typed .bool (← readExpr [] fuel types guard))⟩

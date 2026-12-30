@@ -372,6 +372,10 @@
     "imported-type-visibility-diagnostic.mjs": [
       "compactc",
       "noctium"
+    ],
+    "source-edges.mjs": [
+      "compactc",
+      "runtime"
     ]
   },
   "slow": [

@@ -97,7 +97,6 @@ def resolve (bindings : Bindings) : Operand → Option Term
   | .immediate value => some (.const value)
   | .reference name => bindings.lookup name
 
-/-- A native comparison is specified only for operands which fit its width. -/
 def bounded (known : List Condition) (width : Nat) : Term → Bool
   | .const value => decide (value.val < 2 ^ width)
   | term => known.any fun
@@ -258,7 +257,8 @@ theorem step_iff {bindings : Bindings} {known : List Condition} {instruction : I
   case lessThan left right width name =>
     obtain ⟨leftTerm, leftFound, rightTerm, rightFound, ⟨leftBound, rightBound⟩, rfl⟩ := accepted
     simp [Instruction.Holds, resolve_reads reads leftFound, resolve_reads reads rightFound,
-      bounded_holds holds leftBound, bounded_holds holds rightBound, Term.value]
+      comparison_bounded (bounded_holds holds leftBound),
+      comparison_bounded (bounded_holds holds rightBound), Term.value]
   case add left right name =>
     obtain ⟨leftTerm, leftFound, rightTerm, rightFound, rfl⟩ := accepted
     simp [Instruction.Holds, resolve_reads reads leftFound, resolve_reads reads rightFound]

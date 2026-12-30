@@ -3,10 +3,11 @@ import Noctium.Compile.Resolve
 open Noctium Noctium.Helpers Noctium.Compile
 
 private def saver : Program := {
-  ledger := [{name := "saved", kind := .cell .native}]
+  ledger := [{name := "saved", kind := .cell .native}, {name := "marker", kind := .cell .native}]
   declarations := [{
     id := ⟨0, 0⟩, name := "save", parameters := [⟨"value", .native⟩]
-    body := [.writeCell "saved" .native (.ref "value"), .return none]}]
+    body := [.writeCell "saved" .native (.ref "value"),
+      .writeCell "marker" .native (.native 7), .return none]}]
   exports := [{name := "save", target := ⟨0, 0⟩, inputs := [
     {name := "value", ty := .native, visibility := .public}]}]}
 
@@ -49,7 +50,11 @@ private def refuses (source : Source) (text : String) : Bool :=
 
 private def rebuilt (entry : Entrypoint) : Bool :=
   entry.name == "put" && entry.circuit.name == entryCircuit.name &&
-    entry.circuit.inputs.map (·.name) == ["value"] && entry.effects.length == 1
+    entry.circuit.inputs.map (·.name) == ["value"] &&
+    match entry.effects with
+    | [.writeCell "saved" .native (.letE binder (.ref "value") (.ref used)),
+       .writeCell "marker" .native (.native 7)] => binder == used
+    | _ => false
 
 #guard match resolve structured with
   | .ok {contracts := #[(`Vault, contract)], circuits := #[{name := `Vault.put.circuit, circuit, ..}], ..} =>

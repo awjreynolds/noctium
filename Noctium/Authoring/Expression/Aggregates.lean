@@ -6,7 +6,7 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command Surface
 open Noctium.Helpers
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 
 private structure RecordShape where
   payload : Types.CompositeType
@@ -106,7 +106,7 @@ private def lowerDynamicElement (context : LowerContext) (site : Source) (value 
 private def lowerElement (context : LowerContext) (site source index : Source) :
     ExprM Lowered := do
   let value ← context.lower source none Bool.false
-  let `(nlexpr| $literal:num) := index | lowerDynamicElement context site value index
+  let some literal := index.numeral? | lowerDynamicElement context site value index
   let offset := literal.getNat
   match value.type with
   | .composite (.tuple _) => lowerProjection site value (.tupleIndex offset)
@@ -177,8 +177,8 @@ private def lowerCodec (context : LowerContext) (site : Source) (direction : Cod
     pure {result with
       generatedValidity := s!"checked wire decode {sourceText site}" :: result.generatedValidity}
 
-def lowerAggregate (context : LowerContext) (site : TSyntax `nlexpr) :
-    Aggregate (TSyntax `nlexpr) → ExprM Lowered
+def lowerAggregate (context : LowerContext) (site : Tree) :
+    Aggregate Tree → ExprM Lowered
   | .branch side codec value => lowerBranch context site side codec value
   | .either tag left right => lowerEither context site tag left right
   | .present value => lowerPresent context site value

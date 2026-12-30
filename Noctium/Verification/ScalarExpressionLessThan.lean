@@ -50,6 +50,8 @@ private theorem lessThan_step (hash : Hash) (inputs witness : NativeRelation.Ass
     (stateMeaning : LowerStateMeaning hash witness state)
     (leftMeaning : OperandMeaning hash inputs witness left leftTerm)
     (rightMeaning : OperandMeaning hash inputs witness right rightTerm)
+    (leftRange : ∀ value, interpret hash inputs leftTerm = some value → value.val < 2 ^ width)
+    (rightRange : ∀ value, interpret hash inputs rightTerm = some value → value.val < 2 ^ width)
     (leftScope : TextScope state.next left) (rightScope : TextScope state.next right)
     (budget : ((lessThan width left right).run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength) :
@@ -93,7 +95,8 @@ private theorem lessThan_step (hash : Hash) (inputs witness : NativeRelation.Ass
       (decode_lessThan_instruction width leftDecoded rightDecoded valid positive bounded)
       (lessThan_output_holds hash witness (freshName state.next) leftOperand rightOperand width
         (Operand.independent_of_scope state.next leftOperand leftNames)
-        (Operand.independent_of_scope state.next rightOperand rightNames))
+        (Operand.independent_of_scope state.next rightOperand rightNames)
+        (leftRange _ leftValue) (rightRange _ rightValue))
       names
     budget := counter
     aliasesPreserved := rfl
@@ -110,6 +113,18 @@ private theorem comparison_width {maximum : Nat} (admitted : maximum ≤ ScalarP
   · subst maximum
     decide
   · exact (ScalarRangeLowering.unsigned_width maximum isZero admitted).2.1
+
+private theorem represented_range {hash : Hash} {inputs : NativeRelation.Assignment}
+    {maximum limit value : Nat} {normalized : Native.Normalized}
+    (represents : Represents hash inputs (.uint maximum) normalized value)
+    (within : maximum ≤ limit) :
+    ∀ found, interpret hash inputs normalized.term = some found →
+      found.val < 2 ^ (limit.log2 + 1) := by
+  intro found same
+  have equal : some found = some (scalar value) := same.symm.trans represents.2.2
+  cases equal
+  exact Nat.lt_of_le_of_lt (Nat.le_trans (Nat.mod_le _ _)
+    (Nat.le_trans represents.1.2.2 within)) Nat.lt_log2_self
 
 theorem complete_ult {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n))
     (leftAdmitted : ScalarExpression left) (rightAdmitted : ScalarExpression right)
@@ -170,7 +185,9 @@ theorem complete_ult {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n)
     (OperandMeaning.of_frame hash inputs first.finalWitness second.finalWitness
       first.finalState.next first.text first.normalized.term first.operandMeaning
       first.textScope second.frame)
-    second.operandMeaning (TextScope.mono beforeSuffix first.textScope) second.textScope budget
+    second.operandMeaning (represented_range first.represents (Nat.le_max_left m n))
+    (represented_range second.represents (Nat.le_max_right m n))
+    (TextScope.mono beforeSuffix first.textScope) second.textScope budget
   let term : Native.Term :=
     .binary s!"less_than:{width}" first.normalized.term second.normalized.term
   let normalized : Native.Normalized := {

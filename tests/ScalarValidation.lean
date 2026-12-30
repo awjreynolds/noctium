@@ -97,8 +97,8 @@ private def rangeJson : Json := NativeRelationJson.encode rangeRelation
     .output [.reference "%value"]]})) with
   | .error e => e == "typed source range/Boolean requirement is absent from native constraints"
   | .ok _ => _root_.Bool.false
-/-- The LessThan native model is conditional. The actual producer fold proves
-both operand ranges before using its output to establish this tighter bound. -/
+/-- The producer fold proves the exact operand ranges, which the pinned VM tests,
+before it uses the comparison to establish this tighter bound. -/
 example (hash : Hash) (inputs witness : Assignment) (streams : InputStreams)
     (groups : List (List Scalar))
     (agreement : InputAgreement rangeExpected inputs witness)

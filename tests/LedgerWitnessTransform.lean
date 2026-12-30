@@ -44,7 +44,14 @@ private def countReadEqualities : List Statement → Nat
   | [] => 0
   | .branch _ yes no :: rest =>
       countReadEqualities yes + countReadEqualities no + countReadEqualities rest
-  | .assert (.eq (.ref _) (.ref _)) :: rest => 1 + countReadEqualities rest
+  | .readCell _ actual _ :: .bind provider _ (.disclose _ (.witnessCall ..)) ::
+      .assert (.eq (.ref lhs) (.ref rhs)) :: rest
+  | .readMap _ actual .. :: .bind provider _ (.disclose _ (.witnessCall ..)) ::
+      .assert (.eq (.ref lhs) (.ref rhs)) :: rest
+  | .readMember _ actual .. :: .bind provider _ (.disclose _ (.witnessCall ..)) ::
+      .assert (.eq (.ref lhs) (.ref rhs)) :: rest =>
+      if actual != provider && lhs == provider && rhs == actual then 1 + countReadEqualities rest
+      else 0
   | _ :: rest => countReadEqualities rest
 
 private def validLedgerSignatures (signatures : List WitnessSignature) : Bool :=

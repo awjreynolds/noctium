@@ -323,11 +323,6 @@ private theorem digest_good (value : Expr (.bytes 32)) :
     Good ctx env (Aligned.bytes32 value).fields [bytesAtom 32 value] :=
   cell_good rfl (by simp) (by ready)
 
-private theorem state_match {group : List Scalar} {storage : _root_.Bool} {items : List (State Scalar)}
-    (same : group = fields .native (.push storage (.array items)))
-    (shaped : ItemsShaped (Ready ctx env) items) : Match ctx env group (.push storage (.array items)) :=
-  plain same shaped
-
 macro "pairs" : tactic => `(tactic| repeat' first
   | exact Paired.nil
   | refine Paired.cons ?_ ?_
