@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "630043843833129d7211f787dde42ede2b61d6cc4abeee78f7a8a2bf1f60b960",
+    "docs/ROADMAP.md": "2c53a45af3746100721cec62ba2171604bdf44f7d9eda6f218fe2c3bc4a193e5",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -177,7 +177,7 @@
     "docs/guide/localnet.md": "fa224e72c896b2a0e89c9408a44fc134d80728f4dcb052796b3ae4052f081cd4",
     "docs/guide/owner.md": "1b63d80af70391e2895c5925a2eeedaf4aaa9565ef799c6d690b0534ab81d542",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "2bc13dfca68b3f1a9c2b3e8eeb5db963f81683e94226fed855ec07d5c30aa31d",
+    "docs/guide/proof.md": "b93b79efccc2f92813b6cac8aada0d774f0ebf54f625b42a15d40d02ea8f478a",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
     "docs/guide/testing.md": "b514e2b57450308476465f9ede036058756bab61a2eb6fb6243d1bd1564387d7",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
