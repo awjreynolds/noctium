@@ -126,5 +126,5 @@ class EmergencyStop(unittest.TestCase):
         self.expect(result, 1, 'circuit theorem: did not run')
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
