@@ -21,7 +21,9 @@ THEOREMS = ('circuit theorem', 'plan theorem')
 REPLAY, PLAN = 'replay-either-key.sh', 'check-either-key-plan.sh'
 PLAN_NAME = 'EitherKey.stop.impact.json'
 PLAN_THEOREM = 'EitherKeyPlan.file_is_the_plan_of_stop'
-PLAN_FAULTS = ('slot', 'code', 'missing', 'order', 'other')
+FIELDS = ('schemaVersion', 'contractName', 'entrypoint', 'nativeCircuitFile', 'target', 'targetProfile',
+          'stateLayout', 'state', 'constructor', 'circuit', 'fifteenth')
+PLAN_FAULTS = ('slot', 'code', 'missing', 'order', 'other', *(f'field {name}' for name in FIELDS))
 AXIOMS = {'propext', 'Classical.choice', 'Quot.sound'}
 
 
