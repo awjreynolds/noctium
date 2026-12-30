@@ -196,7 +196,8 @@ private def statementAdvice (code : String) : Option (String × Option String) :
     return ("A conditional block needs then and else.", some ("if " ++ ((code.drop 4).dropEnd 5).toString ++ " then { } else { }"))
   none
 
-private def divisionAdvice (a b : String) :=
+private def divisionAdvice (left right : String) : String :=
+  let (a, b) := if left.isEmpty || right.isEmpty then ("a", "b") else (left, right)
   s!"Noctium has no division or remainder operator. Supply q and r as inputs, check r < {b} and add(mul(q, {b}), r) == {a}, and require r == 0 for exact division."
 
 private def operatorTable (a b : String) : List (String × String × Option String) :=
@@ -257,6 +258,7 @@ private def operatorHelp (message line : String) (column : Nat) : Option (Nat ×
   let left := (line.take pos).trimAsciiEnd.toString
   let ops := ["===", "==", "!=", "//", ";", "[", "?"] ++ (operatorTable "" "").map Prod.fst
   let some op := ops.find? (fun op => right.startsWith op) | none
+  guard (!right.startsWith "/-")
   guard (message.startsWith "unexpected token" || ["!=", "--", "-", "msg.sender"].contains op)
   return (pos, ← operatorAdvice op left right message)
 

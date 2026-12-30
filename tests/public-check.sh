@@ -83,5 +83,5 @@ for name in position secret x y; do
 done
 grep -F 'a private index was in range' "$scratch/implicit"
 grep -F 'computed from it, not readable' "$scratch/implicit"
-test "$(grep -c 'assert next == cast' "$scratch/counter"" -eq 1
+test "$(grep -c 'assert next == cast' "$scratch/counter")" -eq 1
 echo 'Public owner, claim, vote, guarded event and wallet checks passed'
