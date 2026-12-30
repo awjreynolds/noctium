@@ -10,9 +10,10 @@ Add a statement to `nlstatement` in `Grammar` and lower the statement in `Statem
 | --- | --- |
 | [`Registry.lean`](Registry.lean) | Store circuit, witness, migration, control and module registrations. Imports the original dependencies. |
 | [`Grammar.lean`](Grammar.lean) | Define contract syntax, state forms, statements and command spellings. Imports Registry. |
+| [`Documentation.lean`](Documentation.lean) | Attach Lean doc comments to declarations and members for hover and entry reports. Imports Grammar. |
 | [`Expressions.lean`](Expressions.lean) | Check source types, tuples, interface values and circuit expressions. Imports Grammar. |
 | [`Paths.lean`](Paths.lean) | Check ledger payloads and lower tree, collection and Merkle paths. Imports Expressions. |
-| [`Circuits.lean`](Circuits.lean) | Check circuit disclosure, address traces and assertions and elaborate circuit declarations. Imports Expressions. |
+| [`Circuits.lean`](Circuits.lean) | Check circuit disclosure, address traces and assertions and elaborate circuit declarations. Imports Documentation and Expressions. |
 | [`Entry.lean`](Entry.lean) | Own EntryEffects, CoinBinding, entry scopes, guards and nominal path adapters. Imports Paths Circuits. |
 | [`MerkleLeaves.lean`](MerkleLeaves.lean) | Encode Merkle leaf values and lower typed tree writes. Imports Entry. |
 | [`Operations.lean`](Operations.lean) | Bind ledger reads and lower counters, lists, token mints and resets. Imports MerkleLeaves. |

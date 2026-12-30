@@ -1,3 +1,4 @@
+import Noctium.Frontend.Core.Documentation
 import Noctium.Frontend.Core.Expressions
 
 namespace Noctium
@@ -265,9 +266,10 @@ def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : CommandElab
 
 end Frontend.Core.Internal
 
-@[command_elab circuitCommand] def elabCircuit : CommandElab := fun stx => elaborateDeclaration stx do
-  match stx with
-  | `(noctium_circuit $name:ident where $stmts:nlcstmt* end) =>
+@[command_elab circuitCommand, command_elab documentedCircuit] def elabCircuit : CommandElab := fun source => do
+  let (stx, doc?) ← readDocumentation source
+  elaborateDeclaration stx <| match stx with
+  | `(noctium_circuit $name:ident where $stmts:nlcstmt* end) => do
     let sourceNames := syntaxIdentifiers stx
     let mut env : Bindings := []
     let mut nominalEnv : CircuitNominalEnv := []
@@ -467,7 +469,7 @@ end Frontend.Core.Internal
     let fullName := (← getCurrNamespace) ++ name.getId
     let predicates := constraints.map Prod.fst
     let located ← elaborateSourceChecks name.getId constraints
-    elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := [$predicates,*], span := $span }))
+    elabCommand (← `($[$doc?:docComment]? def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := [$predicates,*], span := $span }))
     unsafe checkGeneratedCircuit fullName
     registerAssertions fullName none (← sourceAssertions stx)
     modifyEnv fun e => circuitRegistry.addEntry e {

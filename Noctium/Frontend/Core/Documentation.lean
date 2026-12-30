@@ -1,0 +1,66 @@
+import Noctium.Frontend.Core.Grammar
+
+namespace Noctium
+open Lean Elab Command
+open scoped Noctium
+
+scoped syntax (name := documentedCircuit) docComment "noctium_circuit" ident "where" nlcstmt* "end" : command
+scoped syntax (name := documentedContract) docComment "noctium_contract" ident "where" nlstate* nlentry* "end" : command
+scoped syntax (name := documentedInput) docComment (nlcstmt)? : nlcstmt
+scoped syntax (name := documentedState) atomic(docComment nlstate) : nlstate
+scoped syntax (name := documentedParameter) docComment (nlconstructorparam)? : nlconstructorparam
+scoped syntax (name := documentedInit) docComment (nlconstructorinit)? : nlconstructorinit
+scoped syntax (name := documentedEntry) docComment (nlentry)? : nlentry
+scoped syntax (name := documentedStatement) docComment (nlstatement)? : nlstatement
+
+initialize entryDocumentation : SimplePersistentEnvExtension
+    (Name × String × String) (Array (Name × String × String)) ←
+  registerSimplePersistentEnvExtension {
+    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
+    addEntryFn := Array.push
+  }
+
+namespace Frontend.Core.Internal
+
+private def memberSite (kind : Name) (item : Syntax) : Option Syntax := do
+  if kind == ``documentedParameter then
+    guard item[0].isIdent
+    return item[0]
+  if kind == ``documentedStatement then
+    let effect := item[0]
+    guard (effect[0].isToken "assert")
+    return effect[0]
+  let first := item[0].getAtomVal
+  if first == "assert" || first == "constructor" then return item[0]
+  if first == "sealed" && ["cell", "map", "tree"].contains item[1].getAtomVal then return item[2]
+  guard (["cell", "map", "tree", "merkleTree", "historicMerkleTree", "entry",
+    "private", "public", "output"].contains first)
+  return item[1]
+
+private partial def documentMembers (owner : Name) (stx : Syntax) : CommandElabM Syntax := do
+  if [``documentedInput, ``documentedState, ``documentedParameter, ``documentedInit,
+      ``documentedEntry, ``documentedStatement].contains stx.getKind then
+    let item := if stx.isOfKind ``documentedState then stx[1] else stx[1][0]
+    let some site := memberSite stx.getKind item
+      | throwErrorAt stx[0] "Put one /-- ... -/ directly before a contract, circuit, cell, map, tree, constructor, entry, input, output or assert."
+    let text := (← getDocStringText ⟨stx[0]⟩).trimAscii.toString
+    pushInfoLeaf <| .ofDelabTermInfo {
+      elaborator := decl_name%, stx := site, lctx := {}, expectedType? := none,
+      expr := mkSort .zero, mkDocString? := some fun _ => pure text }
+    if stx.isOfKind ``documentedEntry then
+      modifyEnv fun env => entryDocumentation.addEntry env (owner, site.getId.toString, text)
+    return ← documentMembers owner item
+  match stx with
+  | .node info kind args => return .node info kind (← args.mapM (documentMembers owner))
+  | _ => return stx
+
+def readDocumentation (source : Syntax) : CommandElabM (Syntax × Option (TSyntax `Lean.Parser.Command.docComment)) := do
+  if (source.find? (·.isOfKind ``Lean.Parser.Command.docComment)).isNone then return (source, none)
+  let top := source.isOfKind ``documentedCircuit || source.isOfKind ``documentedContract
+  let kind := if source.isOfKind ``documentedCircuit then ``circuitCommand else ``contractCommand
+  let bare := if top then Syntax.node .none kind (source.getArgs.extract 1 source.getNumArgs) else source
+  let owner := (← getCurrNamespace) ++ bare[1].getId
+  return (← documentMembers owner bare, if top then some ⟨source[0]⟩ else none)
+
+end Frontend.Core.Internal
+end Noctium
