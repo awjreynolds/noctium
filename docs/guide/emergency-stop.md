@@ -94,7 +94,7 @@ Without `--kernel` it leaves out the two theorems about the compiled files. The 
 | `public-read leak refusal` | A version that reads one more cell for code A shows which code was used. |
 | `exact circuit` | The compiler wrote the exact file that the claim names. |
 | `circuit theorem` | The rules hold for that file, in our model. |
-| `plan comparison` | Each byte of the ledger plan file is the one that the compiler writes for this contract. |
+| `plan comparison` | Each byte of the ledger plan file is the one that the compiler writes for this contract. The file is the one that ran on the local network. |
 | `plan theorem` | The plan file holds the instructions of the typed `stop`, and five changed files are refused. |
 
 | You see | It means |
