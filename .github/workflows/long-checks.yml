@@ -20,7 +20,7 @@ permissions:
 cache-mode: none
 
 concurrency:
-  group: long-checks
+  group: ${{ contains(fromJSON('["random-contracts", "planted-faults", "lean-files"]'), inputs.suite) && 'long-checks' || 'long-checks-small' }}
   cancel-in-progress: false
   queue: max
 
