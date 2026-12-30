@@ -138,6 +138,41 @@ class WholeCalls(unittest.TestCase):
                 run(*rows)
 
 
+class EmergencyStop(unittest.TestCase):
+    OPERATION = "EitherKey.stop"
+
+    def run_with(self, name, changes):
+        case = CASES[(self.OPERATION, name)]
+        circuit, _ = ev.load_operation(self.OPERATION, HASHES)
+        public = [changes.get(place, value) for place, value in enumerate(case["public"])]
+        impacts, _ = ev.circuit_run(circuit, public, case["private"])
+        return ev.ledger_run(impacts, ev.state_from(None, case["stateBefore"]))
+
+    def test_the_circuit_is_the_one_of_the_accepted_claim(self):
+        claim = (ev.ROOT / "examples/EitherKey/CLAIM.md").read_text()
+        self.assertIn(f"SHA-256 {RECORD['stopCircuitSha256']}, for Ledger", claim)
+
+    def test_both_codes_publish_the_same(self):
+        first, second = (ev.assess(CASES[(self.OPERATION, name)], HASHES) for name in ("A", "B"))
+        self.assertTrue(first["accepted"])
+        self.assertEqual(first, second)
+
+    def test_half_a_fingerprint_is_not_enough(self):
+        for name in ("A", "B"):
+            public = CASES[(self.OPERATION, name)]["public"]
+            for limb in range(4):
+                own = limb // 2 == (name == "B")
+                words = "circuit 151: assertion failed" if own else "ledger .*: ledger read mismatch"
+                with self.subTest(name=name, limb=limb), self.assertRaisesRegex(ev.Refusal, words):
+                    self.run_with(name, {limb: public[limb] ^ 1})
+
+    def test_a_public_value_out_of_range_is_refused(self):
+        for place, value, row in ((0, 1 << 8, 66), (1, 1 << 248, 68), (2, 1 << 8, 70),
+                                  (3, 1 << 248, 72), (4, 2, 74)):
+            with self.subTest(place=place), self.assertRaisesRegex(ev.Refusal, f"circuit {row}:"):
+                self.run_with("A", {place: value})
+
+
 class ReleaseWithTwoCodes(unittest.TestCase):
     """The contract is not proved and no claim about it is accepted."""
 
