@@ -9,7 +9,7 @@ With --all, compile every file there except the exercise solutions. Both leave o
 in PREPARED: only a script or a workflow step can prepare what those read or import, so each
 names its job and script. The check fails when the job no longer runs that script, or the
 script no longer names the file. Both also build every module in Noctium/, since the library
-target builds only those it imports.
+target builds only those it imports. With --library, build those modules and stop.
 
 Files in LOCAL run in the local evidence steps. Of the workflows only long-checks.yml may run them,
 which a person starts by hand.
@@ -391,6 +391,12 @@ def imported_modules(sources: set[str]) -> list[str]:
     return sorted(name for name in found if name.split(".")[0] == "Noctium")
 
 
+def build_library(modules: list[str]) -> None:
+    """Build these modules and the compiled library, and refuse a warning."""
+    build = ["lake", "build", "--wfail", "--log-level=warning", "Noctium:shared", *modules]
+    subprocess.run(build, check=True)
+
+
 def lean_command(scratch: Path, modules: list[str] | None = None) -> list[str]:
     """Build these modules and load the compiled compiler.
 
@@ -398,8 +404,7 @@ def lean_command(scratch: Path, modules: list[str] | None = None) -> list[str]:
     """
     if modules is None:
         modules = library_modules(repository_files(ROOT))
-    build = ["lake", "build", "--wfail", "--log-level=warning", "Noctium:shared", *modules]
-    subprocess.run(build, check=True)
+    build_library(modules)
 
     def lake(*args: str) -> str:
         return subprocess.run(["lake", *args], capture_output=True, text=True, check=True).stdout
@@ -582,6 +587,7 @@ def main() -> int:
     parser.add_argument("files", nargs="*", help="check only these files and what they import")
     parser.add_argument("--jobs", type=int, default=4, help="files to compile at once")
     parser.add_argument("--all", action="store_true", help="include files that scripts run")
+    parser.add_argument("--library", action="store_true", help="build every library module and stop")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
     parser.add_argument("--part", metavar="P/N", help="check only part P of N parts")
     parser.add_argument("--record", type=Path, help="write the result of each file of a part")
@@ -594,6 +600,9 @@ def main() -> int:
         parser.error(f"no part {args.part}")
     os.chdir(ROOT)
     files = repository_files(ROOT)
+    if args.library:
+        build_library(library_modules(files))
+        return 0
     lean = {name for name in files if name.endswith(".lean")}
     graph = imports(ROOT, lean, named_imports if args.join else read_imports)
     expected = preflight(ROOT, graph)

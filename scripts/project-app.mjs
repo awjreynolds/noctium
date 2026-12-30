@@ -35,8 +35,7 @@ export function projectHost(project, approve, session = openProject({ project, c
     if (binding.profile !== profile) throw Error("Rebuild for the local project profile.")
     if (request.action === "deploy") {
       return inScratch(async work => {
-        const compiled = await compile(project, work)
-        sameSource(source, digest(compiled.source))
+        const compiled = await compile(project, work, copied => sameSource(source, digest(copied)))
         if (compiled.name !== binding.contract || !compiled.sizes.has(binding.entrypoint))
           throw Error("Rebuild the generated client for this contract and operation.")
         const bundles = assemble(work, compiled)

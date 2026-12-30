@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "f360aec8f28c8d6203303dc29bcf7614b5e66e5f20f3f3c8765b2fc76233051c",
+    "docs/ROADMAP.md": "c5975d99af86b4db6c52aa04aaa0cc6553148ab5dc8e06dce5bf48cf97de4cb9",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -171,7 +171,7 @@
     "docs/guide/calls.md": "5bec99a484a4bfad6dc30a3c4d668d40200889b2ea0098ca3762c802f51724d2",
     "docs/guide/cheat-sheet.md": "3d47919e5d5b0df3c685d19a915c97aa25d636230032da121e368c960d7a6e7f",
     "docs/guide/checks.md": "2e13aed3db77ab6fa0acf2488b38c523abe84bf5282630e48ebb43246ffb87fb",
-    "docs/guide/first.md": "ebf33a089018689a7d5fa1defc68d4c1cadf25d94dcd964f3ccc02d1265e5440",
+    "docs/guide/first.md": "608739258cd10db058e83d1a542ae7ebd107731edc486ac822952a630ec16364",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "268ad0f0d040dc1d0d3d08d0dc73d1a40862f4d250dd803f8a9409e428c18c6b",
@@ -7201,10 +7201,10 @@
       "digest": "fa65f2bd4656e301d5f18ab6f40786b040998329814be6bd1e2f18ca857249f2"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Documentation.lean@b1fa7bf2b6d5",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Documentation.lean@f4a8bb465dda",
       "step": "R6-core",
       "reason": "Contract documentation changes syntax and editor information. Recheck the front end and its imports.",
-      "digest": "b1fa7bf2b6d530815304ed14c88ee1e53620ef4d325ec14c2d5fbff739468913"
+      "digest": "f4a8bb465ddafef5235bdce4b660c794d6da968ab7bda5f181dff478c1a0e62b"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Effects.lean@ddb5dacdb57d",

@@ -6,11 +6,14 @@ The files are the test files of the repository without those that a pull request
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
 that fails here and not there is a fault of this change. A file that ends at the limit runs again alone first. The rest is named as RED BEFORE. When a file lacks
 its build on both sides, a test that the base does not have is NOT JUDGED, and so is a new file that a workflow job
-runs by name. A file that builds the whole
+runs by name. A file that ends at the limit while it waits for
+a build, and that a workflow job runs by name, is NOT JUDGED and does not run again. A file that builds the whole
 library itself is NOT RUN, because the limit is too short for that.
 
 After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
 be red, with the reason. The list can only shrink: a file that is green must leave it, and a new entry is refused.
+A red file that lacks a build, a proving parameter or a commit of the history is NOT PREPARED, also when it is on
+the list: its result says nothing about the code, and the run is not green.
 An entry names the evidence step that it waits for. Once that step is no longer open, the entry excuses nothing.
 """
 import argparse
@@ -46,12 +49,21 @@ KNOWN = "tests/known-red-tests.json"
 OPEN = "docs/compatibility/pending-evidence.json"
 UNFINISHED = "not finished in time"
 NO_JOB = "no job runs it"
+ELSEWHERE = "runs it, not on a pull request"
 SLOWEST = 10
 REMOVALS = 20
 PAUSE = 0.5
 BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
 UNBUILT = re.compile(r"/\.lake/build/\S+\W+of module \S+ does not exist|No such file or directory: \S*/\.lake/build/|"
-                     r"Cannot find module '\S*/build/|build the compiler with `lake build` first")
+                     r"unknown module prefix 'Noctium'|Cannot find module '\S*/build/|build the compiler with `lake build` first")
+
+BUILDING = re.compile(r"\[\d+/\d+\] (?:Built|Building|Running) Noctium\b")
+UNPREPARED = re.compile(rf"(?:{UNBUILT.pattern}|No such file or directory: \S*/target/(?:debug|release)/|"
+                        r"spawn(?:Sync)? \S*/(?:\.lake/build|target/(?:debug|release))/\S+ ENOENT|"
+                        r"ENOENT: no such file or directory, \w+ '\S*/(?:\.lake/build|target/(?:debug|release))/|"
+                        r"missing \S+ \(\d+ bytes\), run curl)[^\s'\")]*")
+ASKED = re.compile(r"Command '?\['git', (.*)\]'? returned non-zero exit status 128|^fatal: (.*)$", re.MULTILINE)
+COMMIT_ID = re.compile(r"\b[0-9a-f]{40}\b")
 
 
 def chosen(root=ROOT):
@@ -74,7 +86,7 @@ def other_jobs(root, name):
     """Name the workflow jobs that run a file, for a file that this program cannot judge."""
     jobs = {job for job, text in LISTER["SUITES"]["workflow_steps"](root)
             if any(fnmatch(name, pattern) for pattern in LISTER["named_patterns"]([("", text)]))}
-    return f"{', '.join(sorted(jobs))} runs it" if jobs else NO_JOB
+    return f"{', '.join(sorted(jobs))} {ELSEWHERE}" if jobs else NO_JOB
 
 
 def program(root, name):
@@ -183,10 +195,17 @@ def each(root, names):
     return {name: outcome for name, (outcome, _) in found.items()}
 
 
+def stopped_builds(root, found):
+    """Return each file that ended at the limit while it waited for a build, with the job that has the build."""
+    return {name: job for name, (failed, output) in found.items() if UNFINISHED in failed
+            and (BUILDING.search(output) or UNBUILT.search(output)) and (job := other_jobs(root, name)) != NO_JOB}
+
+
 def each_again_alone(root, names):
-    """Run the files side by side, and one that ended at the limit once more with nothing beside it."""
+    """Run the files side by side, and one that ended at the limit once more alone, unless it waited for a build."""
     found = each(root, names)
-    for name in [name for name, (failed, _) in found.items() if UNFINISHED in failed]:
+    waiting = stopped_builds(root, found)
+    for name in [name for name, (failed, _) in found.items() if UNFINISHED in failed and name not in waiting]:
         print(f"{name} ended at the limit and runs again alone")
         found |= each(root, [name])
     return found
@@ -237,7 +256,8 @@ def run(root, names, base):
     print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in left_out.items()), end="")
     names = [name for name in names if name not in left_out]
     here = each_again_alone(root, names)
-    red = [name for name, (failed, _) in here.items() if failed]
+    waited = stopped_builds(root, here)
+    red = [name for name, (failed, _) in here.items() if failed and name not in waited]
     there = on_base(root, base, red) if base and red else {}
     broken = {name: new_failures(here[name][0], there.get(name, (set(), ""))[0]) for name in red}
     unbuilt = {name for name, (_, output) in there.items() if UNBUILT.search(output) and UNBUILT.search(here[name][1])}
@@ -246,7 +266,9 @@ def run(root, names, base):
     added = {name: other_jobs(root, name) for name in red if base and name not in there and UNBUILT.search(here[name][1])}
     broken |= {name: set() for name, job in added.items() if job != NO_JOB}
     for name in names:
-        if name in added:
+        if name in waited:
+            print(f"NOT JUDGED {name}: it ended at the limit while it waited for a build, {waited[name]}")
+        elif name in added:
             print(f"{'NOT JUDGED' if not broken[name] else 'NO JOB'} {name}: the file is new and needs a build, {added[name]}")
         elif name not in red:
             print(f"PASS {name}")
@@ -262,7 +284,7 @@ def run(root, names, base):
             print(f"FAIL {name}", *sorted(tests), sep="\n  ")
             print(here[name][1][-4000:])
     new = [name for name, tests in broken.items() if tests]
-    print(f"{len(names)} files: {len(names) - len(red)} passed, {len(red) - len(new)} red before or not judged, {len(new)} broken here")
+    print(f"{len(names)} files: {len(names) - len(red) - len(waited)} passed, {len(red) + len(waited) - len(new)} red before or not judged, {len(new)} broken here")
     return not new
 
 
@@ -282,6 +304,20 @@ def excused(root):
             if name not in closed}, closed
 
 
+def git(root, *arguments):
+    return subprocess.run(["git", *arguments], cwd=root, capture_output=True, text=True, check=False)
+
+
+def unprepared(root, output):
+    """Name what the machine lacks for a red file: a build, a parameter, or a commit that a shallow clone left out."""
+    lacks = {" ".join(found[0].split()) for found in UNPREPARED.finditer(output)}
+    if git(root, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        asked = {commit for words in ASKED.findall(output) for commit in COMMIT_ID.findall(" ".join(words))}
+        lacks |= {f"commit {commit} is not in this shallow clone" for commit in asked
+                  if git(root, "cat-file", "-e", f"{commit}^{{commit}}").returncode}
+    return sorted(lacks)
+
+
 def run_built(root, names, known, closed=frozenset()):
     """Run every file after a build. Only a file of the list may be red, and only while it is red."""
     prepare(root)
@@ -289,8 +325,12 @@ def run_built(root, names, known, closed=frozenset()):
     print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in programs.items()), end="")
     here = each(root, [name for name in names if name not in programs])
     wrong = [f"FAIL {name}: it is in {KNOWN} and no test file of this run" for name in sorted(known.keys() - here.keys())]
+    lacking = {name: lacks for name, (failed, output) in here.items() if failed and (lacks := unprepared(root, output))}
     for name, (failed, output) in here.items():
-        if failed and name in known:
+        if name in lacking:
+            wrong.append("\n  ".join([f"NOT PREPARED {name}: the preparation is not complete", *lacking[name]])
+                         + f"\n{output[-4000:]}")
+        elif failed and name in known:
             print(f"KNOWN RED {name}: {known[name]}")
         elif name in closed:
             wrong.append(f"FAIL {name}: its step is closed. " + ("Repair it" if failed else f"Take it off {KNOWN}"))
@@ -300,7 +340,8 @@ def run_built(root, names, known, closed=frozenset()):
             wrong.append(f"FAIL {name}: it is green. Take it off {KNOWN}")
         else:
             print(f"PASS {name}")
-    print(*wrong, f"{len(here)} files, {len(known)} known red, {len(wrong)} wrong", sep="\n")
+    print(*wrong, f"{len(here)} files, {len(known)} known red, {len(wrong) - len(lacking)} wrong, "
+          f"{len(lacking)} not prepared", sep="\n")
     return not wrong
 
 

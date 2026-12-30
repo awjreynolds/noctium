@@ -66,6 +66,19 @@ noctium_contract Receipts where
   end
 end
 """
+STATES = [
+    "counter extra", "sealed counter extra", "set extra : Native", "sealed set extra : Native",
+    "set extra : struct Key { active : Bool }", "sealed set extra : struct Key { active : Bool }",
+    "list extra : Native", "sealed list extra : Native", "list extra : struct Key { active : Bool }",
+    "numberedSet extra : Native", "merkleTree extra : 2", "historicMerkleTree extra : 2",
+    "sealed map extra : Native => Native", "sealed tree extra : Native => Native => Native",
+    "map extra : Vector(2, Native) => struct Key { active : Bool }", "tree extra : Native => Counter",
+    "tree extra : Native => Set Native", "tree extra : Native => List Native",
+    "tree extra : Native => MerkleTree 2",
+]
+STATE_SOURCE = SOURCE.replace("  /-- Owner. -/\n", "".join(
+    f"  /-- Extra {i}. -/\n  {state.replace('extra', f'extra{i}').replace('Key', f'Key{i}')}\n"
+    for i, state in enumerate(STATES)) + "  /-- Owner. -/\n")
 EXAMPLE = ROOT / "examples/DoubleBooking"
 GUIDE = ROOT / "docs/guide/first.md"
 THEOREMS = """
@@ -96,13 +109,13 @@ class Documentation(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
-    def test_hover_at_each_subject(self):
-        self.contract.write_text(SOURCE)
-        lines = SOURCE.splitlines()
+    def check_hover(self, source, subjects):
+        self.contract.write_text(source)
+        lines = source.splitlines()
         places = [i + 1 for i, line in enumerate(lines) if "/--" in line]
         with LanguageServer() as server:
             self.assertEqual(server.diagnostics(self.contract), [])
-            for line, (word, sentence) in zip(places, SUBJECTS, strict=True):
+            for line, (word, sentence) in zip(places, subjects, strict=True):
                 with self.subTest(subject=sentence):
                     position = {"line": line, "character": lines[line].index(word) + 1}
                     server.send(id=line, method="textDocument/hover", params={
@@ -113,6 +126,22 @@ class Documentation(unittest.TestCase):
                             break
                     self.assertTrue(reply.get("result"), reply)
                     self.assertEqual(reply["result"]["contents"]["value"].strip().splitlines()[-1], sentence + ".")
+
+    def test_hover_at_each_subject(self):
+        self.check_hover(SOURCE, SUBJECTS)
+
+    def test_hover_at_each_state_form(self):
+        extra = [(f"extra{i}", f"Extra {i}") for i in range(len(STATES))]
+        self.check_hover(STATE_SOURCE, SUBJECTS[:7] + extra + SUBJECTS[7:])
+
+    def test_every_state_keyword_is_tried(self):
+        grammar = (ROOT / "Noctium/Frontend/Core/Grammar.lean").read_text().replace("\n  ", " ")
+        forms = re.findall(r'^scoped syntax (?:\([^)]*\)\s+)*((?:"\w+"|ident)(?: (?:"\w+"|ident))?) nlDeclName.* : nlstate$',
+                           grammar, re.M)
+        declared = {form.replace('"', "").replace("ident", "list") for form in forms}
+        self.assertIn("sealed list", declared)
+        tried = {state.split(" extra")[0] for state in STATES} | {"cell", "sealed cell"}
+        self.assertEqual(declared - tried, set())
 
     def check_misplaced(self, text):
         self.contract.write_text(text)
@@ -127,11 +156,24 @@ class Documentation(unittest.TestCase):
     def test_misplaced(self):
         marker = "/-- Misplaced. -/"
         for target in ["initialize count", "write count", "end\n\n/-- Contract", "beneficiary :",
-                       "noctium_contract", "cell count"]:
+                       "noctium_contract", "cell count",
+                       "set extra : Native", "sealed list extra : Native"]:
             with self.subTest(target=target):
-                self.assertIn(target, SOURCE)
-                self.check_misplaced(SOURCE.replace(target, marker + "\n    " + target, 1))
+                extra = f"  /-- Extra. -/\n  {target}\n" if "extra" in target else ""
+                source = SOURCE.replace("  /-- Count. -/", extra + "  /-- Count. -/")
+                self.assertIn(target, source)
+                self.check_misplaced(source.replace(target, marker + "\n    " + target, 1))
         self.check_misplaced(SOURCE + marker + "\n")
+
+    def test_comment_inside_a_state(self):
+        for state in ["sealed /-- x -/ counter extra", "sealed /-- x -/ list extra : Native",
+                      "set extra : /-- x -/ Native", "set extra : struct Key { /-- x -/ active : Bool }"]:
+            with self.subTest(state=state):
+                text = SOURCE.replace("/-- Count. -/", state)
+                self.contract.write_text(text)
+                log = self.command("check", self.contract, status=1)
+                lines = text.split("/-- x")[0].split("\n")
+                self.assertIn(f"{self.contract}:{len(lines)}:{len(lines[-1].rstrip())}: error: unexpected token '/--'", log)
 
     def test_comment_before_name(self):
         for declaration in ["noctium_circuit submitInputs", "noctium_contract Receipts",
@@ -141,10 +183,7 @@ class Documentation(unittest.TestCase):
                 self.assertIn(declaration, SOURCE)
                 keyword, name = declaration.rsplit(" ", 1)
                 self.check_misplaced(SOURCE.replace(declaration, f"{keyword} /-- Misplaced. -/ {name}", 1))
-        for state in ["merkleTree extra : 2", "historicMerkleTree extra : 2", "counter extra",
-                      "sealed counter extra", "set extra : Native", "sealed set extra : Native",
-                      "list extra : Native", "sealed list extra : Native", "numberedSet extra : Native",
-                      "sealed map extra : Native => Native", "sealed tree extra : Native => Native => Native"]:
+        for state in {state.split(" extra")[0]: state for state in reversed(STATES)}.values():
             with self.subTest(state=state):
                 misplaced = state.replace("extra", "/-- Misplaced. -/ extra")
                 self.check_misplaced(SOURCE.replace("/-- Count. -/", misplaced))
@@ -203,7 +242,7 @@ class Documentation(unittest.TestCase):
         return files, proofs
 
     def test_compiled_files_and_theorems(self):
-        for contract, first, source in [("Receipts", "submit", SOURCE),
+        for contract, first, source in [("Receipts", "submit", STATE_SOURCE),
                                         ("DoubleBooking", "bookAlice", (EXAMPLE / "Contract.lean").read_text())]:
             with self.subTest(contract=contract):
                 proofs = THEOREMS.replace("CONTRACT", contract).replace("FIRST", first)

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { delimiter, dirname, join, resolve } from "node:path"
 import { lean, library, runnerPath, scratch } from "./project-host.ts"
-import { assemble, client, compile, profile, snapshotContract, write } from "./project-build.ts"
+import { assemble, client, compile, profile, write } from "./project-build.ts"
 import { disposable, preflight } from "./project-node.mjs"
 import { parseReplay, sequenceConfig, summary } from "./project-receipts.mjs"
 
@@ -26,15 +26,16 @@ export function recordSequence(project: string, snapshot: string, work: string, 
 }
 
 async function deploy(project: string, work: string, save: boolean, testName?: string) {
-  const source = snapshotContract(project, work)
-  const selected = testName === undefined ? undefined : recordSequence(project, dirname(source), work, testName)
-  const compiled = await compile(project, work, source)
+  let selected: ReturnType<typeof recordSequence> | undefined
+  const compiled = await compile(project, work, source => {
+    if (testName !== undefined) selected = recordSequence(project, dirname(source), work, testName)
+  })
   const { pins, artifacts, name, operations, sizes, params } = compiled
   if (save && ![name, ...operations.map(op => op.entry.name)].every(part => /^[A-Za-z_][A-Za-z0-9_]*$/.test(part)))
     throw Error("expected a simple project contract name")
   const port = await preflight(work, pins)
   execFileSync(runnerPath, ["check-replay", artifacts], { stdio: "inherit" })
-  const rows = selected ?? recordSequence(project, dirname(source), work)
+  const rows = selected ?? recordSequence(project, dirname(compiled.source), work)
   const calls = rows.filter(row => !("deployed" in row))
   const config = sequenceConfig(calls, name)
   const inputRows = JSON.stringify(rows.map(({ message, ...row }) => row))
