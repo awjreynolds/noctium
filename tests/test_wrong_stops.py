@@ -147,5 +147,5 @@ def altered(record):
             yield place, how, changed
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
