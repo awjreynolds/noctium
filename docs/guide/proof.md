@@ -113,7 +113,7 @@ A rule that says "allowed exactly when" needs the other direction too: that a ca
 
 A rule about the calls says nothing about the start. If a constructor stores another owner than the one it was given, every rule about later calls can still hold. So state the first state too. Here the constructor takes an owner hash and stores it. The whole theorem with its proof is `kept` in [the tested file](../../tests/FirstState.lean).
 
-```text
+```lean first state
 theorem kept : FirstState KeptOwner fun (ownerHash : List Nat) => {
     allowed := ownerHash.length = 32 ∧ ∀ byte ∈ ownerHash, byte < 256
     ledger := {cells := [("owner", .bytes 32 ownerHash)]} } := by

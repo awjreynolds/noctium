@@ -53,12 +53,10 @@ class Names(unittest.TestCase):
                 "noctium_contract Last where\n  constructor() where initialize a := 0 end\nend\n")
         self.assertEqual(constructed(text), ["A.B.Odd", "Last"])
 
-    def test_the_page_shows_the_tested_statement(self):
-        page = (ROOT / "docs/guide/proof.md").read_text()
-        shown = page.split("```text\ntheorem kept", 1)[1].split("\n```", 1)[0]
-        self.assertIn("theorem kept" + shown + "\n", (ROOT / "tests/FirstState.lean").read_text())
+    def test_the_page_names_the_examples_without_a_proof(self):
         for name in ("CheckIn", "DoubleBooking", "SharedPrice"):
             self.assertEqual(CHECK["WITHOUT"][name], CHECK["NO_PROOF"])
+            self.assertIn(name, (ROOT / "docs/guide/proof.md").read_text())
 
     def test_a_project_is_read_apart_from_the_rest(self):
         found = {"examples/P/Contract.lean": ["P"], "examples/Q/Contract.lean": ["Q"]}
