@@ -1,5 +1,6 @@
 import Noctium.PublicView
 import Noctium.Compiler
+import Noctium.Testing.Wallet
 import Noctium.Verification
 
 namespace Noctium
@@ -45,15 +46,18 @@ run_cmd do
 private def entriesOf [Inhabited σ] (ext : SimplePersistentEnvExtension α σ) (env : Environment) : Array α :=
   (Array.range env.header.moduleNames.size).flatMap fun index => ext.getModuleEntries env index
 
-private unsafe def namedRules (env : Environment) (decl : Name) (circuit : Circuit) : CoreM (List Json) := do
-  let rules : List RuleLocation ← match (entriesOf witnessRegistry env).find? (·.declaration == decl) with
-    | none => pure ((((entriesOf ruleSites env).find? (·.1 == decl)).map Prod.snd).getD [])
-    | some info => do
-      let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
-      let .ok compiled := Witness.compile program info.exportName circuit.name info.outputName
-        | throwError "unsupported witness: {circuit.name}"
-      pure (compiled.rules.map fun (i, message, span) => (i, message, span.file, span.line, span.column))
-  return rules.map fun (_, _, file, line, column) => location ⟨file, line, column⟩
+private unsafe def namedRules (env : Environment) (decl : Name) (rows : List Json) : CoreM (List Json) := do
+  let some info := (entriesOf witnessRegistry env).find? (·.declaration == decl)
+    | let sites := (((entriesOf ruleSites env).find? (·.1 == decl)).map Prod.snd).getD []
+      return sites.map fun (_, _, file, line, column) => location ⟨file, line, column⟩
+  let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
+  let steps := (Testing.Wallet.schedule program info.exportName).toOption.getD []
+  let messages := steps.filterMap fun
+    | .check _ message => some message
+    | .request .. => none
+  return rows.filterMap fun row => do
+    guard (messages.contains (← (row.getObjValAs? String "message").toOption))
+    (row.getObjVal? "span").toOption
 
 private unsafe def entrySites (env : Environment) (name : Name) (ep : Entrypoint) : CoreM Json := do
   let own := moduleCircuitDeclName name ep.circuit.name
@@ -70,7 +74,7 @@ private unsafe def entrySites (env : Environment) (name : Name) (ep : Entrypoint
     match effect with
     | .require .. | .requireAbsent .. => some (location (ep.effectSpans[i]?.getD ep.span))
     | _ => none
-  return Json.mkObj [("circuit", toJson circuit), ("named", toJson (← namedRules env decl ep.circuit)), ("entry", toJson (messages name (some ep.name))),
+  return Json.mkObj [("circuit", toJson circuit), ("named", toJson (← namedRules env decl circuit)), ("entry", toJson (messages name (some ep.name))),
     ("guards", toJson guards), ("declaration", location ep.circuit.span), ("operation", location ep.span)]
 
 private structure Facts where
