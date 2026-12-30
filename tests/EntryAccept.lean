@@ -144,6 +144,24 @@ example (field : ctx.modulus = Field.modulus)
     ∃ result, conditionalMap.run ctx [("wish", .bool true)] state = .ok result := by
   accept_entry
 
+def guardedByMember := gate [.readMember "rows" "seen" .bool .bool (.ref "wish"),
+  .readMap "rows" "row" .bool .bool (.ref "wish"),
+  .require (.boolOr (.ref "row") (.ref "wish"))]
+  [none, some (.ref "seen"), none]
+
+example {rows : List (Value × Value)} (field : ctx.modulus = Field.modulus)
+    (stored : state.maps.lookup "rows" = some rows) (typed : TypedRows ctx .bool .bool rows)
+    (found : rows.lookup (.bool true) = some (.bool true))
+    (known : (rows.lookup (Value.pack .bool true)).isSome = true) :
+    ∃ result, guardedByMember.run ctx [("wish", .bool true)] state = .ok result := by
+  accept_entry
+
+example {rows : List (Value × Value)} (field : ctx.modulus = Field.modulus)
+    (stored : state.maps.lookup "rows" = some rows) (typed : TypedRows ctx .bool .bool rows)
+    (unknown : (rows.lookup (Value.pack .bool true)).isSome = false) :
+    ∃ result, guardedByMember.run ctx [("wish", .bool true)] state = .ok result := by
+  accept_entry
+
 /--
 error: accept_entry needs ctx.modulus = Field.modulus as a fact in the context
 case h.field
