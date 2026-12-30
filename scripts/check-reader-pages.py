@@ -83,10 +83,8 @@ REPORT = "scripts/project-report.ts"
 STATED = (
     ("docs/guide/proof.md", "unsigned and Native arithmetic without `inv`,",
      "Noctium/Verification/EntryValues.lean", r"theorem value_inv\b", False),
-    ("docs/guide/proof.md", "It has no rule for a number in the contract text, arithmetic, "
-     "`boolAnd` or a comparison, except equality of `Bytes32`.",
-     "Noctium/Verification/EntryAcceptTactic.lean",
-     r"``Expr\.(?:uint|native|u?add|u?sub|u?mul|inv|ult|eq|boolAnd)\b", False),
+    ("docs/guide/proof.md", "comparisons, casts and arithmetic without `inv`,",
+     "Noctium/Verification/EntryAcceptTactic.lean", r"``Expr\.inv\b", False),
     (TESTING, "Only a failed `sequences` test still replays the short list of calls",
      "Noctium/Testing.lean", r"failureReplay := if evidence\.shortSequence\.isEmpty", True),
     ("docs/guide/audit.md", "It does not look up earlier revisions,", REPORT,
