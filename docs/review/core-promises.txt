@@ -23,3 +23,4 @@ runtime/src/preparation/cursor/advance.rs#execute_next
 runtime/src/preparation/cursor/finish.rs#finish
 runtime/src/witness_execution.rs#advance
 runtime/src/proof/proving.rs#verify_service_response
+runtime/src/assembly/replay.rs#replay_pair

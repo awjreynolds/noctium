@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 reader = importlib.import_module("pull_request_steps")
 QUICK = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
-FILES = ["Noctium/IR.lean", "docs/guide/first.md", "AGENTS.md"]
+FILES = ["examples/EitherKey/Tests.lean", "Noctium/IR.lean", "docs/guide/first.md", "AGENTS.md"]
 JOB = "on: {pull_request: }\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n"
 SHA = "@" + "0" * 40
 
@@ -48,7 +48,7 @@ class Reading(unittest.TestCase):
                        or "||" in job["if"] for step in job["steps"])
         self.assertEqual(len(reading.steps), expected)
         self.assertEqual({step.job.split(":")[0] for step in reading.steps},
-                         {"ci.yml", "evidence-pins.yml", "factory-checks.yml", "links.yml", "midnight-versions.yml",
+                         {"ci.yml", "evidence-pins.yml", "example-tests.yml", "links.yml", "midnight-versions.yml",
                           "pages.yml", "rust-function-length.yml"})
         commands = reader.commands(reading.steps, ROOT)
         for name in QUICK["SLOW"]:
@@ -89,6 +89,12 @@ class Reading(unittest.TestCase):
         for name, form, same in (("a/b.md", "**/*.md", True), ("b.md", "**/*.md", True), ("a/b/c", "a/*", False),
                                  ("a/b/c", "a/**", True), ("axb", "a.b", False)):
             self.assertEqual(reader.matches(name, form), same, (name, form))
+
+    def test_example_replay_follows_the_sources_and_script(self):
+        for path in ("examples/EitherKey/Tests.lean", "examples/DoubleBooking/Contract.lean",
+                     "tests/example-tests.sh", "examples/EitherKey/CLAIM.md"):
+            steps = [step.blocks for step in reader.read(ROOT, [path]).steps if step.job == "example-tests.yml:examples"]
+            self.assertEqual(steps, [] if path.endswith(".md") else [("tests/example-tests.sh",)], path)
 
     def test_what_is_outside_the_vocabulary_is_named(self):
         run = "      - run: python3 scripts/a.py\n"

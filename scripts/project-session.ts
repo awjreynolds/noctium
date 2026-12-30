@@ -21,13 +21,19 @@ function authorityText({ threshold, committee, counter }: Authority) {
   return (committee.length ? threshold + " of " + committee.join(" ") : "locked (nobody can change this contract)") + " at counter " + counter
 }
 
+export function quoteText(quote: Quote) {
+  return ["LOCAL DEVELOPMENT ONLY", "fee account " + quote.account,
+    ...(quote.changes ?? []).map(row => row.operation + " " + row.priorVerifierSha256 + " -> " + row.nextVerifierSha256),
+    ...(quote.changes ? ["Check the meaning of stored values. An expired signature stays valid until the counter changes.",
+      "This check compares inputs and answers, not rules. A call that passed before can be refused now."] : []),
+    ...(quote.callers?.length ? ["CALLER INTERFACE CHANGED. Check every program that calls this contract.", ...quote.callers] : []),
+    "replacement authority " + authorityText(quote.authority), "transaction " + quote.transaction,
+    "DUST cost " + quote.dust + ", cap " + quote.cap].join("\n") + "\n"
+}
+
 async function approve(quote: Quote) {
   if (!process.stdin.isTTY) throw Error("Approval needs a terminal on standard input. Nothing sent.")
-  process.stderr.write(["LOCAL DEVELOPMENT ONLY", "fee account " + quote.account,
-    ...(quote.changes ?? []).map(row => row.operation + " " + row.priorVerifierSha256 + " -> " + row.nextVerifierSha256),
-    ...(quote.changes ? ["Check the meaning of stored values. An expired signature stays valid until the counter changes."] : []),
-    "replacement authority " + authorityText(quote.authority), "transaction " + quote.transaction,
-    "DUST cost " + quote.dust + ", cap " + quote.cap].join("\n") + "\n")
+  process.stderr.write(quoteText(quote))
   const terminal = createInterface({ input: process.stdin, output: process.stderr })
   try { return await terminal.question("Type yes to send this transaction: ") === "yes" }
   finally { terminal.close() }

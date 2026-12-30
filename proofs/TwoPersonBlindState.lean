@@ -1,9 +1,10 @@
+import proofs.CellStart
 import proofs.TwoPersonRules
 import Noctium.Verification.EntryAccept
 
 namespace TwoPersonBlind
 open TwoPersonRules
-open EitherKeyRules (Bytes32 CodeHash context settled bytesCell flagCell secretTape View viewOf Run)
+open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape View viewOf Run)
 open Noctium.Verification
 open Noctium (Constructor Effect Entrypoint EvalContext EvalEnv Expr LedgerState StateDecl Ty Value
   runEffectWithEnv runEffectsWithEnv_singleton runEffectsWithGuardsAndEnv updateAssoc)
@@ -14,19 +15,6 @@ def names : Names := ⟨"fingerprintA", "fingerprintB", "approvedA", "approvedB"
 def cellNames : List String := ["fingerprintA", "fingerprintB", "approvedA", "approvedB"]
 
 variable {H : CodeHash} {s : State} {before after : LedgerState}
-
-theorem hashed (H : CodeHash) (code : Bytes32) :
-    (context H).persistentHash32 code.bytes = .ok (H code).bytes :=
-  dite_eq_left ⟨code.length, code.small⟩
-
-theorem fits_code (H : CodeHash) (code : Bytes32) :
-    Entry.Fits (context H) (.bytes 32) code.bytes :=
-  Entry.fits_bytes.mpr ⟨code.length, fun byte inside => Nat.le_of_lt_succ (code.small byte inside)⟩
-
-theorem code_of {bytes : List Nat} (fits : Entry.Fits (context H) (.bytes 32) bytes) :
-    ∃ code : Bytes32, code.bytes = bytes :=
-  have good := Entry.fits_bytes.mp fits
-  ⟨⟨bytes, good.1, fun byte inside => Nat.lt_succ_of_le (good.2 byte inside)⟩, rfl⟩
 
 theorem same_code {a b : Bytes32} : a.bytes = b.bytes ↔ a = b :=
   ⟨Bytes32.ext, congrArg _⟩

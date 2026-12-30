@@ -16,8 +16,12 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/either-key.XXXXXXXX")
 trap 'rm -rf -- "${scratch:?}"' EXIT
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
+if [[ -z ${MIDNIGHT_PP:-} ]]; then
+  export MIDNIGHT_PP=$NOCTIUM_CHECKOUT/build/verified-params
+  python3 -B scripts/proving_parameters.py --fetch "$MIDNIGHT_PP" >&2
+fi
 
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.HelperShipped \
+lake build noctium Noctium.Verification.HelperShipped \
   Noctium.Verification.EntryTactic Noctium.Verification.EntryAcceptTactic >&2
 export LEAN_NUM_THREADS=1 RAYON_NUM_THREADS=1 NOCTIUM_PROOF_JOBS=4 CARGO_BUILD_JOBS=4
 
@@ -66,9 +70,11 @@ module tests/EitherKeyBlind/Bytes.lean
 module tests/EitherKeyBlind/Source.lean
 four_at_a_time module tests/EitherKey/Leak.lean tests/EitherKey/Control.lean \
   tests/EitherKey/Attempt.lean tests/EitherKey/OnlyA.lean tests/EitherKey/Repeat.lean
+module tests/EitherKey/NoCaller.lean
 module tests/EitherKey/Literals.lean
 export EITHER_KEY_FIELDS="$scratch/fields.json" EITHER_KEY_BOTH="$scratch/both.zkir"
 module tests/EitherKey/SourcePairs.lean
+module tests/EitherKey/EarlierRules.lean
 four_at_a_time check tests/EitherKeyRules.lean tests/EitherKey/SourceRule.lean \
   tests/EitherKey/SourceCheats.lean tests/EitherKey/Fields.lean
 if [[ $kernel == 1 ]]; then
@@ -84,7 +90,8 @@ if [[ $kernel == 1 ]]; then
   module tests/EitherKey/Refusals.lean
   module tests/EitherKey/ControlKernel.lean
   module tests/EitherKey/ControlRules.lean
-  check tests/EitherKey/LeakRules.lean
+  module tests/EitherKey/LeakRules.lean
+  check tests/EitherKey/WrongPairs.lean
 else
   echo "NOT RUN: the kernel proofs of the EitherKey file. Pass --kernel to run them." >&2
 fi

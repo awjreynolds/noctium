@@ -5,7 +5,11 @@ import proofs.CircuitBytes
 namespace TwoPersonBlind
 open TwoPersonRules TwoPersonCells
 
+theorem ledger_start (s : State) : Noctium.EffectCall.encodeState TwoCodeRelease.state (ledger names s) =
+    some (nodes s) := encoded (names := names) (by rfl) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 prove_cell_call TwoCodeRelease approve against CircuitBytes.circuit on State using nodes
+  starting ledger_start
 
 theorem circuitRules : Exact (TwoPersonRules.Runs CircuitBytes.circuit) := by
   exact rules_for_cells (approve := approve) (publicView := publicView) sourceRules

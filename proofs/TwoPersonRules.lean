@@ -8,7 +8,7 @@ open Noctium.Verification.NativeRelation (Hash bit)
 open Noctium.EffectCall (Machine execute published returnRow unsharedRows)
 open OpenZeppelinPort.ConfidentialTokenNative (consumed inputNames)
 open Noctium.Zkir.Constraint (Holds)
-open EitherKeyRules (Bytes32 CodeHash context settled bytesCell flagCell secretTape
+open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape
   View viewOf Run)
 
 structure State where
@@ -90,6 +90,12 @@ def SourceSuccess (n : Names) (entry : Entrypoint) : Prop :=
     entry.run (context H) args before = .ok (outputs, after) →
     ∃ code t answer, args = arguments n code ∧ Approves s (H code) t answer ∧
       outputs.map Prod.snd = [.bool answer] ∧ Stores n after t
+
+def settled (entry : Entrypoint) (H : CodeHash) (args : Noctium.EvalEnv) (before : LedgerState) :
+    LedgerState :=
+  match entry.run (context H) args before with
+  | .ok (_, after) => after
+  | .error _ => before
 
 def SourceRefusal (n : Names) (entry : Entrypoint) : Prop :=
   ∀ H s before args, Stores n before s → s.A ≠ s.B →

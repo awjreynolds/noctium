@@ -66,7 +66,7 @@ The base comparison checks new docs under `Noctium/` and `runtime/src/`. Existin
 | `shell-warning` | a ShellCheck warning | a failed command goes unseen, or a word splits |
 | `panic` | `unwrap`, `expect`, `panic!` in the runtime outside tests | one bad input stops the host application |
 | `skipped-test` | a test that can skip itself | it looks green and checks nothing |
-| `unrun-test-file` | a test file that no workflow step names | it breaks and nobody sees it |
+| `unrun-test-file` | a test file that no workflow step runs. [run-other-tests.py](../../scripts/run-other-tests.py) runs Python and Node files that no step names | it breaks and nobody sees it |
 | `unrun-test` | a Rust test that no job runs and no program in `startedBy` starts, also when a list gives the reason | the same |
 | `either-outcome` | a Rust test with `if let Ok(..) = call { assert }` and no `else`, or an empty `Err(_) => {}` beside an assertion | it passes when the call fails and when it works |
 | `ledger-name` | a Rust test on `FakeChain`, a scripted node or `LedgerState::new` whose name says finalized, localnet, ledger, node or on_chain | a reader takes it for a run on a real ledger. Put `fake`, `scripted` or `in_memory` in the name |
@@ -193,6 +193,8 @@ A local `main` can be old, and then the comparison is wrong. The list of known h
 ## Rust function length
 
 From `runtime/`, run `cargo clippy --locked --workspace --all-features --lib --bins`. The Rust function length job runs this command on pull requests changing Rust files. Clippy counts up to 100 lines of code per function, excluding blank lines and comments. Clippy checks production libraries and binaries and skips test targets. The job then runs `cargo +1.100.0 check --locked --workspace --all-features --all-targets`, so a test that does not compile stops the pull request.
+
+[check-clippy.sh](../../scripts/check-clippy.sh) refuses every Clippy warning. It checks production with all rules, then all targets with all rules except the length of a function.
 
 Keep an exception on the function with `#[expect(clippy::too_many_lines, reason = "...")]`. Give the reason for keeping the operation together. An unused expectation fails the build.
 

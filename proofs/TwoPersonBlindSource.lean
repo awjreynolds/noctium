@@ -4,8 +4,9 @@ import Noctium.Verification.EntryTactic
 import Noctium.Verification.EntryAcceptTactic
 
 namespace TwoPersonBlind
+open CellTrace (code_of fits_code hashed)
 open TwoPersonRules
-open EitherKeyRules (Bytes32 CodeHash context settled bytesCell flagCell secretTape View viewOf Run)
+open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape View viewOf Run)
 open Noctium.Verification
 open Noctium (Constructor Effect Entrypoint EvalContext EvalEnv Expr LedgerState StateDecl Ty Value
   runEffectWithEnv runEffectsWithEnv_singleton runEffectsWithGuardsAndEnv updateAssoc)
@@ -50,10 +51,10 @@ theorem accepted (H : CodeHash) (s : State) (before : LedgerState) (code : Bytes
   obtain ⟨_, _, storedA, storedB, flagA, flagB⟩ := stores
   simp only [names, Bytes32.value] at storedA storedB flagA flagB
   have digest := hashed H code
-  have fitsA := fits_code H s.A
-  have fitsB := fits_code H s.B
-  have fitsCode := fits_code H code
-  have fitsHash := fits_code H (H code)
+  have fitsA := fits_code (context H) s.A
+  have fitsB := fits_code (context H) s.B
+  have fitsCode := fits_code (context H) code
+  have fitsHash := fits_code (context H) (H code)
   have good : ((H code).bytes == s.A.bytes || (H code).bytes == s.B.bytes) = Bool.true := by
     cases who <;> simp [fits.1]
   have open_ : (((H code).bytes == s.A.bytes && (s.approvedA != Bool.true)) ||
@@ -85,8 +86,8 @@ def setup : Constructor := TwoCodeRelease.constructor.get rfl
 theorem firstState : FirstState names TwoCodeRelease := by
   intro ctor is H A B
   obtain rfl : setup = ctor := Option.some.inj is
-  have fitsA := fits_code H A
-  have fitsB := fits_code H B
+  have fitsA := fits_code (context H) A
+  have fitsB := fits_code (context H) B
   have _assertion : setup.actions.length = 1 := by
     first | rfl | fail "constructor must reject equal fingerprints"
   have checked (state : LedgerState) : setup.runActions (context H)

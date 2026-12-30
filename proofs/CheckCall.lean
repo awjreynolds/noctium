@@ -95,11 +95,13 @@ def checkAxioms (roots : List Lean.Name) : CommandElabM Unit := do
 
 end CellTrace
 
-macro "diagnose_call " contract:ident entry:term:max " against " bytes:ident : command =>
+macro "diagnose_call " contract:ident entry:term:max " against " bytes:ident : command => do
+  let file := Lean.Syntax.mkStrLit (toString bytes.getId)
   `(command| run_cmd do
     if let some failed := Noctium.EffectCall.checkFailure
         (Noctium.Contract.state $contract) $entry $bytes then
-      throwError "circuit check failed at {failed}.\n\
+      throwError "circuit check failed, entry {(Noctium.Entrypoint.name $entry)} against \
+        {($file : String)}, at {failed}.\n\
         If you changed the contract, compile it again and write its bytes again.")
 
 macro "kernel_call " name:ident " for " contract:ident entry:term:max " against " bytes:ident :

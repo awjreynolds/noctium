@@ -122,7 +122,21 @@ def tests : List Test := [
     unless Mine.supply b == some 4294967295 && Mine.balances b (account 3) == none do
       throw "overflow changed the books",
   unit "stranger mint" do
-    discard (refuse (← start) "not the owner" (mint 2 2 40))
+    discard (refuse (← start) "not the owner" (mint 2 2 40)),
+  unit "largest and zero transfer" do
+    let a ← call (← start) (mint 1 2 4294967295)
+    let b ← call a (send 2 2 3 4294967295)
+    checkBooks b 0 4294967295
+    checkBooks (← call b (send 2 2 3 0)) 0 4294967295,
+  unit "third account" do
+    let a ← call (← start) (mint 1 4 7)
+    let b ← call a (mint 1 2 40)
+    let c ← call b (send 2 2 3 15)
+    unless Mine.balances b (account 4) == some 7 && Mine.balances b (account 3) == none do
+      throw "the mint changed another account"
+    unless Mine.balances c (account 4) == some 7 && Mine.balances c (account 2) == some 25 &&
+        Mine.balances c (account 3) == some 15 && Mine.supply c == some 47 do
+      throw "the transfer changed another account"
 ]
 ```
 
@@ -132,7 +146,7 @@ noctium test
 cd ../Faucet
 ```
 
-Look for six passing tests and `PASS compiled circuit replay (13 calls)`. Mint accepts six calls and refuses two. Transfer accepts two and refuses three. In `send 3 2 3 15`, Bob supplies his own secret and tries to move 15 of Alice’s 40 tokens. With 2 as the first argument the contract accepts the transfer, so the test must then expect success. The overflow test fills Alice’s balance, then tries to mint one token to a new account. Only the supply would overflow.
+Look for eight passing tests and `PASS compiled circuit replay (19 calls)`. Mint accepts nine calls and refuses two. Transfer accepts five and refuses three. In `send 3 2 3 15`, Bob supplies his own secret and tries to move 15 of Alice’s 40 tokens. With 2 as the first argument the contract accepts the transfer, so the test must then expect success. The overflow test fills Alice’s balance, then tries to mint one token to a new account. Only the supply would overflow.
 
 ## Check the rule
 
@@ -140,8 +154,9 @@ From a repository checkout with Noctium built, run `bash tests/owned.sh` to chec
 
 The [Lean proof](../../examples/Owned/Proof.lean) checks the order of the contract’s reads, assertions and writes, and its inputs, returns and state. `transferAuthorized` proves every accepted source transfer passed the hash comparison. Remove the line containing `"wrong spender"` from the example and the wrong-spender test reports an accepted call. Lean also rejects `transferShape`, which the authorization proof needs. Restore the line before continuing.
 
-Proved for the source contract, for every accepted call after a deployment:
+Proved for the source contract, for the deployment and every accepted call after it:
 
+- A deployment succeeds for every owner hash of 32 bytes and refuses every other value. The ledger then holds exactly that hash, a supply of zero and no balances (`firstState`). State this for your own contract too, [as the next page shows](proof.md): without it, a constructor that stores another owner passes every other theorem here.
 - Only a secret whose hash is the stored owner can mint (`mintAuthorized`). No call changes the owner (`ownerKept`).
 - A mint raises the supply and the total balance by the requested amount (`mintSound`).
 - A transfer takes the amount from the sender and gives it to a different receiver. The sender had enough, and no other balance changes (`transferMoves`).
@@ -153,7 +168,7 @@ Not proved:
 - That nobody finds a second secret with the same hash, or that the owner keeps the secret private.
 - That Midnight’s prover and ledger work as expected, or that a deployed contract uses these files.
 
-The same command plants eight faults in copies of the contract, such as an open mint and a reversed transfer. Each fails the proof, even after the expected list of operations is changed to match the fault.
+The same command plants eight faults in copies of the contract, such as an open mint and a reversed transfer. Each fails the proof, even after the expected list of operations is changed to match the fault. Two more faults are in the constructor: one replaces a chosen owner, one refuses everybody. Only `firstState` fails for them. The tests do not notice the first one.
 
 ## Repeat with the installed tools
 
@@ -167,7 +182,7 @@ export LEAN_PATH=".:$kit/noctium/.lake/build/lib/lean"
 "$kit/toolchain/bin/lean" Proof.lean
 ```
 
-A successful proof check prints no errors. Remove only the assertion ending in `"wrong spender"` from Contract.lean. Run the test again and expect “actual: accepted”. Repeat both Lean commands above. Rebuilding Contract.olean matters because the proof imports the compiled module. Expect an error about `transfer.effectGuards = transferGuards`. Restore the assertion, repeat both Lean commands and rerun the six tests before continuing.
+A successful proof check prints no errors. Remove only the assertion ending in `"wrong spender"` from Contract.lean. Run the test again and expect “actual: accepted”. Repeat both Lean commands above. Rebuilding Contract.olean matters because the proof imports the compiled module. Expect an error about `transfer.effectGuards = transferGuards`. Restore the assertion, repeat both Lean commands and rerun the eight tests before continuing.
 
 ## Prove one transfer offline
 

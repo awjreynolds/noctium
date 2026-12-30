@@ -17,7 +17,7 @@ ARTIFACTS = {
     "ConstructorPreflight.inspect.impact.json": "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466",
     "ConstructorPreflight.inspect.zkir": "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522",
     "bindings/typescript/ConstructorPreflight.inspect.ts": "197878e858d6de48e02fe6ad27c16e64da52047b69f96548caee45e93a01634a",
-    "noctium.json": "8e85922ee3070462e12c7d05b04d2a965ec1f460ea1147a0e0ea789626cc89c5"
+    "noctium.json": "abae30c0595ddcbc5837136934261f98e17d0a5ab1372f1e1bc418e63ecfd3a1"
 }
 SUPPORT = {
     "proofs/SDKConstructorInspectOperation.lean": "0d4019facfd6b72d99053a64ac0b8b50b3cc01c5adf9fb3a037eaaada38efbea",

@@ -6,6 +6,7 @@ pub mod continuation;
 #[cfg(test)]
 mod mint_parent_replay;
 pub(crate) mod prepared_callee;
+pub mod replay;
 mod retained;
 
 use crate::CheckedCircuit;
@@ -239,6 +240,14 @@ pub(crate) fn partition_composition(
     offers: &[CompositionOffer],
     parameters: &LedgerParameters,
 ) -> Result<CompositionForest> {
+    let actions = ordered_calls(offers, parameters)?;
+    checked_forest(offers, actions, parameters)
+}
+
+fn ordered_calls(
+    offers: &[CompositionOffer],
+    parameters: &LedgerParameters,
+) -> Result<Vec<ContractCall<(), Db>>> {
     ensure!(!offers.is_empty(), "expected at least one native call");
     let pre_transcripts: Vec<_> = offers
         .iter()
@@ -269,6 +278,14 @@ pub(crate) fn partition_composition(
             proof: (),
         });
     }
+    Ok(actions)
+}
+
+fn checked_forest(
+    offers: &[CompositionOffer],
+    actions: Vec<ContractCall<(), Db>>,
+    parameters: &LedgerParameters,
+) -> Result<CompositionForest> {
     let parents = composition_parents(&actions.iter().collect::<Vec<_>>())?;
     let mut previous = BTreeMap::new();
     for (offer, &parent) in offers.iter().zip(&parents) {
@@ -826,8 +843,12 @@ fn build_for_deployment(
 ) -> Result<Built> {
     ensure!(ttl > 0, "TTL must be explicit Unix seconds");
     let address = deployment.address();
-    let (initial_context, context, evaluated, user_offer) =
-        prepare_deployment_execution(plan, config, parameters, &initial, address, caller, block)?;
+    let EvaluatedDeployment {
+        initial_context,
+        context,
+        evaluated,
+        user_offer,
+    } = prepare_deployment_execution(plan, config, parameters, &initial, address, caller, block)?;
     let call_input = evaluated.call_input()?;
     let call_output = evaluated.call_output()?;
     let randomness = match communication_commitment_rand {
@@ -958,6 +979,13 @@ struct ReplayedDeployment {
     fallible: Option<Transcript<Db>>,
 }
 
+struct EvaluatedDeployment {
+    initial_context: QueryContext<Db>,
+    context: QueryContext<Db>,
+    evaluated: Execution,
+    user_offer: Option<UserOffer>,
+}
+
 fn prepare_deployment_execution(
     plan: &Plan,
     config: &Config,
@@ -966,12 +994,7 @@ fn prepare_deployment_execution(
     address: coin_structure::contract::ContractAddress,
     caller: Caller<'_>,
     block: Option<&BlockContext>,
-) -> Result<(
-    QueryContext<Db>,
-    QueryContext<Db>,
-    Execution,
-    Option<UserOffer>,
-)> {
+) -> Result<EvaluatedDeployment> {
     let user_offer = caller.offer();
     let mut context = QueryContext::new(initial.data.clone(), address);
     context.call_context.balance = initial.balance.clone();
@@ -993,7 +1016,12 @@ fn prepare_deployment_execution(
         )?
         .paid_by(user_offer.clone()),
     )?;
-    Ok((initial_context, context, evaluated, user_offer))
+    Ok(EvaluatedDeployment {
+        initial_context,
+        context,
+        evaluated,
+        user_offer,
+    })
 }
 
 fn replay_deployment_transcripts(

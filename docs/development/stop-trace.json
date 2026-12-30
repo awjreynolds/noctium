@@ -1,23 +1,26 @@
 {
-  "commit": "710bd5913aa34cdb43e100f71f5b70b4addb7e31",
   "operation": "EitherKey.stop",
+  "circuit": {
+    "file": "EitherKey.stop.zkir",
+    "bytes": 13698,
+    "sha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"
+  },
   "files": {
     "examples/EitherKey/Contract.lean": "7550a410234385af308967f2df9e064bf3cb5e726dbd76ec5487ed56038d94c3",
-    "proofs/EitherKeyRules.lean": "9178bfc7593fe9117410852c32fbd7f8603727d3c75a78e37b2c3eb1be0794a6",
-    "proofs/EitherKeySource.lean": "70ca3c52e7c55c786059cdaaa20bbf16b43caaf80e6fab9a5f3a57d295a6058f",
+    "proofs/EitherKeyRules.lean": "5c55910d038fcdc131bd7884f23fd9abd77eb15f4dfcec6f09ccce25efb655fa",
+    "proofs/EitherKeySource.lean": "bbd673643b138d96b2e55c40d4012b771e33065485ff59afe0739b3ff73f2a69",
     "proofs/EitherKeyBytes.lean": "6e7cc6b49c2bfe384f6c5b7ac8cf1dfaaf4b10cf02b398134954516b92809ec6",
     "proofs/EitherKeyBytesFront.lean": "133ab6f7f05aeb5c74a86208bd5cf17fd2da4c4df2946a8d276ae3345889573e",
     "proofs/EitherKeyBytesBack.lean": "aaac1a0b22cda04c8335cf14700eddf2a2797ac4be296cc1ba5fcc33841b809a",
     "proofs/EitherKeyKernel.lean": "e4c1695f069dfb8e86a45a9338f658bd118fff4ada6536b2a9abd522e7ad3905",
     "proofs/EitherKeyView.lean": "435ce058d0305fa28abf8299fef3aaf55c44e77e5903a601e3433dbe18ab31fb",
-    "proofs/EitherKeyCircuit.lean": "8d04008182219bff8a69d335458691a32cc73749119dbadf989442edb8da6f40",
+    "proofs/EitherKeyCircuit.lean": "e594c2eea2fcf8e6bbf990e8c9fc50b9558fe60a848920fb60636e36c4b6ed67",
     "proofs/EitherKeyReader.lean": "fc1ccfb4409fe055302b35e56bab337b9e5d451fa3e7e866b4222e4883a21fc9",
-    "proofs/EitherKeyProof.lean": "6c6a71e7df8487010b28175eedf7b628822e81b8af0c6b0ad63569930145561e"
-  },
-  "circuit": {
-    "file": "EitherKey.stop.zkir",
-    "bytes": 13698,
-    "sha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"
+    "proofs/EitherKeyProof.lean": "5064848e79a37b2cfc89002eda024ed4fff3d9614e0b1a441ee3718ac8ecaea4",
+    "proofs/EitherKeyPlan.lean": "895548113e370d1bf07d97dda25bc7d71c9caa0498d8027085f1bad4a52bfc90",
+    "tests/EitherKey/PlanRefusals.lean": "a1ed4aafa2b20813073edc89b128b9bb2faa9348a8d490410359441929351f09",
+    "tests/EitherKey/PlanFields.lean": "2dfaced6fbbf97f8284d100349283bc6317fcb07944baa2a7e3f530770e1e5c3",
+    "scripts/proofs/check-either-key-plan.sh": "5a5364e40c83e5e2ffa01c2681fe78961e591ff28e68801406a8a84465231f9b"
   },
   "theorem": {
     "name": "EitherKeyProof.rules",
@@ -28,10 +31,10 @@
       "propext"
     ],
     "secondChecker": {
-      "commit": "399f2a7511b6aaf10a9ba1d949feb0eefbf75dee",
+      "commit": "54da9c4edbb8f012528ed00c355a31dd5f77a39d",
       "theorem": "EitherKeyProof.rules",
-      "exportSha256": "1a0c0eb833bd9be1575c1daf0daba2df0e181c83f86fc57b301fb1bfe833d150",
-      "declarations": 13709,
+      "exportSha256": "a5df84c1daa7e7c124aa6b356bd608aeb6b8de95757056056a9a06f528073b64",
+      "declarations": 13715,
       "axioms": "Classical.choice Quot.sound propext"
     }
   },
@@ -59,10 +62,6 @@
     "ledger": "10.1.0.0-rc.2",
     "zkir": "4.0.0-rc.2"
   },
-  "node": {
-    "version": "3.0.0-beta.1",
-    "ledger": "10.1.0.0-rc.0"
-  },
   "assumptions": [
     "That our model means what Midnight does.",
     "Midnight's hash, proof system, keys, ledger and network.",
@@ -71,8 +70,18 @@
     "Codes must be 32 random bytes. A short code can be guessed. A stolen code works. So does any other code with one of the two fingerprints.",
     "A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive.",
     "The sender, the time, the fee and failed attempts can be visible. A valid call may not get through.",
+    "The contract does not check the two fingerprints it is given. If they are equal, only one code works. If nobody has a code for them, nobody can stop the contract.",
     "Nothing is claimed for another contract or for a public network. It is a demonstration."
   ],
+  "claim": {
+    "file": "examples/EitherKey/CLAIM.md",
+    "sha256": "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"
+  },
+  "commit": "710bd5913aa34cdb43e100f71f5b70b4addb7e31",
+  "node": {
+    "version": "3.0.0-beta.1",
+    "ledger": "10.1.0.0-rc.0"
+  },
   "live": {
     "commit": "710bd5913aa34cdb43e100f71f5b70b4addb7e31",
     "node": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
@@ -144,9 +153,5 @@
         "secondStop": "StaleState/ReadMismatch/104"
       }
     }
-  },
-  "claim": {
-    "file": "examples/EitherKey/CLAIM.md",
-    "sha256": "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
   }
 }

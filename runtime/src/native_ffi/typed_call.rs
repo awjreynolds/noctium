@@ -1,8 +1,8 @@
 use super::buffers::output;
+#[cfg(feature = "localnet")]
+use super::buffers::{RawInput, encoded, input};
 #[cfg(all(test, feature = "localnet"))]
 use super::buffers::{copy, noctium_native_result_free};
-#[cfg(feature = "localnet")]
-use super::buffers::{encoded, input};
 #[cfg(feature = "localnet")]
 use super::registry::Work;
 use super::registry::registry;
@@ -119,22 +119,19 @@ pub fn take_prepared_call(token: u64) -> Result<PendingCall, i32> {
 
 #[cfg(feature = "localnet")]
 fn prepare_call(
-    descriptor: *const u8,
-    descriptor_len: usize,
-    arguments: *const u8,
-    arguments_len: usize,
-    caller_srs: *const u8,
-    caller_len: usize,
-    callee_srs: *const u8,
-    callee_len: usize,
+    descriptor: RawInput,
+    arguments: RawInput,
+    caller_srs: RawInput,
+    callee_srs: RawInput,
 ) -> Result<PendingCall, i32> {
-    let request: Request =
-        serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
-            .map_err(|_| INVALID_ARGUMENT)?;
+    let request: Request = serde_json::from_slice(unsafe {
+        input(descriptor.pointer, descriptor.length, MAX_DESCRIPTOR)?
+    })
+    .map_err(|_| INVALID_ARGUMENT)?;
     if request.abi_version != 1 || !crate::client::canonical_hash(&request.caller.address) {
         return Err(INVALID_ARGUMENT);
     }
-    let arguments = unsafe { input(arguments, arguments_len, MAX_BYTES)? };
+    let arguments = unsafe { input(arguments.pointer, arguments.length, MAX_BYTES)? };
     crate::aggregates::validate_call_arguments(arguments).map_err(|_| INVALID_ARGUMENT)?;
     let args = SecretInputs(serde_json::from_slice(arguments).map_err(|_| INVALID_ARGUMENT)?);
     let caller = ContractAddress(HashOutput(
@@ -143,14 +140,26 @@ fn prepare_call(
             .try_into()
             .map_err(|_| INVALID_ARGUMENT)?,
     ));
-    let child_parameters = if callee_len == 0 {
+    let child_parameters = if callee_srs.length == 0 {
         None
     } else {
-        Some(unsafe { input(callee_srs, callee_len, TrustedParameters::MAX_BYTES)? })
+        Some(unsafe {
+            input(
+                callee_srs.pointer,
+                callee_srs.length,
+                TrustedParameters::MAX_BYTES,
+            )?
+        })
     };
     let parent = request
         .caller
-        .material(unsafe { input(caller_srs, caller_len, TrustedParameters::MAX_BYTES)? })
+        .material(unsafe {
+            input(
+                caller_srs.pointer,
+                caller_srs.length,
+                TrustedParameters::MAX_BYTES,
+            )?
+        })
         .map_err(|_| INVALID_ARGUMENT)?;
     let node = crate::localnet::Node::connect(
         &request.endpoint,
@@ -229,14 +238,22 @@ pub unsafe extern "C" fn noctium_native_prepare_call(
         {
             let _work = Work::reserve()?;
             let call = prepare_call(
-                descriptor,
-                descriptor_len,
-                arguments,
-                arguments_len,
-                caller_srs,
-                caller_len,
-                callee_srs,
-                callee_len,
+            RawInput {
+                pointer: descriptor,
+                length: descriptor_len,
+            },
+            RawInput {
+                pointer: arguments,
+                length: arguments_len,
+            },
+            RawInput {
+                pointer: caller_srs,
+                length: caller_len,
+            },
+            RawInput {
+                pointer: callee_srs,
+                length: callee_len,
+            },
             )?;
             unsafe { out_session.write(call.register()?) };
             Ok(())

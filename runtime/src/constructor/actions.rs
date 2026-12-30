@@ -444,7 +444,13 @@ fn apply_ordered_action(
             value_type,
             value,
         } => insert_constructor_nested_scalar_map(
-            plan, state, owner, key, value_type, value, slots, bindings,
+            plan,
+            state,
+            [owner, key],
+            value_type,
+            value,
+            slots,
+            bindings,
         ),
         ConstructorAction::CounterIncrement {
             state,
@@ -601,8 +607,7 @@ fn initialize_constructor_nested_map(
 fn insert_constructor_nested_scalar_map(
     plan: &Plan,
     state: &str,
-    owner: &Expr,
-    key: &Expr,
+    [owner, key]: [&Expr; 2],
     value_type: &str,
     expression: &Expr,
     slots: &mut [StateValue<Db>],

@@ -244,6 +244,79 @@ private def byteSample (plan : Json) (changed : List (Fault × String × Json)) 
   return sample ++ (sorted.filter fun (key, place, _) =>
     key == "guards" && place.endsWith ":= true").map (·.2)
 
+private partial def withUnknownMember : Json → List Json
+  | .arr values => (List.range values.size).flatMap fun i =>
+      (withUnknownMember values[i]!).map fun other => .arr (values.set! i other)
+  | .obj fields => .obj (fields.insert "$added" .null) :: fields.toList.flatMap fun (key, value) =>
+      (withUnknownMember value).map fun other => .obj (fields.insert key other)
+  | _ => []
+
+private partial def withRepeatedKey : Json → List String
+  | .arr values => (List.range values.size).flatMap fun i =>
+      (withRepeatedKey values[i]!).map fun text =>
+        "[" ++ ",".intercalate ((values.map (·.compress)).set! i text).toList ++ "]"
+  | .obj fields =>
+      let rows := fields.toArray.map fun (key, value) => (key, value.compress)
+      let spelledRow (row : String × String) := (Json.str row.1).compress ++ ":" ++ row.2
+      let text (rows : List (String × String)) := "{" ++ ",".intercalate (rows.map spelledRow) ++ "}"
+      (rows.toList.head?.map fun row => text (row :: rows.toList)).toList ++
+        fields.toList.zipIdx.flatMap fun ((key, value), i) =>
+          (withRepeatedKey value).map fun other => text (rows.set! i (key, other)).toList
+  | _ => []
+
+private def repeatedKeyRefused (operation : Operation) (text : String) : _root_.Bool :=
+  match hostPlan operation.source (text ++ "\n").toUTF8.data.toList with
+  | .error message => message == "duplicate JSON object key"
+  | .ok _ => _root_.Bool.false
+
+private def ambiguous (file : String) (operation : Operation) (plan : Json)
+    (holds : List Json → Json → _root_.Bool) (written : List Json) : IO String := do
+  let unknown := withUnknownMember plan
+  unless !unknown.isEmpty && unknown.all (!holds written ·) do
+    throw (IO.userError s!"{file}: accepted an unknown member")
+  let rows ← IO.ofExcept (plan.getObjVal? "operations")
+  let operations := (withUnknownMember rows).map (plan.setObjVal! "operations" ·)
+  unless !operations.isEmpty && operations.all fun copy => !holds [copy] copy do
+    throw (IO.userError s!"{file}: the reader accepted an unknown member in an operation")
+  let repeats := withRepeatedKey plan
+  unless repeats.length == unknown.length do
+    throw (IO.userError s!"{file}: {repeats.length} objects of {unknown.length} repeat a key")
+  for text in repeats do
+    unless (Json.parse text).toOption == some plan do
+      throw (IO.userError s!"{file}: a repeated key changed a value")
+    unless repeatedKeyRefused operation text do
+      throw (IO.userError s!"{file}: no refusal of a repeated key")
+  return s!"{unknown.length} objects refused with an unknown member and with a repeated key"
+
+private def unemitted (plan : Json) (call : Entrypoint) : Except String Json := do
+  let circuit := (← plan.getObjVal? "circuit").setObjVal! "file"
+    (.str (call.circuit.name ++ ".zkir"))
+  let copy := plan.setObjVal! "circuit" circuit
+  unless differing plan copy == ["circuit"] do throw "the plan already names a circuit file"
+  return copy
+
+private def malformed (ctor : Option Constructor) : Constructor :=
+  {ctor.getD {} with
+    «witness» := some {name := "bad", type := .native, circuit := "bad", control := "{}"}}
+
+private def foreign (file : String) (contract : Contract) (operation : Operation) (plan : Json)
+    (reads : Json → _root_.Bool)
+    (holds : Option Constructor → ArtifactBytes.Bytes → _root_.Bool) : IO Unit := do
+  let bytes (copy : Json) := (copy.compress ++ "\n").toUTF8.data.toList
+  let named ← IO.ofExcept (unemitted plan operation.source)
+  unless reads named do throw (IO.userError s!"{file}: the named circuit file changes the call")
+  let broken := malformed contract.constructor
+  let .error reason := Compiler.constructorJsonChecked broken
+    | throw (IO.userError s!"{file}: the compiler writes the malformed constructor")
+  unless reason == "constructor witness requires a native control plan" do
+    throw (IO.userError s!"{file}: another refusal of the constructor, {reason}")
+  let copy := plan.setObjVal! "constructor" (Compiler.constructorJson broken)
+  unless reads copy do throw (IO.userError s!"{file}: the constructor changes the call")
+  let accepted := (if holds contract.constructor (bytes named) then
+      ["a circuit file that was not emitted"] else []) ++
+    if holds (some broken) (bytes copy) then ["a malformed constructor"] else []
+  unless accepted.isEmpty do throw (IO.userError s!"{file}: accepted {accepted}")
+
 private def replay (directory : System.FilePath) (file : String) (contract : Contract)
     (operation : Operation) (needs : List String) (same total : Nat) : IO String := do
   let circuit := (← IO.FS.readBinFile (directory / (file ++ ".zkir"))).data.toList
@@ -280,12 +353,16 @@ private def replay (directory : System.FilePath) (file : String) (contract : Con
   unless (alike, changed.length) == (same, total) do
     throw (IO.userError s!"{file}: {alike} of {changed.length} changes keep the meaning, \
       expected {same} of {total}")
+  foreign file contract operation plan (fun copy => holds [copy] copy) fun ctor =>
+    checkPlan name ctor contract.state operation.source circuit
+  let doubtful ← ambiguous file operation plan holds written
   let count (fault : Fault) := (changed.filter (·.1 == fault)).length
   return s!"{file}: fits, opens {needs}; refused {count .order} orders, \
     {count .missing} missing, {count .repeated} repeated, {count .condition} conditions, \
     {count .operand} operands, {count .taken} reads, {count .tested} tests, \
     {count .returned} returns, {count .described} descriptions; \
-    {alike} mean the same for an accepted call, {sample.length} checked from bytes"
+    {alike} mean the same for an accepted call, {sample.length} checked from bytes; {doubtful}; \
+    refused a circuit file that was not emitted and a malformed constructor"
 
 #eval show IO Unit from do
   let some directory ← IO.getEnv "EFFECT_CALL_ARTIFACTS"

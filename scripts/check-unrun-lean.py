@@ -82,13 +82,17 @@ LOCAL |= {name: ("scripts/proofs/replay-either-key.sh", "--kernel") for name in 
     "proofs/EitherKeyKernel.lean", "proofs/EitherKeyView.lean", "proofs/EitherKeyCircuit.lean",
     "proofs/EitherKeyReader.lean", "proofs/EitherKeyProof.lean", "tests/EitherKey/Refusals.lean",
     "tests/EitherKey/ControlKernel.lean", "tests/EitherKey/ControlRules.lean",
-    "tests/EitherKey/LeakRules.lean", "tests/EitherKeyBlind/Kernel.lean",
+    "tests/EitherKey/LeakRules.lean", "tests/EitherKey/WrongPairs.lean",
+    "tests/EitherKeyBlind/Kernel.lean",
     "tests/EitherKeyBlind/View.lean", "tests/EitherKeyBlind/Proof.lean")}
 LOCAL |= {name: ("scripts/proofs/replay-cell-calls.sh", "--kernel") for name in (
     "proofs/TwoPersonBlindCircuit.lean", "proofs/TwoPersonBlind.lean",
     "tests/TwoPersonCalls.lean", "tests/TwoPersonAttempts.lean",
     "tests/CellGate/Circuit.lean", "tests/CellGate/Proof.lean",
     "tests/CellSwitch/SwitchOn.lean", "tests/CellSwitch/Proof.lean")}
+LOCAL |= {name: ("scripts/proofs/check-either-key-plan.sh", "--kernel") for name in (
+    "proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean",
+    "tests/EitherKey/PlanFields.lean")}
 LOCAL["tests/EitherKey/Hostile.lean"] = ("scripts/proofs/replay-either-key-hostile.sh", "")
 EVIDENCE = "scripts/evidence-steps.sh"
 BY_HAND = "long-checks:"

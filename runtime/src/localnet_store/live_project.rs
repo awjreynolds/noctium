@@ -138,11 +138,16 @@ pub trait ProjectHost {
     fn approve(&self, quote: &Json) -> bool;
 }
 
+struct Changes {
+    verifiers: Json,
+    callers: Vec<String>,
+}
+
 struct LiveProject<Host> {
     managed: Option<NodeIdentity>,
     source: Option<String>,
     fields: OnceCell<Fields>,
-    changes: OnceCell<Json>,
+    changes: OnceCell<Changes>,
     node: Node,
     network: Network,
     session: PathBuf,
@@ -582,13 +587,14 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
     }
 }
 
-fn public_quote(quote: Quote<'_>, changes: Option<&Json>) -> Json {
+fn public_quote(quote: Quote<'_>, changes: Option<&Changes>) -> Json {
     json!({
         "account": quote.account,
         "address": quote.address,
         "source": quote.source,
         "authority": quote.authority,
-        "changes": changes,
+        "changes": changes.map(|changes| &changes.verifiers),
+        "callers": changes.map(|changes| &changes.callers),
         "transaction": quote.transaction,
         "dust": quote.dust.to_string(),
         "cap": quote.cap.to_string(),
@@ -1090,7 +1096,7 @@ fn refusal(reason: impl Into<String>) -> Refusal {
     Refusal::Assertion(reason.into())
 }
 
-fn compatible(prior: &Contract, next: &Contract) -> Result<(), String> {
+fn compatible(prior: &Contract, next: &Contract) -> Result<Vec<String>, String> {
     for (left, right, action) in [(prior, next, "removed"), (next, prior, "added")] {
         for name in left.operations.keys() {
             if !right.operations.contains_key(name) {
@@ -1100,6 +1106,7 @@ fn compatible(prior: &Contract, next: &Contract) -> Result<(), String> {
             }
         }
     }
+    let mut callers = Vec::new();
     for (name, old) in prior.bundles.iter() {
         let new = next
             .bundles
@@ -1107,11 +1114,22 @@ fn compatible(prior: &Contract, next: &Contract) -> Result<(), String> {
             .ok_or("Missing operation. Rebuild the project.")?;
         let invalid = |_| "Missing compiled plan. Rebuild the project.";
         for role in [Role::Plan, Role::Metadata] {
-            upgrade::compare_plans(
+            upgrade::compare_declarations(
                 old.file(role).map_err(invalid)?,
                 new.file(role).map_err(invalid)?,
             )?;
         }
+        callers.extend(upgrade::caller_changes(
+            name,
+            &upgrade::Interface {
+                plan: old.file(Role::Plan).map_err(invalid)?,
+                control: prior.operation(name)?.control.as_ref(),
+            },
+            &upgrade::Interface {
+                plan: new.file(Role::Plan).map_err(invalid)?,
+                control: next.operation(name)?.control.as_ref(),
+            },
+        )?);
         if old.file(Role::Profile).map_err(invalid)? != new.file(Role::Profile).map_err(invalid)? {
             return Err("Target profile changed. Restore the target or use deploy --new.".into());
         }
@@ -1122,7 +1140,7 @@ fn compatible(prior: &Contract, next: &Contract) -> Result<(), String> {
                 .into(),
         );
     }
-    Ok(())
+    Ok(callers)
 }
 
 fn checked_bundles(prepared: &Prepared) -> Result<ContractBundleSet, Refusal> {
@@ -1148,7 +1166,7 @@ impl<Host> LiveProject<Host> {
             retained_bundles::load(&self.session, &revision.bundle).map_err(refusal)?,
         )
         .map_err(refusal)?;
-        compatible(&prior, &prepared.contract).map_err(refusal)?;
+        let callers = compatible(&prior, &prepared.contract).map_err(refusal)?;
         let next = checked_bundles(prepared)?;
         let original = journal
             .attempt(&deployment.attempt)
@@ -1191,7 +1209,12 @@ impl<Host> LiveProject<Host> {
                 "The predicted update changed. Check the deployment and retry.",
             ));
         }
-        self.changes.set(changes).map_err(internal)?;
+        self.changes
+            .set(Changes {
+                verifiers: changes,
+                callers,
+            })
+            .map_err(internal)?;
         let id = attempt_id();
         let namespace = namespace(&deployment.address);
         let base = journal.revision(&namespace).map_err(internal)?;

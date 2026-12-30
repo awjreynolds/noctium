@@ -13,7 +13,7 @@ LEDGER = HERE.parent / "docs/development/private-claim-ledger-review-2026-12-18.
 CURRENT = HERE / "private-claim-current.json"
 
 PINS = runpy.run_path(str(HERE.parent / "scripts/record_pins.py"))["claim_pins"]()
-LEDGER_PIN = "02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885"
+LEDGER_PIN = PINS["ledgerReview"]
 SPEC_PIN = PINS["specification"]
 HELPER_PIN = PINS["helper"]
 DEPLOYMENT_PIN = PINS["deployment"]
