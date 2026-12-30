@@ -234,6 +234,21 @@ class RequiredChecks(unittest.TestCase):
                 "true run --project here python -B -m unittest tests/test_u2.py",
                 "true run --project here scripts/check-one.py --base HEAD"})
 
+    def test_the_npm_packages_and_a_change_of_the_sdk_bring_their_commands_in(self):
+        ran, left = "PASS tests/test_a.py: 1 passed", "LEFT OUT tests/test_a.py: " + QUICK.NPM
+        with patch.object(QUICK, "LEFT_OUT", {"tests/test_a.py": QUICK.NPM}):
+            (self.root / "sdk").mkdir()
+            (self.root / "sdk/code.mjs").write_text("")
+            self.commit()
+            self.assertIn(left, self.outcome(jobs=["quick"], base="HEAD^1")[1])
+            (self.root / QUICK.PACKAGES).mkdir(parents=True)
+            self.assertIn(ran, self.outcome(jobs=["quick"], base="HEAD^1")[1])
+            for base in ("HEAD", None):
+                with self.subTest(base=base):
+                    self.assertIn(left, self.outcome(jobs=["quick"], base=base)[1])
+        with patch.object(QUICK, "LEFT_OUT", {"tests/test_a.py": "slow"}):
+            self.assertIn("LEFT OUT tests/test_a.py: slow", self.outcome(jobs=["quick"], base="HEAD^1")[1])
+
     def test_a_command_of_uv_can_need_a_second_program(self):
         with (patch.object(QUICK.shutil, "which", lambda tool: tool if tool == "uv" else None),
               patch.object(QUICK, "NEEDS", {"scripts/check-one.py": "cargo"})):
@@ -339,6 +354,9 @@ class RequiredChecks(unittest.TestCase):
             commands, other = QUICK.read(ROOT, "HEAD")
             self.assertEqual(QUICK.stale(commands), [])
         files = {QUICK.file_of(command) for command in commands}
+        self.assertIn(("tests/test_unrun_lean.py",
+                       "UnrunLeanTests.test_all_selects_named_files_but_not_prepared_ones",
+                       "UnrunLeanTests.test_every_lean_file_of_this_repository_is_compiled"), commands)
         self.assertLessEqual({"scripts/proofs/check-export-pins.py", "tests/test_replay_native_220.py"}, files)
         self.assertGreater(len(files), 100)
         self.assertTrue(any("py_compile" in line for line in other), other)

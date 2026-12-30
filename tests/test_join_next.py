@@ -156,6 +156,31 @@ class JoinNext(unittest.TestCase):
         self.change("work", (PAGE, "Second.\n", "Second.\n\nNew by work.\n"))
         self.refused(f'{PAGE}: both sides added text after "Second."')
 
+    def test_the_same_change_on_both_sides(self):
+        for name, old in ((PAGE, "Second."), (OPEN, "Two."), ("site/menu.txt", "Owner")):
+            with self.subTest(name):
+                self.setUp()
+                self.change("next", (name, old, "By both."), ("other.txt", "one", "two"))
+                self.change("work", (name, old, "By both."))
+                self.accepted()
+                self.assertEqual((self.root / name).read_text().count("By both."), 1)
+
+    def test_the_same_new_paragraph_at_one_place(self):
+        self.change("next", (PAGE, "Second.\n", "Second.\n\nNew by both.\n"))
+        self.change("work", (PAGE, "Second.\n", "Second.\n\nNew by both.\n"), (PAGE, "First.", "First, by work."))
+        self.accepted()
+        self.assertEqual((self.root / PAGE).read_text().count("New by both."), 1)
+
+    def test_the_same_new_paragraph_before_and_after_the_first_one(self):
+        self.change("next", (PAGE, "# Owner\n", "Both.\n\n# Owner\n"))
+        self.change("work", (PAGE, "# Owner\n", "# Owner\n\nBoth.\n"))
+        self.refused(f'{PAGE}: both sides added text after "# Owner"')
+
+    def test_one_side_changed_more_than_the_other(self):
+        self.change("next", (PAGE, "First.\n\nSecond.", "By both.\n\nAlso by next."))
+        self.change("work", (PAGE, "First.", "By both."))
+        self.refused(f'{PAGE}: both sides changed "First."')
+
     def test_a_page_that_nobody_read(self):
         for branch, name in (("next", "next"), ("work", "this branch")):
             for read in (LIST, SITE):

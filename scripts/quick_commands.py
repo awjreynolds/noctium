@@ -15,6 +15,8 @@ CONTROL = re.compile(r"#.*|fi|else|done|esac|if .*; then|for \w+ in .*(; do)?|wh
 WHITESPACE = "git diff --check HEAD^1 HEAD"
 RUNNER = "scripts/run-python-tests.py"
 SLOW = "takes more than 30 seconds"
+PACKAGES = "sdk/typescript/node_modules"
+NPM = "needs the npm packages of sdk/typescript"
 LEFT_OUT = {
     "scripts/job_time.py": "measures a job on GitHub",
     "scripts/run-other-tests.py": "takes some minutes",
@@ -25,11 +27,14 @@ LEFT_OUT = {
     "tests/test_sdk_host_conformance.py": SLOW,
     "tests/test_evidence_overlap.py": SLOW,
     "tests/test_check_either_key.py": SLOW,
-    "sdk/typescript/test/check-bundle-pins.py": "needs the npm packages of sdk/typescript",
-    "tests/test_host_recovery_record.py": "needs the npm packages of sdk/typescript",
+    "sdk/typescript/test/check-bundle-pins.py": NPM,
+    "tests/test_host_recovery_record.py": NPM,
 }
 NEEDS = {
     "scripts/check-code-rules.py": "cargo",
+    "sdk/typescript/test/check-bundle-pins.py": "node",
+    "tests/test_host_recovery_record.py": "node",
+    "tests/test_unrun_lean.py": "lean",
     "tests/test_cargo_target.py": "cargo",
     "tests/test_zkir_bootstrap_cache.py": "node",
     "tests/test_native_tool.py": "node",
@@ -109,10 +114,11 @@ def file_of(command):
     return next(word for word in command if word.endswith(".py") and word != RUNNER)
 
 
-def choose(command):
+def choose(command, packages=False):
     """Return the command to run here, or None, and what stays out with the reason."""
     file = file_of(command)
-    if why := LEFT_OUT.get(file):
+    why = LEFT_OUT.get(file)
+    if why and not (why == NPM and packages):
         return None, f"{file}: {why}"
     needed = [tool for tool in ("uv" if command[0] == "uv" else None, NEEDS.get(file)) if tool]
     tool = next((tool for tool in needed if shutil.which(tool) is None), None)
