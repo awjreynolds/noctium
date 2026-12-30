@@ -7,7 +7,8 @@ import sys
 
 ALWAYS = set('schemaVersion target targetProfile contractName entrypoint nativeCircuitFile stateLayout state circuit operations reads guards'.split())
 OPTIONAL = set('continuations constructor callInputs callInputViews returns returnViews opaqueBytesCodec priorState'.split())
-COMMON = ('schemaVersion', 'contractName', 'target', 'targetProfile', 'stateLayout', 'state', 'constructor', 'opaqueBytesCodec', 'priorState')
+COMMON = ('schemaVersion', 'contractName', 'target', 'targetProfile', 'stateLayout', 'state', 'constructor')
+OF_ONE_OPERATION = ('opaqueBytesCodec', 'priorState')
 VERDICTS = ('fits, callers stay as they are', 'fits, callers must change', 'needs a new deployment')
 QUESTION = 'Review meaning: did field units, commitments, prior values or business rules change without a type change? Plans alone cannot answer. Keys and owner authority are checked elsewhere.'
 
@@ -155,7 +156,7 @@ def read_folder(folder):
                 common = declarations
             else:
                 for field in COMMON:
-                    if common[field] != declarations[field]:
+                    if differ(common[field], declarations[field]):
                         raise ValueError(f'plans disagree about {field}')
             name = plan['entrypoint']
             if name in plans:
@@ -186,8 +187,12 @@ def fmt(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False)
 
 
+def differ(old, new):
+    return json.dumps(old, sort_keys=True) != json.dumps(new, sort_keys=True)
+
+
 def change(out, level, prefix, old, new):
-    if old != new:
+    if differ(old, new):
         before, after = fmt(old), fmt(new)
         if before == after:
             before, after = json.dumps(old, sort_keys=True), json.dumps(new, sort_keys=True)
@@ -240,6 +245,8 @@ def compare_constructor(out, old, new):
 
 def compare_entry(out, name, old, new):
     label = f'operation {name}'
+    for field in OF_ONE_OPERATION:
+        change(out, 2, f'{label} {field}', old.get(field), new.get(field))
     a, b = old['circuit'], new['circuit']
     compare_named(out, 1, label + ' input', a['inputs'], b['inputs'], 'name', compare_parameter)
     compare_named(out, 1, label + ' circuit output', a['outputs'], b['outputs'], 'name', compare_parameter)
@@ -247,17 +254,17 @@ def compare_entry(out, name, old, new):
     for field in ('callInputs', 'callInputViews', 'returnViews'):
         change(out, 1, label + ' ' + field, old.get(field, []), new.get(field, []))
     change(out, 1, label + ' circuit inputViews', a.get('inputViews', []), b.get('inputViews', []))
-    for field in ('operations', 'guards', 'reads', 'continuations'):
-        if old.get(field, []) != new.get(field, []):
+    for field in ('operations', 'guards', 'reads', 'continuations', 'nativeCircuitFile'):
+        if differ(old.get(field, []), new.get(field, [])):
             out.append((0, f'{label} body changed: {field}'))
     for field in ('constraints', 'sharedBindings', 'name', 'file'):
-        if a.get(field) != b.get(field):
+        if differ(a.get(field), b.get(field)):
             out.append((0, f'{label} body changed: circuit {field}'))
     for desc, lhs, rhs in [('answer', old.get('returns', []), new.get('returns', [])), ('circuit output', a['outputs'], b['outputs'])]:
         before = {row['name']: row['expression'] for row in lhs}
         after = {row['name']: row['expression'] for row in rhs}
         for key in sorted(before.keys() & after.keys()):
-            if before[key] != after[key]:
+            if differ(before[key], after[key]):
                 out.append((0, f'{label} body changed: {desc} {key} expression'))
 
 
@@ -265,7 +272,7 @@ def compare(left, right):
     old, old_ops = left
     new, new_ops = right
     out = []
-    for key in ('schemaVersion', 'contractName', 'target', 'targetProfile', 'stateLayout', 'opaqueBytesCodec', 'priorState'):
+    for key in ('schemaVersion', 'contractName', 'target', 'targetProfile', 'stateLayout'):
         change(out, 2, key, old.get(key), new.get(key))
     compare_named(out, 2, 'field', old['state'], new['state'], 'name', compare_field)
     compare_constructor(out, old['constructor'], new['constructor'])

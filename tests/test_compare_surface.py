@@ -7,6 +7,9 @@ import shutil
 import tempfile
 import unittest
 
+from record_faults import refuse_every_change
+
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'tests/fixtures/upgrade-surface'
 SPEC = importlib.util.spec_from_file_location('compare_surface', ROOT / 'scripts/compare-surface.py')
@@ -123,6 +126,58 @@ class TestCompareSurface(unittest.TestCase):
         for version in ('v1', 'v3', 'v9'):
             _, output, _ = self.command(FIXTURES / version)
             self.assertEqual(output.count(SURFACE.QUESTION), 1)
+
+    def test_an_operation_may_use_opaque_bytes_or_a_prior_state_alone(self):
+        for field, value in (('opaqueBytesCodec', 'suffix-01-v1'), ('priorState', [])):
+            with self.subTest(field=field):
+                self.modify(lambda p: p.update({field: value}))
+                same = SURFACE.read_folder(self.folder)
+                self.assertEqual(SURFACE.compare(same, same), (0, []))
+                code, changes = SURFACE.compare(self.base, same)
+                self.assertEqual(code, 2)
+                self.assertIn(f'operation mint {field}', changes[0][1])
+                self.modify(lambda p: p.pop(field))
+
+    def test_another_answer_type_changes_the_callers(self):
+        looked = SURFACE.read_folder(FIXTURES / 'v4')
+        folder = self.folder.with_name('answer')
+        shutil.copytree(FIXTURES / 'v4', folder)
+        path = folder / 'Mine.look.impact.json'
+        plan = json.loads(path.read_text())
+        plan['returns'][0]['type'] = 'Native'
+        path.write_text(json.dumps(plan))
+        code, changes = SURFACE.compare(looked, SURFACE.read_folder(folder))
+        self.assertEqual(code, 1)
+        self.assertIn('operation look answer', changes[0][1])
+
+    def test_a_key_that_stands_twice_is_unreadable(self):
+        path = next(self.folder.glob('*mint*'))
+        path.write_text('{"contractName": "Other",' + path.read_text()[1:])
+        code, _, error = self.command(self.folder)
+        self.assertEqual(code, 3)
+        self.assertIn('duplicate JSON key contractName', error)
+
+    def test_a_number_is_not_a_truth_value(self):
+        self.modify(lambda p: p['targetProfile'].update(planted=1), all_plans=True)
+        installed = SURFACE.read_folder(self.folder)
+        self.modify(lambda p: p['targetProfile'].update(planted=True), all_plans=True)
+        self.assertEqual(SURFACE.compare(installed, SURFACE.read_folder(self.folder))[0], 2)
+
+    def test_every_change_of_a_plan_is_named_or_unreadable(self):
+        for name in ('v1/Mine.mint', 'v1/Mine.transfer', 'v4/Mine.look'):
+            plan = json.loads((FIXTURES / f'{name}.impact.json').read_text())
+            path = self.folder / 'only.impact.json'
+            for old in self.folder.iterdir():
+                old.unlink()
+            path.write_text(json.dumps(plan))
+            installed = SURFACE.read_folder(self.folder)
+
+            def same(changed):
+                path.write_text(json.dumps(changed))
+                return not SURFACE.compare(installed, SURFACE.read_folder(self.folder))[1]
+
+            with self.subTest(name=name):
+                refuse_every_change(self, plan, same)
 
 
 if __name__ == "__main__":
