@@ -1,16 +1,89 @@
-# Scripts
+# Which check does what
 
-- [noctium-dev-env.sh](noctium-dev-env.sh): `source` it to share build caches between checkouts.
-- [check-source.sh](check-source.sh): one short check of the compiler. [check-lean.sh](check-lean.sh): the long one. [query-capability.py](query-capability.py): the evidence for one capability.
-- [required-checks.py](required-checks.py): the two required checks of a pull request, and what of the job `quick` needs only Git and Python. Start it before a push. A test file with the line `EVERY_PULL_REQUEST = True` joins them. [check-code-rules.py](check-code-rules.py): the rules for code. [check-markdown-links.py](check-markdown-links.py): the links in the pages.
-- [check-audit-claims.py](check-audit-claims.py): each sentence about an audit must be in [audit-sentences.txt](audit-sentences.txt), which a person reads and changes.
-- [replay-effect-calls.sh](proofs/replay-effect-calls.sh): the whole-call check and its proofs. With `--kernel` it also proves the two Owned files in the kernel. On a hosted machine only [long-checks.yml](../docs/development/long-checks.md) does that, by hand.
-- [replay-either-key.sh](proofs/replay-either-key.sh): the source proofs of EitherKey, cheats and twelve real proofs, four for each of three contracts. With `--kernel` it also proves the circuit rules for the exact file. On a hosted machine only [long-checks.yml](../docs/development/long-checks.md) does that, by hand. [replay-either-key-hostile.sh](proofs/replay-either-key-hostile.sh): false values for EitherKey and its control, put before the constraints of the pinned circuit and the Lean model. The report says whether the constraints accept or refuse them, and the model must agree. It makes no proof and asks no ledger. On a hosted machine only that workflow runs it, by hand.
-- [check-either-key-second-kernel.py](proofs/check-either-key-second-kernel.py): the final EitherKey theorem in nanoda, a kernel that is not Lean's own. Only [replay-either-key.sh](proofs/replay-either-key.sh) with `--kernel` runs it. Of the workflows only [long-checks.yml](../docs/development/long-checks.md) starts that, by hand. With `--kernel --record` it writes the records of the vocabulary and the export. [stop-trace.py](proofs/stop-trace.py): checks the record of one live run of the emergency stop without a network. It refuses a record with another circuit, contract, theorem, key, first state or end state, with one value for two things, or with an entry that it does not know. It calculates both states with [rebuild_stop_state.py](proofs/rebuild_stop_state.py), not with our runtime. It cannot tell that the run happened, and it prints what else it does not check. With `stale` it names each record to renew before the step from `next` to `main`, with its command, when a file below the theorems of the stop or of the two-code release changed. A pull request shows that as a warning. [replay-either-key-localnet.sh](proofs/replay-either-key-localnet.sh) makes the live run and needs Docker. With `--offline` it stops before the network. With `--release` first it installs the two-code release instead, and [release-trace.py](proofs/release-trace.py) checks that record. [replay-cell-calls.sh](proofs/replay-cell-calls.sh): the kernel proofs that use `prove_cell_call`, one at a time, after comparing their circuit bytes with a fresh compile. It runs only with `--kernel`, and on a hosted machine only in that workflow, by hand. At the end [check-two-code-second-kernel.py](proofs/check-two-code-second-kernel.py) gives the theorems of the two-code release to nanoda. [write-circuit-bytes.py](proofs/write-circuit-bytes.py): compile one entry and write its circuit bytes as Lean files beside the contract. `--check` compares them.
+Start each command in the root of the checkout. Source `scripts/noctium-dev-env.sh` first when you need Lean or Cargo. The times are from one Apple computer with a warm build cache. The first build takes longer.
+
+## I changed something
+
+| I changed | I run | It takes | Green looks like |
+| --- | --- | --- | --- |
+| Anything, committed, before a push | `python3 -B scripts/required-checks.py` | 2 to 3 minutes | `REQUIRED CHECKS GREEN` with the commit |
+| A Markdown page | `python3 -B scripts/check-markdown-links.py`, then `python3 -B scripts/check-reader-pages.py` | Seconds | `Checked links` and `Compared` |
+| A guide page or `site/` | `python3 -B scripts/build-site.py` | 2 seconds | `PASS` with the number of pages |
+| A tested block in `tests/guide-cases/` | `python3 -B tests/test_guide_examples.py` | 6 minutes | `OK` |
+| A sentence about an audit | `python3 -B scripts/check-audit-claims.py` | Seconds | `PASS audit status` |
+| One Lean file outside `Noctium/` | `python3 scripts/check-unrun-lean.py tests/StructuredCells.lean`, with your file | Seconds for a small file | `0 wrong` |
+| The compiler in `Noctium/` | `lake build noctium`, then `check-unrun-lean.py` with the tests of that stage | Minutes, by what depends on the file | `Build completed successfully`, then `0 wrong` |
+| A published theorem or a definition below it | `python3 -B scripts/proofs/published-statements.py` | 4 minutes | `theorems and their table checked` |
+| Rust in `runtime/` | `bash scripts/check-clippy.sh`, then the suite with `cargo test --manifest-path runtime/Cargo.toml --locked --test structured_cells`, with your suite | 1 minute, then 4 for the first suite | Exit code 0, then `test result: ok` |
+| `noctium-replay`, `examples/EitherKey` or `examples/DoubleBooking` | `bash tests/example-tests.sh` | 10 seconds after the Rust build, that build 3 minutes | Exit code 0. The text `2 passed, 1 failed` is expected, one example must fail |
+| A Python program | `python3 -B scripts/run-python-tests.py tests/test_workflow_files.py`, with its test files | By file | A count of passed tests for each file |
+| Any code | `uv run --project scripts/code_rules scripts/check-code-rules.py --base origin/next` | Half a minute | Exit code 0 |
+| JavaScript or TypeScript | `node scripts/check-unbound-names.mjs` | 3 seconds | `is defined` |
+| A record or a file with a pinned digest | `python3 -B scripts/pending_evidence.py --base origin/next` | 10 seconds | Exit code 0, also with lines `needs evidence` |
+| A program of an evidence step | `python3 -B scripts/refresh-evidence.py --dry` | 20 seconds | `0 faults` |
+| Nothing, but `next` moved | `python3 -B scripts/join-next.py` | Seconds to a minute | `joined origin/next` or `already in this branch` |
+
+## Where the checks run
+
+- Here: every command on this page.
+- On each pull request: `links.yml`, `evidence-pins.yml`, `midnight-versions.yml` and `rust-function-length.yml`. `ci.yml` too, except when only Markdown, SVG files in `docs/` or agent configuration changed. `pages.yml` and `example-tests.yml` start only for the paths that they name. Only `example-tests.yml` builds the compiler. None repeats a proof.
+- By hand on GitHub: `long-checks.yml`, the jobs `review-workflow`, `assurance`, `literals` and `lean` of `ci.yml`, and the other workflows. No green pull request says anything about them.
+
+A pull request also runs the test files in Python and Node. A new one needs no list: `run-other-tests.py` finds it. With the line `EVERY_PULL_REQUEST = True` it runs in `links` on every pull request, also when only text changed.
+
+## The programs that people open most
+
+**[required-checks.py](required-checks.py)** decides whether a pull request may be pushed. `links`, `pins` and `quick` start one part, no name starts all. It writes no tracked file. It stops with `NOT RUN` when changes are not committed or the branch lacks the newest base: commit, or join. A failed part prints its own message. `LEFT OUT` names what only GitHub runs. Runs here. `links` and `pins` are also the two workflows of these names.
+
+**[ci.yml](../.github/workflows/ci.yml)** holds the four quick jobs of a pull request and one job that requires all four. Each has ten minutes. `python3 -B scripts/rehearse-quick.py` repeats the shorter steps here, in a copy without your builds. It took nine minutes, most of them for `run-other-tests.py`. A step can be red in it only because that copy lacks the compiler or the npm packages: start that step alone in a checkout that has both. `--full` repeats every step and is the only run that can end with `SHORT CHECKS GREEN` and the commit. Logs go to `build/rehearsal/`. The large jobs start only by hand: `gh workflow run ci.yml --ref BRANCH`. A `NOT RUN` in the rehearsal names a missing tool or an unknown step: install the tool, or add the step to `pull_request_steps.py`.
+
+**[pending_evidence.py](pending_evidence.py)** decides whether each retained record and pin was read and fits, or is listed as open. Without `--hold` or `--renew` it writes nothing. Runs here and on each pull request.
+- `reviewed digest changed`: read the page or record, then write its new digest in `docs/compatibility/pending-evidence.json`.
+- `need a run and are not open`: run the step with `python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP`, then `pending_evidence.py --renew STEP`. That writes `docs/compatibility/pin-runs.json` and a receipt in `docs/compatibility/pin-passes/`. If you cannot run it, use `--base origin/next --hold 'REASON'`. That writes the open list.
+
+**[noctium-dev-env.sh](noctium-dev-env.sh)** sets the build caches, the Rust toolchain and an own Cargo target for this checkout. Use `source scripts/noctium-dev-env.sh` in bash or zsh. Starting it as a program changes nothing in your shell. It writes no file. `cargo is not on PATH` from another program means that you did not source it.
+
+**[check-unrun-lean.py](check-unrun-lean.py)** compiles Lean files that no other job runs and compares each expected failure with `tests/lean-expected-failures.json`. Build with `lake build noctium` first. `--list` prints the files, `--all` takes also most of those that scripts run, `--library` builds only `Noctium/`. It writes only build files. `outside the checked directories` means a wrong path or place. `use` with a job name means that a script must prepare the file: start that script. Runs here, and on GitHub only by hand.
+
+**[long-checks.yml](../.github/workflows/long-checks.yml)** and **[long-checks.py](long-checks.py)** run the checks that take too long for a pull request. The [guide](../docs/development/long-checks.md) lists the suites. Only by hand: `gh workflow run long-checks.yml -f commit=FULL_ID -f suite=published-theorems`. Test the request here with `python3 -B scripts/long-checks.py plan FULL_ID published-theorems`. Each part uploads `result.json` and `details.json`, kept for three days. Green is `PASS` with the number of parts. `is on no branch of this repository`: push the commit first.
+
+**[evidence-steps.sh](evidence-steps.sh)** holds the commands of each evidence step. Do not start it. `python3 -B scripts/refresh-evidence.py --touched origin/next --list` names the steps that your change reaches, and without `--list` it also runs the short ones. Results go to `build/experiments/`. After a change of a step, `python3 -B scripts/refresh-evidence.py --dry` starts each one without its work. A `FAULT` line names what is missing on this computer, often with the command that installs it. `Independent input required` names a variable for a file that only a person can supply. Leave the step open then. Runs only here.
+
+**[test_guide_examples.py](../tests/test_guide_examples.py)** decides whether the tested blocks of the guide do what the page says. It needs `lake build noctium` and `cargo build --manifest-path runtime/Cargo.toml --locked --bin noctium-replay`. `missing noctium-replay` or `no such file or directory` means that the second is not built. Otherwise the page and the compiler differ: correct the wrong one. It removes its scratch files. Runs here, and on GitHub only by hand.
+
+**[join-next.py](join-next.py)** merges `origin/next` and renews the page digests in `docs/compatibility/pending-evidence.json` and `site/reviewed.json`. It commits the merge. Fetch first. `NOT JOINED` leaves the branch as it was: commit your changes, or read the named pages and renew their digests, or merge by hand when both sides changed the same text. Runs only here.
+
+**[build-site.py](build-site.py)** renders the guide to `build/noctium-site` and compares each page with `site/reviewed.json`. It needs Pandoc 3.9.0.2. `claim without reviewed row` or `unreviewed file` means that nobody read this version: read the change, run its commands, then write the digest that the message prints. Runs here and in `pages.yml`.
+
+**[proofs/published-statements.py](proofs/published-statements.py)** decides whether Lean still proves the published theorems with the same definitions. The full list goes to `build/published-definitions.json`. `changed theorem` names the difference. If you meant it, run it with `--write` and read the change of `docs/review/published-statements.json`, `docs/review/published-sources.txt` and `docs/proofs.md`. No pull request runs it. By hand: the suite `published-theorems`.
+
+## The other programs of a pull request
+
+| Program | It refuses |
+| --- | --- |
+| `scripts/check-code-rules.py` | Comments and bad patterns that are not on the list of known hits |
+| `scripts/check-branding.py` | Retired project names |
+| `scripts/check-refusal-guards.py`, `scripts/check-bare-refusals.py` | A new test that accepts any error |
+| `scripts/check-midnight-versions.py` | A Midnight version that `midnight-releases.json` does not list |
+| `scripts/check-native-220.py`, `scripts/check-review-page.py` | A result or citation that does not match its record |
+| `scripts/check-runtime-suites.py` | A Rust test suite that no job runs and no list explains |
+| `scripts/run-native-checks.py` | With `--list`: a selection of native checks that differs from its list |
+| `scripts/run-python-tests.py`, `scripts/run-other-tests.py` | A red test file. The second runs all files without a step of their own and compares with the base |
+| `scripts/check-unbound-names.mjs` | A JavaScript name that nothing defines |
+| `scripts/proofs/check-export-pins.py` | A pinned proof export outside the one list |
+| `scripts/proofs/replay-staged-upgrade.py`, `scripts/proofs/replay-layout-migration.py`, `scripts/proofs/replay-ticket-pair.py` | With `--check`: a damaged record of a past ledger run. This repeats no run |
+| `scripts/job_time.py` | Nothing. It warns when a job used 70 percent of its time |
+| `sdk/typescript/test/check-bundle-pins.py` | SDK bundles that differ from their pins |
+| `tests/installed-paths.sh`, `tests/project-receipts.mjs`, `tests/project-parameters.ts` | A checkout path in the installed library, wrong receipts, wrong parameters |
+| `tests/example-tests.sh`, `examples/CheckIn/build.sh` | An example whose tests give another result, a check-in app that does not build |
+
+## What is in this directory
+
+A sentence about an audit must be in [audit-sentences.txt](audit-sentences.txt). Only a person changes that file.
 
 | Part | Content |
 | --- | --- |
-| `proofs/` | Scripts that repeat proofs, with the Lean files that they run |
+| [`proofs/`](proofs/README.md) | Scripts that repeat proofs, with the Lean files that they run |
 | [`zkir/`](zkir/README.md) | Midnight's own ZKIR tools, to check compiler output |
 | [`localnet10/`](localnet10/README.md), `localnet/`, `persistent-local-smoke.sh`, `persistent-local-preview.mjs`, `persistent-local-recovery.py`, `grouped-call-localnet.sh` | A disposable local ledger, and programs that call it |
 | [`preview/`](preview/README.md) | Wallet checks |
@@ -21,3 +94,9 @@
 | `rehearse-quick.py`, `pull_request_steps.py`, `job_time.py` | The checks of a pull request on your computer, and the clock of its jobs |
 | `project*`, `Project*.lean`, `Brief.json`, `release/` | Parts of the `noctium` command, its trial and the archive for users |
 | `build-site.py`, `noctium-dev-env.sh`, `cargo*`, `compiler_identity.py`, `execution_identity.py`, `run_identity.py`, `midnight_targets.py`, `development_chain.py`, `compact_tools.py`, `proving_parameters.py`, `paused*`, `prune-local-lake-cache.py`, `ledger_workers.py`, `lean-mutations.py`, `frontend_message_cases.py`, `helper_mutations.py`, `lean_mutation_result.py`, `lean_mutation_overlay.py`, `lean_mutation_parts.py`, `impact_mutation_cases.py`, `lean-call-mutations.json`, `zkir_mutation_cases.py`, `lean-mutations.tsv`, `lean-mutation-secondary.tsv`, `lean-mutation-library.tsv`, `lean-mutation-silent.tsv`, `rust_test_inventory.py`, `scalar_source.py`, `started_by.py`, `claim_fixtures.py` | Build, versions and shared code |
+
+## Where to read more
+
+- One short check of the compiler: `bash scripts/check-source.sh bounded-witness`. The long one: `bash scripts/check-lean.sh`.
+- The evidence for one capability: [query-capability.py](../CONTRIBUTING.md#look-up-capability-evidence).
+- The proof scripts: [proofs/README.md](proofs/README.md). The evidence steps: [evidence-refresh.md](../docs/development/evidence-refresh.md).
