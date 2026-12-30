@@ -545,6 +545,7 @@ fn preview_rejects_missing_deployment_unknown_operation_and_wrong_inputs() {
 
 #[test]
 fn preview_reports_only_changed_public_fields_or_the_assertion() {
+    use super::preview::public_changes;
     let fields = |value| {
         BTreeMap::from([
             ("supply".into(), json!(value)),
@@ -571,7 +572,7 @@ fn preview_reports_only_changed_public_fields_or_the_assertion() {
 
 #[test]
 fn preview_self_mint_changes_only_the_token_balance() {
-    use super::coins::{balance_changes, project_coins};
+    use super::preview::{balance_changes, project_coins};
     use base_crypto::hash::HashOutput;
     use coin_structure::{
         coin::{PublicAddress, TokenType},
@@ -615,7 +616,7 @@ fn preview_self_mint_changes_only_the_token_balance() {
 
 #[test]
 fn project_coins_require_external_funding_only_for_uncovered_effects() {
-    use super::coins::project_coins;
+    use super::preview::project_coins;
     use base_crypto::hash::HashOutput;
     use coin_structure::{
         coin::{Commitment, Nullifier, PublicAddress, TokenType},
@@ -695,18 +696,31 @@ fn approval_names_the_bound_address_separately_from_the_transaction() {
         committee: Vec::new(),
         counter: 0,
     };
-    let quote = public_quote(
-        Quote {
-            address: &"a".repeat(64),
-            source: &"c".repeat(64),
-            account: "dev-genesis",
-            authority: &authority,
-            transaction: &"b".repeat(64),
-            dust: 1,
-            cap: 2,
-        },
-        None,
+    let quote = |changes: Option<&Changes>| {
+        public_quote(
+            Quote {
+                address: &"a".repeat(64),
+                source: &"c".repeat(64),
+                account: "dev-genesis",
+                authority: &authority,
+                transaction: &"b".repeat(64),
+                dust: 1,
+                cap: 2,
+            },
+            changes,
+        )
+    };
+    let upgrade = quote(Some(&Changes {
+        verifiers: json!([1]),
+        callers: vec!["mint input amount: UInt 32 became UInt 16".into()],
+    }));
+    assert_eq!(upgrade["changes"], json!([1]));
+    assert_eq!(
+        upgrade["callers"],
+        json!(["mint input amount: UInt 32 became UInt 16"])
     );
+    let quote = quote(None);
+    assert_eq!(quote["callers"], Json::Null);
     assert_eq!(quote["address"], "a".repeat(64));
     assert_eq!(quote["source"], "c".repeat(64));
     assert_eq!(quote["transaction"], "b".repeat(64));
@@ -728,7 +742,7 @@ fn project_upgrade_refuses_added_removed_or_private_fields() {
     assert!(compatible(&one, &two).unwrap_err().contains("b added"));
     assert!(compatible(&two, &one).unwrap_err().contains("b removed"));
     let mut changed = make(&[("a", 2)]);
-    compatible(&one, &changed).unwrap();
+    assert_eq!(compatible(&one, &changed), Ok(Vec::new()));
     changed.operations.get_mut("a").unwrap().control = Some(
         json!({"witnesses":[],"functions":[{"body":[{"tag":"stage","capability":"Test",
             "key":"noctium/Test/x","type":"UInt"}]}]}),

@@ -17,6 +17,16 @@ test("only deployment chooses replacement authority", () => {
   assert.match(result.stderr, /expected localnet, report, node, deploy, upgrade, preview, call or read/)
 })
 
+test("an upgrade says when callers must change, and only then", async () => {
+  const { quoteText } = await import("../scripts/project-session.ts")
+  const change = { operation: "mint", priorVerifierSha256: "old", nextVerifierSha256: "new" }
+  const text = callers => quoteText({ account: "dev-genesis", authority: { threshold: 1, committee: ["k"], counter: 1 },
+    changes: callers && [change], callers, transaction: "t", dust: "1", cap: "2" })
+  const named = "mint input amount: UInt 32 became UInt 16"
+  assert.ok(text([named]).includes("\nCALLERS MUST CHANGE. A program that calls the old version can be refused.\n" + named + "\n"))
+  for (const none of [[], null]) assert.doesNotMatch(text(none), /CALLERS/)
+})
+
 test("smoke inputs go through a pipe with an independent prompt", () => {
   const script = source("scripts/persistent-local-smoke.sh")
   assert.doesNotMatch(script,/<<|--seed/)

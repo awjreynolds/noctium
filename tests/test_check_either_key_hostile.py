@@ -191,16 +191,16 @@ class Record(unittest.TestCase):
         self.refuses("another circuit", lambda record: None, CIRCUIT + b" ")
 
     def test_every_single_change_is_refused_or_named(self):
-        only_the_run_counts_them = {
+        a_count_edited_by_hand_is_not_found = {
             ("changed", ("wires", wire, "values")) for wire, row in KEPT["wires"].items()
             if row["values"] < row["cases"]}
-        only_the_run_knows_the_wires_that_follow = {
+        a_wire_removed_by_hand_is_not_found = {
             ("removed", ("named", i, "changed", j)) for i, row in enumerate(KEPT["named"])
             for j in range(len(row["changed"]))
             if any(int(row["refusedBy"].split()[1]) in CHECKER["reached_rows"](CIRCUIT, wire)
                    for wire in row["changed"][:j] + row["changed"][j + 1:])}
         refuse_every_change(self, KEPT, lambda record: check_record(record, CIRCUIT),
-                            only_the_run_counts_them | only_the_run_knows_the_wires_that_follow)
+                            a_count_edited_by_hand_is_not_found | a_wire_removed_by_hand_is_not_found)
 
     def test_a_situation_is_no_copy_of_another(self):
         for name in KEPT["situations"]:

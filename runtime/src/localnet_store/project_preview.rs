@@ -1,6 +1,9 @@
 use coin_structure::coin::{PublicAddress, TokenType};
 use onchain_runtime::{context::ClaimedUnshieldedSpendsKey, state::ContractState};
+use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
+
+type Fields = BTreeMap<String, Json>;
 
 fn token_name(token: TokenType) -> String {
     match token {
@@ -111,4 +114,15 @@ pub(super) fn project_coins(coins: crate::CallCoins<'_>) -> Result<Vec<String>, 
         ));
     }
     Ok(lines)
+}
+
+pub(super) fn public_changes(height: u64, before: Fields, after: Fields) -> Json {
+    let changes: Fields = after
+        .into_iter()
+        .filter_map(|(field, value)| {
+            let previous = before.get(&field);
+            (previous != Some(&value)).then(|| (field, json!({"before": previous, "after": value})))
+        })
+        .collect();
+    json!({"height": height.to_string(), "changes": changes})
 }
