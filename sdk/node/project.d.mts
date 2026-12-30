@@ -13,6 +13,7 @@ export interface Quote {
   readonly address: string
   readonly source: string
   readonly changes: readonly { operation: string, priorVerifierSha256: string, nextVerifierSha256: string }[] | null
+  readonly callers: readonly string[] | null
   readonly account: "dev-genesis"
   readonly authority: Authority
   readonly transaction: string
