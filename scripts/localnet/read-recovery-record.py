@@ -376,8 +376,10 @@ def read(record, refs):
                                   p + ".staleWriter.expectedRevision", p + ".staleWriter.actualRevision"],
           lambda s, r, a, b: s == "refused" and r == "stale-revision" and
           isinstance(a, str) and isinstance(b, str) and bool(a and b) and a != b)
-    same("cached recovery is submitted call", [p + ".submittedSha256", p + ".cachedSha256",
-                                              "browserResult.localnet.receipt.transactionId"])
+    receipt = p + ".receiptId"
+    if lookup(record, receipt) is MISSING:
+        receipt = "browserResult.localnet.receipt.transactionId"
+    same("cached recovery is submitted call", [p + ".submittedSha256", p + ".cachedSha256", receipt])
     equals("cached recovery no second broadcast", p + ".cachedBroadcasts", 0)
     equals("cached recovery no second private update", p + ".cachedPrivateCommits", 0)
     return results
