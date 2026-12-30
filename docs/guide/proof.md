@@ -148,6 +148,14 @@ The rules above speak about the Lean source. A user of the contract runs the com
 - *That nothing leaks.* The same entry stores its private input with `write last := disclose(secret)`. The command passes, and everybody can read the cell. Look at every `disclose` yourself.
 - *That it works on the network.* The proof uses our Lean models of the circuit and of the ledger instructions. It says nothing about installation, gas, Midnight's proof system or a live ledger.
 
+### Start with your own entry
+
+Write one sentence before you copy any proof. For example, “Unsubscribe succeeds exactly when promotions are on, turns them off, keeps delivery alerts unchanged and returns nothing.” Test both settings of delivery alerts. Even if the constructor turns alerts on, a rule about every starting state must cover alerts off too.
+
+Run the commands from the checkout root. Put your files together under a new directory such as `tests/MailPrefs/`. Use `import tests.MailPrefs.Contract` for `tests/MailPrefs/Contract.lean`. The byte writer also works in ignored directories such as `build/`, but the proof checker finds files through Git and skips those directories.
+
+Start with the [switch](#a-contract-with-a-secret-step-by-step) for a write or [the lamp](#the-smallest-example) for a read. For an entry without arguments, use the `look` proof below for the empty input. Keep the switch’s description of the next state for a write.
+
 ### The smallest example
 
 This contract returns a stored flag. It is in `examples/CellProof/Contract.lean`.
@@ -334,7 +342,7 @@ prove_cell_call Switch switchOn against SwitchOnBytes.circuit on State using nod
 end SwitchProof
 ```
 
-Each entry needs its own file and namespace.
+Keep the state, comparison and rule for one entry in the same namespace. For a second entry use a new namespace, as in `SwitchProof.Look` below. The command generates `exactCall` in the current namespace.
 
 **Step 3. State and prove your rule** in `Proof.lean`. `succeeds` says what every accepted source call does. `accepts` says which calls succeed. Both use `open_entry` and `accept_entry` from above. `circuit_rule` then carries the two facts over to the circuit.
 
@@ -411,6 +419,10 @@ run_cmd CellTrace.checkAxioms [``exactCall, ``switch_rule, ``opens_once]
 end SwitchProof
 ```
 
+Check the final file, including the files it imports, with `python3 scripts/check-unrun-lean.py --jobs 1 tests/CellSwitch/Proof.lean`. Replace `CellSwitch` with your directory. Look for `ok` beside your comparison and proof files and `0 wrong` at the end. If Lean reports a missing `.olean`, find the first failed import above it.
+
+To work on the source rule before the circuit comparison passes, import your state file in a separate file. Put the entry definition, `succeeds` and `accepts` there. Check this file with the same command. Then import it in the comparison file and remove the duplicate entry definition. Your final proof imports the comparison.
+
 Read `switch_rule` aloud: the circuit accepts a call exactly when its private input is a code whose hash is the stored lock and the switch is still closed. After it the switch is open, the level is 5 and nothing is returned. `opens_once` follows in three lines.
 
 **An entry without an input** has no code to speak about. Use `Unit` in its place, `()` as its one value, and `no_inputs` instead of `one_code`. This is `Look.lean` for the entry `look`, with step 2 and step 3 in one file:
@@ -459,6 +471,10 @@ run_cmd CellTrace.checkAxioms [``exactCall, ``look_rule]
 end SwitchProof.Look
 ```
 
+**No arguments, with an assert.** `Unit` describes the input. `True` says every state allows the call. For unsubscribe, replace `True` in both `succeeds` and `circuit_rule` with `s.promotions = true`. Use `checked_1` in place of `trivial`. Give `accepts` the same condition as a hypothesis and pass `(fun _ h => accepts h)`. Keep the condition on the right of `↔` alongside the equation for `run`.
+
+For two flags, drop the numeric bound `small` and the last `decide` in `fit`. Write the expected next state yourself, for example `⟨false, s.deliveries⟩`. Use its fields in `succeeds` and `circuit_rule` and its nodes for the new state in `holds` and `publicView`. A proof about promotions alone misses a write which turns delivery alerts on.
+
 **Numbers.** [The gate contract](../../tests/CellGate/Contract.lean) counts visits with these two lines:
 
 ```text
@@ -492,7 +508,10 @@ Other entries are refused by name:
 | `public circuit input`, `public circuit output` | Not covered. |
 | `a constant Bytes32 is not covered` | Set it in the constructor. |
 | `an entry that does not use a Bytes32 input is not covered` | Remove the input. |
-| `the circuit has no rows for it` | The bytes do not belong to this source. Write them again. |
+| `the circuit has no rows for it` | Check the bytes against the entry you named. |
+| `a circuit constraint the proof does not cover` | Find the named operation or wire in the circuit. Check the bytes before changing your rule. |
+
+Repeat the byte writer command with `--check` at the end. If the bytes differ, regenerate them and rerun the proof. If they match, the proof method might lack a case. For example, a two-flag entry with `assert eq(enabled, true)` and `write promotions := false` produced a `cond_select` the checker could not cover. The source proof passed. Storing an `unsubscribed` flag instead, initially false and set to true, passed both proofs. Reversing a flag changes the stored state. Review the constructor and every reader before choosing this representation.
 
 A step number counts the reads, writes and asserts of the entry from the top. A `cast` that narrows a number counts as one more step, because it checks the range.
 
