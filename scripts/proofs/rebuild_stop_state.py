@@ -13,7 +13,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 STATE_TAG = b"midnight:contract-state[v9]:"
 KEY_TAG = b"midnight:verifier-key[v8]:"
-KEY_SHA = "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
+RECORD = ROOT / "docs/development/either-key-state-digests.json"
+KEY_SHA = json.loads(RECORD.read_text())["verifier"]["sha256"]
 A = bytes.fromhex("0fcc04ec5f1555c6affe25888d6e5b7aefd4e77f21cf1591e21556ebb08a1b65")
 B = bytes.fromhex("62092b733c74546274a062ad3b6a511408cf3a2a413139098bba59d0ec66de30")
 BEFORE = "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791"
@@ -103,7 +104,6 @@ def compress(path):
 
 
 def extend(path, count, child):
-    # Canonical extension chunks are at most 255 nibbles; the bottom can be short.
     for start in reversed(range(0, len(path), 255)):
         piece = path[start:start+255]
         child = Node(b"\3" + scale(count) + bytes([len(piece)]) + vec(compress(piece)), (child,))
@@ -162,8 +162,6 @@ def array(values):
 
 
 def charged(state):
-    # Small direct state: one zero-reference root, no by-reference descendants.
-    # rcmap.rs:148-209, delta_tracking/mod.rs:155-236.
     def all_direct(node):
         return node.direct() and all(all_direct(c) for c in node.children)
     if not all_direct(state):
@@ -183,13 +181,12 @@ def contract(values, verifier, operation=b"stop", threshold=1, owners=(),
         raise ValueError("invalid tagged verifier")
     state = array(values)
     rc1, rc0 = charged(state)
-    # Operation has v2/v3 absent, v4 present, IR absent.
-    payload = b"\0\0\1" + verifier[len(KEY_TAG):] + b"\0"
+    no_v2, no_v3, has_v4, no_ir = b"\0", b"\0", b"\1", b"\0"
+    payload = no_v2 + no_v3 + has_v4 + verifier[len(KEY_TAG):] + no_ir
     ops = hashed_map([(vec(operation), payload)] +
                      [(vec(name), payload) for name in additional_operations])
     authority = scale(len(owners)) + b"".join(owners) + scale(threshold) + scale(0)
     balance = hashed_map([(token, scale(value)) for token, value in balances])
-    # Composite storable in-lines StateValue's discriminant and authority.
     return wire(Node(state.data + authority, state.children + (rc1, rc0, ops, balance)))
 
 

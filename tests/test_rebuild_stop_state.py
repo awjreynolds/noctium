@@ -84,10 +84,10 @@ class StopStateTest(unittest.TestCase):
         bad_key = self.key[:-1] + bytes([self.key[-1] ^ 1])
         bad_a = bytes([model.A[0] ^ 1]) + model.A[1:]
         bad_b = bytes([model.B[0] ^ 1]) + model.B[1:]
-        # Public default Schnorr verifying key, base-crypto/src/schnorr.rs:66-80.
-        owner = b"\0" + bytes([43, 59, 242, 191, 89, 80, 243, 46, 116, 47, 12, 103,
+        default_schnorr_key = b"\0" + bytes([43, 59, 242, 191, 89, 80, 243, 46, 116, 47, 12, 103,
                               140, 35, 90, 207, 180, 68, 188, 10, 108, 126, 200, 195,
                               239, 14, 120, 114, 89, 188, 199, 38])
+        dust = b"\2"
         cases = {
             "key bit": (bad_key, {}),
             "fingerprint A": (self.key, {"a": bad_a}),
@@ -95,11 +95,10 @@ class StopStateTest(unittest.TestCase):
             "swap A and B": (self.key, {"a": model.B, "b": model.A}),
             "stopped": (self.key, {"stopped": True}),
             "operation name": (self.key, {"operation": b"claim"}),
-            "one owner": (self.key, {"owners": (owner,)}),
+            "one owner": (self.key, {"owners": (default_schnorr_key,)}),
             "threshold": (self.key, {"threshold": 2}),
             "second operation": (self.key, {"additional_operations": (b"other",)}),
-            # TokenType::Dust discriminator, coin-structure/src/coin.rs:287-291.
-            "balance": (self.key, {"balances": ((b"\2", 1),)}),
+            "balance": (self.key, {"balances": ((dust, 1),)}),
         }
         for label, (key, kwargs) in cases.items():
             with self.subTest(label=label):
@@ -115,8 +114,8 @@ class StopStateTest(unittest.TestCase):
 
     def test_reader_refuses_trailing_and_truncated_wire(self):
         raw = model.stop(self.key)
-        for data in (raw[:-1], raw + b"\0"):
-            with self.subTest(size=len(data)), self.assertRaises(ValueError):
+        for data, reason in ((raw[:-1], "truncated state"), (raw + b"\0", "trailing bytes or empty state")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 model.Reader(data).node_list()
 
     def test_record_matches_outputs(self):

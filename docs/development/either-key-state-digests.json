@@ -1,6 +1,7 @@
 {
   "upstream": "https://github.com/midnightntwrk/midnight-ledger/tree/e95ea686c5c586be7607af360b24f8e296cf6114",
   "version": "10.1.0.0-rc.2",
+  "commit": "77191826a673a860c8ebd38560d1d2a208fd5bb4",
   "sourceLocations": {
     "tagged stream, vectors and optional values": "serialize/src/serializable.rs:26-35,47-57,114-135",
     "SCALE unsigned integers": "serialize/src/util.rs:209-211,227-264",
