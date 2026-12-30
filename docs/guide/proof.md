@@ -419,7 +419,7 @@ run_cmd CellTrace.checkAxioms [``exactCall, ``switch_rule, ``opens_once]
 end SwitchProof
 ```
 
-Check the final file, including the files it imports, with `python3 scripts/check-unrun-lean.py --jobs 1 tests/CellSwitch/Proof.lean`. Replace `CellSwitch` with your directory. Look for `ok` beside your comparison and proof files and `0 wrong` at the end. If Lean reports a missing `.olean`, find the first failed import above it.
+Check your final file and its imports from the checkout root. For the [unsubscribe test](../../tests/CellUnsubscribe/Proof.lean), run `python3 scripts/check-unrun-lean.py --jobs 1 tests/CellUnsubscribe/Proof.lean`. Replace `CellUnsubscribe` with your directory. Look for `ok` beside your comparison and proof files and `0 wrong` at the end. If Lean reports a missing `.olean`, find the first failed import above it.
 
 To work on the source rule before the circuit comparison passes, import your state file in a separate file. Put the entry definition, `succeeds` and `accepts` there. Check this file with the same command. Then import it in the comparison file and remove the duplicate entry definition. Your final proof imports the comparison.
 
@@ -473,7 +473,9 @@ end SwitchProof.Look
 
 **No arguments, with an assert.** `Unit` describes the input. `True` says every state allows the call. For unsubscribe, replace `True` in both `succeeds` and `circuit_rule` with `s.promotions = true`. Use `checked_1` in place of `trivial`. Give `accepts` the same condition as a hypothesis and pass `(fun _ h => accepts h)`. Keep the condition on the right of `↔` alongside the equation for `run`.
 
-For two flags, drop the numeric bound `small` and the last `decide` in `fit`. Write the expected next state yourself, for example `⟨false, s.deliveries⟩`. Use its fields in `succeeds` and `circuit_rule` and its nodes for the new state in `holds` and `publicView`. A proof about promotions alone misses a write which turns delivery alerts on.
+For two flags, drop the numeric bound `small` and the last `decide` in `fit`. The [entry](../../tests/CellUnsubscribe/Contract.lean) checks `assert eq(enabled, true), "already unsubscribed"` and sets `write promotions := false`. Write the expected next state yourself as `⟨false, s.deliveries⟩`. Use its fields in `succeeds` and `circuit_rule` and its nodes for the new state in `holds` and `publicView`.
+
+Try adding `write deliveries := false` to the entry. Regenerate the bytes and check the proof again. The circuit still matches the source, but `succeeds` now needs `s.deliveries = false`. Customers with delivery alerts on would lose them. Remove the extra write, regenerate the bytes and rerun the check.
 
 **Numbers.** [The gate contract](../../tests/CellGate/Contract.lean) counts visits with these two lines:
 
@@ -511,7 +513,7 @@ Other entries are refused by name:
 | `the circuit has no rows for it` | Check the bytes against the entry you named. |
 | `a circuit constraint the proof does not cover` | Find the named operation or wire in the circuit. Check the bytes before changing your rule. |
 
-Repeat the byte writer command with `--check` at the end. If the bytes differ, regenerate them and rerun the proof. If they match, the proof method might lack a case. For example, a two-flag entry with `assert eq(enabled, true)` and `write promotions := false` produced a `cond_select` the checker could not cover. The source proof passed. Storing an `unsubscribed` flag instead, initially false and set to true, passed both proofs. Reversing a flag changes the stored state. Check which value the constructor sets and how each reader interprets the flag.
+Repeat the byte writer command with `--check` at the end. If the bytes differ, regenerate them and rerun the proof. If they match, look for the named wire or operation. The proof method might lack a case.
 
 A step number counts the reads, writes and asserts of the entry from the top. A `cast` that narrows a number counts as one more step, because it checks the range.
 

@@ -196,6 +196,13 @@ class TokenGuide(unittest.TestCase):
         self.assertEqual(fences["lean token"], (ROOT / "examples/Token/Proof.lean").read_text())
         self.assertIn(fences["lean first state"], (ROOT / "tests/FirstState.lean").read_text())
 
+    def test_cell_proof_paths(self):
+        text = (ROOT / "docs/guide/proof.md").read_text()
+        checks = re.findall(r"`python3 (scripts/check-unrun-lean.py --jobs 1 [^`]+)`", text)
+        self.assertEqual(len(checks), 2)
+        for check in checks:
+            subprocess.run(["python3", "-B", *check.split(), "--list"], cwd=ROOT, check=True)
+
     def test_cell_proof(self):
         text = (ROOT / "docs/guide/proof.md").read_text()
         fences = dict(FENCE.findall(text))
@@ -211,6 +218,7 @@ class TokenGuide(unittest.TestCase):
             self.assertIn(shown, gate)
         commands = re.findall(r"^python3 (scripts/proofs/write-circuit-bytes.py .*)$", text, re.MULTILINE)
         self.assertEqual(len(commands), 3)
+        commands.append("scripts/proofs/write-circuit-bytes.py tests/CellUnsubscribe/Contract.lean unsubscribe")
         for command in commands:
             subprocess.run(["python3", "-B", *command.split(), "--check"], cwd=ROOT, check=True)
 
