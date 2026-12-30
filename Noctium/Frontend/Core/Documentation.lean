@@ -37,10 +37,14 @@ private def memberSite (kind : Name) (item : Syntax) : Option Syntax := do
     "private", "public", "output"].contains first)
   return item[1]
 
-private partial def documentMembers (owner : Name) (stx : Syntax) : CommandElabM Syntax := do
-  if [``documentedInput, ``documentedState, ``documentedParameter, ``documentedInit,
-      ``documentedEntry, ``documentedStatement].contains stx.getKind then
-    let item := if stx.isOfKind ``documentedState then stx[1] else stx[1][0]
+private def documentedItem (stx : Syntax) : Option Syntax := do
+  guard ([``documentedInput, ``documentedState, ``documentedParameter, ``documentedInit,
+    ``documentedEntry, ``documentedStatement].contains stx.getKind)
+  return if stx.isOfKind ``documentedState then stx[1] else stx[1][0]
+
+private def documentMembers (owner : Name) (source : Syntax) : CommandElabM Syntax := do
+  for stx in source.topDown do
+    let some item := documentedItem stx | continue
     let some site := memberSite stx.getKind item
       | throwErrorAt stx[0] "Put one /-- ... -/ directly before a contract, circuit, cell, map, tree, constructor, entry, input, output or assert."
     let text := (← getDocStringText ⟨stx[0]⟩).trimAscii.toString
@@ -49,10 +53,7 @@ private partial def documentMembers (owner : Name) (stx : Syntax) : CommandElabM
       expr := mkSort .zero, mkDocString? := some fun _ => pure text }
     if stx.isOfKind ``documentedEntry then
       modifyEnv fun env => entryDocumentation.addEntry env (owner, site.getId.toString, text)
-    return ← documentMembers owner item
-  match stx with
-  | .node info kind args => return .node info kind (← args.mapM (documentMembers owner))
-  | _ => return stx
+  return source.rewriteBottomUp fun stx => (documentedItem stx).getD stx
 
 def readDocumentation (source : Syntax) : CommandElabM (Syntax × Option (TSyntax `Lean.Parser.Command.docComment)) := do
   if (source.find? (·.isOfKind ``Lean.Parser.Command.docComment)).isNone then return (source, none)

@@ -7185,10 +7185,10 @@
       "digest": "fa65f2bd4656e301d5f18ab6f40786b040998329814be6bd1e2f18ca857249f2"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Documentation.lean@000000000000",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Documentation.lean@da7f6b80147f",
       "step": "R6-core",
       "reason": "Contract documentation changes syntax and editor information. Recheck the front end and its imports.",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "da7f6b80147fa302102375a45a4e0f2ca8c39d3b2995a9aa163a2d9eb57c58a2"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Effects.lean@ddb5dacdb57d",
