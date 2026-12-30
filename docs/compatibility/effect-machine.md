@@ -45,10 +45,51 @@ At base-crypto/src/fab/conversions.rs 36–44 the VM requires one numeric atom.
 Lean's `Cell.number` checks the tag count separately from the limbs, treats an
 empty atom as zero, requires zero high limbs and checks the low limb against
 the destination range. Arithmetic and comparison use u64. Array positions
-and new use u8. The decoder assumes legitimate field encodings.
+and new use u8. The decoder covers the alignments Field and Bytes. It refuses Compress and
+Option values, which the VM can push and read.
 It excludes stack keys, cached map operations and Merkle trees. Cache pricing affects
 gas. The query stack order and address and time positions are in
 onchain-runtime/src/context.rs 859–870 and 981–987.
+
+## Field values in short form
+
+The VM keeps the bytes of a field value. The bytes of p + 5 and of 5 are two values for the VM,
+and both are published as the field element 5. The model holds field elements, so it describes
+only states and programs whose field values are all in short form, below p.
+[`executeWritten`](../../proofs/EffectCallMachine.lean) reads written numbers and refuses each
+one that is not below p. The comparison runs it for every case on this page.
+`executeWritten_short` proves that it runs every short program as `execute` does, and
+`executeWritten_reads` that it runs nothing else.
+
+The proof assumes that the first state holds each Field value in its short form. Our constructor
+writes it so. For a contract that another tool deployed, this is assumed, not proved. A later call
+adds no long value: push and literal keys refuse one when they are built, and popeq compares bytes
+with the stored value. Only the alignment Field has a long form.
+
+The emergency stop needs no such assumption. Its [12 instructions](../../proofs/EitherKeyView.lean)
+read the slots 0, 1 and 2 with popeq as Bytes 32, Bytes 32 and Bytes 1, then write slot 2. None is
+a branch, eq, member or counter change, and none carries a Field, Compress or Option value. popeq
+compares alignment and bytes, so an accepted call shows that these slots hold Bytes. This is an
+argument, not a Lean theorem, and it takes the state to be an array of exactly these three slots.
+
+`effect_machine --forms` runs 46 cases with p, p + 5, 0 and 5 as an entering cell or as the
+expected value of popeq, and with other alignments. It prints the number that the bytes spell.
+In 34 cases the VM and Lean must agree. In the 12 cases whose label starts with `outside`, the
+VM must accept and Lean must refuse.
+
+| Case | Ledger | Lean |
+| --- | --- | --- |
+| popeq expects p + 5, the cell holds 5, or the reverse | ReadMismatch | Refusal |
+| addi, subi, lt and new on p or p + 5 | Refusal | Refusal |
+| popeq expects p + 5, the cell holds p + 5 | Accepted | Refusal, outside |
+| branch 1 on p or p + 5 | Skips | Refusal, outside |
+| eq of p + 5 and 5, member of p + 5 in a map with key 5 | False | Refusal, outside |
+| push and popeq of a Compress or an Option value | Accepted | Refusal, outside |
+| addi 1 on the Compress value 7 | 8 | Refusal, outside |
+
+Compress and Option stay outside because a published Compress value is a hash, from which the
+model cannot compute the number or the size that the VM uses. The whole-call check gives no
+encoding to a type with these alignments, so it accepts no circuit that publishes them.
 
 ## A successful log need not produce an event
 

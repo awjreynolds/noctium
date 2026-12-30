@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 from pathlib import Path
 import re
 import runpy
@@ -16,6 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 CHECKS = runpy.run_path(str(ROOT / "scripts/required-checks.py"))
 QUICK = CHECKS["quick_commands"]
 MARK = "EVERY_PULL_REQUEST = True\n"
+WHICH = shutil.which
 REAL = {name: getattr(QUICK, name) for name in ("LEFT_OUT", "NEEDS", "PART")}
 CASE = ("import unittest\n\n{mark}\n\nclass Example(unittest.TestCase):\n    def test_one(self):\n"
         "        self.assertEqual({value}, 1)\n")
@@ -33,7 +35,20 @@ jobs:
       - name: Whitespace
         run: |
           git diff --check HEAD^1 HEAD
-          uv run something
+          # why this step exists
+          uv sync
+          for file in one two; do
+            oddly "$file" ;;
+          done
+          python3 -m py_compile "$file"
+      - if: ${{ always() }}
+        run: 'last "$RESULTS"'
+      - name: With uv
+        env:
+          UV_LOCKED: 'true'
+        run: |
+          uv run --project here python -B -m unittest tests/test_{u1,u2}.py
+          uv run --project here scripts/check-one.py "$@"
       - run: python3 scripts/check-one.py "$@"
       - name: Listed
         run: |
@@ -62,12 +77,13 @@ class RequiredChecks(unittest.TestCase):
         self.flow.parent.mkdir(parents=True)
         self.flow.write_text(FLOW)
         (self.root / "scripts/check-one.py").write_text("import sys\nprint('ran', *sys.argv[1:])\n")
-        for name in ("a", "b", "c1", "c2", "slow", "tool"):
+        for name in ("a", "b", "c1", "c2", "slow", "tool", "u1", "u2"):
             (self.root / f"tests/test_{name}.py").write_text(CASE.format(mark="", value=1))
         listed = {"LEFT_OUT": {"tests/test_slow.py": "slow"}, "NEEDS": {"tests/test_tool.py": "no-such-tool"},
                   "PART": {}}
         for name, value in listed.items():
             self.enterContext(patch.object(QUICK, name, value))
+        self.enterContext(patch.object(QUICK.shutil, "which", lambda tool: None if tool == "uv" else WHICH(tool)))
         self.test = self.root / "tests/test_page.py"
         self.test.write_text(CASE.format(mark=MARK, value=1))
         self.git("init", "-q", "-b", "next")
@@ -171,15 +187,47 @@ class RequiredChecks(unittest.TestCase):
         self.expect(0, "NOT RUN pins: not asked for\nNOT RUN quick: not asked for\nlinks passed", jobs=["links"])
 
     def test_the_quick_jobs_are_read_from_the_workflow(self):
-        code, output = self.outcome(jobs=["quick"], base="HEAD")
+        with patch.object(QUICK.shutil, "which", lambda tool: None):
+            code, output = self.outcome(jobs=["quick"], base="HEAD")
         self.assertEqual(code, 0, output)
         run = [line for line in output.splitlines() if line.startswith("PASS")]
         self.assertEqual(run, ["PASS git diff --check HEAD HEAD", "PASS scripts/check-one.py --base HEAD"]
                          + [f"PASS tests/test_{name}.py: 1 passed, 0 skipped" for name in ("a", "b", "c1", "c2")])
-        self.assertIn("LEFT OUT uv run something: not one Python command\n", output)
+        named = [line.removesuffix(": not one Python command") for line in output.splitlines()
+                 if line.endswith(": not one Python command")]
+        self.assertEqual(named, ["LEFT OUT uv sync", 'LEFT OUT oddly "$file" ;;',
+                                 'LEFT OUT python3 -m py_compile "$file"', 'LEFT OUT last "$RESULTS"'])
+        for file in ("tests/test_u1.py", "tests/test_u2.py", "scripts/check-one.py"):
+            self.assertIn(f"LEFT OUT {file}: needs uv\n", output)
         self.assertIn("LEFT OUT tests/test_slow.py: slow\n", output)
         self.assertIn("LEFT OUT tests/test_tool.py: needs no-such-tool\n", output)
-        self.assertIn("3 commands of ci.yml did not run here", output)
+        self.assertIn("9 commands of ci.yml did not run here", output)
+
+    def test_uv_runs_its_commands_as_the_workflow_does(self):
+        tools = self.root.parent / "tools"
+        tools.mkdir()
+        (tools / "uv").write_text('#!/bin/sh\necho "$UV_LOCKED" "$@" >> "$UV_LOG"\ncase "$*" in *u2*) exit "$UV_CODE";; esac\n')
+        (tools / "uv").chmod(0o755)
+        log = self.root.parent / "log"
+        for code in ("0", "3"):
+            log.write_text("")
+            path = f"{tools}:{os.environ['PATH']}"
+            with (patch.object(QUICK.shutil, "which", WHICH),
+                  patch.dict(os.environ, {"PATH": path, "UV_LOG": str(log), "UV_CODE": code})):
+                found, output = self.outcome(jobs=["quick"], base="HEAD")
+            self.assertEqual(found, int(code != "0"), output)
+            self.assertEqual("FAIL uv run --project here python -B -m unittest tests/test_u2.py" in output, code != "0")
+            self.assertEqual(set(log.read_text().splitlines()), {
+                "true run --project here python -B -m unittest tests/test_u1.py",
+                "true run --project here python -B -m unittest tests/test_u2.py",
+                "true run --project here scripts/check-one.py --base HEAD"})
+
+    def test_a_command_of_uv_can_need_a_second_program(self):
+        with (patch.object(QUICK.shutil, "which", lambda tool: tool if tool == "uv" else None),
+              patch.object(QUICK, "NEEDS", {"scripts/check-one.py": "cargo"})):
+            self.assertEqual(QUICK.choose(("uv", "run", "scripts/check-one.py")),
+                             (None, "scripts/check-one.py: needs cargo"))
+            self.assertEqual(QUICK.choose(("uv", "run", "tests/test_a.py"))[1], None)
 
     def test_a_red_quick_command_is_red(self):
         for name, text in (("tests/test_c2.py", CASE.format(mark="", value=2)),
@@ -239,7 +287,9 @@ class RequiredChecks(unittest.TestCase):
         files = {QUICK.file_of(command) for command in commands}
         self.assertLessEqual({"scripts/proofs/check-export-pins.py", "tests/test_replay_native_220.py"}, files)
         self.assertGreater(len(files), 100)
-        self.assertTrue(all(line.split()[0] != "python3" or "$file" in line for line in other), other)
+        self.assertTrue(any("py_compile" in line for line in other), other)
+        self.assertFalse(any(line.startswith("python3 -B ") for line in other), other)
+        self.assertIn("scripts/check-code-rules.py", files)
 
 
 if __name__ == "__main__":

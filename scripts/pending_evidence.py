@@ -20,6 +20,7 @@ BUILD = ("Noctium", "Noctium.lean", "NoctiumMain.lean", "lakefile.lean", "lake-m
          "lean-toolchain", "runtime/src", "runtime/Cargo.toml", "runtime/Cargo.lock", "profiles")
 SOURCES = (*BUILD, "sdk/typescript/src", "sdk/node/src")
 SINGLE = ("pin:", "run:")
+EXAMPLE = re.compile(r"--example[ =]([\w-]+)")
 SHARED = frozenset(("docs/compatibility/proof-export-pins.json", "docs/compatibility/runtime-suites.json",
                     "scripts/code_rules/known-hits.json"))
 OPEN = "needs evidence"
@@ -31,9 +32,9 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def source_digest(root, revision):
-    return digest(subprocess.check_output(
-        ["git", "ls-tree", "-r", "-z", revision, "--", *SOURCES], cwd=root))
+def same_sources(root, base):
+    """Tell whether the commit has the compiler, runtime and SDK sources of the base."""
+    return not evidence_pins.git(root, "diff", "--name-only", base, "HEAD", "--", *SOURCES)
 
 
 unique = evidence_pins.unique
@@ -139,9 +140,13 @@ def unchanged(pins, step, revision):
     """Tell whether a step has the compiler, the runtime, the commands and the programs that it had at a revision."""
     reads = pins.steps.reads
     driver = evidence_pins.git(pins.root, "show", f"{revision}:{evidence_pins.DRIVER}").decode()
-    inputs = [*BUILD, *sorted(reads.commanded(step))]
-    changed = evidence_pins.git(pins.root, "diff", "--name-only", revision, "--", *inputs)
-    return not changed and commands(driver).get(step) == reads.commands.get(step)
+    text = reads.command_text(step)
+    names = reads.names(text) | {f"{name}.rs" for name in EXAMPLE.findall(text)}
+    folders = tuple(f"runtime/examples/{name}/" for name in EXAMPLE.findall(text))
+    changed = evidence_pins.git(pins.root, "diff", "--name-only", "--no-renames", "-z", revision).decode().split("\0")
+    return commands(driver).get(step) == reads.commands.get(step) and not any(
+        name in BUILD or name.startswith((*(f"{part}/" for part in BUILD), *folders)) or Path(name).name in names
+        for name in changed if name)
 
 
 def behind(reviewed, owners):
@@ -159,15 +164,37 @@ def uncertain(reviewed, owners, waiting):
                       if f"run:{step}" in waiting for name in rows}
 
 
+def renewed_before(pins, step, names):
+    """Tell whether a record got its present bytes before the last change of the inputs of its step."""
+    log = evidence_pins.git(pins.root, "log", "--format=%x00%H", "--name-only", "--", *names).decode()
+    commits = {}
+    for part in log.split("\0")[1:]:
+        commit, *paths = part.split()
+        for path in paths:
+            commits.setdefault(path, commit)
+    return any(not unchanged(pins, step, commit) for commit in set(commits.values()))
+
+
+def recorded_run(root, step):
+    """Return the commit of the recorded run of a step, or None."""
+    runs = read(root / evidence_pins.RUNS) if (root / evidence_pins.RUNS).is_file() else {}
+    return runs.get(step, {}).get("commit")
+
+
 def open_steps(pins, doc, owners, base=None):
     """Return each step that changed since its reviewed records were made and has no run since, with their number."""
     revision = base or "HEAD"
-    listed = {item["record"] for item in [*listing(pins.root, revision)["pending"], *doc["pending"]]}
+    previous = listing(pins.root, revision)
+    listed = {item["record"] for item in [*previous["pending"], *doc["pending"]]}
+    before = previous.get("reviewed", {})
     found = {}
     for step, rows in sorted(behind(doc["reviewed"], owners).items()):
-        if f"run:{step}" not in listed and unchanged(pins, step, revision):
-            continue
-        if pins.verified(step) and unchanged(pins, step, read(pins.root / evidence_pins.RUNS)[step]["commit"]):
+        run = recorded_run(pins.root, step)
+        ran = run and pins.matches(step, run) and unchanged(pins, step, run)
+        fresh = [name for name, pin in rows.items() if before.get(name) != pin]
+        if ran and pins.verified(step) or not (
+                f"run:{step}" in listed or run and not ran or not unchanged(pins, step, revision)
+                or fresh and renewed_before(pins, step, fresh)):
             continue
         found[f"run:{step}"] = len(rows)
     return found
@@ -285,9 +312,9 @@ def renew(root, step):
     print(f"{step} passed at {saved['proofHead']} with these pins, recorded in {evidence_pins.RUNS}")
 
 
-def growth(previous, waiting, same_sources):
+def growth(previous, waiting, unchanged_sources):
     added = {name for name in waiting.keys() - previous.keys() if not name.startswith(SINGLE)}
-    if same_sources and added:
+    if unchanged_sources and added:
         raise ValueError(f"pending evidence grew without a source change: {sorted(added)}")
 
 
@@ -327,7 +354,7 @@ def references(root, page, waiting, text=None):
     if text is None:
         text = (root / page).read_text()
     names = theorem_references(text, waiting)
-    for link in re.findall(r"\]\(([^)# ]+)", text):
+    for link in re.findall(r"(?:\]\(|^ {0,3}\[[^\]]+\]:\s*<?)([^)#\s>]+)", text, re.M):
         if ":" not in link:
             name = os.path.normpath(os.path.join(os.path.dirname(page), link))
             if name in waiting and not name.endswith(".md"):
@@ -383,8 +410,8 @@ def check_table(root, doc, base=None, *, proposed=None):
         check_pins(pins, waiting)
     except ValueError as error:
         problems.append(str(error))
-    if set(doc) != {"sources", "reviewed", "pending"} or doc["sources"] != source_digest(root, "HEAD"):
-        problems.append("review the evidence inventory for the changed sources")
+    if set(doc) != {"reviewed", "pending"}:
+        problems.append(f"{LIST} has only the parts reviewed and pending, remove {sorted(set(doc) - {'reviewed', 'pending'})}")
     if problems:
         raise ValueError("\n".join(problems))
     graph, owners = records(root)
@@ -403,8 +430,7 @@ def check_table(root, doc, base=None, *, proposed=None):
     if base:
         previous = listing(root, base)
         check_owners(root, previous, owners)
-        if previous["pending"]:
-            growth(pending(previous["pending"]), waiting, source_digest(root, base) == doc["sources"])
+        growth(pending(previous["pending"]), waiting, same_sources(root, base))
     check_credit(doc["reviewed"], unsure, read(root / "docs/compatibility/native-220.json")["rows"],
                  read(root / "docs/development/sdk-gate-records.json")["records"])
     check_pages(root, read(root / KEEP)["page"], unsure, proposed)
