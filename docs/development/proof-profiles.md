@@ -102,8 +102,8 @@ The current replay checks two Lean exports by SHA-256.
 
 | BoundedScalars input | Required SHA-256 |
 | --- | --- |
-| Source model | `9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79` |
-| Compiled operation model | `57b6725e3d80f997d0b2a622ac25ab7de9206917e5e478d4fb713148c0bd961f` |
+| Source model | `25a0f36b38bf63a29b1ac538b26f1804f1321b9135532f3e3fd9e3dc15b2c30e` |
+| Compiled operation model | `930b2afb3fb73aed41c944e57a2f5e06a5c4e2eb83b00b71af1be7e3aafe395b` |
 
 The 26 December 2026 replay used these SHA-256 digests for the Lean exports.
 
