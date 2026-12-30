@@ -14,6 +14,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `random-contracts` | 16 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 150 in each part |
 | `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
+| `planted-faults` | 16 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn |
 
 [long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines.
 
@@ -29,7 +30,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 
 Each part uploads `result.json` and `details.json`, kept for 3 days. They hold the commit, the suite, the part, each command with its exit code and minutes, and the memory. `peakMemoryMiB` is the most memory that the whole machine used, read once a second. `largestProcessMiB` is the peak of the largest single process. A command that did not run or did not finish has the exit code `null`.
 
-The last job is green only when every part ran every command with exit code 0. For `random-contracts` each seed must also stand in exactly one part and have a verdict.
+The last job is green only when every part ran every command with exit code 0. For `random-contracts` each seed must also stand in exactly one part and have a verdict. For `planted-faults` each part also uploads `faults.json`, and a last step prints one row for each fault and names every fault that no test caught or that did not run.
 
 Logs and results are public. So the output of `random-contracts.py` is not shown, and a failure is named by its seed and a digest of its message. Repeat the seed on your own machine to read it:
 
