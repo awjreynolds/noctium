@@ -6417,7 +6417,7 @@
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session.rs@d1e7da0e1c52",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "52c02a7e2232293f6bf9ca9336478f6a0389fc921572c579048a4ce2569c0a0c"
+      "digest": "d1e7da0e1c5222569939206530b06c8f313ae63eda199fb6607063e6daf591c7"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/advance.rs@575cf8cde48a",
