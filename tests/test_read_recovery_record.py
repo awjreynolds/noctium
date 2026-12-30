@@ -71,8 +71,6 @@ def mutant(old, new):
         raise AssertionError("source mutation not unique")
     namespace = {"__file__": str(SCRIPT), "__name__": "planted_fault"}
     exec(compile(source.replace(old, new), str(SCRIPT), "exec"), namespace)
-    # Reference MISSING sentinel must belong to this namespace; the fixture
-    # has a known key-derived k, so no sentinel is held in REFS.
     return namespace
 
 
@@ -137,9 +135,9 @@ class RecoveryReaderTests(unittest.TestCase):
         self.assertEqual(READER["verifier_k"](key), 9)
         bad = bytearray(key)
         bad[59] = 8
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "circuit size mismatch"):
             READER["verifier_k"](bytes(bad))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "truncated state"):
             READER["scalar_cell"]((fixtures / "deployment.bin").read_bytes()[:-1])
 
     def test_missing_field(self):
@@ -182,8 +180,6 @@ class RecoveryReaderTests(unittest.TestCase):
         changed, unchanged = mutation_totals()
         self.assertEqual(len(changed) + len(unchanged), 3 * len(list(nodes(RECORD))))
         page = PAGE.read_text()
-        # A fixed explicit inventory is required, not a blanket claim that
-        # anything the test fails to notice is safe to ignore.
         declared = set(page.split("<!-- BEGIN UNCHANGED -->\n")[1]
                        .split("<!-- END UNCHANGED -->")[0].strip().splitlines())
         self.assertEqual({f"- `{item}`" for item in unchanged}, declared)

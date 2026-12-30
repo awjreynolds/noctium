@@ -99,8 +99,6 @@ def scalar_cell(blob):
     refs, value = nodes[refs[0]]
     if refs or not value or value[-1] != 1:
         raise ValueError("expected one byte alignment")
-    # FAB ValueAtom normal form: small nonzero value occupies the low bits,
-    # zero is a zero-length flagged atom; longer one-byte values use 0x41.
     if value == b"\x40\x01":
         return 0
     if len(value) == 2 and 0 < value[0] < 32:
@@ -116,7 +114,7 @@ def state_verifier_key(blob):
     refs, root = nodes[-1]
     if len(refs) != 5 or root[:1] != b"\x03":
         raise ValueError("unsupported contract state layout")
-    refs, data = nodes[refs[3]]  # operations, after ChargedState children
+    refs, data = nodes[refs[3]]
     if len(refs) != 1 or data[:2] != b"\x03\x04":
         raise ValueError("expected one operation under trie extension")
     refs, data = nodes[refs[0]]
@@ -128,7 +126,6 @@ def state_verifier_key(blob):
     refs, data = nodes[refs[1]]
     if refs or data[:3] != b"\x00\x00\x01" or data[-1:] != b"\x00":
         raise ValueError("expected v4 verifier key and no IR")
-    # Option tags: v2 None, v3 None, v4 Some, IR None.
     return b"midnight:verifier-key[v8]:" + data[3:-1]
 
 
@@ -138,14 +135,11 @@ def verifier_k(key):
     if not key.startswith(tag) or len(key) < len(tag) + 2:
         raise ValueError("unsupported verifier key encoding")
     body = key[len(tag):]
-    # The raw bytes are a SCALE-length vector. This fixture uses mode 1.
     if body[0] & 3 != 1 or int.from_bytes(body[:2], "little") >> 2 != len(body) - 2:
         raise ValueError("unsupported verifier key vector length")
     raw = body[2:]
-    # Four accumulator bytes, PCS identifier (KZG=0), architecture v4.
     if raw[4:9] != b"\x00\x04\x00\x00\x00":
         raise ValueError("unsupported key architecture")
-    # Bincode v4 architecture: thirteen booleans, two u8s, Option<u8>.
     arch = raw[9:25]
     if len(arch) != 16 or any(x not in (0, 1) for x in arch[:13]) or arch[15] not in (0, 1):
         raise ValueError("unsupported architecture bytes")
@@ -175,8 +169,6 @@ def read_reference(root, manifest_path, bundle_key=None):
         if sha != states[name + "Sha256"] or len(blob) != states["stateBytes"]:
             raise ValueError("fixture digest or bytes mismatch: " + name)
         expected[name] = (len(blob), sha, scalar_cell(blob))
-    # The checked-in state contains the public key. Reuse that key as
-    # bundle evidence only if its complete tagged digest matches the manifest.
     key = (bundle_key.read_bytes() if bundle_key else
            state_verifier_key((fixtures / "deployment.bin").read_bytes()))
     bundle_k = MISSING
@@ -247,8 +239,6 @@ def read(record, refs):
     def equals(name, path, wanted):
         check(name, [path], lambda x: type(x) is type(wanted) and x == wanted)
 
-    # Circuit size: manifest k must be independently present; agreeing host
-    # reports alone cannot establish a bundle's proving-domain size.
     check("reported circuit sizes agree", ["k", "rust.k", "browserResult.k"],
           lambda *xs: all(type(x) is int and x > 0 for x in xs) and len(set(xs)) == 1)
     if refs["bundleK"] is MISSING:
@@ -278,8 +268,6 @@ def read(record, refs):
     same("one named ledger", ["rust.genesis", "browserClientGenesis"])
     for host in ("rust", "browserResult"):
         equals(host + " profile", host + ".profile", refs["profile"])
-    # The key and circuit are named by the manifest, but direct identities
-    # from each host would strengthen the actual bytes-used claim.
     for host, field, expected in (
         ("rust", "verifierKeySha256", refs["key"]),
         ("browserResult", "verifierKeySha256", refs["key"]),
@@ -332,12 +320,9 @@ def read(record, refs):
               lambda *xs: all(hash_value(x) for x in xs) and len(set(xs)) == 4)
 
     for phase in ("deployment", "call"):
-        # Use both hosts, not just the Rust row twice.
         same("matching host " + phase + " states",
              ["nodeStates.rust." + phase + ".sha256", "nodeStates.browser." + phase + ".sha256"])
     end_size, end_sha, end_value = refs["states"]["call"]
-    # Both historical fixture and supplied manifest must name the same
-    # circuit/key, while their manifest digests may legitimately differ.
     equals("fixture circuit identity", "bundleCircuitSha256", refs["fixtureCircuit"])
     equals("fixture key identity", "bundleVerifierKeySha256", refs["fixtureKey"])
     equals("Rust exact state digest", "rust.exactState.sha256", end_sha)
@@ -346,8 +331,6 @@ def read(record, refs):
     check("Rust result matches decoded cell", ["rust.sourceResult"], lambda x: number(x) == end_value)
     check("Chrome result matches decoded cell", ["browserResult.result"], lambda x: number(x) == end_value)
 
-    # Booleans are declarations only. Require observable refusal outcomes and
-    # explicit counters and identities; future records can provide these.
     for host, prefix in host_paths.items():
         for suffix, wanted in (("approval.brokerDecision", "approve"),
                                ("approval.declinedDecision", "deny"),
@@ -373,11 +356,6 @@ def read(record, refs):
     equals("Chrome one private update (reported single worker)", "browserResult.localnet.privateCommits", 1)
     check("Chrome restart worker identities", ["browserResult.workerBeforeRestart", "browserResult.workerAfterRestart"],
           lambda a, b: isinstance(a, str) and isinstance(b, str) and bool(a and b) and a != b)
-    # Separate concurrent-worker evidence; do not let the earlier single
-    # worker totals stand in for a two-worker race.
-    # Additional claims are named explicitly as reports, not proof of refusal.
-    # A false declaration contradicts the report; a true declaration cannot
-    # replace the missing count, identities and observation fields above.
     for path in ("rust.approvalDenied", "rust.recovery.journalReloaded",
                  "rust.privateCommitAfterFinality", "browserResult.passed",
                  "browserResult.workerRestarted", "browserResult.localnet.approvalDenied",
