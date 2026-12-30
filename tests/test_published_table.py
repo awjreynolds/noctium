@@ -109,6 +109,54 @@ class PublishedTable(unittest.TestCase):
             (root / "New.lean").write_text("1")
             self.assertTrue(changed().endswith(": High.lean, New.lean, Sub/Low.lean"), changed())
 
+    def test_the_statements_were_compared_after_the_last_change_below_them(self):
+        self.assertIsNone(CHECK["stale_sources"](), CHECK["stale_sources"]())
+
+    def test_every_file_below_the_theorems_is_seen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            texts = {CHECK["SOURCE"]: "import proofs.High\nimport Lean\n", "proofs/High.lean": "/- import No -/\nimport Noctium.Low\n",
+                     "Noctium/Low.lean": "def low := 1\n", "Noctium/Beside.lean": "def beside := 1\n",
+                     **dict.fromkeys(CHECK["SETTINGS"], "1\n")}
+            for name, text in texts.items():
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_text(text)
+            kept = root / CHECK["SOURCES"].relative_to(ROOT)
+            kept.parent.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            record = ["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qam", "a"]
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(record, cwd=root, check=True)
+            self.assertIn("in no commit yet", CHECK["stale_sources"](root))
+            kept.write_text(CHECK["sources"](root))
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(record, cwd=root, check=True)
+            self.assertIsNone(CHECK["stale_sources"](root))
+            for name, text in texts.items():
+                (root / name).write_text(text + "-- changed\n")
+                with self.subTest(name=name):
+                    found = CHECK["stale_sources"](root)
+                    if name == "Noctium/Beside.lean":
+                        self.assertIsNone(found)
+                    else:
+                        self.assertIn("--write", found)
+                        self.assertIn(f": {name}." if name.endswith(".lean") and name != "lakefile.lean" else "no Lean file", found)
+                (root / name).write_text(text)
+            self.assertIsNone(CHECK["stale_sources"](root))
+            (root / "Noctium/Low.lean").rename(root / "Noctium/Moved.lean")
+            self.assertIsNotNone(CHECK["stale_sources"](root))
+
+    def test_a_checkout_without_history_does_not_say_that_nothing_changed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            origin, copy = Path(folder) / "origin", Path(folder) / "copy"
+            subprocess.run(["git", "init", "-q", origin], check=True)
+            for text in "ab":
+                (origin / "A.lean").write_text(text)
+                subprocess.run(["git", "add", "."], cwd=origin, check=True)
+                subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", text], cwd=origin, check=True)
+            subprocess.run(["git", "clone", "-q", "--depth", "1", origin.as_uri(), copy], check=True)
+            self.assertIn("no history", CHECK["changed_modules"](["A"], copy))
+
     def test_the_table_stands_there_once(self):
         for damaged in (self.page.replace(START, ""), self.page + START):
             with self.assertRaisesRegex(ValueError, "must stand there once"):

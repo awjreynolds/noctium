@@ -58,7 +58,7 @@ SUITES = {
         "python3 -B scripts/proofs/published-statements.py",
         "python3 -B scripts/proofs/test-published-statements.py",
     ],
-    "tests-with-a-build": [
+    "all-tests": [
         "lake build noctium Noctium.Verification.FirstState",
         JUDGE,
         "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
