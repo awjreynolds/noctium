@@ -1400,7 +1400,7 @@ async function resume(descriptor, journal, dropAck) {
     }}
   let client, opened, applied, retainedTarget
   let boundLoads = 0
-  let stalePrivateRevisionRejected = false, staleJournalRevisionRejected = false
+  let stalePrivateRevisionRejected = false, staleJournalRevisionRejected = false, staleWritesRefused = 0
   try {
     const {deployment, deploymentAttemptId} = await loadDeployment(journal, record)
     {
@@ -1411,12 +1411,14 @@ async function resume(descriptor, journal, dropAck) {
             {kind: "loaded", revision: "2", record: hex(acknowledged.submitted.bytes)}
           await delayedPersist(descriptor, context, copy, recovery, transactionId, prior, dropAck ? "Uncertain" : "Submitted")
           staleJournalRevisionRejected = true
+          ++staleWritesRefused
         }
         const stale = BrowserClient.recover(descriptor, context, transactionId)
         try {
           const attempt = browserAttempt({...recovery, client: stale, journal: copy})
           await attempt.recover(transactionId).then(() => check(false, "stale private commit"), error =>
             check(error.code === "conflicted" && error.attemptId === attemptId, "wrong private conflict"))
+          ++staleWritesRefused
           const terminal = await copy.read("attempt/" + attemptId)
           terminal?.bytes.fill(0)
           check(terminal?.revision === 5n && terminal.phase === "Conflicted", "wrong terminal revision")
@@ -1623,6 +1625,7 @@ async function resume(descriptor, journal, dropAck) {
       journal, plan, deployment, call, attemptIds, beforeContinuation, dropAck})
     await checkTransactionCheckpoint(journal, "checkpoint", record)
     const controls = {declinedBroadcasts: record.declinedBroadcasts, providerCalls: await journal.read("callbacks"),
+      staleWritesRefused,
       ...(!dropAck && {normalStalePrivateRevisionRejected: stalePrivateRevisionRejected,
         normalStaleJournalRevisionRejected: staleJournalRevisionRejected})}
     return {followup, controls, report: {passed: true, manifestSha256: scalarFixture.trustedManifestSha256, planSha256,

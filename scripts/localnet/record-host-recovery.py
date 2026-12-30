@@ -205,6 +205,29 @@ def join(arguments, identity, rust, browser, measured):
             "limits": LIMITS}
 
 
+def chrome_call(arguments, endpoint, identity, scratch):
+    """Run the Chrome host and name the worker before and after its restart."""
+    arguments.web = scratch / "web"
+    web_directory(arguments, identity, identity["k"], arguments.web)
+    browser = indexed["browser_call"](arguments, endpoint, expected_words("browser"))
+    browser["workerBeforeRestart"] = browser.pop("submittedWorkerId")
+    browser["workerAfterRestart"] = browser.pop("recoveredWorkerId")
+    return browser
+
+
+def combined(arguments, endpoint, identity, reports, measured):
+    """Join both reports with the states and rows that the node holds for them."""
+    rust, browser = reports
+    finality = browser["localnet"]
+    receipts = {"rust": {"deployment": rust["deployment"], "call": rust["receipt"]},
+                "browser": {"deployment": finality["deployment"], "call": finality["receipt"]}}
+    names = {"rust": "Rust", "browser": "browser"}
+    states = {host: confirm(endpoint, names[host], rows) for host, rows in receipts.items()}
+    observed = {host: read_back(endpoint, rows) for host, rows in receipts.items()}
+    return join(arguments, identity, rust, browser, measured | {
+        "nodeStates": states, "nodeTransactions": observed})
+
+
 def measure(arguments, revision):
     """Identify the browser, its WebAssembly module and the provider that this run starts."""
     environment = indexed["browser_environment"](arguments.chrome)
@@ -255,19 +278,8 @@ def main():
             live["disposable_ledger"](arguments.port) as (endpoint, _):
         scratch = Path(folder)
         rust = rust_call(arguments, endpoint, identity, scratch)
-        receipts = {"rust": {"deployment": rust["deployment"], "call": rust["receipt"]}}
-        states = {"rust": confirm(endpoint, "Rust", receipts["rust"])}
-        arguments.web = scratch / "web"
-        web_directory(arguments, identity, identity["k"], arguments.web)
-        browser = indexed["browser_call"](arguments, endpoint, expected_words("browser"))
-        browser["workerBeforeRestart"] = browser.pop("submittedWorkerId")
-        browser["workerAfterRestart"] = browser.pop("recoveredWorkerId")
-        finality = browser["localnet"]
-        receipts["browser"] = {"deployment": finality["deployment"], "call": finality["receipt"]}
-        states["browser"] = confirm(endpoint, "browser", receipts["browser"])
-        observed = {host: read_back(endpoint, rows) for host, rows in receipts.items()}
-        record = join(arguments, identity, rust, browser, measured | {
-            "nodeStates": states, "nodeTransactions": observed})
+        browser = chrome_call(arguments, endpoint, identity, scratch)
+        record = combined(arguments, endpoint, identity, (rust, browser), measured)
         browser["twoWorkers"] = worker_race(arguments, endpoint, identity)
     if arguments.fresh_web:
         fresh_call(arguments, identity)

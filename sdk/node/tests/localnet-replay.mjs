@@ -1355,6 +1355,7 @@ async function runRecovery(scratch) {
   const delayedDirectory = join(scratch, 'delayed-journal');
   let staleJournalRevisionRejected = false;
   let stalePrivateRevisionRejected = false;
+  let staleWritesRefused = 0, revisionBeforeCommit;
   let continueFromRecovery = false;
   try {
     const lost = process.env.NOCTIUM_ACK_MODE === 'lost';
@@ -1375,11 +1376,13 @@ async function runRecovery(scratch) {
         earlier = Client.recover(descriptorBytes, Buffer.from(recoveryContext), identity.transactionId);
         await delayedPersist(earlier, delayed, scratch, current, identity, publicInfo.contractAddress);
         staleJournalRevisionRejected = true;
+        staleWritesRefused++;
       } finally { earlier?.close(); }
       const journalDirectory = join(scratch, 'stale-journal');
       await mkdir(journalDirectory, { mode: 0o700 });
       const ns = state.namespaces[publicInfo.namespace];
       assert.equal(ns.revision, 1);
+      revisionBeforeCommit = ns.revision;
       ns.revision++;
       const statePath = join(journalDirectory, 'state.json');
       await writePrivate(statePath, jsonBytes(state));
@@ -1392,6 +1395,7 @@ async function runRecovery(scratch) {
             'Call', scratch, { approve: async () => false });
           await assert.rejects(attempt.recover(identity.transactionId),
             { code: 'conflicted', attemptId: identity.attemptId });
+          staleWritesRefused++;
         } finally {
           stale?.close();
           other.close();
@@ -1608,7 +1612,8 @@ async function runRecovery(scratch) {
       recoveredInFreshProcess: true,
       recoveredTargetReused: true,
       committedProgressInterrupted: true,
-      stalePrivateRevisionRejected, staleJournalRevisionRejected,
+      stalePrivateRevisionRejected, staleJournalRevisionRejected, staleWritesRefused,
+      privateCommits: revisionAfterRetry - revisionBeforeCommit,
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
       receipt: committed.receipt,
@@ -2006,6 +2011,8 @@ async function runQualification() {
       staleJournalRevisionRejected: dropAck && recovered.staleJournalRevisionRejected,
       ...(!dropAck && {normalStalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
         normalStaleJournalRevisionRejected: recovered.staleJournalRevisionRejected}),
+      staleWritesRefused: recovered.staleWritesRefused,
+      privateCommits: recovered.privateCommits,
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,
