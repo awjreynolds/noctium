@@ -2004,6 +2004,36 @@
       "digest": "3973fcc4c935380a25ebc77ff8ade673bbe14d803c71f9217bac1a1c4e7f86e7"
     },
     {
+      "record": "run:R1",
+      "step": "R1",
+      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+    },
+    {
+      "record": "run:R1a",
+      "step": "R1a",
+      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+    },
+    {
+      "record": "run:R2",
+      "step": "R2",
+      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+    },
+    {
+      "record": "run:R7-b",
+      "step": "R7-b",
+      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+    },
+    {
+      "record": "run:R7-c",
+      "step": "R7-c",
+      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+    },
+    {
+      "record": "run:R7-c2",
+      "step": "R7-c2",
+      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+    },
+    {
       "record": "runtime/examples/claim_deployment/mod.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
