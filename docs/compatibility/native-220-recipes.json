@@ -5765,6 +5765,15 @@
       "reason": "RangeDedupArtifactPilot.echo before range deduplication. Apply Backend.Zkir.lowerPrunedEntrypoint with .disabled to the pruned entrypoint in tests/RangeDedupKernelArtifacts.lean and write the pretty-printed relation with a final newline. Ordinary compilation removes duplicate bounds.",
       "sha256": "434345d3d0dcd99723ae20d9eb1eea31fbc3327eba0d18dd43f16d1fc9ebcdfa"
     },
+    "tests/fixtures/stop-plan": {
+      "source": "examples/EitherKey/Contract.lean",
+      "roles": [
+        "ledger"
+      ],
+      "files": [
+        "EitherKey.stop.impact.json"
+      ]
+    },
     "tests/zkir321/boolean-deserialization-contract.zkir": {
       "reason": "Hand-written ZKIR that qualifies the native backend without the compiler.",
       "sha256": "2ba6b7019d33f01e6c11d0324b02f1a7323933877e4819ec24786636117b5b56"
