@@ -499,9 +499,28 @@ def separate_jobs(names: set[str]) -> dict[str, str]:
             for name in names if name in jobs or name.startswith(EXERCISES)}
 
 
-def dealt(sources: list[str], part: int, parts: int) -> list[str]:
-    """Return the files of one part. The parts take the files in turn."""
-    return sources[part - 1 :: parts]
+def packed(needs: dict[str, set[tuple]], parts: int, most: int) -> list[list[str]] | None:
+    """Give each file to the part that holds most of its jobs. No part gets more jobs than `most`."""
+    files, jobs = [[] for _ in range(parts)], [set() for _ in range(parts)]
+    for name in sorted(needs, key=lambda name: (-len(needs[name]), name)):
+        added = [len(needs[name] - held) for held in jobs]
+        free = [i for i in range(parts) if len(jobs[i]) + added[i] <= most]
+        if not free:
+            return None
+        best = min(free, key=lambda i: (added[i], len(jobs[i]), i))
+        files[best].append(name)
+        jobs[best] |= needs[name]
+    return [sorted(own) for own in files]
+
+
+def divided(sources: list[str], graph: dict[str, dict[str, str]], parts: int) -> list[list[str]]:
+    """Divide the files so that the largest part is small, and files with the same imports stay together."""
+    needs = {name: set(jobs_for([name], graph)) for name in sources}
+    low, high = 0, sum(map(len, needs.values()))
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (low, middle) if packed(needs, parts, middle) else (middle, high)
+    return packed(needs, parts, high) or []
 
 
 def record_part(sources: list[str], part: int, parts: int, path: Path) -> None:
@@ -510,10 +529,11 @@ def record_part(sources: list[str], part: int, parts: int, path: Path) -> None:
     path.write_text(json.dumps({"part": part, "parts": parts, "files": files}, indent=1) + "\n")
 
 
-def joined(sources: list[str], parts: int, folder: Path) -> tuple[dict[str, dict], list[str]]:
+def joined(division: list[list[str]], folder: Path) -> tuple[dict[str, dict], list[str]]:
     """Return the files of all parts, and every file without exactly one right result in its part."""
     found, problems = {}, []
-    for part in range(1, parts + 1):
+    parts = len(division)
+    for part, own in enumerate(division, 1):
         path = folder / f"{part}.json"
         if not path.is_file():
             problems.append(f"part {part}: no record")
@@ -522,7 +542,6 @@ def joined(sources: list[str], parts: int, folder: Path) -> tuple[dict[str, dict
         if (record["part"], record["parts"]) != (part, parts):
             problems.append(f"part {part}: a record of part {record['part']} of {record['parts']}")
             continue
-        own = dealt(sources, part, parts)
         problems += [f"part {part}: not checked: {name}" for name in own if name not in record["files"]]
         problems += [f"part {part}: no file of this part: {name}" for name in record["files"] if name not in own]
         problems += [f"part {part}: wrong: {name}" for name, row in record["files"].items() if row["right"] is not True]
@@ -530,16 +549,16 @@ def joined(sources: list[str], parts: int, folder: Path) -> tuple[dict[str, dict
     return found, problems
 
 
-def join(sources: list[str], expected: dict[str, dict], parts: int, folder: Path) -> int:
+def join(division: list[list[str]], expected: dict[str, dict], folder: Path) -> int:
     """Print the ten files with the highest peak and the totals. Fail unless every file was right."""
-    found, problems = joined(sources, parts, folder)
+    found, problems = joined(division, folder)
     print("| Peak MiB | Lean file |\n| --- | --- |")
     for name, row in sorted(found.items(), key=lambda item: -item[1]["peakMiB"])[:10]:
         print(f"| {row['peakMiB']} | {name} |")
     print()
     for problem in problems:
         print(f"- FAIL {problem}")
-    print(f"{len(found)} of {len(sources)} Lean files checked in {parts} parts, "
+    print(f"{len(found)} of {sum(map(len, division))} Lean files checked in {len(division)} parts, "
           f"{len(set(expected) & set(found))} expected to fail, {len(problems)} problems")
     return int(bool(problems))
 
@@ -568,8 +587,9 @@ def main() -> int:
     selected = every(graph) if args.all else set(unrun(ROOT, graph)) - LOCAL.keys()
     sources = sorted(set(args.files) or selected | set(expected))
     if args.join:
-        return join(sources, expected, int(args.join[0]), Path(args.join[1]))
-    sources = dealt(sources, part, parts)
+        return join(divided(sources, graph, int(args.join[0])), expected, Path(args.join[1]))
+    if args.part:
+        sources = divided(sources, graph, parts)[part - 1]
     if args.list:
         print("\n".join(sources))
         return 0

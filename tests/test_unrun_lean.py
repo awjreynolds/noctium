@@ -396,25 +396,34 @@ class UnrunLeanTests(unittest.TestCase):
                 self.assertIn("proofs/", listed)
                 self.assertEqual({*check.PREPARED, *check.LOCAL} & set(listed.split()), set())
 
-    def records(self, sources, parts=3):
-        for part in range(1, parts + 1):
-            own = check.dealt(sources, part, parts)
+    def records(self, division):
+        sources, parts = sum(division, []), len(division)
+        for part, own in enumerate(division, 1):
             self.enterContext(mock.patch.object(check, "RESULTS", set(sources)))
             self.enterContext(mock.patch.object(check, "PEAKS", {name: 100 + len(name) for name in sources}))
             check.record_part(own, part, parts, self.root / f"{part}.json")
 
     def test_the_parts_hold_every_lean_file_once(self):
         sources = [f"tests/F{index:02}.lean" for index in range(20)]
-        for parts in range(1, 21):
-            dealt = [name for part in range(1, parts + 1) for name in check.dealt(sources, part, parts)]
-            self.assertEqual(sorted(dealt), sources)
-        self.records(sources)
-        found, problems = check.joined(sources, 3, self.root)
+        shared = {f"proofs.S{index}": f"proofs/S{index}.lean" for index in range(5)}
+        graph = {name: dict([list(shared.items())[index % 5]]) for index, name in enumerate(sources)}
+        graph |= {name: {} for name in shared.values()}
+        for parts in range(1, 23):
+            division = check.divided(sources, graph, parts)
+            self.assertEqual((len(division), sorted(sum(division, []))), (parts, sources))
+        largest = max(len(check.jobs_for(own, graph)) for own in check.divided(sources, graph, 5))
+        self.assertEqual(largest, 5)
+        one = {name: {"proofs.S0": "proofs/S0.lean"} for name in sources} | {"proofs/S0.lean": {}}
+        self.assertEqual([len(own) for own in check.divided(sources, one, 4)], [5, 5, 5, 5])
+        division = check.divided(sources, graph, 3)
+        self.records(division)
+        found, problems = check.joined(division, self.root)
         self.assertEqual((sorted(found), problems), (sources, []))
 
     def test_every_fault_of_a_part_is_named(self):
         sources = [f"tests/F{index}.lean" for index in range(7)]
-        self.records(sources)
+        division = [sources[:3], sources[3:5], sources[5:]]
+        self.records(division)
         good = json.loads((self.root / "2.json").read_text())
         first = next(iter(good["files"]))
         for change, reason in (
@@ -429,9 +438,9 @@ class UnrunLeanTests(unittest.TestCase):
             change(record)
             (self.root / "2.json").write_text(json.dumps(record))
             with self.subTest(reason=reason):
-                self.assertEqual(check.joined(sources, 3, self.root)[1], [reason])
+                self.assertEqual(check.joined(division, self.root)[1], [reason])
         (self.root / "2.json").unlink()
-        self.assertEqual(check.joined(sources, 3, self.root)[1], ["part 2: no record"])
+        self.assertEqual(check.joined(division, self.root)[1], ["part 2: no record"])
 
     def test_the_peak_belongs_to_one_process(self):
         large = [sys.executable, "-c", "x = bytearray(200 * 2**20); print(len(x))"]
@@ -493,7 +502,9 @@ class UnrunLeanTests(unittest.TestCase):
             with self.subTest(end=end), mock.patch.dict(os.environ, {"LEAN_PATH": ""}):
                 jobs = {("tests.A", "tests/A.lean"): set()}
                 lean = self.lean_that(errors + end)
+                self.enterContext(mock.patch.object(check, "WRONG", set()))
                 self.assertEqual(check.compile_jobs(lean, jobs, expected, 1, self.root), failures)
+                self.assertEqual(bool(check.WRONG), failures > 0)
 
     def refused(self, commands, apart=False):
         lean, = self.lean_that(commands)
