@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("release", ROOT/"scripts/proofs/evaluate_release.py")
 release = importlib.util.module_from_spec(spec)
@@ -111,6 +112,52 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, "ledger", swapped):
             with self.assertRaisesRegex(ValueError, "table mismatch"):
                 release.compare(self.circuit, self.plan)
+
+    def test_every_other_plan_step_is_a_difference(self):
+        for index, step in enumerate(self.plan["operations"]):
+            for kind, steps in (("removed", []), ("doubled", [step, step])):
+                plan = {**self.plan, "operations": [
+                    *self.plan["operations"][:index], *steps, *self.plan["operations"][index + 1:]]}
+                with (self.subTest(index=index, kind=kind),
+                      self.assertRaisesRegex(ValueError, "ledger words differ")):
+                    release.call(self.circuit, plan, self.fresh, self.code)
+
+    def test_a_changed_fingerprint_is_refused(self):
+        original = release.ledger
+
+        def other(words, state):
+            after, writes = original(words, state)
+            return (after[1], after[0], *after[2:]), writes
+
+        with patch.object(release, "ledger", other), self.assertRaisesRegex(ValueError, "fingerprints changed"):
+            release.call(self.circuit, self.plan, self.fresh, self.code)
+
+    def test_the_ledger_refuses_a_weak_or_unfinished_state(self):
+        slot = (1, [0x10, 1, 1, 1, 2])
+        after, _ = release.ledger([slot, (2, [0x11, 1, 1, 1, 1]), (3, [0x91])], self.fresh)
+        self.assertEqual(after, (*self.fresh[:2], 1, False))
+        for words in ([slot, (2, [0x10, 1, 1, 1, 1]), (3, [0x91])], [(1, [0x30])]):
+            with self.subTest(words=words), self.assertRaisesRegex(ValueError, "final state"):
+                release.ledger(words, self.fresh)
+
+    def test_an_input_that_is_too_large_no_flag_or_unused_is_refused(self):
+        rows = {ins["output"]: row for row, ins in enumerate(self.circuit["instructions"]) if "output" in ins}
+        for name, value, words in (("%input_code_byte_0", 256, "range check"),
+                                   ("%input_earlierA", 2, "not a bit")):
+            inputs = {**release.inputs_for(self.code, self.fresh), name: value}
+            with (self.subTest(name=name),
+                  self.assertRaisesRegex(release.Refusal, f"row {rows[name] + 1}: {words}")):
+                release.evaluate(self.circuit, inputs)
+        inputs = {**release.inputs_for(self.code, self.fresh), "%input_more": 1}
+        with self.assertRaisesRegex(ValueError, "unused input"):
+            release.evaluate(self.circuit, inputs)
+
+    def test_a_release_with_one_code_is_reported(self):
+        _, transitions = release.compare(self.circuit, self.plan)
+        for name in ("A", "B", "wrong"):
+            planted = {**transitions, ((False, False), name): (True, True)}
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "one code released"):
+                release.orders(planted)
 
 
 if __name__ == "__main__":
