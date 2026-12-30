@@ -51,6 +51,7 @@ def runEffectsPendingLedger (ctx : EvalContext) (effects : List Effect)
       next := after
   return (locals, next, claims)
 
+/-- The candidate and claims say nothing about whether the ledger accepts the calls. -/
 structure PendingLedgerCall where
   outputs : EvalEnv
   candidate : LedgerState
