@@ -48,6 +48,7 @@ inductive Constraint where
   | pointAdd (a b dst : String)
   | pointNeg (a dst : String)
   | pointTest (a b dst : String)
+  | poseidon (domain a b : Arg) (dst : String)
   | transientHash (inputs : List Arg) (dst : String)
   | persistentHash (alignment : List HashAtom) (inputs : List Arg) (dst : String)
   | bytesIntoNatives (digest low high : String)
@@ -163,7 +164,11 @@ def Row.resolve (kinds : Kinds) : Row Operand → Except String Resolved
   | .bits a size => return ([.bits (← kinds.field a) (← width size)], kinds)
   | .boolean a => return ([.boolean (← kinds.field a)], kinds)
   | .transientHash inputs dst => do
-    return ([.transientHash (← kinds.fields inputs) dst], ← kinds.define .field dst)
+    let fields ← kinds.fields inputs
+    let row : Constraint := match fields with
+      | [domain, a, b] => .poseidon domain a b dst
+      | _ => .transientHash fields dst
+    return ([row], ← kinds.define .field dst)
   | .digest .persistent alignment inputs dst => do
     let atoms ← alignment.mapM hashAtom
     ensure (!atoms.isEmpty && (atoms.map HashAtom.width).sum == inputs.length)

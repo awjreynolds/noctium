@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import runpy
 import shlex
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -159,6 +160,13 @@ class Workflow(unittest.TestCase):
         machines = {suite: checks.parts_of(suite) for suite in checks.SUITES}
         small = max(count for suite, count in machines.items() if suite not in wide)
         self.assertLessEqual(max(machines[suite] for suite in wide) + small, 16)
+
+    def test_the_script_starts_where_the_workflow_copies_it(self):
+        with TemporaryDirectory() as name:
+            alone = shutil.copy(ROOT / "scripts/long-checks.py", name)
+            started = subprocess.run([sys.executable, "-B", alone, "--help"], cwd=name,
+                                     capture_output=True, text=True, check=False)
+        self.assertEqual(started.returncode, 0, started.stderr)
 
     def test_every_removed_or_changed_setting_is_refused(self):
         workflow, tried = loaded(), 0

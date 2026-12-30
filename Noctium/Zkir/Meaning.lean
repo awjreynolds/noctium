@@ -86,6 +86,9 @@ def Constraint.Holds (ctx : EvalContext) (hash : Hash) (w : Witness) : Constrain
   | .pointTest a b dst =>
     ValidPoint ctx (w.point a) ∧ ValidPoint ctx (w.point b) ∧
       w.native dst = bit (decide (w.point a = w.point b))
+  | .poseidon domain a b dst =>
+    ctx.poseidon2 (domain.read w.native).val (a.read w.native).val (b.read w.native).val =
+      .ok (w.native dst).val
   | .transientHash inputs dst => w.native dst = hash (inputs.map (·.read w.native))
   | .persistentHash alignment inputs dst =>
     ∃ bytes, preimage alignment (inputs.map (·.read w.native)) = some bytes ∧

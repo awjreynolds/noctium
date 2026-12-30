@@ -124,6 +124,11 @@ def limitRows (steps : List Constraint) (maximum : Nat) (a : Operand) : Option (
   guard (checks ≠ [])
   return range :: checks
 
+def wideningRows (steps : List Constraint) (maximum : Nat) (a : Operand) : List Constraint :=
+  let width := Nat.log2 maximum + 1
+  (limitRows steps maximum a).getD
+    (if maximum + 1 < 2 ^ width then comparisons steps a (maximum + 1) width else [])
+
 /-- The operand that holds a sum. The compiler emits no row when a summand is literally zero. -/
 def sumOf (steps : List Constraint) (a b : Operand) : Option Operand :=
   match wire steps fun d => (.add a b d) with
@@ -148,7 +153,7 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
     | _, .native n => do
       guard (n < Field.modulus)
       return ⟨.field (.immediate (scalar n)), [], []⟩
-    | _, .bool b => return ⟨.field (.immediate (bit b)), [], []⟩
+    | _, .bool b => return ⟨.field (.immediate (bit b)), [], [.immediate (bit b)]⟩
     | _, .uint maximum n => do
       guard (maximum ≤ ScalarPolicy.maxUint ∧ n ≤ maximum)
       return ⟨.field (.immediate (scalar n)), [], []⟩
@@ -178,7 +183,7 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
       guard (m ≤ ScalarPolicy.maxUint)
       let v ← locate steps fuel Γ value
       let .field a := v.rep | none
-      let rows ← if n ≤ m then some ((limitRows steps m a).getD []) else limitRows steps m a
+      let rows ← if n ≤ m then some (wideningRows steps m a) else limitRows steps m a
       return { v with rows := rows ++ v.rows }
     | _, .cast (source := .native) (.uint m) value => do
       guard (m ≤ ScalarPolicy.maxUint)
@@ -342,6 +347,15 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
       let d ← conjunction steps a b
       return ⟨.field (.reference d), v.rows ++ u.rows,
         .reference d :: a :: b :: (v.bits ++ u.bits)⟩
+    | _, .poseidon2 domain left right => do
+      guard (domain < Field.modulus)
+      let v ← locate steps fuel Γ left
+      let u ← locate steps fuel Γ right
+      let .field a := v.rep | none
+      let .field b := u.rep | none
+      let d ← wire steps fun d => .poseidon (.immediate (scalar domain)) a b d
+      return ⟨.field (.reference d), .poseidon (.immediate (scalar domain)) a b d ::
+        (v.rows ++ u.rows), v.bits ++ u.bits⟩
     | _, .select condition yes no => do
       let c ← locate steps fuel Γ condition
       let v ← locate steps fuel Γ yes

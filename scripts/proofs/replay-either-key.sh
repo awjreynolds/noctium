@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 kernel=0
+record=()
 if [[ ${1:-} == --kernel ]]; then
   kernel=1
   shift
+  if [[ ${1:-} == --record ]]; then
+    record=(--record)
+    shift
+  fi
 fi
 if [[ $# != 0 ]]; then
-  echo "usage: $0 [--kernel]" >&2
+  echo "usage: $0 [--kernel [--record]]" >&2
   exit 2
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -75,6 +80,10 @@ module tests/EitherKey/Literals.lean
 export EITHER_KEY_FIELDS="$scratch/fields.json" EITHER_KEY_BOTH="$scratch/both.zkir"
 module tests/EitherKey/SourcePairs.lean
 module tests/EitherKey/EarlierRules.lean
+if [[ ${#record[@]} != 0 ]]; then
+  EITHER_KEY_PRINT=1 check tests/EitherKeyRules.lean >"$scratch/vocabulary.txt"
+  cp "$scratch/vocabulary.txt" tests/either-key-vocabulary.txt
+fi
 four_at_a_time check tests/EitherKeyRules.lean tests/EitherKey/SourceRule.lean \
   tests/EitherKey/SourceCheats.lean tests/EitherKey/Fields.lean
 if [[ $kernel == 1 ]]; then
@@ -83,7 +92,7 @@ if [[ $kernel == 1 ]]; then
   four_at_a_time module proofs/EitherKeyCircuit.lean proofs/EitherKeyReader.lean
   module proofs/EitherKeyProof.lean
   LEAN_PATH="$scratch/oleans:$base_lean_path" \
-    python3 -B scripts/proofs/check-either-key-second-kernel.py
+    python3 -B scripts/proofs/check-either-key-second-kernel.py "${record[@]+"${record[@]}"}"
   module tests/EitherKeyBlind/Kernel.lean
   module tests/EitherKeyBlind/View.lean
   check tests/EitherKeyBlind/Proof.lean
