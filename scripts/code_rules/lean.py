@@ -23,6 +23,7 @@ DECLARATION = re.compile(
     re.MULTILINE,
 )
 PRIVATE_NEXT = re.compile(r"\s*(?:@\[[^\]]*\]\s*)*private\b")
+CONTRACT_NEXT = re.compile(r"\s*^[ \t]*noctium_(?:contract|circuit)[ \t]+[\w«]", re.MULTILINE)
 GUARD_NEXT = re.compile(r"\s*#guard_msgs\b")
 PATTERNS = {
     "unchecked-opcode": re.compile(r"\b0x[3-9a][0-9a-f]\b[\s)]*\+|\+\s*0x[3-9a][0-9a-f]\b", re.I),
@@ -147,7 +148,7 @@ def comment_hits(path: str, text: str, code: str, found: list[Span], first: int)
         if span.kind in ("line", "block"):
             yield Hit("comment", path, line, body)
         elif span.kind == "module":
-            if span.start >= module_doc_end:
+            if span.start >= module_doc_end and not CONTRACT_NEXT.match(text, span.end):
                 yield Hit("comment", path, line, body)
             module_doc_end = 0
             yield from excuses(path, line, body)

@@ -3245,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "71a16f3e90d11af9fd148e4a152bab3101ad935a88deba4d0fa1422a95595596"
+      "digest": "a291f078b8c9354b3e2290bf839e18d588d1fc769aaab8ddced03499b9ca2f49"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -6346,8 +6346,8 @@
     {
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
-      "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "65863f3887832a059617275f6e274f0e29bbe918a162a851c0d2205bb411b36a"
+      "reason": "New rules for divided folders, for one place that writes, for the length of a Rust function and for the documentation of a contract. Read the page against the checks.",
+      "digest": "27ade3ebcbb097a7091ae5c8441da4f9e2dd6fedb5a1687ba3be40ec07f26e4c"
     },
     {
       "record": "docs/development/committed-returns.md",

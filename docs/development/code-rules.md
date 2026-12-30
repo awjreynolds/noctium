@@ -27,6 +27,7 @@ These stay allowed:
 
 - shebang, SPDX and copyright lines
 - one adjacent, checkable sentence above each [listed core function](../review/core-promises.txt), using Lean `/-- -/` or Rust `///`. The base comparison checks new public documentation in Noctium and runtime/src. Existing documentation stays under the previous baseline.
+- the documentation of a contract: a `/-! -/` text directly above `noctium_contract` or `noctium_circuit`, with only blank lines between. Contracts are documented for their readers.
 - the expected message of `#guard_msgs`
 - text that a tool requires: the version after a pinned action, `# shellcheck source=`, and `@ts-expect-error` in a test
 
@@ -40,7 +41,7 @@ The base comparison matches identical documentation across files once per remova
 
 | Rule | What it refuses | The harm |
 | --- | --- | --- |
-| `comment` | a comment, a string that stands alone, a second module text | it excuses a gap |
+| `comment` | a comment, a string that stands alone, a second module text that is not directly above a contract or circuit | it excuses a gap |
 | `partial-call-reset` | manually clearing only some of the six call effects | uncleared call effects can survive the reset |
 | `positioned-name` | using source positions in generated names | use a fresh binder instead |
 | `call-without-origin` | `proved.native()` passed to a test helper that takes the whole proof | the client refuses a call without the state it was proved from |
