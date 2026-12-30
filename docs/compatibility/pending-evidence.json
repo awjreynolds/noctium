@@ -166,7 +166,7 @@
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/guide/README.md": "a05a2160d09f56715b332d71a59a7ae55d747ee5d2cf7fa64811e26678b8e728",
     "docs/guide/allowance.md": "6dd159a4dda9caabf9e2b58f62512f514055c89949d9077f7a2c8489119993a1",
-    "docs/guide/audit.md": "407415913bbbdd9d6847bcdc1a509ce6950daeea315d60e1a0c8b9d019b1f3f2",
+    "docs/guide/audit.md": "cd7c592a42eb1f3e2134550cb5abb9155313363a9af21e8f25321fb13c7eaf6b",
     "docs/guide/ballot.md": "57245ae696b2b3ce17b08a587713e5c28398b24e3ed3db9a1af6cd1436d40ebb",
     "docs/guide/calls.md": "5bec99a484a4bfad6dc30a3c4d668d40200889b2ea0098ca3762c802f51724d2",
     "docs/guide/cheat-sheet.md": "3d47919e5d5b0df3c685d19a915c97aa25d636230032da121e368c960d7a6e7f",
@@ -175,7 +175,7 @@
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "268ad0f0d040dc1d0d3d08d0dc73d1a40862f4d250dd803f8a9409e428c18c6b",
-    "docs/guide/localnet.md": "7ce98f5bf7ebd02d4a6c19ac44f77bca2584ae68a96d1bc2a1abe2003274d9ad",
+    "docs/guide/localnet.md": "fa05eefe4e19586569d046b29dd667df51054556636a51555d3fa94a48a03e43",
     "docs/guide/owner.md": "fc26bdab568e4fba1f8bf960ae88b10889a4e51be2202a1466fade3bb97d9199",
     "docs/guide/pairs.md": "517c49cc9e35f5df65f15eb9b423ed69d7917fb82186d06d215427678b0b31d1",
     "docs/guide/privacy.md": "0c8624440ad7a4e99862a50cd632a3346748269f5d25205e80d1cf400bcc46ad",
@@ -4215,7 +4215,7 @@
     {
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built 60aaed743cd9ba04950f7c29db99a82c0669cfbd23691004d96b5f2ab8cd958d\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built ecdd88bf685d5dc2bc1e7cf172619a15290127d399394996c92d797c5cc239f4\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-CUCTSPIY.js]: pinned nothing, built 57d615a05875327970551fb8d106e1a7468926fdd3f462aef06e838e499d2290\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-JJL5VVM7.js]: pinned nothing, built dae52785aa91bada107d6d7ae6a681bdebed30e1261027b98dcb0eddd7d8a10a\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built 3789972076012ecc882a83d69016af458fb572ea7baa35f2b26e00370881da0f\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 537830ea5c9ebfa8ceea0a4bab15a3e7bfc6ab57c64fe976cb44ef9f8435607a",
+      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built 66cf491b0bf0cd0a7ed4b39d46a2727fefd39fb77f435d30c389b5490606b114\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built 519448dbb349756321a1c8a24d6cb9305049b8add56e97b90ad084736f5b5a46\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-AOZEZI32.js]: pinned nothing, built 0cf1c3dc0c52dcc205e32c923d5c9500432fac6f67bf91dbaaf33a254a6b3f07\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-ZUQN75BT.js]: pinned nothing, built ae546919d927fc306e2049c4e591aa2f6af55b4718cfa594417cd268840a9c97\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built ceb2fee702565ae87697dc55ae596d9ae2cfe1a2a537ff6e45f37f83ae5720a7\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built d76d424d4b4c4cebf541031848ef620f7ce86f8eb17c312f4e0fa2ae40d8aa00",
       "digest": "7d1f09238051d309e52857e30a812498bbd4a8434f37f03278ca7e8ce20dcc17"
     },
     {

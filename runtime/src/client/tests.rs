@@ -25,7 +25,7 @@ mod journal_copy;
 mod recorded_composition;
 
 #[cfg(all(feature = "localnet", unix))]
-mod project_session;
+pub(crate) mod project_session;
 
 #[cfg(feature = "localnet")]
 include!("shielded_offers.rs");

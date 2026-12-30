@@ -5,6 +5,7 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 
 import { finalizedRows, parseReplay } from "./project-receipts.mjs"
 import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
+import type { Bundles } from "../sdk/node/project.mjs"
 import { bin, cli, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
 const missing = "missing"
 const notPacked = "not a pack, other files in the directory are unchecked"
@@ -611,7 +612,7 @@ type Revision = {
   authority: {threshold: number, counter: number, committee: string[]}
 }
 
-export function deploymentEvidence(record: {address: string, revisions: Revision[]} | null, source: string) {
+export function deploymentEvidence(record: {address: string, revisions: Revision[]} | null, source: string, equalSource?: string | null, packing = false) {
   if (record === null) return { choice: missing }
   const exact = (value: object, keys: string) => value && Object.keys(value).sort().join(" ") === keys
   const hash = (value: string) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
@@ -630,10 +631,28 @@ export function deploymentEvidence(record: {address: string, revisions: Revision
           !/^(schnorr:|ecdsa:0[23])[0-9a-f]{64}$/.test(key))) fail("invalid deployment authority")
   }
   const latest = record.revisions.at(-1)!
-  if (latest.source !== source) fail("Deployment source differs. Use deploy --new for a fresh deployment.")
+  if (latest.source !== source && equalSource !== source) fail("Deployment source differs. " + (packing ?
+    "Make the pack from the unedited contract, or upgrade first." : "Use deploy --new for a fresh deployment."))
   const {threshold, counter, committee} = latest.authority
   return { choice: committee.length ? threshold + " of " + committee.length + " keys at counter " + counter :
-    "locked at counter " + counter, deployment: record }
+    "locked at counter " + counter, deployment: record, ...(latest.source !== source && { equalSource }) }
+}
+
+type Compare = (bundles: Bundles) => string | null
+
+export async function comparedSource(compare: Compare, build: () => Promise<Bundles>) {
+  const known = compare([])
+  if (known) return known
+  try { return compare(await build()) } catch { return null }
+}
+
+async function equalSource(project: string, work: string) {
+  const { assemble, client, compile } = await import("./project-build.ts")
+  const { buildForComparison } = await import("./project-session.ts")
+  const compare = (bundles: Bundles) =>
+    JSON.parse(run(client, ["--project-source", sessionDirectory(project), project], process.env, JSON.stringify({ bundles }) + "\n")).equal
+  const stage = mkdtempSync(join(work, "comparison-"))
+  return comparedSource(compare, () => buildForComparison(async () => assemble(stage, await compile(project, stage))))
 }
 
 function localDeployment(project: string) {
@@ -734,7 +753,10 @@ export async function main([project, action, file, ...rest]: string[]) {
       }
     }
     const deployment = recordedDeployment(original, action === "--check")
-    const maintenanceAuthority = deploymentEvidence(deployment, evidence.source["Contract.lean"])
+    const source = evidence.source["Contract.lean"]
+    const changed = deployment && deployment.revisions?.at(-1)?.source !== source
+    const equal = changed && !pack && existsSync(sessionDirectory(original)) ? await equalSource(original, work) : null
+    const maintenanceAuthority = deploymentEvidence(deployment, source, equal, pack !== undefined)
     if (pack && deployment) pack.files.set("deployment.json", JSON.stringify(deployment, null, 2) + "\n")
     const packFiles = pack ? Object.fromEntries([...pack.files].map(([name, bytes]) => [name, sha256(bytes)])) :
       checked?.packFiles ?? notPacked
@@ -752,6 +774,8 @@ export async function main([project, action, file, ...rest]: string[]) {
     for (const [theorem, sentence] of Object.entries(contractBrief.ruleDescriptions ?? {}))
       console.log(theorem + " author description: " + sentence)
     console.log("Recorded replacement authority", maintenanceAuthority.choice)
+    if (maintenanceAuthority.equalSource)
+      console.log("Contract.lean changed since the deployment. Its build equals the deployed contract.")
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
       if (report[field] === missing) console.log(field + ": missing")
     if (report.suite !== missing) {
