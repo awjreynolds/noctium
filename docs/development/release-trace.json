@@ -13,7 +13,7 @@
     "ledger": "10.1.0.0-rc.2",
     "zkir": "4.0.0-rc.2"
   },
-  "commit": "9b3f5d93e024065a83d93e5d5795b95fe5c1a542",
+  "commit": "2a1457f6b16b32cec048f2657b999ecff9cd4ecd",
   "node": {
     "version": "3.0.0-beta.1",
     "ledger": "10.1.0.0-rc.0"
@@ -27,32 +27,32 @@
     "The node runs ledger 10.1.0.0-rc.0, not the target 10.1.0.0-rc.2. The library of the target checked the same calls in the client. No node with the target ledger took part."
   ],
   "live": {
-    "commit": "9b3f5d93e024065a83d93e5d5795b95fe5c1a542",
+    "commit": "2a1457f6b16b32cec048f2657b999ecff9cd4ecd",
     "node": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
     "contractSha256": "5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f",
     "circuitSha256": "846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1",
     "circuitBytes": 16173,
     "planSha256": "793767d30da905ba4ed598687f17567dee062ac5dbd295a46a643a495f2c9efc",
-    "manifestSha256": "c033b8992b2ed2ad58c945e1932015834c9843a0967bf31461eb529085af67c7",
+    "manifestSha256": "2756f3820d463972cbcd335a4c6accbe474d2943b02dab70113d545f533ee7ec",
     "expected": {
       "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
-      "stateSha256": "3ec17306ba2aa64088db2329081145b070afbc0dc4f4fc91dbfadfb5f4dbccea"
+      "stateSha256": "e644fea939a430eefea661c2e8c6a8de074c55a2ecd800ac46f7916f2e1980c6"
     },
     "fingerprints": {
-      "A": "4a2959ca76349cb77bd706dfd04fe0aacd34a77892725b6b64afd3cdd1232830",
-      "B": "24527b2c812ff7e8aaa27b15a32bc9862116aed724c7080b132bc1f2b7bd71d8"
+      "A": "177f71df05b55f0462111017d63cf3847d2b4a20326ed87b37a661ee26beec60",
+      "B": "c590d171764002a0a47657474ad360f2c78487e2eded7b119df39f4e2b4a8cf9"
     },
     "runs": {
       "AB": {
-        "address": "60fce5f00c4ffb05288c44d525133fb14dd99a2dc508838506956270ae016b89",
+        "address": "91ad31445e284b63e464444d53bfc983efe50463f6c100e41833d21c46d5723f",
         "deploy": {
-          "height": 6,
-          "block": "cb2cb8a452fa4ad7b1a0a0da0d72870958054b2db98f3d5d4785804d1249ee2c",
-          "transaction": "d8daad00fac667d600fc0b3f156ef075d64ac94e719b1867cf788f3e638e5cfd",
-          "readAtHeight": 6,
-          "readAtBlock": "cb2cb8a452fa4ad7b1a0a0da0d72870958054b2db98f3d5d4785804d1249ee2c",
-          "stateSha256": "3ec17306ba2aa64088db2329081145b070afbc0dc4f4fc91dbfadfb5f4dbccea",
+          "height": 5,
+          "block": "66a6419ee9edebd68ab15a36dd5dd13cccad7e6e084716057464811b6e9cc7ee",
+          "transaction": "acc57b11d1ea179ae79a8dae7f6a492df0d37c6f102efe4879b5efba653efdf4",
+          "readAtHeight": 5,
+          "readAtBlock": "66a6419ee9edebd68ab15a36dd5dd13cccad7e6e084716057464811b6e9cc7ee",
+          "stateSha256": "e644fea939a430eefea661c2e8c6a8de074c55a2ecd800ac46f7916f2e1980c6",
           "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
           "refused": {
             "approvedA": "TwoCodeRelease: the first state differs from the offline expectation",
@@ -69,19 +69,19 @@
           },
           "2": {
             "code": "A",
-            "height": 10,
-            "block": "b1a947a9a73fc8d50731c4834e7a2776b449a1ad85e5d37111ad3e6797034c72",
-            "transaction": "ea50d73e8cc653edc7d74cb9049181b37111a494a2e38235e5db22d6e69b1666",
-            "readAtHeight": 10,
-            "readAtBlock": "b1a947a9a73fc8d50731c4834e7a2776b449a1ad85e5d37111ad3e6797034c72",
-            "stateSha256": "9c2076a2374f4b70c52ae6314dc7ef55879465e6c60f6efa0bb9c7736823a83c",
+            "height": 9,
+            "block": "f72cadb23a3cd16dda2ffd6c05976fe31ef3ec65e109e4194cb382539c3c4a2d",
+            "transaction": "ccdcefa3bdad3aea9a3754da44bd0726f75cbbbffccdf6dee6c32fed648a2668",
+            "readAtHeight": 9,
+            "readAtBlock": "f72cadb23a3cd16dda2ffd6c05976fe31ef3ec65e109e4194cb382539c3c4a2d",
+            "stateSha256": "1188176cc1b444d04691368c634b7f740a15720cbd5aa3bab6e490a13fcfc1b9",
             "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
             "rival": {
               "code": "A",
               "refused": "by the node, StaleState/ReadMismatch/104",
-              "stateSha256": "9c2076a2374f4b70c52ae6314dc7ef55879465e6c60f6efa0bb9c7736823a83c",
-              "absentFrom": 10,
-              "absentTo": 12
+              "stateSha256": "1188176cc1b444d04691368c634b7f740a15720cbd5aa3bab6e490a13fcfc1b9",
+              "absentFrom": 9,
+              "absentTo": 11
             }
           },
           "3": {
@@ -94,19 +94,19 @@
           },
           "5": {
             "code": "B",
-            "height": 16,
-            "block": "512d3d1f392b4e72f2693130f7fec893a684c716e0e87ee3dc6373a1a8c941ba",
-            "transaction": "ed21d02dfbef63514074b2def0b83c3fe691c2e983acc8b6a7ff8fbacb113cae",
-            "readAtHeight": 16,
-            "readAtBlock": "512d3d1f392b4e72f2693130f7fec893a684c716e0e87ee3dc6373a1a8c941ba",
-            "stateSha256": "dc7dfeee929d46d9ab108ba8e14e574a244bfa849259ad72bad9efb0569f0ecf",
+            "height": 15,
+            "block": "fd460639a9c9fbb0730629fd40c1ec47b6dfd3b4f60675f1c3fa3018a14a483f",
+            "transaction": "7b20fe38ddd0b264e98bc2537348b146174242af62e5af5ff8c104de693c8960",
+            "readAtHeight": 15,
+            "readAtBlock": "fd460639a9c9fbb0730629fd40c1ec47b6dfd3b4f60675f1c3fa3018a14a483f",
+            "stateSha256": "73de77126343ed2df02e32d87d3883c880e5faf64775edfe9eba8d8d296720fd",
             "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
             "rival": {
               "code": "B",
               "refused": "by the node, StaleState/ReadMismatch/104",
-              "stateSha256": "dc7dfeee929d46d9ab108ba8e14e574a244bfa849259ad72bad9efb0569f0ecf",
-              "absentFrom": 16,
-              "absentTo": 18
+              "stateSha256": "73de77126343ed2df02e32d87d3883c880e5faf64775edfe9eba8d8d296720fd",
+              "absentFrom": 15,
+              "absentTo": 17
             }
           },
           "6": {
@@ -124,14 +124,14 @@
         }
       },
       "BA": {
-        "address": "e7d8029489ee614930a18fa86ddef745e38aaf53a743968a851336cf330d0a12",
+        "address": "a17ce88106049143c1681c0ec38aae259c10bb77c220007207a5b10467588186",
         "deploy": {
-          "height": 22,
-          "block": "ca850f358f74f6895af065ebc2c1b8b130d59666742d3be2409de2e8478ade23",
-          "transaction": "325a7573a023805f53ad97851112547dbe2c978007cb5328a40c49f5caa57695",
-          "readAtHeight": 22,
-          "readAtBlock": "ca850f358f74f6895af065ebc2c1b8b130d59666742d3be2409de2e8478ade23",
-          "stateSha256": "3ec17306ba2aa64088db2329081145b070afbc0dc4f4fc91dbfadfb5f4dbccea",
+          "height": 21,
+          "block": "89d7f20914e7300cea81789e5c1ed6c56f1c35ce360192a45f57080f220d94dc",
+          "transaction": "ba6b99b6d3d182c7ea5960fc764d74b4905d105b99d4e1015508e8886a609181",
+          "readAtHeight": 21,
+          "readAtBlock": "89d7f20914e7300cea81789e5c1ed6c56f1c35ce360192a45f57080f220d94dc",
+          "stateSha256": "e644fea939a430eefea661c2e8c6a8de074c55a2ecd800ac46f7916f2e1980c6",
           "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
           "refused": {
             "approvedA": "TwoCodeRelease: the first state differs from the offline expectation",
@@ -148,19 +148,19 @@
           },
           "2": {
             "code": "B",
-            "height": 26,
-            "block": "c96396546c43f101152e27d4b91736e4c54d73db8efbe3846b680b74c12c90ad",
-            "transaction": "eaa9aff9c438e906fc78d0d04573eb409f7539752f4d29e3a3898da9218019d2",
-            "readAtHeight": 26,
-            "readAtBlock": "c96396546c43f101152e27d4b91736e4c54d73db8efbe3846b680b74c12c90ad",
-            "stateSha256": "55bd1f79759b306d3f2a2dbe47cc1a5aff3822b6e50a74b2c577bebd9d00894c",
+            "height": 25,
+            "block": "9d56ec377765970e8ed03a21bc7cb3cb0bdf3ca075bdb297efae32afd6e96a5f",
+            "transaction": "92a90ad2cb37f1511c056a7ad698529272b60a8a7f690caec78b4d7f9162261b",
+            "readAtHeight": 25,
+            "readAtBlock": "9d56ec377765970e8ed03a21bc7cb3cb0bdf3ca075bdb297efae32afd6e96a5f",
+            "stateSha256": "9278641af062164835e0a3551a584e4e479b44188307ffdcce489641b2126beb",
             "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
             "rival": {
               "code": "A",
               "refused": "by the node, StaleState/ReadMismatch/104",
-              "stateSha256": "55bd1f79759b306d3f2a2dbe47cc1a5aff3822b6e50a74b2c577bebd9d00894c",
-              "absentFrom": 26,
-              "absentTo": 28
+              "stateSha256": "9278641af062164835e0a3551a584e4e479b44188307ffdcce489641b2126beb",
+              "absentFrom": 25,
+              "absentTo": 27
             }
           },
           "3": {
@@ -173,19 +173,19 @@
           },
           "5": {
             "code": "A",
-            "height": 32,
-            "block": "8c7db99c49172370cfaba6df466d609004ba16a5b25c375168abf7a9887a2d65",
-            "transaction": "29c6ea4b2a1000fd720fd24505f0175b7e3bafd5057d1063ff0e944e333f92de",
-            "readAtHeight": 32,
-            "readAtBlock": "8c7db99c49172370cfaba6df466d609004ba16a5b25c375168abf7a9887a2d65",
-            "stateSha256": "dc7dfeee929d46d9ab108ba8e14e574a244bfa849259ad72bad9efb0569f0ecf",
+            "height": 31,
+            "block": "c7b90e6aed960b44f7783e5abd3512e8f5a436cd21420bb8bf485b9da8af18bd",
+            "transaction": "bead9085601d277e823adfa5bb807e9f43cd6c2d4c8f0e910014f4ffb26f248e",
+            "readAtHeight": 31,
+            "readAtBlock": "c7b90e6aed960b44f7783e5abd3512e8f5a436cd21420bb8bf485b9da8af18bd",
+            "stateSha256": "73de77126343ed2df02e32d87d3883c880e5faf64775edfe9eba8d8d296720fd",
             "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
             "rival": {
               "code": "A",
               "refused": "by the node, StaleState/ReadMismatch/104",
-              "stateSha256": "dc7dfeee929d46d9ab108ba8e14e574a244bfa849259ad72bad9efb0569f0ecf",
-              "absentFrom": 32,
-              "absentTo": 34
+              "stateSha256": "73de77126343ed2df02e32d87d3883c880e5faf64775edfe9eba8d8d296720fd",
+              "absentFrom": 31,
+              "absentTo": 33
             }
           },
           "6": {
