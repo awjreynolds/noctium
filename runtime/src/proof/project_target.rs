@@ -172,7 +172,7 @@ fn check_identity(
     operations: &AuthenticatedOperations,
     authority: &ContractMaintenanceAuthority,
 ) -> Check<()> {
-    if state.operations.size() as usize != operations.operations.len()
+    if state.operations.size() != operations.operations.len()
         || operations.operations.iter().any(|(name, op)| {
             state
                 .operations
@@ -320,7 +320,7 @@ fn replacements(
     let mut expected = state.clone();
     let mut updates = Vec::new();
     let mut inserts = Vec::new();
-    if next.iter().count() != state.operations.size() as usize {
+    if next.iter().count() != state.operations.size() {
         return Err("Adding or removing operations requires deploy --new.");
     }
     for (name, bundle) in next.iter() {

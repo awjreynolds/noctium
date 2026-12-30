@@ -543,6 +543,12 @@ fn fresh(network: &Network) -> Record {
     }
 }
 
+struct Authorized {
+    source: String,
+    authority: Authority,
+    event: ContractEvent,
+}
+
 struct PreparedSession {
     pending: Pending,
     attempt: SubmissionAttempt,
@@ -621,7 +627,7 @@ fn authorize_session_command(
     record: &Record,
     store: &DirectoryJournal,
     chain: &impl ProjectAdapter,
-) -> Result<(String, Authority, ContractEvent)> {
+) -> Result<Authorized> {
     let source =
         hash(&fs::read(project.join("Contract.lean")).map_err(|_| "Cannot read Contract.lean.")?);
     let mut authority = match command {
@@ -664,20 +670,27 @@ fn authorize_session_command(
     {
         return Err("Journal full. No transaction prepared. Preserve this session.");
     }
-    Ok((source, authority, event))
+    Ok(Authorized {
+        source,
+        authority,
+        event,
+    })
 }
 
 async fn prepare_session_attempt<'a>(
     command: &Command,
     bundle: &str,
-    source: String,
-    authority: Authority,
-    event: ContractEvent,
+    authorized: Authorized,
     before: &Anchor,
     record: &Record,
     store: &DirectoryJournal,
     chain: &'a impl ProjectAdapter,
 ) -> std::result::Result<PreparedSession, &'a str> {
+    let Authorized {
+        source,
+        authority,
+        event,
+    } = authorized;
     let (attempt, runtime) = chain
         .prepare(
             command,
@@ -925,10 +938,11 @@ pub async fn run<'a>(
         }
         record.settle(chain, &store).await?;
     } else if command != Command::Read {
-        let (source, authority, event) =
+        let authorized =
             authorize_session_command(project, bundle, &command, &record, &store, chain)?;
+        let event = authorized.event;
         let mut prepared = prepare_session_attempt(
-            &command, bundle, source, authority, event, &before, &record, &store, chain,
+            &command, bundle, authorized, &before, &record, &store, chain,
         )
         .await?;
         record.pending = Some(prepared.pending);

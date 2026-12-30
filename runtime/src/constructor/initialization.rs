@@ -324,10 +324,10 @@ fn execute_constructor_witness<'plan>(
     }
 }
 
-fn apply_constructor_initializers<'plan, 'input>(
+fn apply_constructor_initializers<'plan>(
     cells: &[(&'plan Initializer, &'plan StateDecl)],
     scalars: &BTreeMap<String, Value>,
-    strings: &BTreeMap<&'plan str, &'input str>,
+    strings: &BTreeMap<&'plan str, &str>,
     config: &mut BTreeMap<String, Json>,
 ) -> Result<()> {
     for (initializer, declaration) in cells {

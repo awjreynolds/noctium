@@ -123,7 +123,7 @@ impl Authority {
 
     pub(super) fn owner() -> base_crypto::schnorr::SigningKey {
         use rand::SeedableRng;
-        base_crypto::schnorr::SigningKey::sample(&mut rand::rngs::StdRng::seed_from_u64(191))
+        base_crypto::schnorr::SigningKey::sample(rand::rngs::StdRng::seed_from_u64(191))
     }
 
     pub(super) fn successor(&self) -> Result<Self> {

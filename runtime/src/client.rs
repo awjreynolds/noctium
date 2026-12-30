@@ -1116,11 +1116,14 @@ fn checkpoint_prefix(
         .transpose()
 }
 
+type CallCounts = BTreeMap<String, usize>;
+type StateBytes = BTreeMap<String, Vec<u8>>;
+
 fn predicted_states(
     contract: &ProvedNativeIntent,
     address: &coin_structure::contract::ContractAddress,
     predicted: &LedgerState<Db>,
-) -> Result<(Vec<u8>, BTreeMap<String, usize>, BTreeMap<String, Vec<u8>>)> {
+) -> Result<(Vec<u8>, CallCounts, StateBytes)> {
     let predicted_state = predicted
         .contract
         .get(address)
@@ -1137,7 +1140,7 @@ fn secondary_states(
     address: &coin_structure::contract::ContractAddress,
     predicted: &LedgerState<Db>,
     expected_state: &[u8],
-) -> Result<(BTreeMap<String, usize>, BTreeMap<String, Vec<u8>>)> {
+) -> Result<(CallCounts, StateBytes)> {
     let mut call_counts = BTreeMap::new();
     let mut secondary_states = BTreeMap::new();
     let mut state_bytes = expected_state.len();
