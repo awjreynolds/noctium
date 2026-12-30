@@ -152,4 +152,42 @@ private theorem canonical_split {ty : Ty} {value : ty.Denote} {result : Except S
   cases ran
   exact ⟨rfl, place, value, entries, first, second, stored, rfl⟩
 
+section Lists
+variable {β : Type} {key : String} {rows : List (String × β)}
+
+private theorem filtered (found : (rows.lookup key).isSome = true) :
+    (rows.filter fun row => !(row.1 == key)).length < rows.length := by
+  obtain ⟨value, found⟩ := Option.isSome_iff_exists.mp found
+  obtain ⟨before, after, rfl, _⟩ := List.lookup_eq_some_iff.mp found
+  exact List.length_filter_lt_length_iff_exists.mpr ⟨(key, value), by simp, by simp⟩
+
+private theorem many {keys : List String} (distinct : keys.Nodup)
+    (present : ∀ name ∈ keys, (rows.lookup name).isSome = true) : keys.length ≤ rows.length := by
+  induction keys generalizing rows with
+  | nil => exact Nat.zero_le _
+  | cons key keys ih =>
+    obtain ⟨apart, distinct⟩ := List.nodup_cons.mp distinct
+    obtain ⟨here, present⟩ := List.forall_mem_cons.mp present
+    refine Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (ih distinct fun other inside => ?_)
+      (filtered here))
+    obtain ⟨value, _⟩ := Option.isSome_iff_exists.mp here
+    have ne : other ≠ key := fun same => apart (same ▸ inside)
+    have kept := lookup_update key other value rows
+    rw [updateAssoc, List.lookup_cons, beq_false_of_ne ne, ite_eq_right ne] at kept
+    exact (congrArg Option.isSome kept).trans (present other inside)
+
+theorem updated_length {keys : List String} {value : β} (distinct : keys.Nodup)
+    (present : ∀ name ∈ keys, (rows.lookup name).isSome = true) (inside : key ∈ keys)
+    (full : rows.length = keys.length) : (updateAssoc key value rows).length = rows.length := by
+  have most := filtered (present key inside)
+  have least := many (rows := updateAssoc key value rows) distinct fun name there => by
+    rw [lookup_update]
+    split
+    · rfl
+    · exact present name there
+  rw [updateAssoc, List.length_cons] at least ⊢
+  omega
+
+end Lists
+
 end Noctium.Verification.Entry

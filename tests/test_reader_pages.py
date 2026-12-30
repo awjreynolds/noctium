@@ -444,11 +444,9 @@ class ReaderPages(unittest.TestCase):
                 if present:
                     changed = re.sub(pattern, "\n", code)
                     self.assertIn(message, self.refused(source, changed, check))
-        accept = "Noctium/Verification/EntryAcceptTactic.lean"
-        numbers = ("uint", "native", "add", "sub", "mul", "uadd", "usub", "umul", "inv")
         for source, rule in (
             ("Noctium/Verification/EntryValues.lean", "theorem value_inv "),
-            *((accept, f"``Expr.{name} ") for name in (*numbers, "ult", "eq", "boolAnd")),
+            ("Noctium/Verification/EntryAcceptTactic.lean", "``Expr.inv "),
         ):
             text = (self.root / source).read_text()
             with self.subTest(source=source, rule=rule):

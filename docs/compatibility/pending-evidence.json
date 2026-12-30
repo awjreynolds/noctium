@@ -177,7 +177,7 @@
     "docs/guide/localnet.md": "fa224e72c896b2a0e89c9408a44fc134d80728f4dcb052796b3ae4052f081cd4",
     "docs/guide/owner.md": "17d663eb6a5d5f1ee963e635fa78e3f42f0837dc5deef9513619b1a359fe67ae",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "67f65256350b588485885fa7fc831ba229d919318e49df73d85eb3683b039691",
+    "docs/guide/proof.md": "c40897496db464f04b29cc452691971dcdcf2b1cfd71e7949f437d0a9ecd1c9e",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
     "docs/guide/testing.md": "b514e2b57450308476465f9ede036058756bab61a2eb6fb6243d1bd1564387d7",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
@@ -2000,32 +2000,32 @@
     {
       "record": "run:R1",
       "step": "R1",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R1a",
       "step": "R1a",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R2",
       "step": "R2",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-b",
       "step": "R7-b",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-c",
       "step": "R7-c",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-c2",
       "step": "R7-c2",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "runtime/examples/claim_deployment/mod.rs",

@@ -14,12 +14,13 @@ macro_rules
   | `(tactic| accept_fits) => `(tactic| first
     | rfl
     | assumption
-    | (simp only [entry_fact, Nat.reduceLeDiff]; first | done | assumption | omega)
+    | (simp only [entry_fact, Nat.reduceLeDiff, *]; first | done | decide | assumption | omega)
     | fail "accept_entry needs the range of this value as a fact in the context")
 
 macro_rules
   | `(tactic| accept_lookup) => `(tactic| first
     | assumption
+    | rfl
     | (simp only [entry_fact, ↓reduceIte, String.reduceEq]; first | done | assumption | rfl)
     | fail "accept_entry needs this stored value as a fact in the context")
 
@@ -27,7 +28,7 @@ macro_rules
   | `(tactic| accept_condition) => `(tactic| first
     | rfl
     | assumption
-    | (simp [*]; done)
+    | (simp [*]; first | done | decide)
     | fail "accept_entry needs this assert as a fact in the context")
 
 open Lean Elab Tactic Meta
@@ -53,15 +54,37 @@ elab_rules : tactic
       | ``Expr.bool => `(tactic| exact known_bool)
       | ``Expr.bytes32Literal => `(tactic| exact known_bytes32Literal (by rfl))
       | ``Expr.disclose => `(tactic| (apply known_disclose; accept_value))
+      | ``Expr.boolAnd => `(tactic| (apply known_boolAnd <;> accept_value))
+      | ``Expr.uint => `(tactic| (apply known_uint; accept_fits))
+      | ``Expr.native => `(tactic| (apply known_native; accept_fits))
+      | ``Expr.ult => `(tactic| (apply known_ult <;> accept_value))
+      | ``Expr.letE => `(tactic| (apply known_let <;> accept_value))
+      | ``Expr.copyValue => `(tactic| (apply known_copy; accept_value))
+      | ``Expr.assertE => `(tactic| (apply known_assert; accept_value; accept_condition; accept_value))
+      | ``Expr.eq => `(tactic| (
+        first | apply known_eq_uint | apply known_eq_bool | apply known_eq_native
+        all_goals accept_value))
+      | ``Expr.cast => `(tactic| (
+        first | apply known_cast_uint | apply known_cast_native | apply known_cast_field
+        accept_value
+        accept_fits))
+      | ``Expr.usub => `(tactic| (apply known_usub; accept_value; accept_value; omega; accept_fits))
+      | ``Expr.uadd => `(tactic| (apply known_uadd; accept_value; accept_value; accept_fits))
+      | ``Expr.umul => `(tactic| (apply known_umul; accept_value; accept_value; accept_fits))
+      | ``Expr.add => `(tactic| (apply known_add; accept_value; accept_value; accept_condition))
+      | ``Expr.mul => `(tactic| (apply known_mul; accept_value; accept_value; accept_condition))
+      | ``Expr.sub => `(tactic| (apply known_sub; accept_value; accept_value; accept_condition))
       | ``Expr.boolOr => `(tactic| (apply known_boolOr <;> accept_value))
       | ``Expr.boolXor => `(tactic| (apply known_boolXor <;> accept_value))
-      | ``Expr.select => `(tactic| (
+      | ``Expr.select => `(tactic| first
+        | (
         apply known_key
         · first | rfl | assumption
         · accept_value
         · accept_value
         · accept_fits
-        · accept_fits))
+        · accept_fits)
+        | (apply known_select <;> accept_value))
       | ``Expr.persistentHash32 => `(tactic| (
         apply known_persistentHash32
         · accept_value
@@ -78,6 +101,32 @@ elab_rules : tactic
     let guard_ ← whnf ((← whnf (call.getArg! 2)).getArg! 1)
     let some head := effect.getAppFn.constName? | throwError "no normal form of {effect}"
     let script ← match head, guard_.isAppOf ``Option.none with
+      | ``Effect.readMap, true => `(tactic| (
+        apply accept_plain
+        apply accept_readMap
+        · accept_value
+        · accept_lookup
+        · accept_lookup
+        · accept_fits))
+      | ``Effect.writeMap, true => `(tactic| (
+        apply accept_plain
+        apply accept_writeMap
+        · accept_value
+        · accept_value
+        · accept_lookup
+        · first | assumption | simp [TypedRows]))
+      | ``Effect.readMember, true => `(tactic| (
+        apply accept_plain
+        apply accept_member
+        · accept_value
+        · accept_lookup
+        · first | assumption | simp [TypedRows]))
+      | ``Effect.requireAbsent, true => `(tactic| (
+        apply accept_plain
+        apply accept_absent
+        · accept_value
+        · accept_lookup
+        · accept_lookup))
       | ``Effect.readCell, true => `(tactic| (
         apply accept_plain
         apply accept_readCell
@@ -100,6 +149,44 @@ elab_rules : tactic
         · accept_lookup
         · accept_fits
         · rfl))
+      | ``Effect.require, false => `(tactic| (
+        first
+        | (apply runEffectsWithGuardsAndEnv_singleton_inactive_require
+           · accept_value)
+        | (rw [runEffectsWithGuardsAndEnv_singleton_active_require _ _ _ _ _ (by accept_value)]
+           apply accept_require
+           · accept_value
+           · accept_condition)))
+      | ``Effect.writeCell, false => `(tactic| (
+        first
+        | (apply runEffectsWithGuardsAndEnv_singleton_inactive_writeCell
+           · accept_value)
+        | (rw [runEffectsWithGuardsAndEnv_singleton_active_writeCell _ _ _ _ _ _ _ (by accept_value)]
+           apply accept_writeCell
+           · accept_lookup
+           · accept_fits
+           · accept_value)))
+      | ``Effect.writeMap, false => `(tactic| (
+        first
+        | (apply runEffectsWithGuardsAndEnv_singleton_inactive_writeMap
+           · accept_value)
+        | (rw [runEffectsWithGuardsAndEnv_singleton_active_writeMap _ _ _ _ _ _ _ _ _ (by accept_value)]
+           apply accept_writeMap
+           · accept_value
+           · accept_value
+           · accept_lookup
+           · first | assumption | simp [TypedRows])))
+      | ``Effect.readMap, false => `(tactic| (
+        first
+        | (apply runEffectsWithGuardsAndEnv_singleton_inactive_readMap
+           · accept_value
+           · rfl)
+        | (rw [runEffectsWithGuardsAndEnv_singleton_active_readMap _ _ _ _ _ _ _ _ _ (by accept_value)]
+           apply accept_readMap
+           · accept_value
+           · accept_lookup
+           · accept_lookup
+           · accept_fits)))
       | _, plain => throwError "accept_entry has no rule for the effect \
           '{head.componentsRev.head!}'{if plain then "" else " under a 'when' condition"}: \
           {indentExpr effect}"
@@ -175,8 +262,18 @@ elab "accept_constructor" : tactic => completely do
     if inits.isAppOf ``List.nil then break
     evalTactic (← `(tactic| (apply initializes_cons; case known => accept_value)))
   evalTactic (← `(tactic| exact initializes_nil))
-  evalTactic (← `(tactic| first
-    | rfl
-    | fail "accept_constructor covers a constructor that only initializes cells"))
+  evalTactic (← `(tactic| (
+    apply accept_assertions
+    · rfl
+    · rfl
+    · rfl)))
+  repeat
+    let actions ← withMainContext do whnf ((← instantiateMVars (← getMainTarget)).getArg! 2)
+    if actions.isAppOf ``List.nil then break
+    evalTactic (← `(tactic| (
+      first | apply Assertions.cons | fail "accept_constructor expects unguarded assertions"
+      case known => accept_value
+      case good => accept_condition)))
+  evalTactic (← `(tactic| exact Assertions.nil))
 
 end Noctium.Verification.Entry
