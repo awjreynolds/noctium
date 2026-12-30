@@ -34,7 +34,7 @@ PR checks cover changed lines, Python and shell syntax, branding and retained
 evidence. They read stored receipts and repeat no ledger call, so a green result
 shows that the records agree, not that the current code works. They never build
 the compiler or run a Lean test. A PR that changes
-only Markdown or factory files skips this workflow. A separate workflow checks
+only Markdown or agent configuration skips this workflow. A separate workflow checks
 relative links on every PR.
 
 The same checks run on your computer. The script reads them from the workflow files, so there is no second list:
@@ -108,7 +108,7 @@ Ask in an issue first when the change adds syntax or changes what an existing co
 
 ## Send a change
 
-1. Pick an [open issue](https://github.com/awjreynolds/noctium/issues), or open one. The [issue guide](docs/agents/issue-tracker.md) explains the labels and how to ask for an assignment.
+1. Pick an [open issue](https://github.com/awjreynolds/noctium/issues), or open one. The [ticket guide](docs/agents/issue-tracker.md) explains the labels, how to ask for an assignment and what the pull request must say.
 2. Work on a branch in your fork: `gh repo fork awjreynolds/noctium --clone`. Your fork is `origin` and Noctium is `upstream`.
 3. Break your code on purpose, one fault at a time. A test must fail for each fault. Put the code back.
 4. Open a pull request. Link the issue. Say what the code does now, which checks you ran, and what they do not show.
@@ -257,4 +257,4 @@ Keep archive builds, clean-build checks and evidence runs on their usual paths.
 
 ## Work with coding agents
 
-Many changes here are made with Codex or Claude Code. [Work on Noctium with coding agents](docs/agents/setup.md) covers the setup, the roles and the recurring checks.
+Many changes here are made with Codex or Claude Code. The [ticket guide](docs/agents/issue-tracker.md) holds for them too. The [orchestration strategy](docs/agents/orchestration.md) says how to start an agent session and how the work is led.
