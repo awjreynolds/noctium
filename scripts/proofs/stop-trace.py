@@ -25,8 +25,10 @@ PROOF = "proofs/EitherKeyProof.lean"
 FILES = (CONTRACT, *(f"proofs/EitherKey{part}.lean" for part in (
     "Rules", "Source", "Bytes", "BytesFront", "BytesBack", "Kernel", "View", "Circuit", "Reader",
     "Proof")))
+PLAN_FILES = ("proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean",
+              "scripts/proofs/check-either-key-plan.sh")
 ACCEPTED = "examples/EitherKey/CLAIM.md"
-CLAIM = "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
+CLAIM = "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"
 VERIFIER = "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LITERAL = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
@@ -53,6 +55,7 @@ SECOND_KERNEL = {"commit": COMMIT, "theorem": re.escape(CHECKER["THEOREM"]), "ex
                  "declarations": Least(1), "axioms": re.escape(" ".join(sorted(CHECKER["AXIOMS"])))}
 UNCHECKED = (
     "that the run happened",
+    "at which commit the plan theorem was proved, only that its files are those of this checkout",
     "manifestSha256",
     "the counts and names that come from a run, so a record edited by hand is not found",
     "addresses, blocks and transactions, except that no value stands for two things",
@@ -156,7 +159,7 @@ def repository(root):
     plan = digest((root / PLAN_FILE).read_bytes())
     return {"states": rebuilt_states(root), "nodes": nodes, "network": network, "plan": plan, "fixed": {
         "operation": "EitherKey.stop", "circuit": circuit,
-        "files": {name: digest((root / name).read_bytes()) for name in FILES},
+        "files": {name: digest((root / name).read_bytes()) for name in (*FILES, *PLAN_FILES)},
         "theorem": {"name": kernel["theorem"], "statement": STATEMENT,
                     "axioms": kernel["axioms"].split(), "secondChecker": kernel},
         "hostile": {"record": HOSTILE, "sha256": digest((root / HOSTILE).read_bytes())}
@@ -218,8 +221,12 @@ def check(root, trace):
     """Refuse a trace that this repository does not give. Return what was not checked."""
     compare(repository(root), trace)
     files, hostile = trace["files"], trace["hostile"]
-    commits = {trace["commit"]: files, trace["theorem"]["secondChecker"]["commit"]: files}
-    commits[hostile["commit"]] = commits.get(hostile["commit"], {}) | hostile["testFiles"]
+    proofs = {name: files[name] for name in FILES if name != CONTRACT}
+    commits = {}
+    for commit, held in ((trace["commit"], {CONTRACT: files[CONTRACT]}),
+                         (trace["theorem"]["secondChecker"]["commit"], proofs),
+                         (hostile["commit"], hostile["testFiles"])):
+        commits[commit] = commits.get(commit, {}) | held
     absent = [commit for commit, held in commits.items() if not at_commit(root, commit, held)]
     return [*UNCHECKED, *(f"commit {commit}, which this clone does not have" for commit in absent)]
 

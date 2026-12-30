@@ -164,10 +164,8 @@ PARAMETER_COMMANDS = ("noctium parameters fetch", "noctium parameters check",
                       "noctium parameters import /path/to/parameters")
 
 
-PAGES_WITH_OWN_TEST = {"emergency-stop": "tests/test_emergency_stop_page.py"}
-
-
 class TokenGuide(unittest.TestCase):
+    tested_apart = {"emergency-stop"}
     pages = {
         "README": ["sh"],
         "first": ["lean", "sh"],
@@ -177,7 +175,7 @@ class TokenGuide(unittest.TestCase):
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh", "lean deadline", "lean deadline tests"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "allowance": ["lean allowance", "lean allowance tests"],
-        "proof": ["lean import", "lean append", "sh", "lean token"],
+        "proof": ["lean import", "lean append", "sh", "lean token", "lean first state"],
         "calls": ["lean", "sh"],
         "localnet": ["sh", "sh"],
         "audit": ["json", "sh"],
@@ -195,6 +193,7 @@ class TokenGuide(unittest.TestCase):
     def test_token_proof(self):
         fences = dict(FENCE.findall((ROOT / "docs/guide/proof.md").read_text()))
         self.assertEqual(fences["lean token"], (ROOT / "examples/Token/Proof.lean").read_text())
+        self.assertIn(fences["lean first state"], (ROOT / "tests/FirstState.lean").read_text())
 
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
@@ -253,7 +252,7 @@ class TokenGuide(unittest.TestCase):
                         continue
                     if name in ("localnet", "audit") and not trial:
                         continue
-                    if kind == "lean token":
+                    if kind in ("lean token", "lean first state"):
                         continue
                     if kind == "json":
                         (work / "Brief.json").write_text(body)
