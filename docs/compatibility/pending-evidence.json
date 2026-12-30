@@ -179,7 +179,6 @@
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "3b82a5da591c9c75aa2272acb312842e62ca1588205d578247f45ae3627dd21a",
-    "docs/guide/localnet.md": "a80760748289b8de8957ba97896bfed1de359384de875c032a2862a3171f3e58",
     "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
     "docs/guide/proof.md": "a0d48c7246ba2ba241df89dff4495027d91a5b56a1a893539ce136cc2756a291",
@@ -7895,6 +7894,12 @@
       "step": "R16-review",
       "reason": "Review the page after the joins that changed it.",
       "digest": "0a6cfade8627baeac27a736ef37e121f360e4775d7b33f5be25851158fee9e5a"
+    },
+    {
+      "record": "docs/guide/localnet.md",
+      "step": "R16-review",
+      "reason": "Run noctium preview on a live local node, then read the page.",
+      "digest": "e4a08410d54092a32764c4e0a5c9b95253962e109eee54718b15de71d09a73fa"
     }
   ]
 }
