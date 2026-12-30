@@ -1,0 +1,1003 @@
+{
+  "schemaVersion": 1,
+  "rows": [
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "package",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Rust binary digests are not a package inventory.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "generated files",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "app hash",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Host binaries identified, but no common app graph digest.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "callbacks",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "statement.callbacks": "8f62e9fa2161411a6fc9603a987adc80402f64d2e4c225f4b43ba625a240a997"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Recorded callback sequence, not a new callback run.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "approval refusal",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "no submission after refusal",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No broadcast count tied specifically to denied approval.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "normal reply",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Recovery record does not isolate a normal acknowledgement case.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "lost reply",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "submission": "9dc7219444d2c9eaa949aa9a646c1060e6ed22e81932bdec3a8ed69434a87384"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Uncertain outcome names one broadcast and recovered transaction.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "finality",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "finalizedState": "9fcf93cb2d5750571b3048917def3c4e3c9990e778c41cb5d1da8d43051dd5a9"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Deploy and call receipts with state digests and finalized heights.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "restart",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "stale write",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Stale request is not a stale private-state writer.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/host-conformance/rust.json",
+      "demand": "one private update",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597",
+        "currentSource": "c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host rust"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "package",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "artifacts": "b4b90e5418bcbf8e43f058dd2528c3fcc9f3f6b2894995a654228e398711ac2e"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Artifact binaries/archive named; generated package contents not independently inventoried.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "generated files",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "app hash",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Host binaries identified, but no common app graph digest.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "callbacks",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "statement.callbacks": "8f62e9fa2161411a6fc9603a987adc80402f64d2e4c225f4b43ba625a240a997"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Recorded callback sequence, not a new callback run.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "approval refusal",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "no submission after refusal",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No broadcast count tied specifically to denied approval.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "normal reply",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Recovery record does not isolate a normal acknowledgement case.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "lost reply",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "submission": "37a9ee95a0bd107ea7f2778d9d49d85242c8b9e472b2d4e960baba821af19c83"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Uncertain outcome names one broadcast and recovered transaction.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "finality",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "finalizedState": "eb94b769151a801564b5f1aaf699938bd209fd74c6c4a918acfd67a47afd32bf"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Deploy and call receipts with state digests and finalized heights.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "restart",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "stale write",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Stale request is not a stale private-state writer.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "node",
+      "record": "docs/development/host-conformance/node.json",
+      "demand": "one private update",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": "b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90",
+        "currentSource": "e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a",
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/proofs/replay-sdk-hosts.py --host node"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "package",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "generated files",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "app hash",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Receipt names compiler/bundle, not shared application graph.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "callbacks",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "rust.providerCalls": "8f62e9fa2161411a6fc9603a987adc80402f64d2e4c225f4b43ba625a240a997"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Five provider callbacks recorded.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "approval refusal",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "rust.approvalDenied": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Recorded boolean; no independent denial trace.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "no submission after refusal",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No broadcast count tied specifically to denied approval.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "normal reply",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Recovery record does not isolate a normal acknowledgement case.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "lost reply",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "rust.recovery": "895d3c593f6e294d7b8839ea7fdc45e22c8691e24af1d162d715361c9fc3c74c"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "One broadcast and recovered/submitted hashes.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "finality",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "rust.receipt": "f927e5f1162a359dd7777d1316fd98013fba076f60a4537e62e5505a38bf5288"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Finalized call receipt names block, transaction and state.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "restart",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "rust.recovery.journalReloaded": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Journal reload reported, not a new restart.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "stale write",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Stale request is not a stale private-state writer.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "rust",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "one private update",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "rust.privateCommits": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "One private commit reported.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "package",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "generated files",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No distinct result for this demand in this record.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "app hash",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Receipt names compiler/bundle, not shared application graph.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "callbacks",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "browserResult.callbacks": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Five callbacks reported; not their values.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "approval refusal",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "browserResult.localnet.approvalDenied": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Recorded boolean; no independent denial trace.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "no submission after refusal",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "No broadcast count tied specifically to denied approval.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "normal reply",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Recovery record does not isolate a normal acknowledgement case.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "lost reply",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "browserResult.localnet.recoveredWithoutReproof": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Recovery reported without new proof.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "finality",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "browserResult.localnet.receipt": "b1f9b6fef8558e9f093e674d1fddc97f6578dfbc15aa5a98899269410b4d5411"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Finalized call receipt names block, transaction and state.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "restart",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "browserResult.workerRestarted": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "Worker restart recorded.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "stale write",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {},
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "no result",
+      "reason": "Stale request is not a stale private-state writer.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    },
+    {
+      "host": "chrome",
+      "record": "docs/development/k7-host-recovery-receipt.json",
+      "demand": "one private update",
+      "operation": "TypedWitness.ScalarWitness.claim",
+      "fields": {
+        "browserResult.localnet.privateCommits": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      },
+      "build": {
+        "bundle": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+        "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "key": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+        "source": null,
+        "currentSource": null,
+        "referenceBundle": "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
+        "referenceCircuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+        "referenceKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+      },
+      "verdict": "same circuit and key, older bundle",
+      "reason": "One private commit recorded.",
+      "replay": "python3 -B scripts/localnet/record-host-recovery.py (see docs/development/typed-witness-qualification.md for required arguments)"
+    }
+  ]
+}
