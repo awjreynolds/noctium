@@ -85,7 +85,7 @@ theorem hashes_to {env : EvalEnv} (digest : List Nat)
   rw [Expr.eval, known_bytes32Literal (by decide)]
   obtain ⟨length, small⟩ := bytes
   simp_all [bind, Except.bind, evaluatePersistentHash, answering, letters]
-  rw [if_neg]
+  rw [ite_eq_right]
   · rfl
   · rintro ⟨byte, inside, large⟩
     exact absurd (small byte inside) (by omega)

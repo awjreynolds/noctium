@@ -23,12 +23,13 @@ ROOT = Path(__file__).resolve().parents[1]
 STATED: dict[str, tuple[str, str]] = {}
 OPAQUE = "exception: our source model does not run a constructor with opaque strings"
 FROZEN = "exception: FirstState in proofs/EitherKeyRules.lean, frozen until #2701 is closed"
+CURVE = "exception: it calculates a curve point, and our source model takes the curve functions from outside"
 OPEN = "its published proof does not state the first state yet (#2761)"
 NO_PROOF = "it has no published proof"
 WITHOUT = {
     "EitherKey": FROZEN,
     "OpenZeppelinPort.ConfidentialToken": OPAQUE,
-    "DirectedDisclosure.Inbox": OPEN,
+    "DirectedDisclosure.Inbox": CURVE,
     "EligibilityEscrow": OPEN,
     "EligibilityRegistry": OPEN,
     "EscrowVault": OPEN,
