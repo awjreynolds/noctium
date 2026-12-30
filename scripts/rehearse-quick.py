@@ -248,14 +248,10 @@ def rehearse(args):
 def main(arguments):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--full", action="store_true", help="run every step of every pull request job")
-    parser.add_argument("--linux", action="store_true", help="run them all in Ubuntu with Docker")
     parser.add_argument("--dropped", action="append", default=[], metavar="COMMAND",
                         help="accept that no pull request job runs this command any more")
     parser.add_argument("logs", type=Path, nargs="?", default=ROOT / "build/rehearsal")
-    args = parser.parse_args(arguments)
-    if args.linux:
-        return subprocess.call(["bash", ROOT / "scripts/rehearse-quick-linux.sh", args.logs.resolve()])
-    return rehearse(args)
+    return rehearse(parser.parse_args(arguments))
 
 
 if __name__ == "__main__":
