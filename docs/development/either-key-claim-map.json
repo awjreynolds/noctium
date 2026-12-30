@@ -1,6 +1,6 @@
 {
   "claim": "examples/EitherKey/CLAIM.md",
-  "claimSha256": "d619714e67cc7cb3f0bccd860d4d40652de3ea5420605f33d52dc1ef53c8d1b5",
+  "claimSha256": "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5",
   "commit": "121175bb4b06e5490420bf76ac8cfd8ccf137231",
   "replay": "scripts/proofs/replay-either-key.sh",
   "rows": [

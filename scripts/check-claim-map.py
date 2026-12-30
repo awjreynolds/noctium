@@ -97,11 +97,11 @@ def replay_files(root):
     return gates
 
 def verify(root=ROOT):
-    claim = (root / CLAIM).read_bytes()
+    claim = (root / CLAIM).read_text().partition("\n---\n")[0]
     mapping = json.loads((root / MAP).read_text())
     require(mapping["claim"] == CLAIM and mapping["replay"] == REPLAY, "map names other files")
-    require(hashlib.sha256(claim).hexdigest() == mapping["claimSha256"], "claim SHA-256 changed")
-    table = claim.decode().split("## What carries each sentence\n", 1)[1].split("\n## ", 1)[0]
+    require(hashlib.sha256(claim.encode()).hexdigest() == mapping["claimSha256"], "accepted claim changed")
+    table = claim.split("## What carries each sentence\n", 1)[1].split("\n## ", 1)[0]
     expected = dict(re.findall(r"^\| (\d+\..+?) \| (.+?) \|$", table, re.M))
     rows = mapping["rows"]
     counts = Counter(row["sentence"] for row in rows)

@@ -29,15 +29,15 @@ def read_record(path):
     claim = ROOT / data['claimFile']
     if claim != ROOT / 'examples/EitherKey/CLAIM.md':
         raise ValueError('another claim file')
-    raw = claim.read_bytes()
-    if sha256(raw).hexdigest() != data['claimSha256']:
-        raise ValueError('claim file changed')
-    if not re.search(r'SHA-256 ' + re.escape(data['circuitSha256']) + r'\b', raw.decode()):
+    text = claim.read_text().partition('\n---\n')[0]
+    if sha256(text.encode()).hexdigest() != data['claimSha256']:
+        raise ValueError('accepted claim changed')
+    if not re.search(r'SHA-256 ' + re.escape(data['circuitSha256']) + r'\b', text):
         raise ValueError('circuit digest differs from accepted claim')
     versions = data['versions']
     if tuple(row['id'] for row in versions) != tuple(EXPECTED):
         raise ValueError('record needs each of the four versions once, in order')
-    rules = {int(n): s for n, s in re.findall(r'^(\d)\. (.*)$', raw.decode(), re.M)}
+    rules = {int(n): s for n, s in re.findall(r'^(\d)\. (.*)$', text, re.M)}
     for version in versions:
         if rules.get(version['rule']) != version['ruleText'] or not version['checks']:
             raise ValueError(f"{version['id']}: accepted rule or checks missing")

@@ -81,8 +81,13 @@ class ClaimMap(unittest.TestCase):
 
     def test_changed_claim(self):
         path = self.root / CLAIM
-        path.write_bytes(path.read_bytes() + b"\n")
-        self.refuses("claim SHA-256 changed")
+        path.write_text(path.read_text().replace("\n---\n", "One more promise.\n\n---\n", 1))
+        self.refuses("accepted claim changed")
+
+    def test_note_below_the_accepted_text(self):
+        path = self.root / CLAIM
+        path.write_text(path.read_text() + "\nA later note.\n")
+        self.assertEqual(self.run_checker().returncode, 0)
 
     def test_uncompiled_file(self):
         path = self.root / "proofs/NotReplayed.lean"
