@@ -90,7 +90,7 @@
       "sentence": "2. Allowed exactly when; either code; no matter who",
       "carrier": "source and circuit",
       "verdict": "same",
-      "reason": "The source rules and exact circuit run equivalence use Opens (running and hash equals A or B) as both necessary and sufficient, and the source rules hold in every setting: sender, time and balances are free. Same ties the circuit to these calls. This is not a guarantee of ledger admission for every sender.",
+      "reason": "The source rules and exact circuit run equivalence use Opens (running and hash equals A or B) as both necessary and sufficient, and the source rules hold in every setting: sender, time and balances are free. Same says that source and circuit agree on outcomes in the circuit context. This is not a guarantee of ledger admission for every sender.",
       "lean": [
         {
           "file": "proofs/EitherKeySource.lean",

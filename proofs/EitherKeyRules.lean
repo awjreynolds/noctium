@@ -194,7 +194,7 @@ structure SourceRules (contract : Contract) : Prop where
   success : ∀ entry ∈ contract.entrypoints, SourceSuccess entry
   refusal : ∀ entry ∈ contract.entrypoints, SourceRefusal entry
 
-/-- The circuit is this contract's own: the same calls, secrets, public reads, end state and answer. -/
+/-- Source and circuit agree on outcomes in the circuit context. -/
 def Same (contract : Contract) (circuit : ArtifactBytes.Bytes) : Prop :=
   ∀ entry ∈ contract.entrypoints, ∀ H hash before cells outcome,
     encodeState contract.state before = some cells →
