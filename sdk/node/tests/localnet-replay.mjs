@@ -619,7 +619,6 @@ function readJournal(path) {
   try { return readJson(bytes); } finally { zero(bytes); }
 }
 
-/** Returns the phase of an attempt in the journal of a host, or undefined without the attempt. */
 function phaseInJournal(journalDirectory, attemptId) {
   return readJournal(join(journalDirectory, 'state.json')).attempts[attemptId]?.phase;
 }
