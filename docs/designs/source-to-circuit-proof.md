@@ -27,7 +27,7 @@ A `check` runs as compiled Lean, so its result for one file is not a kernel theo
 
 ### Assumptions about Midnight
 
-1. **ZKIR rows.** The pinned ZKIR accepts a row exactly when [`Holds`](../../Noctium/Zkir/Meaning.lean#L47) and [`Tested`](../../Noctium/Zkir/Meaning.lean#L99) say so.
+1. **ZKIR rows.** The pinned ZKIR accepts a row exactly when [`Holds`](../../Noctium/Zkir/Meaning.lean#L47) and [`Tested`](../../Noctium/Zkir/Meaning.lean#L99) say so. [The comparison](../compatibility/effect-machine.md#zkir-400-rc2) covers Midnight's calculation of the witness, and the constraints of the circuit only for the emergency stop.
 2. **Ledger instructions.** The ledger VM does what [`decode`](../../proofs/EffectCallMachine.lean#L141) and [`perform`](../../proofs/EffectCallMachine.lean#L333) say. Gas and stack height are left out. The model was compared with the pinned `ledger-10.1.0.0-rc.2`, commit `e95ea686c`, and [the comparison](../compatibility/effect-machine.md) found no difference after the repairs. It is evidence, not proof.
 3. **Binding.** The public inputs of an accepted proof are the fields of the program that the ledger runs, on the state it holds. An inactive row does nothing. The whole call commits or nothing does.
 4. **Hashes.** Poseidon agrees through [`HashAgreement`](../../Noctium/Verification/NativeRelation.lean#L120). For `persistentHash32` the row model and the source share one function, so no premise shows that it must equal Midnight's. Collision resistance is separate.
