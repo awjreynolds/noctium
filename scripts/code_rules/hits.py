@@ -29,6 +29,10 @@ DOCUMENTATION = {
 EXCUSE = re.compile(
     r"\b(?:TODO|FIXME|XXX|HACK)\b"
     r"|(?i:\bfor now\b|\bgood enough\b|\bquick fix\b|\bcannot yet\b|\bwork-?arounds?\b"
+    r"|\bfor simplicity\b|\btemporary bridge\b|\bfuture work\b"
+    r"|\bdeferred to (?:a |the )?(?:follow-?up|later|future)\b"
+    r"|\bcurrently (?:do|does|is|are) not\b"
+    r"|\b(?:do|does) not (?:support|check|handle|implement|verify) [^.?!]{1,60}?\byet\b"
     r"|\b(?:do|does|did|is|are|has|have) not yet\b"
     r"|\bnot yet (?:implement|support|cover|check|prove|test|handle|wire|possible|complete)"
     r"|\btemporar(?:y|ily) (?:fix|hack|solution|measure|limit|exception|skip|disable|allow|ignore)"
@@ -59,13 +63,32 @@ def excuses(path: str, line: int, text: str) -> list[Hit]:
 def comment_hits(language: str, path: str, line: int, text: str) -> list[Hit]:
     """Classify one comment that a parser found."""
     text = text.strip()
+    found = excuses(path, line, text)
     if ALLOWED_COMMENT.match(text) or (language == "yaml" and ACTION_VERSION.match(text)):
-        return []
+        return found
     if SUPPRESSION.match(text):
         if EXPECTED_TYPE_ERROR.match(text) and TEST_PATH.search(path):
-            return []
-        return [Hit("suppressed-check", path, line, text), *excuses(path, line, text)]
+            return found
+        return [Hit("suppressed-check", path, line, text), *found]
     documented = DOCUMENTATION.get(language)
     if documented and documented.match(text) and (language != "c" or path.endswith(".h")):
-        return excuses(path, line, text)
+        return found
     return [Hit("comment", path, line, text)]
+
+
+LEAN_DEF = re.compile(r"\s*(?:(?:private|protected|public|noncomputable|unsafe|partial)\s+)*def\s+\S")
+RUST_FN = re.compile(r'\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:async|const|unsafe|extern(?: "[^"]*")?)\s+)*fn\s+\w')
+
+
+def valid_statement(lines, line, lean):
+    if not 0 < line < len(lines):
+        return False
+    statement = lines[line - 1]
+    pattern = r"\s*/-- (.+)\. -/" if lean else r"\s*/// (.+)\."
+    match = re.fullmatch(pattern, statement)
+    if not match or len(statement) > 140 or EXCUSE.search(statement):
+        return False
+    body = match[1]
+    return (bool(body.strip()) and not re.search(r"[.!?](?:\s|$)|/-|-/", body)
+            and not (line > 1 and lines[line - 2].strip().startswith(("/--", "///")))
+            and bool((LEAN_DEF if lean else RUST_FN).match(lines[line])))

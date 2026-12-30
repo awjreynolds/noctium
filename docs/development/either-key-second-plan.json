@@ -1,0 +1,803 @@
+{
+  "upstreamCommit": "e95ea686c5c586be7607af360b24f8e296cf6114",
+  "planSha256": "456c3bde5732db88b134a4ae0ccb33d7e3ddf75841513963f8869d3cc637f28a",
+  "circuitSha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
+  "semantics": {
+    "dup": {
+      "sources": [
+        "onchain-vm/src/vm.rs:840-846",
+        "onchain-vm/src/ops.rs:556"
+      ],
+      "meaning": "Copy top for implicit n=0 preserving strength; field word 0x30."
+    },
+    "index": {
+      "sources": [
+        "onchain-vm/src/vm.rs:232-275,855-874,959-975",
+        "onchain-vm/src/ops.rs:104-109,558-575"
+      ],
+      "meaning": "Pop container, follow one literal aligned key; array slot is unsigned byte; push selected cell with original strength, no path retained. Uncached one-key word 0x50 then aligned key."
+    },
+    "popeq": {
+      "sources": [
+        "onchain-vm/src/vm.rs:669-680",
+        "onchain-vm/src/result_mode.rs:44-59",
+        "onchain-vm/src/ops.rs:531-534"
+      ],
+      "meaning": "Pop cell, compare exact aligned value in verification mode, reject unequal; uncached opcode 0x0c then aligned expected value."
+    },
+    "push": {
+      "sources": [
+        "onchain-vm/src/vm.rs:698-719",
+        "onchain-vm/src/ops.rs:543-546",
+        "onchain-state/src/state.rs:401-409"
+      ],
+      "meaning": "Push cell marked strong iff storage true; field opcode 0x10 or 0x11, cell tag 1 then aligned field representation."
+    },
+    "insert": {
+      "sources": [
+        "onchain-vm/src/vm.rs:977-983,1036-1063,1096-1110",
+        "onchain-vm/src/vm_value.rs:24-42",
+        "onchain-vm/src/ops.rs:576-577"
+      ],
+      "meaning": "Pop inserted cell, key, container; replace array slot (bounds checked), push array with strength AND of container and inserted cell. Uncached n=1 opcode 0x91."
+    }
+  },
+  "stack": {
+    "sources": [
+      "onchain-runtime/src/context.rs:699-773,853-895,923-987"
+    ],
+    "meaning": "Initial bottom weak context, weak effects, strong state. Query requires final stack length three and strong top; pops state and effects, leaves context unmodified. Under this plan the bottom two objects are never touched."
+  },
+  "fieldRepresentation": {
+    "sources": [
+      "base-crypto/src/fab/encoding.rs:621-640",
+      "transient-crypto/src/fab.rs:364-385,486-508,596-603,648-659",
+      "onchain-state/src/state.rs:401-409",
+      "base-crypto/src/fab/conversions.rs:51-54,91-110,134-142"
+    ],
+    "meaning": "ValueAtom removes trailing zero bytes; zero is empty atom with alignment Bytes(1), not Null. AlignedValue representation has alignment segment count (1), atom length (1 or 32), then value limbs. Bytes atoms packed in 31-byte little-endian chunks written high to low with zero padding. Cell has tag 1. Primitive false/zero normalizes to empty atom; its Bytes(1) alignment remains."
+  },
+  "openQuestions": [
+    "This is only ledger VM row behavior; charge, storage accounting, cache implementation, network and proof constraints not executed.",
+    "The JSON plan is Noctium-side schema rather than Rust Op syntax; translation is limited to five named operations and the supplied fields.",
+    "Synthetic call context and empty effects are unchanged opaque values in the row interpreter; no actual block, account, or chain data."
+  ],
+  "planBytes": 3978,
+  "circuitBytes": 13698,
+  "testCodes": {
+    "a": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "b": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+  },
+  "execution": {
+    "initialStack": [
+      {
+        "strength": "weak",
+        "value": {
+          "kind": "array",
+          "entries": [
+            {
+              "cell": "synthetic contract address"
+            },
+            {
+              "map": {}
+            },
+            {
+              "cell": "synthetic tblock"
+            },
+            {
+              "cell": "synthetic tblock_err"
+            },
+            {
+              "cell": "synthetic parent block hash"
+            },
+            {
+              "map": {}
+            },
+            {
+              "null": true
+            },
+            {
+              "cell": "synthetic last block time"
+            }
+          ]
+        }
+      },
+      {
+        "strength": "weak",
+        "value": {
+          "kind": "array",
+          "entries": [
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            }
+          ]
+        }
+      },
+      {
+        "strength": "strong",
+        "value": {
+          "kind": "array",
+          "cells": [
+            {
+              "kind": "cell",
+              "alignment": "bytes:32",
+              "normalizedAtomHex": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+              "fieldRepr": [
+                1,
+                32,
+                221,
+                29754165763060227372704081261978078388002120755311808609349221443586297187
+              ]
+            },
+            {
+              "kind": "cell",
+              "alignment": "bytes:32",
+              "normalizedAtomHex": "72dbb7336c76780023f83da4c355f2eeea85733b13d3477697917790c1229084",
+              "fieldRepr": [
+                1,
+                32,
+                132,
+                254665855187742700313799356471035152053341199050990626430496539704380873586
+              ]
+            },
+            {
+              "kind": "cell",
+              "alignment": "bytes:1",
+              "normalizedAtomHex": "",
+              "fieldRepr": [
+                1,
+                1,
+                0
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "finalStack": [
+      {
+        "strength": "weak",
+        "value": {
+          "kind": "array",
+          "entries": [
+            {
+              "cell": "synthetic contract address"
+            },
+            {
+              "map": {}
+            },
+            {
+              "cell": "synthetic tblock"
+            },
+            {
+              "cell": "synthetic tblock_err"
+            },
+            {
+              "cell": "synthetic parent block hash"
+            },
+            {
+              "map": {}
+            },
+            {
+              "null": true
+            },
+            {
+              "cell": "synthetic last block time"
+            }
+          ]
+        }
+      },
+      {
+        "strength": "weak",
+        "value": {
+          "kind": "array",
+          "entries": [
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            },
+            {
+              "map": {}
+            }
+          ]
+        }
+      },
+      {
+        "strength": "strong",
+        "value": {
+          "kind": "array",
+          "cells": [
+            {
+              "kind": "cell",
+              "alignment": "bytes:32",
+              "normalizedAtomHex": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+              "fieldRepr": [
+                1,
+                32,
+                221,
+                29754165763060227372704081261978078388002120755311808609349221443586297187
+              ]
+            },
+            {
+              "kind": "cell",
+              "alignment": "bytes:32",
+              "normalizedAtomHex": "72dbb7336c76780023f83da4c355f2eeea85733b13d3477697917790c1229084",
+              "fieldRepr": [
+                1,
+                32,
+                132,
+                254665855187742700313799356471035152053341199050990626430496539704380873586
+              ]
+            },
+            {
+              "kind": "cell",
+              "alignment": "bytes:1",
+              "normalizedAtomHex": "01",
+              "fieldRepr": [
+                1,
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "stateBefore": [
+      {
+        "kind": "cell",
+        "alignment": "bytes:32",
+        "normalizedAtomHex": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+        "fieldRepr": [
+          1,
+          32,
+          221,
+          29754165763060227372704081261978078388002120755311808609349221443586297187
+        ]
+      },
+      {
+        "kind": "cell",
+        "alignment": "bytes:32",
+        "normalizedAtomHex": "72dbb7336c76780023f83da4c355f2eeea85733b13d3477697917790c1229084",
+        "fieldRepr": [
+          1,
+          32,
+          132,
+          254665855187742700313799356471035152053341199050990626430496539704380873586
+        ]
+      },
+      {
+        "kind": "cell",
+        "alignment": "bytes:1",
+        "normalizedAtomHex": "",
+        "fieldRepr": [
+          1,
+          1,
+          0
+        ]
+      }
+    ],
+    "stateAfter": [
+      {
+        "kind": "cell",
+        "alignment": "bytes:32",
+        "normalizedAtomHex": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+        "fieldRepr": [
+          1,
+          32,
+          221,
+          29754165763060227372704081261978078388002120755311808609349221443586297187
+        ]
+      },
+      {
+        "kind": "cell",
+        "alignment": "bytes:32",
+        "normalizedAtomHex": "72dbb7336c76780023f83da4c355f2eeea85733b13d3477697917790c1229084",
+        "fieldRepr": [
+          1,
+          32,
+          132,
+          254665855187742700313799356471035152053341199050990626430496539704380873586
+        ]
+      },
+      {
+        "kind": "cell",
+        "alignment": "bytes:1",
+        "normalizedAtomHex": "01",
+        "fieldRepr": [
+          1,
+          1,
+          1
+        ]
+      }
+    ],
+    "reads": [
+      {
+        "name": "a",
+        "value": {
+          "kind": "cell",
+          "alignment": "bytes:32",
+          "normalizedAtomHex": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+          "fieldRepr": [
+            1,
+            32,
+            221,
+            29754165763060227372704081261978078388002120755311808609349221443586297187
+          ]
+        }
+      },
+      {
+        "name": "b",
+        "value": {
+          "kind": "cell",
+          "alignment": "bytes:32",
+          "normalizedAtomHex": "72dbb7336c76780023f83da4c355f2eeea85733b13d3477697917790c1229084",
+          "fieldRepr": [
+            1,
+            32,
+            132,
+            254665855187742700313799356471035152053341199050990626430496539704380873586
+          ]
+        }
+      },
+      {
+        "name": "already",
+        "value": {
+          "kind": "cell",
+          "alignment": "bytes:1",
+          "normalizedAtomHex": "",
+          "fieldRepr": [
+            1,
+            1,
+            0
+          ]
+        }
+      }
+    ],
+    "readBindings": {
+      "%input__noctium_bytes_a_0": 221,
+      "%input__noctium_bytes_a_1": 29754165763060227372704081261978078388002120755311808609349221443586297187,
+      "%input__noctium_bytes_b_0": 132,
+      "%input__noctium_bytes_b_1": 254665855187742700313799356471035152053341199050990626430496539704380873586,
+      "%input_already": 0
+    },
+    "steps": [
+      {
+        "step": 1,
+        "op": "dup",
+        "words": [
+          48
+        ],
+        "symbolicWords": [
+          48
+        ],
+        "stackDepth": 4,
+        "circuitRow": 152,
+        "circuitWords": [
+          48
+        ],
+        "resolvedCircuitWords": [
+          48
+        ]
+      },
+      {
+        "step": 2,
+        "op": "index",
+        "words": [
+          80,
+          1,
+          1,
+          0
+        ],
+        "symbolicWords": [
+          80,
+          1,
+          1,
+          0
+        ],
+        "stackDepth": 4,
+        "circuitRow": 153,
+        "circuitWords": [
+          80,
+          1,
+          1,
+          0
+        ],
+        "resolvedCircuitWords": [
+          80,
+          1,
+          1,
+          0
+        ]
+      },
+      {
+        "step": 3,
+        "op": "popeq",
+        "words": [
+          12,
+          1,
+          32,
+          221,
+          29754165763060227372704081261978078388002120755311808609349221443586297187
+        ],
+        "symbolicWords": [
+          12,
+          1,
+          32,
+          "%input__noctium_bytes_a_0",
+          "%input__noctium_bytes_a_1"
+        ],
+        "stackDepth": 3,
+        "circuitRow": 154,
+        "circuitWords": [
+          12,
+          1,
+          32,
+          "%input__noctium_bytes_a_0",
+          "%input__noctium_bytes_a_1"
+        ],
+        "resolvedCircuitWords": [
+          12,
+          1,
+          32,
+          221,
+          29754165763060227372704081261978078388002120755311808609349221443586297187
+        ]
+      },
+      {
+        "step": 4,
+        "op": "dup",
+        "words": [
+          48
+        ],
+        "symbolicWords": [
+          48
+        ],
+        "stackDepth": 4,
+        "circuitRow": 155,
+        "circuitWords": [
+          48
+        ],
+        "resolvedCircuitWords": [
+          48
+        ]
+      },
+      {
+        "step": 5,
+        "op": "index",
+        "words": [
+          80,
+          1,
+          1,
+          1
+        ],
+        "symbolicWords": [
+          80,
+          1,
+          1,
+          1
+        ],
+        "stackDepth": 4,
+        "circuitRow": 156,
+        "circuitWords": [
+          80,
+          1,
+          1,
+          1
+        ],
+        "resolvedCircuitWords": [
+          80,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "step": 6,
+        "op": "popeq",
+        "words": [
+          12,
+          1,
+          32,
+          132,
+          254665855187742700313799356471035152053341199050990626430496539704380873586
+        ],
+        "symbolicWords": [
+          12,
+          1,
+          32,
+          "%input__noctium_bytes_b_0",
+          "%input__noctium_bytes_b_1"
+        ],
+        "stackDepth": 3,
+        "circuitRow": 157,
+        "circuitWords": [
+          12,
+          1,
+          32,
+          "%input__noctium_bytes_b_0",
+          "%input__noctium_bytes_b_1"
+        ],
+        "resolvedCircuitWords": [
+          12,
+          1,
+          32,
+          132,
+          254665855187742700313799356471035152053341199050990626430496539704380873586
+        ]
+      },
+      {
+        "step": 7,
+        "op": "dup",
+        "words": [
+          48
+        ],
+        "symbolicWords": [
+          48
+        ],
+        "stackDepth": 4,
+        "circuitRow": 158,
+        "circuitWords": [
+          48
+        ],
+        "resolvedCircuitWords": [
+          48
+        ]
+      },
+      {
+        "step": 8,
+        "op": "index",
+        "words": [
+          80,
+          1,
+          1,
+          2
+        ],
+        "symbolicWords": [
+          80,
+          1,
+          1,
+          2
+        ],
+        "stackDepth": 4,
+        "circuitRow": 159,
+        "circuitWords": [
+          80,
+          1,
+          1,
+          2
+        ],
+        "resolvedCircuitWords": [
+          80,
+          1,
+          1,
+          2
+        ]
+      },
+      {
+        "step": 9,
+        "op": "popeq",
+        "words": [
+          12,
+          1,
+          1,
+          0
+        ],
+        "symbolicWords": [
+          12,
+          1,
+          1,
+          "%input_already"
+        ],
+        "stackDepth": 3,
+        "circuitRow": 160,
+        "circuitWords": [
+          12,
+          1,
+          1,
+          "%input_already"
+        ],
+        "resolvedCircuitWords": [
+          12,
+          1,
+          1,
+          0
+        ]
+      },
+      {
+        "step": 10,
+        "op": "push",
+        "words": [
+          16,
+          1,
+          1,
+          1,
+          2
+        ],
+        "symbolicWords": [
+          16,
+          1,
+          1,
+          1,
+          2
+        ],
+        "stackDepth": 4,
+        "circuitRow": 161,
+        "circuitWords": [
+          16,
+          1,
+          1,
+          1,
+          2
+        ],
+        "resolvedCircuitWords": [
+          16,
+          1,
+          1,
+          1,
+          2
+        ]
+      },
+      {
+        "step": 11,
+        "op": "push",
+        "words": [
+          17,
+          1,
+          1,
+          1,
+          1
+        ],
+        "symbolicWords": [
+          17,
+          1,
+          1,
+          1,
+          1
+        ],
+        "stackDepth": 5,
+        "circuitRow": 163,
+        "circuitWords": [
+          17,
+          1,
+          1,
+          1,
+          1
+        ],
+        "resolvedCircuitWords": [
+          17,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "step": 12,
+        "op": "insert",
+        "words": [
+          145
+        ],
+        "symbolicWords": [
+          145
+        ],
+        "stackDepth": 3,
+        "circuitRow": 164,
+        "circuitWords": [
+          145
+        ],
+        "resolvedCircuitWords": [
+          145
+        ]
+      }
+    ]
+  },
+  "refusals": {
+    "running claim on stopped state": "read mismatch: already (plan step 9)",
+    "changed slot from A to B": "read mismatch: a (step 3)",
+    "exchanged steps 2/3": "popeq requires cell: a (step 2)",
+    "removed step": "impact step count mismatch (before execution)",
+    "last push storage false": "weak state returned (after last step)",
+    "last push missing storage": "missing storage mark (step 11)",
+    "unknown step": "unknown step: unknown (step 1)",
+    "one extra item on stack": "final stack wrong length (after extra dup)",
+    "changed digest": "plan digest mismatch (before parsing)",
+    "read length changed with same normalized bytes": "read mismatch: already (step 9)",
+    "changed circuit word at same row count": "impact words mismatch at step 2",
+    "wrong public read name at same row count": "impact words mismatch at step 3",
+    "undeclared public input name": "impact input is not a declared public read",
+    "duplicate read declaration": "ambiguous read declaration"
+  },
+  "mutations": [
+    {
+      "mutation": "ignore storage mark",
+      "caughtBy": "test_weak_write",
+      "exitCode": 1
+    },
+    {
+      "mutation": "compare read without length",
+      "caughtBy": "test_read_length_is_not_optional",
+      "exitCode": 1
+    },
+    {
+      "mutation": "write B instead of stopped",
+      "caughtBy": "test_only_stopped_changes",
+      "exitCode": 1
+    },
+    {
+      "mutation": "compare count only",
+      "caughtBy": "test_same_count_different_word, test_same_count_wrong_read_name",
+      "exitCode": 1
+    },
+    {
+      "mutation": "ignore unknown step",
+      "caughtBy": "test_unknown_step",
+      "exitCode": 1
+    },
+    {
+      "mutation": "ignore extra stack item",
+      "caughtBy": "test_extra_stack",
+      "exitCode": 1
+    },
+    {
+      "mutation": "ignore duplicate read declaration",
+      "caughtBy": "test_duplicate_read_binding",
+      "exitCode": 1
+    }
+  ],
+  "claimComparison": "Agrees with rules 1 and 3 for the ledger plan run: the two fingerprint cells and both untouched stack prefix values remain, only stopped changes false to true. A transcript claiming false on stopped state is refused before write. Proof/guard evaluation, real network application, installed state and full return-value proof are not evaluated; constant circuit output 0x01 is observed but not proved.",
+  "assumptions": [
+    "No gas",
+    "No cost limit",
+    "One contract",
+    "One call",
+    "Fresh running state",
+    "Verification mode, not gather mode",
+    "Call context atom values are symbolic placeholders; empty effects maps concrete; the plan never reads or modifies them."
+  ],
+  "limit": "This is a run, not a proof."
+}

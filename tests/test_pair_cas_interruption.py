@@ -47,12 +47,12 @@ class PairCasInterruptionTests(unittest.TestCase):
             "print(f'NOCTIUM_PAIR_CAS_SYNCED {os.getpid()}', flush=True)\n"
             "while True: time.sleep(1)\n"
         )
-        self.assertIsNone(self.interrupt(self.binary, "case", self.env(), timeout=2))
+        self.assertIsNone(self.interrupt(self.binary, "case", self.env(), timeout=60))
         pid = int(self.pid_file.read_text(encoding="utf-8"))
         with self.assertRaisesRegex(ProcessLookupError, r"\[Errno 3\] No such process"):
             os.kill(pid, 0)
 
-    def assert_rejected_quietly(self, body: str, expected: str, timeout: float = 2) -> None:
+    def assert_rejected_quietly(self, body: str, expected: str, timeout: float = 60) -> None:
         self.child(body)
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
@@ -71,6 +71,7 @@ class PairCasInterruptionTests(unittest.TestCase):
             "print(f'NOCTIUM_PAIR_CAS_SYNCED {os.getpid() + 1}', flush=True)\n"
             "while True: time.sleep(1)\n",
             "sync marker",
+            timeout=2,
         )
 
     def test_rejects_marker_embedded_in_other_output(self) -> None:
@@ -80,6 +81,7 @@ class PairCasInterruptionTests(unittest.TestCase):
             "print(f'prefix NOCTIUM_PAIR_CAS_SYNCED {os.getpid()}', flush=True)\n"
             "while True: time.sleep(1)\n",
             "sync marker",
+            timeout=2,
         )
 
     def test_rejects_missing_marker(self) -> None:

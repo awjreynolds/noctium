@@ -81,13 +81,11 @@ class SourceSize(unittest.TestCase):
             self.assertIn(f"a.rs: {RULE} 50010, known 50009. ", lines[0])
             self.assertEqual(json.loads(self.known.read_text()), {"a.rs": {RULE: LIMIT + 9}})
 
-    def test_a_smaller_file_must_lower_its_entry(self):
+    def test_a_smaller_file_keeps_its_entry(self):
         self.write("a.rs", LIMIT + 5)
-        self.assertEqual(
-            self.report({"a.rs": LIMIT + 9}, "a.rs")[0], f"a.rs: {RULE} 50005, known 50009"
-        )
-        self.assertEqual(self.report({"a.rs": LIMIT + 9}, "a.rs", update=True), [])
-        self.assertEqual(json.loads(self.known.read_text()), {"a.rs": {RULE: LIMIT + 5}})
+        for update in (False, True):
+            self.assertEqual(self.report({"a.rs": LIMIT + 9}, "a.rs", update=update), [])
+            self.assertEqual(json.loads(self.known.read_text()), {"a.rs": {RULE: LIMIT + 9}})
 
     def test_a_file_under_the_limit_or_gone_must_leave_the_list(self):
         self.write("a.rs", LIMIT)
@@ -154,6 +152,32 @@ class MergeBase(unittest.TestCase):
     def list(self, known: dict[str, int]) -> None:
         rows = {path: {RULE: size} for path, size in known.items()}
         (self.root / CHECK["KNOWN"]).write_text(json.dumps(rows))
+        for path, size in known.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text("\n" * size)
+
+    def test_the_real_size_counts_and_not_the_number_in_the_list(self):
+        self.list({"a.rs": 90_000, "b.rs": 80_000})
+        (self.root / "a.rs").write_text("\n" * 70_000)
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-m", "smaller")
+        self.assertEqual("\n".join(CHECK["raised"](self.root, "main")), "")
+        (self.root / "a.rs").write_text("\n" * 70_001)
+        self.assertEqual("\n".join(CHECK["raised"](self.root, "main")),
+                         "a.rs: 70,001 bytes, 70,000 at the merge base.")
+
+    def test_two_branches_that_shrink_one_file_merge_and_pass_together(self):
+        lines = [f"line {number:05}\n" for number in range(9_000)]
+        (self.root / "a.rs").write_text("".join(lines))
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-m", "lines")
+        for branch, gone in (("one", 10), ("two", 8_000)):
+            git(self.root, "checkout", "-q", "-b", branch, "main")
+            (self.root / "a.rs").write_text("".join(lines[:gone] + lines[gone + 1 :]))
+            self.assertEqual(CHECK["raised"](self.root, "main"), [])
+            git(self.root, "commit", "-qam", branch)
+        git(self.root, "merge", "-q", "-m", "both", "one")
+        self.assertEqual(CHECK["raised"](self.root, "main"), [])
 
     def raised(self, known: dict[str, int], divided: dict[str, list[str]] | None = None) -> str:
         self.list(known)
@@ -190,14 +214,18 @@ class MergeBase(unittest.TestCase):
             with self.subTest(known):
                 self.assertIn("c.rs: a new file over 50,000 bytes", self.raised(known))
 
-    def test_the_total_of_the_rule_may_not_rise(self):
-        found = self.raised({"a.rs": 90_000, "b.rs": 80_000, "c.rs": 60_000})
-        self.assertIn(f"{RULE} 230000, 170000 at the merge base", found)
+    def test_the_number_of_an_entry_may_not_rise(self):
+        self.list({"a.rs": 90_000, "b.rs": 80_000})
+        rows = {"a.rs": {RULE: 90_001}, "b.rs": {RULE: 80_000}}
+        (self.root / CHECK["KNOWN"]).write_text(json.dumps(rows))
+        self.assertEqual(CHECK["raised"](self.root, "main"),
+                         ["a.rs: the list says 90,001 bytes, 90,000 at the merge base."])
 
     def test_one_file_may_not_grow_while_another_shrinks(self):
         self.assertEqual(
             self.raised({"a.rs": 60_000, "b.rs": 80_001}),
-            "b.rs: listed at 80,001 bytes, 80,000 at the merge base.",
+            "b.rs: the list says 80,001 bytes, 80,000 at the merge base.\n"
+            "b.rs: 80,001 bytes, 80,000 at the merge base.",
         )
 
     def test_named_parts_must_be_smaller_than_the_file_was(self):

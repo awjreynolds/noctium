@@ -33,7 +33,7 @@ A `check` runs as compiled Lean, so its result for one file is not a kernel theo
 4. **Hashes.** Poseidon agrees through [`HashAgreement`](../../Noctium/Verification/NativeRelation.lean#L120). For `persistentHash32` the row model and the source share one function, so no premise shows that it must equal Midnight's. Collision resistance is separate.
 5. **Curve and field.** The modulus is Midnight's. `Coordinates` is a premise of the source-to-circuit direction even for a contract without curves.
 6. **Proof system.** It is sound, and the installed key was made from these bytes.
-7. **Entering state.** It has an encoding. An accepted call keeps this true. The constructor and deployment are not covered.
+7. **Entering state.** It has an encoding, and every field value in it is stored [in short form](../compatibility/effect-machine.md#field-values-in-short-form). An accepted call keeps this true. The constructor and deployment are not covered.
 
 If assumptions 1 to 3 hold, the plan file matters for liveness and not for safety: a wrong plan gives a program that the proof does not match.
 
