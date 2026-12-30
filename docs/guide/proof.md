@@ -511,7 +511,7 @@ Other entries are refused by name:
 | `the circuit has no rows for it` | Check the bytes against the entry you named. |
 | `a circuit constraint the proof does not cover` | Find the named operation or wire in the circuit. Check the bytes before changing your rule. |
 
-Repeat the byte writer command with `--check` at the end. If the bytes differ, regenerate them and rerun the proof. If they match, the proof method might lack a case. For example, a two-flag entry with `assert eq(enabled, true)` and `write promotions := false` produced a `cond_select` the checker could not cover. The source proof passed. Storing an `unsubscribed` flag instead, initially false and set to true, passed both proofs. Reversing a flag changes the stored state. Review the constructor and every reader before choosing this representation.
+Repeat the byte writer command with `--check` at the end. If the bytes differ, regenerate them and rerun the proof. If they match, the proof method might lack a case. For example, a two-flag entry with `assert eq(enabled, true)` and `write promotions := false` produced a `cond_select` the checker could not cover. The source proof passed. Storing an `unsubscribed` flag instead, initially false and set to true, passed both proofs. Reversing a flag changes the stored state. Check which value the constructor sets and how each reader interprets the flag.
 
 A step number counts the reads, writes and asserts of the entry from the top. A `cast` that narrows a number counts as one more step, because it checks the range.
 
