@@ -308,6 +308,8 @@ jobs:
           lake build Proofs
           python3 -B -m unittest tests/test_{unrun_lean,lean_mutations,lean_imports,impact_run,divided_inputs,core_statements}.py
           python3 -B scripts/check-unrun-lean.py
+          python3 -B tests/test_first_states_lean.py
+          python3 -B scripts/check-first-states.py --lean
   literals:
     name: Circuits and plans written out in proofs
     if: github.event_name == 'workflow_dispatch'
