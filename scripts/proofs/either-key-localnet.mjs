@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { execFileSync, spawnSync } from "node:child_process"
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
@@ -60,10 +60,7 @@ const subjects = {
       return { stops: stops(pairs) }
     } },
   release: { contract: "TwoCodeRelease", operation: "approve", source: "TwoPersonBlind", runs: () => releaseRuns(lean, codes), audits: releaseAudits,
-    refusedInstallation: () => {
-      const both = { ...before, fingerprintB: before.fingerprintA }
-      return { constructor: { codeHashA: value(lean.A), codeHashB: value(lean.A) }, before: both, after: both }
-    },
+    refusedDeployment: { refusedDeployment: "TwoCodeRelease", constructor: { codeHashA: value(lean.A), codeHashB: value(lean.A) } },
     record: (reports, runs, readback) => ({ fingerprints: runs[0].prints,
       runs: releaseRecord(reports, runs, readback) }) }
 }
@@ -86,12 +83,10 @@ if (mode === "prepare") {
     const input = JSON.stringify(calls.map(({ message, ...row }) => row))
     execFileSync(runnerPath, ["replay", compiled], { input, stdio: ["pipe", "inherit", "inherit"] })
   }
-  if (subject.refusedInstallation) {
-    const [{ message, ...first }] = runs[0].calls
-    const input = JSON.stringify([{ ...first, ...subject.refusedInstallation() }])
-    const tried = spawnSync(runnerPath, ["replay", compiled], { input, encoding: "utf8" })
-    assert.equal(tried.status, 1, "the runtime installs equal fingerprints")
-    assert.equal(tried.stdout, "call 1 TwoCodeRelease.approve: constructor arguments\n")
+  if (subject.refusedDeployment) {
+    const input = JSON.stringify([subject.refusedDeployment])
+    const tried = execFileSync(runnerPath, ["replay", compiled], { input, encoding: "utf8" })
+    assert.match(tried, /^PASS native constructor replay \(1 refused\)$/m)
     console.log("refused by our runtime: an installation with two equal fingerprints")
   }
   parameters(pins, [sizes.get(subject.operation).k], params, await installedParameters())

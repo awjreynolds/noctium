@@ -6,7 +6,7 @@ In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example,
 
 With `open Noctium.Testing`, write `let hash ← context.persistentHash32 (List.replicate 32 7)` inside a test to get the fingerprint of that code.
 
-Each test must record at least one typed call or refusal. A test with only Lean assertions fails with `no typed calls recorded`. Here `==` compares values. In a contract use `eq(a, b)`.
+Each test must record at least one typed call, refusal or refused deployment. A test with only Lean assertions fails with `no typed calls recorded`. Here `==` compares values. In a contract use `eq(a, b)`.
 
 - `private def` names a helper local to this file. `Nat` means a whole number starting at zero. `claim 7 9 3` passes three arguments in order.
 - A `Snapshot Token` holds the current test state of `Token`. A call or a reader of another contract does not compile with it. `(← Token.deploy)` starts a fresh one from the constructor without contacting a node.
@@ -53,7 +53,7 @@ noctium test
 noctium cost build/token-guide
 ```
 
-Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 4 refused` counts calls through the compiled circuit. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters, including before a local deployment. `noctium cost build/token-guide` reports circuit size in rows and `k`. Use the output directory from [the previous page](checks.md). Expect a line starting with `Token.claim rows=`. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
+Expect `PASS unit six claims` and `PASS compiled circuit replay (5 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 3 refused by the circuit, 1 refused before the circuit` separates the duplicate claim from the five calls the circuit checked. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters, including before a local deployment. `noctium cost build/token-guide` reports circuit size in rows and `k`. Use the output directory from [the previous page](checks.md). Expect a line starting with `Token.claim rows=`. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
 
 | Account | Base + bonus | Expected result | Reserve | Balances after the call |
 | --- | --- | --- | --- | --- |
@@ -80,11 +80,12 @@ An accepted change is not a fault by itself. The table names the ordinary causes
 | accepted by the source with the same public result | The value has no public effect in this call, for example state the operation does not read. Check whether you expected a rule for it. |
 | accepted by the circuit, refused by the ledger | The circuit accepts the change and the ledger refuses it. The replay makes no proof. |
 | no statement that the ledger can read | Not tried. The runner could not build a statement with matching ledger reads. |
+| duplicate rule not judged | Not tried. The ledger stopped the trial first, so it says nothing about the duplicate check of the circuit. |
 | skipped ledger read with no public effect | The call skips this read. |
 | only one possible value, nothing to change | Not tried. The type has a single value, such as `Bytes 0` or `UIntRange 1`. |
 | tried only with valid values of its type | Not tried. This counts the missing invalid values: the replay knows no range for this type, such as a curve point. |
 | NOT CHANGED | Not tried. No evidence for this value. |
-| NOT CHECKED or NOT JUDGED | No evidence for this operation or value. |
+| NOT CHECKED or NOT JUDGED | No evidence for this operation or value. A changed input that reaches a time comparison without a clock is NOT JUDGED. |
 
 In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. It also means that the replay could not test a value: no wire of the circuit carries it, no trial gave its wires another valid value, or a private wire belongs to no value of the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
@@ -117,16 +118,77 @@ Look for `FAIL unit last token: expected an empty reserve` and `1 passed, 1 fail
 noctium test
 ```
 
-Expect `2 passed, 0 failed` and replay of eight calls. Each test starts fresh.
+Expect `2 passed, 0 failed` with seven calls checked by the circuit and one refused before the circuit. Each test starts fresh.
 
 Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
 
 ## Read the test gaps
 
-Open `report.json` in the [review pack](audit.md). “Rules without a test” lists rules which refused no test call. The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. Compiled replay checks only the outcome. An earlier rule might stop every input first.
+Open `report.json` in the [review pack](audit.md). “Rules without a test” lists rules which refused no test call. The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. For a refusal by the circuit, compiled replay checks only the outcome. An earlier rule might stop every input first.
 
 For example, if the report lists `SharedPrice.reprice (Contract.lean:16:5) "stale price"`, add a `refuse` test with an outdated price and expect `"stale price"`. Without `Tests.lean`, the report lists the gaps and marks the suite as missing. Gaps do not block a pack or a matching recheck.
 
 Use distinct messages. If several rules share a refusal, the report lists the possible locations together. A separate list explains which rules the tests cannot run or identify, including constructor refusals. This check covers assertions, not every possible error such as arithmetic failure or a missing key. A test result does not establish whether a rule is correct.
+
+## Refusals that come from the ledger
+
+Some calls stop at the ledger, before the circuit runs. For `assert missing(balances[account]), "already claimed"` put your own text in `refuse`. A stored zero counts as present. Three operations have a fixed name instead. You cannot use these names as assertion texts.
+
+| Operation | Text for `refuse` |
+|---|---|
+| Read an absent key of a `map` with scalar values | `"missingKey"` |
+| Read the head of an empty list | `"emptyList"` |
+| Decrement a counter below zero | `"counterUnderflow"` |
+
+The source and the compiled call must stop at the same field for the same reason, or the test fails. The circuit itself enforces only `assert missing`. Replay tries that rule from a successful call, so test one success for each entry. Without one it prints `circuit not checked for these refusals`.
+
+## Test a deadline
+
+Use a separate project. Save the contract as `Contract.lean`. A deadline of zero fails at deployment. At the deadline, `blockTimeBefore` returns false and `blockTimeAtOrAfter` returns true.
+
+```lean deadline
+import Noctium
+open scoped Noctium
+
+noctium_circuit tick where
+end
+
+noctium_contract Deadline where
+  sealed cell cutoff : UInt 64
+  constructor(second : UInt 64) where
+    assert second > 0, "zero deadline"
+    initialize cutoff := second
+  end
+  entry claim uses tick where
+    read cutoff as limit
+    blockTimeAtOrAfter(limit) as due
+    assert due, "too early"
+  end
+end
+```
+
+Save the following as `Tests.lean` and run `noctium test`. `warp` sets the block time in whole seconds since 1970, like `vm.warp` in Foundry. It holds until the next `warp` and cannot go back. Each test and each property case starts without a time, and a call that compares time then fails. In `sequences`, put `warp` before the deployment. The whole sequence runs at that second. Replay also checks the calls and refused deployments of this setup, once, before the sequence.
+
+```lean deadline tests
+import Contract
+import Noctium.Testing
+
+open Noctium.Testing
+test_interface Deadline
+
+def tests : List Test := [
+  unit "reject zero" do
+    Deadline.refuseDeploy 0
+    discard (Deadline.deploy 1),
+  unit "deadline" do
+    let s ← Deadline.deploy 100
+    warp 99
+    let early ← refuse s "too early" Deadline.claim
+    warp 100
+    discard (call early Deadline.claim)
+]
+```
+
+Expect two passing tests. `Deadline.refuseDeploy` takes the arguments of `Deadline.deploy` and passes when any assertion of the constructor fails. It does not check which one. Break one rule at a time, then deploy with the nearest allowed value, here 1. `discard (Deadline.deploy 1)` checks this success only in Lean. Replay checks a successful deployment together with the first call that follows it. A wrong type or a value out of range fails the test.
 
 [Next, try an owner and a transfer](owner.md)

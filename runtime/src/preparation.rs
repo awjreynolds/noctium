@@ -7,7 +7,7 @@ use crate::CheckedCircuit;
 use crate::call_inputs::validate_call_input_header_json;
 use crate::plan::Plan;
 use crate::primitives::Db;
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use coin_structure::contract::ContractAddress;
 pub(crate) use cursor::driver::finish_preparation;
 pub use cursor::{Execution, PreparationCursor, PreparationStep};
@@ -16,6 +16,19 @@ use onchain_runtime::context::QueryContext;
 use onchain_runtime::state::ChargedState;
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
+
+pub fn prepare_replay(
+    plan: &Plan,
+    inputs: &BTreeMap<String, Json>,
+    context: QueryContext<Db>,
+    params: &LedgerParameters,
+    has_block_time: bool,
+) -> Result<Execution> {
+    let mut cursor = PreparationCursor::from_context(plan, inputs, context, params, has_block_time)
+        .context(crate::PreparationOperation::Setup)?;
+    cursor.replay = true;
+    finish_preparation(cursor)
+}
 
 pub fn prepare(
     plan: &Plan,

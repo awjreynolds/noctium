@@ -68,8 +68,9 @@ def lowerNumber (walk : Walk) (scope : NameScope) (site : Source) :
     raw <$> lowerShortCircuit lower scope.bindings site operation left right
   | .conditional .call condition yes no => plain fun visit _ =>
     lowerConditional visit scope.bindings site condition yes no
-  | .conditional .words _ _ _ | .foreignOperator .. =>
-    throwErrorAt site "unsupported Noctium expression"
+  | .conditional .words _ _ _ =>
+    throwErrorAt site "use ite(condition, yes, no) here instead of if condition then yes else no"
+  | .foreignOperator .. => throwErrorAt site "unsupported Noctium expression"
 where
   plain := withoutNominals walk scope site
 

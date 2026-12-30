@@ -167,11 +167,14 @@ mod environment;
 pub use environment::{environment, input_fields};
 
 mod preparation;
+mod preparation_refusal;
+pub use preparation_refusal::{PreparationOperation, PreparationRefusal};
 
 pub use preparation::reads::PreparationRead;
 
 pub use preparation::{
-    Execution, PreparationCursor, PreparationStep, check, prepare, prepare_with_context,
+    Execution, PreparationCursor, PreparationStep, check, prepare, prepare_replay,
+    prepare_with_context,
 };
 
 mod wipe;

@@ -44,6 +44,7 @@ impl PreparationCursor {
         let supplied_inputs = inputs.keys().cloned().collect();
         let prefix_context = context.clone();
         let mut cursor = Self {
+            replay: false,
             shielded_actions: Vec::new(),
             plan: plan.clone(),
             deferred_outputs: BTreeMap::new(),
@@ -195,7 +196,14 @@ impl PreparationCursor {
 
 pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execution> {
     loop {
-        match cursor.step()? {
+        let index = cursor.next_operation;
+        let step = cursor.step();
+        let step = if cursor.replay && index < cursor.plan.operations.len() {
+            step.context(crate::PreparationOperation::Step(index))?
+        } else {
+            step?
+        };
+        match step {
             PreparationStep::PendingInputs(missing) => bail!(
                 "complete preparation is missing circuit inputs: {}",
                 missing
