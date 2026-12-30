@@ -1,7 +1,7 @@
 use super::{
     project_session::{
-        self, Anchor, Authority, Command, Deployment, Network, PreparationFailure, PrivateState,
-        ProjectAdapter, Quote, Recorded, View,
+        self, Anchor, Authority, Command, Deployment, EqualSource, Network, PreparationFailure,
+        PrivateState, ProjectAdapter, Quote, Recorded, View, recorded_bundle,
     },
     retained_bundles,
 };
@@ -141,7 +141,7 @@ struct Changes {
 struct LiveProject<Host> {
     managed: Option<NodeIdentity>,
     source: Option<String>,
-    equal_source: Option<String>,
+    equal_source: Option<EqualSource>,
     fields: OnceCell<Fields>,
     changes: OnceCell<Changes>,
     node: Node,
@@ -564,8 +564,8 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
     fn source(&self) -> project_session::Result<String> {
         self.source.clone().ok_or("No built contract.")
     }
-    fn equal_source(&self) -> Option<&str> {
-        self.equal_source.as_deref()
+    fn equal_source(&self) -> Option<&EqualSource> {
+        self.equal_source.as_ref()
     }
     fn retain(&self, session: &Path) -> project_session::Result<()> {
         let prepared = self.prepared.as_ref().ok_or("No built contract.")?;
@@ -612,6 +612,7 @@ fn public_quote(quote: Quote<'_>, changes: Option<&Changes>) -> Json {
         "account": quote.account,
         "address": quote.address,
         "source": quote.source,
+        "equalSource": quote.equal_source,
         "authority": quote.authority,
         "changes": changes.map(|changes| &changes.verifiers),
         "callers": changes.map(|changes| &changes.callers),
@@ -1036,6 +1037,7 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
     json!({
         "address": deployment.address,
         "source": deployment.revisions.last().map(|revision| &revision.source),
+        "equalSource": view.equal_source,
         "authority": deployment.revisions.last().map(|revision| &revision.authority),
         "transaction": deployment.transaction,
         "latestTransaction": view.latest_transaction,
@@ -1117,17 +1119,22 @@ async fn select(command: &Command, request: &Request) -> Result<Selected, String
             let (bundles, sources) = built_bundles(&request.bundles)?;
             (Contract::new(bundles)?, sources, None)
         }
-        Command::Call(_) | Command::Preview(_) => match project_session::recorded_bundle(
-            &request.session,
-            matches!(command, Command::Preview(_)),
-        )? {
-            Some(recorded) => {
-                let bundles = retained_bundles::load(&request.session, &recorded.bundle)?;
-                (Contract::new(bundles)?, Vec::new(), Some(recorded))
+        Command::Call(_) | Command::Preview(_) => {
+            match recorded_bundle(&request.session, matches!(command, Command::Preview(_)))? {
+                Some(recorded) => {
+                    let bundles = retained_bundles::load(&request.session, &recorded.bundle)?;
+                    (Contract::new(bundles)?, Vec::new(), Some(recorded))
+                }
+                None => return Ok(Selected::no_deployment()),
             }
-            None => return Ok(Selected::no_deployment()),
-        },
-        Command::Read | Command::Start | Command::Stop | Command::Status => {
+        }
+        Command::Read => {
+            return Ok(Selected {
+                recorded: recorded_bundle(&request.session, true).ok().flatten(),
+                ..Selected::no_deployment()
+            });
+        }
+        Command::Start | Command::Stop | Command::Status => {
             return Ok(Selected::no_deployment());
         }
     };
@@ -1180,13 +1187,11 @@ async fn run_on(
     } else {
         Some(managed.map_err(|reason| format!("Nothing signed or sent. {reason}"))?)
     };
-    let equal_source = recorded
-        .as_ref()
-        .zip(prepared.as_ref())
-        .and_then(|(recorded, prepared)| {
-            let deployed = &prepared.contract.bundles;
-            equal_source(recorded, deployed, &request.project, || host.build())
-        });
+    let equal_source = recorded.as_ref().and_then(|recorded| {
+        equal_source(recorded, &request.session, &request.project, || {
+            host.build()
+        })
+    });
     let node = connect(&network)?;
     let source = prepared
         .as_ref()

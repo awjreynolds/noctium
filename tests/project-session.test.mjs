@@ -64,7 +64,9 @@ test("audit reports a public revision without copying journal contents", async (
   assert.equal(deploymentEvidence(deployment,text,text).equalSource,text)
   assert.equal(Object.hasOwn(deploymentEvidence(deployment,pin,null),"equalSource"),false)
   for (const other of [null, undefined, pin, "c".repeat(64)])
-    assert.throws(() => deploymentEvidence(deployment,text,other), /^Error: Deployment source differs/)
+    assert.throws(() => deploymentEvidence(deployment,text,other), /^Error: Deployment source differs\. Use deploy --new/)
+  assert.throws(() => deploymentEvidence(deployment,text,null,true),
+    /^Error: Deployment source differs\. Make the pack from the unedited contract, or upgrade first\.$/)
 })
 
 test("a report builds only for a text that the session does not know", async () => {
@@ -225,9 +227,10 @@ test("the SDK builds only when the client asks, and a failed build gives no bund
     await open().call("mint", { ...options, build })
     assert.equal(builds, 0)
     process.env.ASK = "1"
-    for (const run of [() => open().call("mint", { ...options, build }), () => open().preview("mint", { build })])
+    for (const run of [() => open().call("mint", { ...options, build }), () => open().preview("mint", { build }),
+      () => open().read({ build })])
       await assert.rejects(run(), /^Error: {"bundles":\[{"bundle":"\/built","manifestSha256":"a"}\]}$/)
-    assert.equal(builds, 2)
+    assert.equal(builds, 3)
     await assert.rejects(open().call("mint", options), /^Error: {"bundles":\[\]}$/)
     const failure = Error("unknown name")
     await assert.rejects(open().call("mint", { ...options, build: async () => { throw failure } }),

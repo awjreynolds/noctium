@@ -122,9 +122,9 @@ pub(super) struct Record {
 
 #[derive(Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct EqualSource {
-    pub(super) bundle: String,
-    pub(super) source: String,
+pub struct EqualSource {
+    pub bundle: String,
+    pub source: String,
 }
 
 #[derive(Serialize, Deserialize)]

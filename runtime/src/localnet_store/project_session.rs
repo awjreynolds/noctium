@@ -1,10 +1,10 @@
 pub use super::project_config::{Authority, Command, Network, Result};
-pub use super::store::{Anchor, Deployment, Revision};
+pub use super::store::{Anchor, Deployment, EqualSource, Revision};
 #[cfg(all(test, unix))]
 pub(crate) use super::store::{BYTE_LIMIT, FAIL_PHASE, KILL_AFTER};
 use super::store::{
-    Checked, DirectoryJournal, EqualSource, FileLock, MAX_ATTEMPTS, Outcome, Pending, Record,
-    Terminal, byte_limit, hash, sync_directory,
+    Checked, DirectoryJournal, FileLock, MAX_ATTEMPTS, Outcome, Pending, Record, Terminal,
+    byte_limit, hash, sync_directory,
 };
 use crate::client::{
     ChainAdapter, ContractEvent, JournalStore, NetworkPolicy, ObservedReceipt, SubmissionAttempt,
@@ -88,6 +88,7 @@ pub(super) fn recorded_bundle(directory: &Path, preview: bool) -> Result<Option<
 pub struct Quote<'a> {
     pub address: &'a str,
     pub source: &'a str,
+    pub equal_source: Option<&'a str>,
     pub account: &'static str,
     pub authority: &'a Authority,
     pub transaction: &'a str,
@@ -110,8 +111,8 @@ pub trait ProjectAdapter: ChainAdapter {
     fn finalized_hash(&self, height: u64) -> Result<String>;
     fn public_state(&self, deployment: &Deployment) -> Result<Vec<u8>>;
     fn source(&self) -> Result<String>;
-    /// The digest of another source text whose build equals the recorded bundle.
-    fn equal_source(&self) -> Option<&str>;
+    /// Another source text whose build equals a recorded bundle.
+    fn equal_source(&self) -> Option<&EqualSource>;
     fn retain(&self, session: &Path) -> Result<()>;
     #[expect(
         async_fn_in_trait,
@@ -130,6 +131,7 @@ pub trait ProjectAdapter: ChainAdapter {
 pub struct View {
     pub latest_transaction: String,
     pub deployment: Deployment,
+    pub equal_source: Option<String>,
     pub public_state: Vec<u8>,
 }
 
@@ -183,6 +185,26 @@ impl Pending {
 }
 
 impl Record {
+    fn latest_bundle(&self) -> Option<&str> {
+        let revision = self.deployment.as_ref()?.revisions.last()?;
+        Some(&revision.bundle)
+    }
+
+    /// Returns the noted source text of the latest revision.
+    fn equal_source(&self) -> Option<&str> {
+        let note = self.equal_source.as_ref()?;
+        (self.latest_bundle() == Some(&note.bundle)).then_some(&note.source)
+    }
+
+    /// Saves a new equal text only when it was compared with the latest revision.
+    fn note(&mut self, equal: Option<&EqualSource>, store: &DirectoryJournal) -> Result<()> {
+        let Some(equal) = equal.filter(|equal| self.latest_bundle() == Some(&equal.bundle)) else {
+            return Ok(());
+        };
+        self.equal_source = Some(equal.clone());
+        self.save(store)
+    }
+
     async fn check(&self, chain: &impl ProjectAdapter, store: &DirectoryJournal) -> Result<()> {
         for terminal in &self.outcomes {
             if let Some(anchor) = &terminal.unchanged {
@@ -672,7 +694,7 @@ fn authorize_session_command(
     if let Some(deployment) = &record.deployment {
         let revision = deployment.revisions.last().ok_or(STORE)?;
         if matches!(command, Command::Call(_))
-            && (chain.equal_source() == Some(source.as_str())
+            && (is_noted(chain.equal_source(), &revision.bundle, &source)
                 || is_noted(record.equal_source.as_ref(), &revision.bundle, &source))
         {
             source.clone_from(&revision.source);
@@ -786,6 +808,7 @@ async fn prepare_session_attempt<'a>(
     if !chain.approve(Quote {
         address: transaction.contract_address(),
         source: &source,
+        equal_source: record.equal_source(),
         account: ACCOUNT,
         authority: &authority,
         transaction: transaction.transaction_id(),
@@ -883,12 +906,14 @@ async fn finish_session<'a>(
     if advance {
         record.save(store)?;
     }
+    let equal_source = record.equal_source().map(str::to_owned);
     let deployment = record.deployment.ok_or(EMPTY)?;
     let latest = SubmissionAttempt::recover(store, &deployment.last_attempt)
         .await
         .map_err(|_| STORE)?;
     Ok(View {
         latest_transaction: latest.transaction().transaction_id().to_owned(),
+        equal_source,
         deployment,
         public_state,
     })
@@ -973,13 +998,7 @@ pub async fn run<'a>(
     } else if command != Command::Read {
         let authorized =
             authorize_session_command(project, bundle, &command, &record, &store, chain)?;
-        if let Some(source) = chain.equal_source() {
-            record.equal_source = Some(EqualSource {
-                bundle: bundle.into(),
-                source: source.into(),
-            });
-            record.save(&store)?;
-        }
+        record.note(chain.equal_source(), &store)?;
         let event = authorized.event;
         let mut prepared = prepare_session_attempt(
             &command, bundle, authorized, &before, &record, &store, chain,
@@ -1007,6 +1026,9 @@ pub async fn run<'a>(
             chain,
         )
         .await?;
+    }
+    if command == Command::Read {
+        record.note(chain.equal_source(), &store)?;
     }
     finish_session(record, &store, &network, chain).await
 }

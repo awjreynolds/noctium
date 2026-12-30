@@ -21,14 +21,14 @@ fn assembled(fixture: &Fixture, folder: &str, compiler: &str) -> BuiltBundle {
 
 struct Case {
     fixture: Fixture,
-    contract: ContractBundleSet,
     recorded: Recorded,
 }
 
 impl Case {
     fn new() -> Self {
         let fixture = Fixture::new();
-        let (contract, _) = built_bundles(&[assembled(&fixture, "recorded", "c")]).unwrap();
+        let (contract, sources) = built_bundles(&[assembled(&fixture, "recorded", "c")]).unwrap();
+        retained_bundles::save(&fixture.path("session"), &contract, &sources).unwrap();
         let recorded = Recorded {
             bundle: contract.identity().to_owned(),
             source: source_digest(&contract).unwrap(),
@@ -36,23 +36,23 @@ impl Case {
             unsettled: false,
         };
         fs::write(fixture.path("Contract.lean"), "import Noctium\n-- Text.\n").unwrap();
-        Self {
-            fixture,
-            contract,
-            recorded,
-        }
+        Self { fixture, recorded }
     }
     fn present(&self) -> String {
         hash(&fs::read(self.fixture.path("Contract.lean")).unwrap())
     }
     fn compare(&self, bundles: Vec<BuiltBundle>) -> (Option<String>, usize) {
         let mut asked = 0;
-        let project = self.fixture.path("");
-        let equal = equal_source(&self.recorded, &self.contract, &project, || {
+        let (session, project) = (self.fixture.path("session"), self.fixture.path(""));
+        let equal = equal_source(&self.recorded, &session, &project, || {
             asked += 1;
             bundles
         });
-        (equal, asked)
+        let source = equal.map(|equal| {
+            assert_eq!(equal.bundle, self.recorded.bundle);
+            equal.source
+        });
+        (source, asked)
     }
 }
 

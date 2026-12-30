@@ -56,7 +56,7 @@ async function node(action: string | undefined) {
   console.log("node " + state + (height === undefined ? "" : ", finalized height " + height))
 }
 
-async function inScratch<Result>(use: (work: string) => Promise<Result>) {
+export async function inScratch<Result>(use: (work: string) => Promise<Result>) {
   mkdirSync(scratch, { recursive: true })
   const work = mkdtempSync(join(scratch, "build-"))
   try { return await use(work) } finally { rmSync(work, { recursive: true, force: true }) }

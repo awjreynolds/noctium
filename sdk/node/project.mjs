@@ -111,6 +111,6 @@ export function openProject({ project, client, parameters, installation }, ident
       run(["verify-report", address, JSON.stringify(authority)], { bundles, approve: () => false }),
     call: async (operation, options) => run(["call", operation], options),
     preview: async (operation, { inputs, build } = {}) => run(["preview", operation], { inputs, build }),
-    read: async () => run(["read"]),
+    read: async ({ build } = {}) => run(["read"], { build }),
   })
 }

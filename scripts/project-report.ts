@@ -450,7 +450,7 @@ type Revision = {
   authority: {threshold: number, counter: number, committee: string[]}
 }
 
-export function deploymentEvidence(record: {address: string, revisions: Revision[]} | null, source: string, equalSource?: string | null) {
+export function deploymentEvidence(record: {address: string, revisions: Revision[]} | null, source: string, equalSource?: string | null, packing = false) {
   if (record === null) return { choice: missing }
   const exact = (value: object, keys: string) => value && Object.keys(value).sort().join(" ") === keys
   const hash = (value: string) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
@@ -469,7 +469,8 @@ export function deploymentEvidence(record: {address: string, revisions: Revision
           !/^(schnorr:|ecdsa:0[23])[0-9a-f]{64}$/.test(key))) fail("invalid deployment authority")
   }
   const latest = record.revisions.at(-1)!
-  if (latest.source !== source && equalSource !== source) fail("Deployment source differs. Use deploy --new for a fresh deployment.")
+  if (latest.source !== source && equalSource !== source) fail("Deployment source differs. " + (packing ?
+    "Make the pack from the unedited contract, or upgrade first." : "Use deploy --new for a fresh deployment."))
   const {threshold, counter, committee} = latest.authority
   return { choice: committee.length ? threshold + " of " + committee.length + " keys at counter " + counter :
     "locked at counter " + counter, deployment: record, ...(latest.source !== source && { equalSource }) }
@@ -563,9 +564,9 @@ async function main([project, action, file, ...rest]: string[]) {
     }
     const deployment = recordedDeployment(original, action === "--check")
     const source = evidence.source["Contract.lean"]
-    const changed = !pack && deployment && deployment.revisions?.at(-1)?.source !== source
-    const equal = changed && existsSync(sessionDirectory(original)) ? await equalSource(original, work) : null
-    const maintenanceAuthority = deploymentEvidence(deployment, source, equal)
+    const changed = deployment && deployment.revisions?.at(-1)?.source !== source
+    const equal = changed && !pack && existsSync(sessionDirectory(original)) ? await equalSource(original, work) : null
+    const maintenanceAuthority = deploymentEvidence(deployment, source, equal, pack !== undefined)
     if (pack && deployment) pack.files.set("deployment.json", JSON.stringify(deployment, null, 2) + "\n")
     const packFiles = pack ? Object.fromEntries([...pack.files].map(([name, bytes]) => [name, sha256(bytes)])) :
       checked?.packFiles ?? notPacked

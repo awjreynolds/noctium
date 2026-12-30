@@ -12,6 +12,7 @@ export interface Authority {
 export interface Quote {
   readonly address: string
   readonly source: string
+  readonly equalSource: string | null
   readonly changes: readonly { operation: string, priorVerifierSha256: string, nextVerifierSha256: string }[] | null
   readonly callers: readonly string[] | null
   readonly account: "dev-genesis"
@@ -26,6 +27,7 @@ export type Scalar = string | boolean | { readonly kind: string, readonly values
 export interface ProjectView<State = Readonly<Record<string, Scalar | readonly (readonly [Scalar, Scalar | null])[]>>> {
   readonly address: string
   readonly source: string
+  readonly equalSource: string | null
   readonly authority: Authority
   readonly transaction: string
   readonly latestTransaction: string
@@ -64,7 +66,7 @@ export interface Project<State> {
     readonly tokens: readonly string[]
     readonly changes: Readonly<Record<string, { readonly before: unknown, readonly after: unknown }>>
   }>
-  read(): Promise<ProjectView<State>>
+  read(options?: BuildOptions): Promise<ProjectView<State>>
 }
 
 export const previewLimits: "Not checked: proof, fee, transaction limits and acceptance by the node."

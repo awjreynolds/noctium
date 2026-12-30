@@ -14,6 +14,24 @@ fn deployed(authority: &[&str], text: &str) -> (Project, Fixture) {
     (p, chain)
 }
 
+impl Fixture {
+    pub(super) fn equal(&self, source: &str) -> session::EqualSource {
+        session::EqualSource {
+            bundle: self.bundle(),
+            source: source.into(),
+        }
+    }
+}
+
+pub(crate) fn save_session(project: &std::path::Path, bundle: PathBuf) {
+    let mut chain = Fixture::new();
+    chain.retention = Some(Retention::new(project, bundle));
+    let text = fs::read_to_string(project.join("Contract.lean")).unwrap();
+    chain.source.set(text.leak());
+    let (session, bundle) = (project.join("journal"), chain.bundle());
+    block_on(session::run(project, &session, &bundle, DEPLOY, &chain)).unwrap();
+}
+
 fn revisions(view: &View) -> serde_json::Value {
     serde_json::to_value(&view.deployment.revisions).unwrap()
 }
@@ -23,7 +41,7 @@ fn an_equal_text_is_noted_beside_the_unchanged_revision() {
     let (p, mut chain) = deployed(DEPLOY, DOCUMENTED);
     let recorded = revisions(&p.run(READ, &chain).unwrap());
     assert_eq!(p.run(CALL, &chain).err(), Some(LOCKED));
-    chain.equal_source = Some(digest(DOCUMENTED.as_bytes()));
+    chain.equal_source = Some(chain.equal(&digest(DOCUMENTED.as_bytes())));
     chain.approve = false;
     assert_eq!(p.run(CALL, &chain).err(), Some("Dispatch refused."));
     chain.equal_source = None;
@@ -52,7 +70,7 @@ fn a_text_that_changed_after_its_comparison_is_refused() {
     for (authority, refusal) in [(DEPLOY, LOCKED), (OWNED, OWNER)] {
         let (p, mut chain) = deployed(authority, "edited during the build");
         let before = p.listing();
-        chain.equal_source = Some(digest(DOCUMENTED.as_bytes()));
+        chain.equal_source = Some(chain.equal(&digest(DOCUMENTED.as_bytes())));
         assert_eq!(p.run(CALL, &chain).err(), Some(refusal));
         assert_eq!((p.listing(), chain.preparations.get()), (before, 1));
     }
@@ -61,7 +79,7 @@ fn a_text_that_changed_after_its_comparison_is_refused() {
 #[test]
 fn a_stale_bundle_is_refused_also_for_an_equal_text() {
     let (p, mut chain) = deployed(DEPLOY, DOCUMENTED);
-    chain.equal_source = Some(digest(DOCUMENTED.as_bytes()));
+    chain.equal_source = Some(chain.equal(&digest(DOCUMENTED.as_bytes())));
     chain.source.set("second");
     let refused = "Contract.lean differs from the built contract. Build it again. Nothing sent.";
     assert_eq!(p.run(CALL, &chain).err(), Some(refused));
@@ -71,11 +89,47 @@ fn a_stale_bundle_is_refused_also_for_an_equal_text() {
 #[test]
 fn an_equal_text_changes_neither_an_upgrade_nor_a_deployment() {
     let (p, mut chain) = deployed(OWNED, DOCUMENTED);
-    chain.equal_source = Some(digest(DOCUMENTED.as_bytes()));
+    chain.equal_source = Some(chain.equal(&digest(DOCUMENTED.as_bytes())));
     p.run(CALL, &chain).unwrap();
     assert_eq!(p.run(OWNED, &chain).err(), Some(OWNER));
     let refused = "Contract.lean differs from the built contract. Build it again. Nothing sent.";
     assert_eq!(p.run(UPGRADE, &chain).err(), Some(refused));
+}
+
+#[test]
+fn a_read_notes_an_equal_text_and_an_upgrade_ends_it() {
+    let (p, mut chain) = deployed(OWNED, DOCUMENTED);
+    let text = digest(DOCUMENTED.as_bytes());
+    let recorded = revisions(&p.run(READ, &chain).unwrap());
+    let mut other = chain.equal(&text);
+    other.bundle = "e".repeat(64);
+    chain.equal_source = Some(other);
+    assert_eq!(p.run(READ, &chain).unwrap().equal_source, None);
+    assert_eq!(p.run(CALL, &chain).err(), Some(OWNER));
+
+    chain.equal_source = Some(chain.equal(&text));
+    let view = p.run(READ, &chain).unwrap();
+    assert_eq!(view.equal_source.as_ref(), Some(&text));
+    assert_eq!(revisions(&view), recorded);
+    let mut stale = chain.equal(&digest(b"stale"));
+    stale.bundle = "e".repeat(64);
+    chain.equal_source = Some(stale);
+    let view = p.run(READ, &chain).unwrap();
+    assert_eq!(view.equal_source.as_ref(), Some(&text));
+    chain.equal_source = None;
+    p.run(CALL, &chain).unwrap();
+    assert_eq!(chain.quoted.take(), Some(text.clone()));
+    assert_eq!(p.run(READ, &chain).unwrap().equal_source, Some(text));
+
+    let bundles = crate::bundles::Fixture::new();
+    bundles.assemble("next");
+    chain.retention = Some(Retention::new(&p.0, bundles.path("next")));
+    chain.source.set("second");
+    fs::write(p.0.join("Contract.lean"), "second").unwrap();
+    assert_eq!(p.run(UPGRADE, &chain).unwrap().equal_source, None);
+    fs::write(p.0.join("Contract.lean"), DOCUMENTED).unwrap();
+    assert_eq!(p.run(READ, &chain).unwrap().equal_source, None);
+    assert_eq!(p.run(CALL, &chain).err(), Some(OWNER));
 }
 
 #[test]
@@ -142,7 +196,7 @@ fn a_report_accepts_only_a_known_or_equal_text_and_writes_nothing() {
     assert_eq!(p.listing(), before);
 
     fs::remove_file(session.join(chain.bundle())).unwrap();
-    chain.equal_source = Some(text.clone());
+    chain.equal_source = Some(chain.equal(&text));
     chain
         .inner
         .unaccepted

@@ -1,7 +1,7 @@
 use crate::{
     artifacts::{self, ContractBundleSet},
     localnet::{
-        project_session::{Recorded, recorded_bundle},
+        project_session::{EqualSource, Recorded, recorded_bundle},
         retained_bundles,
         store::hash,
     },
@@ -58,31 +58,34 @@ pub(super) fn source_digest(bundles: &ContractBundleSet) -> Result<String, Strin
     )?))
 }
 
-/// Returns the digest of a changed Contract.lean only when its build equals the recorded contract.
+/// Returns a changed Contract.lean only when its build equals the recorded contract.
 pub(super) fn equal_source(
     recorded: &Recorded,
-    contract: &ContractBundleSet,
+    session: &Path,
     project: &Path,
     build: impl FnOnce() -> Vec<BuiltBundle>,
-) -> Option<String> {
-    let present = hash(&std::fs::read(project.join("Contract.lean")).ok()?);
-    if !recorded.needs_comparison(&present) {
+) -> Option<EqualSource> {
+    let source = hash(&std::fs::read(project.join("Contract.lean")).ok()?);
+    if !recorded.needs_comparison(&source) {
         return None;
     }
+    let contract = retained_bundles::load(session, &recorded.bundle).ok()?;
     let (built, _) = built_bundles(&build()).ok()?;
     let same = contract.same_contract(&built).ok()?;
-    (same && source_digest(&built).ok()? == present).then_some(present)
+    (same && source_digest(&built).ok()? == source).then(|| EqualSource {
+        bundle: recorded.bundle.clone(),
+        source,
+    })
 }
 
 /// Returns the digest of Contract.lean only for a known text or a build equal to the record.
 pub fn compared_source(session: &Path, project: &Path, built: Vec<BuiltBundle>) -> Option<String> {
     let recorded = recorded_bundle(session, true).ok()??;
-    let contract = retained_bundles::load(session, &recorded.bundle).ok()?;
     let present = hash(&std::fs::read(project.join("Contract.lean")).ok()?);
     if !recorded.unsettled && !recorded.needs_comparison(&present) {
         return Some(present);
     }
-    equal_source(&recorded, &contract, project, || built)
+    equal_source(&recorded, session, project, || built).map(|equal| equal.source)
 }
 
 #[cfg(test)]
