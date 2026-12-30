@@ -229,6 +229,36 @@ class RequiredChecks(unittest.TestCase):
                              (None, "scripts/check-one.py: needs cargo"))
             self.assertEqual(QUICK.choose(("uv", "run", "tests/test_a.py"))[1], None)
 
+    def test_green_without_the_code_rules_says_so(self):
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        self.assertTrue(self.outcome(base="HEAD")[1].endswith(f"\nREQUIRED CHECKS GREEN {head}\n"))
+        with patch.dict(CHECKS["run"].__globals__, RULES="scripts/check-one.py"):
+            self.assertTrue(self.outcome(base="HEAD")[1].endswith(
+                f"\nREQUIRED CHECKS GREEN {head}, but the code rules did not run\n"))
+        self.assertIn(f'{CHECKS["RULES"]}"', (ROOT / "scripts/quick_commands.py").read_text())
+
+    def test_the_toolchain_of_the_project_gives_the_missing_rust(self):
+        tools = self.root.parent / "rust"
+        tools.mkdir()
+        (tools / "cargo").write_text("#!/bin/sh\n")
+        (tools / "cargo").chmod(0o755)
+        script = self.root / CHECKS["TOOLCHAIN"]
+        self.assertTrue((ROOT / CHECKS["TOOLCHAIN"]).is_file())
+        plain = os.pathsep.join(str(Path(WHICH(tool)).parent) for tool in ("bash", "env"))
+        with patch.object(QUICK.shutil, "which", WHICH), patch.dict(os.environ, {"PATH": plain}):
+            self.assertIsNone(WHICH("cargo"))
+            CHECKS["use_toolchain"](self.root)
+            script.write_text("exit 3\n")
+            CHECKS["use_toolchain"](self.root)
+            self.assertIsNone(WHICH("cargo"))
+            script.write_text(f'echo loaded\nexport PATH="{tools}:$PATH" MODE="a=b"\n')
+            CHECKS["use_toolchain"](self.root)
+            self.assertEqual((WHICH("cargo"), os.environ["MODE"]), (str(tools / "cargo"), "a=b"))
+            self.assertFalse([name for name in os.environ if "loaded" in name])
+            script.write_text("export MODE=again\n")
+            CHECKS["use_toolchain"](self.root)
+            self.assertEqual(os.environ["MODE"], "a=b")
+
     def test_a_red_quick_command_is_red(self):
         for name, text in (("tests/test_c2.py", CASE.format(mark="", value=2)),
                            ("scripts/check-one.py", "raise SystemExit('the reason')\n")):
