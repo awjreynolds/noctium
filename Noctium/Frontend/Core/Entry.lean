@@ -305,10 +305,9 @@ def requireNominalBytes32Argument (state : EntryEffects)
       s!"PublicAddress.{branch} expects {expected.displayName}, got {actual.displayName}"
 
 partial def boolLiteralValue? (expression : TSyntax `nlexpr) : Option _root_.Bool :=
-  match expression with
-  | `(nlexpr| true) => some _root_.Bool.true
-  | `(nlexpr| false) => some _root_.Bool.false
-  | `(nlexpr| disclose($value)) => boolLiteralValue? value
+  match (readTree expression).form with
+  | .number (.boolean value) => some value
+  | .control (.disclose value) => boolLiteralValue? value.source
   | _ => none
 
 def checkUnshieldedRecipientTag (state : EntryEffects)

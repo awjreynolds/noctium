@@ -201,11 +201,9 @@ private partial def quoteByteLeaves : List String → CommandElabM (TSyntax `ter
 
 private partial def authoredAssertionDiagnostics (stx : Syntax) : CommandElabM (List AuthoredAssertionDiagnostic) := do
   let message? := match stx with
-    | `(nlexpr| assert($_:nlexpr, $message:str))
-    | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr))
     | `(noctium_callback_step| assert $_:nlexpr, $message:str)
     | `(noctium_witness_statement| assert $_:nlexpr, $message:str $[as $_:ident]?) => some message
-    | _ => none
+    | _ => Surface.assertionMessage? stx Bool.true
   if let some message := message? then
     Frontend.refuseReservedName message
     let span ← spanValue stx
@@ -1395,8 +1393,8 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
           throwErrorAt id s!"duplicate readable witness output '{valueName}'"
         let sourceExpr := value
         let annotation ← type.mapM (readSourceScalarType ·)
-        let expected := match sourceExpr with
-          | `(nlexpr| $_:num) => annotation.map (ResultType.scalar ·.type)
+        let expected := match (Surface.readTree sourceExpr).numeral? with
+          | some _ => annotation.map (ResultType.scalar ·.type)
           | _ => none
         let (lowered, updatedBody) ← sourceBody.lower programNameText (toString ordinal) exprState
           sourceExpr expected

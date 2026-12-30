@@ -37,7 +37,19 @@ private def readForm (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) 
   form.getD .unknown
 
 partial def readTree (source : TSyntax `nlexpr) : Tree :=
-  .node source (readForm readTree source)
+  match source with
+  | `(nlexpr| ($inner:nlexpr)) => readTree inner
+  | `(nlexpr| $left != $right) =>
+    let equal := Tree.node source (.number (.equal (readTree left) (readTree right)))
+    let no := Tree.node source (.number (.boolean Bool.false))
+    .node source (.number (.equal equal no))
+  | _ => .node source (readForm readTree source)
+
+def assertionMessage? (source : Syntax) (unit : _root_.Bool) : Option (TSyntax `str) :=
+  match source with
+  | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr)) => some message
+  | `(nlexpr| assert($_:nlexpr, $message:str)) => if unit then some message else none
+  | _ => none
 
 def expressionRoots (source : Syntax) : List Tree :=
   match source with

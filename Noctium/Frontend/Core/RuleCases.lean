@@ -13,7 +13,8 @@ private def namedMode : Name → CommandElabM NominalMode
 private def once (parent : Tree) (seen : IO.Ref (List (Option String.Pos.Raw))) : Walk :=
   fun scope source => do
     let place := source.source.raw.getPos?
-    if place == parent.source.raw.getPos? then throwErrorAt source "the rule walks its own form"
+    if source.source.raw.getRange? == parent.source.raw.getRange? then
+      throwErrorAt source "the rule walks its own form"
     if (← seen.get).contains place then throwErrorAt source "the rule walks an operand again"
     seen.modify (place :: ·)
     let type := match source.form with
@@ -45,8 +46,8 @@ elab "walks_once " mode:ident value:nlexpr : command => do
 #guard_msgs in walks_once ignored add(small, count)
 #guard_msgs in walks_once uint add(cast(UInt 8, score), small)
 #guard_msgs in walks_once field add(cast(UInt 8, score), small)
-#guard_msgs in walks_once uint eq(cast(UInt 8, score), small)
-#guard_msgs in walks_once field eq(cast(UInt 8, score), small)
+#guard_msgs in walks_once uint cast(UInt 8, score) == small
+#guard_msgs in walks_once field cast(UInt 8, score) == small
 #guard_msgs in walks_once ignored select(flag, small, count)
 #guard_msgs in walks_once uint select(flag, cast(UInt 8, score), small)
 #guard_msgs in walks_once field select(flag, cast(UInt 8, score), small)

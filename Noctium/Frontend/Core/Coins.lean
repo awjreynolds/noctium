@@ -85,9 +85,9 @@ partial def mentionsValue (values : List (TSyntax `term)) (source : Syntax) :
 
 private partial def EntryEffects.isOwnAddress (state : EntryEffects)
     (address : TSyntax `nlexpr) : _root_.Bool :=
-  match address with
-  | `(nlexpr| disclose($inner)) | `(nlexpr| copyValue($inner)) => state.isOwnAddress inner
-  | `(nlexpr| $name:ident) =>
+  match (readTree address).form with
+  | .control (.disclose inner) | .control (.copyValue inner) => state.isOwnAddress inner.source
+  | .control (.name name) =>
     (state.env.find? (·.1 == name.getId.toString)).any fun (_, _, value) =>
       state.ownAddresses.any (·.raw == value.raw)
   | _ => _root_.Bool.false
@@ -147,8 +147,8 @@ def EntryEffects.takeCoin (state : EntryEffects) (name : TSyntax `ident)
   unless binding.owned do
     throwErrorAt name "'{key}' was paid out. The contract does not hold it"
   if binding.discarded then throwErrorAt name "coin '{key}' was discarded"
-  let conditionName := condition.bind fun value => match value with
-    | `(nlexpr| $id:ident) => some id.getId.toString
+  let conditionName := condition.bind fun value => match (readTree value).form with
+    | .control (.name id) => some id.getId.toString
     | _ => none
   if let some present := binding.condition then
     unless state.presentCoins.contains present || conditionName == some present do
@@ -273,8 +273,8 @@ private def coinRecipient (state : EntryEffects) (recipient : TSyntax `nlcoinrec
         throwErrorAt address "this value already has an address type. Give it as the recipient"
       if state.isOwnAddress address then return .own
     let value ← checkedExpression state.env address (.bytes 32)
-    match tag with
-    | `(nlexpr| false) => pure (.user value)
+    match (readTree tag).form with
+    | .number (.boolean Bool.false) => pure (.user value)
     | _ => pure (.unknown (← checkedExpression state.env tag .bool) value)
   | `(nlcoinrecipient| $address:nlexpr) =>
     let role ← nominalBytes32Of state address "a coin recipient"
@@ -293,10 +293,10 @@ private def coinRecipient (state : EntryEffects) (recipient : TSyntax `nlcoinrec
 private partial def offeredCoinFields (state : EntryEffects) (offered : TSyntax `nlexpr)
     (wrap : TSyntax `nlexpr → CommandElabM (TSyntax `nlexpr)) :
     CommandElabM (Bindings × List (TSyntax `nlexpr)) := do
-  match offered with
-  | `(nlexpr| disclose($inner)) =>
-    offeredCoinFields state inner fun value => do wrap (← `(nlexpr| disclose($value)))
-  | `(nlexpr| $name:ident) =>
+  match (readTree offered).form with
+  | .control (.disclose inner) =>
+    offeredCoinFields state inner.source fun value => do wrap (← `(nlexpr| disclose($value)))
+  | .control (.name name) =>
     let key := name.getId.toString
     unless state.offeredCoins.contains key do
       throwErrorAt name "receiveCoin takes an OfferedCoin input or fields(nonce, color, value)"
@@ -338,8 +338,8 @@ def elaborateReceiveCoin (state : EntryEffects) (span guard : TSyntax `term)
     | _ => throwErrorAt offered "expected an offered coin"
   let coin ← plainCoinTerms (bindings ++ state.env) state.addressTraces values offered
   let state := {state with callerValues := bindings.map (·.2.2) ++ state.callerValues}
-  let anyColor ← match accepted with
-    | `(nlexpr| $name:ident) => do
+  let anyColor ← match (readTree accepted).form with
+    | .control (.name name) => do
       if name.getId == `anyColor && state.env.any (·.1 == "anyColor") then
         throwErrorAt name "'anyColor' is also the name of a value. Rename the value"
       pure (name.getId == `anyColor)
@@ -368,8 +368,8 @@ namespace Frontend.Core.Internal
 def elaborateSendCoin (state : EntryEffects) (span guard : TSyntax `term)
     (name : TSyntax `ident) (recipient : TSyntax `nlcoinrecipient) (amount : TSyntax `nlexpr)
     (sent change : TSyntax `ident) : CommandElabM EntryEffects := do
-  let whole := match amount with
-    | `(nlexpr| $field:ident) => field.getId.toString == s!"{name.getId}_value"
+  let whole := match (readTree amount).form with
+    | .control (.name field) => field.getId.toString == s!"{name.getId}_value"
     | _ => _root_.Bool.false
   let {term := amount, trace := {leaf := amountTrace, ..}, ..} ←
     checkedPlainly state.plainScope amount (.uint coinMaximum)

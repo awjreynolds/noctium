@@ -137,14 +137,13 @@ cannot hide another use of the opening or gain release through the wrapper. -/
 private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
     (inputs publicInputs : List (String × Ty)) (sourceNames : List String) :
     CommandElabM (TSyntax `nlexpr) := do
-  let `(nlexpr| assumeFreshOpening($commitment)) := value | return value
-  let (opening, payloads, requiredType) ← match commitment with
-    | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
-      pure (opening, values.getElems, Ty.bytes 32)
-    | `(nlexpr| transientCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
-      pure (opening, values.getElems, Ty.native)
-    | _ => throwErrorAt commitment "assumeFreshOpening requires a persistent or transient FAB commitment"
-  let `(nlexpr| $id:ident) := opening
+  let .control (.assumeFreshOpening commitment) := (readTree value).form | return value
+  let .hash (.commit kind _ _ opening payloads) := commitment.form
+    | throwErrorAt commitment.source "assumeFreshOpening requires a persistent or transient FAB commitment"
+  let requiredType := match kind with
+    | .persistent => Ty.bytes 32
+    | .transient => Ty.native
+  let .control (.name id) := opening.form
     | throwErrorAt opening "fresh opening requires a direct private input"
   let name := id.getId.toString
   unless (inputs.lookup name).isSome && (publicInputs.lookup name).isNone do
@@ -156,11 +155,11 @@ private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
   unless sourceNames.count name == 2 do
     throwErrorAt opening "fresh opening must have a single use in the circuit"
   for payload in payloads do
-    let `(nlexpr| $field:ident) := payload
+    let .control (.name field) := payload.form
       | throwErrorAt payload "fresh commitment payload requires direct circuit inputs"
     unless (inputs.lookup field.getId.toString).isSome do
       throwErrorAt payload "fresh commitment payload requires direct circuit inputs"
-  withRef value `(nlexpr| disclose($commitment))
+  withRef value `(nlexpr| disclose($(commitment.source)))
 
 namespace Frontend.Core.Internal
 
@@ -197,9 +196,8 @@ private def sourceAssertion? (stx : Syntax) : CommandElabM (Option Json) := do
     | `(nlcstmt| assert $_:nlexpr, $message:str)
     | `(nleffect| assert $_:nlexpr, $message:str)
     | `(nleffect| when $_:nlexpr assert $_:nlexpr, $message:str)
-    | `(nleffect| assert missing($_:ident [ $_:nlexpr ]), $message:str)
-    | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr)) => some message
-    | _ => none
+    | `(nleffect| assert missing($_:ident [ $_:nlexpr ]), $message:str) => some message
+    | _ => assertionMessage? stx Bool.false
   let some message := message? | return none
   Frontend.refuseReservedName message
   let pos := (← getFileMap).toPosition (stx.getPos?.getD 0)
@@ -230,8 +228,7 @@ def hasFailedDeclaration : CommandElabM _root_.Bool := do
   return !(failedDeclarations.getState (← getEnv)).isEmpty
 
 private def checkContractSyntax (source : Syntax) : CommandElabM Unit := do
-  let some bad := source.find? (fun node => [``unknownSizedType, ``solidityEquality,
-      ``infixSubtraction, ``unclosedConstructor, ``circuitCallWithMessage, ``entryCallWithMessage,
+  let some bad := source.find? (fun node => [``unknownSizedType, ``unclosedConstructor, ``circuitCallWithMessage, ``entryCallWithMessage,
       ``constructorCallWithMessage].contains node.getKind)
     | return
   if bad.isOfKind ``unknownSizedType then
@@ -242,10 +239,6 @@ private def checkContractSyntax (source : Syntax) : CommandElabM Unit := do
     throwErrorAt bad s!"Unknown sized type '{typed}'.{spellingHint typed choices}"
   if bad.isOfKind ``unclosedConstructor then
     throwErrorAt bad "Unclosed constructor.\nhelp: Add 'end' before the next declaration."
-  if bad.isOfKind ``infixSubtraction then
-    throwErrorAt bad[1] "unexpected token '-' in a contract expression"
-  if bad.isOfKind ``solidityEquality then
-    throwErrorAt bad[1] "Unexpected '=='.\nhelp: Use eq(a, b) for equality in a contract."
   let operation := bad[0].getId
   throwErrorAt bad s!"Unexpected '{operation}'.\nhelp: Use assert condition, \"message\" in a contract."
 

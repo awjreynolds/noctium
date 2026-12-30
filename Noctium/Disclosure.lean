@@ -35,7 +35,7 @@ def checkSink (sink : Sink) (payload : Origins) (control : Origins := []) : Exce
       s!"undisclosed private control from {kindName origin.kind} '{origin.name}' at {location origin.span} reaches {sink.description}; disclose the controlling value explicitly"}
   | none, some origin =>
     let help := if sink.publicKey then
-      "the key becomes public. Use a public account key like balances[to]. For a debit, assert eq(persistentHash32(secret), sender) and use balances[sender]."
+      "the key becomes public. Use a public account key like balances[to]. For a debit, assert persistentHash32(secret) == sender and use balances[sender]."
       else "use disclose(...) for the released value"
     .error {span := sink.span, message :=
       s!"undisclosed private {kindName origin.kind} '{origin.name}' at {location origin.span} reaches {sink.description}; {help}"}
