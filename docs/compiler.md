@@ -44,6 +44,8 @@ In words: when the check passes, the circuit accepts exactly the calls that the 
 - [`Called`](../proofs/EffectCallExact.lean) says that the typed contract succeeds with this outcome.
 - `modulus` says that the model uses Midnight's field.
 - `law` says that decoding the coordinates of a Jubjub point, when it succeeds, gives back those coordinates.
+- `ctx` supplies the hash and curve functions for both the contract and the circuit. For an entry using `poseidon2`, the result describes Midnight’s circuit only if `ctx.poseidon2 d a b` always succeeds with Midnight’s hash of `[d, a, b]`.
+- `hash` serves transient hash rows of other lengths. The whole-call check refuses those rows, so this parameter has no effect on checked calls.
 - `encoded` says that the state before the call has a ledger encoding.
 
 The theorem is [`iff_source`](../proofs/EffectCallExact.lean). Its proof uses three axioms, all from Lean itself: `propext`, `Classical.choice` and `Quot.sound`.

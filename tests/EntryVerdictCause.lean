@@ -6,11 +6,9 @@ import tests.EntryVerdicts
 
 open Noctium EffectCall Verification NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative (comparisons covered)
-open Zkir (Constraint)
+open Noctium.Zkir (Constraint)
 
 namespace EntryVerdictCause
-
-abbrev Flag := _root_.Bool
 
 def decls : List StateDecl := NoctiumExamples.PrivateStateCounter.state
 
@@ -31,9 +29,15 @@ def uncovered : Option (List Constraint) :=
 
 def widening : List Constraint := comparisons steps (.reference "%input_expected") 257 9
 
-def accountsWith (rows : List Constraint) : Option Flag :=
-  (compileParts steps decls advance).map fun p =>
-    accounts steps advance {p with returns := {p.returns with rows := rows ++ p.returns.rows}}
+def changedLimit : List UInt8 := Id.run do
+  let .ok (.obj file) := ArtifactBytes.parseWithLimit (256 * 1024) bytes | return []
+  let .ok rows := Backend.Native.arrayField (.obj file) "instructions" | return []
+  let changed := rows.map fun row =>
+    if (row.getObjValAs? String "op").toOption == some "less_than" &&
+        (row.getObjValAs? String "a").toOption == some "%input_expected" then
+      row.setObjVal! "b" (.str "0xff")
+    else row
+  return (Lean.Json.obj (file.insert "instructions" (.arr changed))).compress.toUTF8.data.toList
 
 partial def casts (e : Sigma Expr) : List (Ty × String) :=
   (match e.2 with
@@ -42,15 +46,13 @@ partial def casts (e : Sigma Expr) : List (Ty × String) :=
 
 #guard (advance.effects.flatMap fun effect => (EntryVerdicts.describe effect).2.flatMap casts) ==
   [(.uint 256, "expected")]
-#guard (EntryVerdicts.reasons decls advance bytes).toOption ==
-  some ["expression cast that widens to UInt up to 256, no full bit range"]
-#guard EntryVerdicts.stopsAt decls advance bytes == some "unaccounted rows"
-#guard widening.length == 1 && uncovered == some widening
-#guard accountsWith [] == some Bool.false
-#guard accountsWith widening == some Bool.true
-#guard observable advance && validates advance && applicable decls advance.circuit.inputs &&
-  uniqueNames (advance.circuit.inputs.map (·.name)) && (decls.map (·.name)).Nodup &&
-  (checkSizes advance).toOption.isSome && grounded advance
+#guard (EntryVerdicts.reasons decls advance bytes).toOption == some []
+#guard EntryVerdicts.stopsAt decls advance bytes == none
+#guard widening.length == 1 && uncovered == some []
+#guard check decls advance bytes
+#guard (circuitRows changedLimit).toOption.isSome
+#guard EntryVerdicts.stopsAt decls advance changedLimit == some "unaccounted rows"
+#guard !check decls advance changedLimit
 
 def verdict (contract : Noctium.Contract) (name : String) : Option (List String × Option String) := do
   let call ← contract.entrypoints.find? (·.name == name)
@@ -61,6 +63,6 @@ def verdict (contract : Noctium.Contract) (name : String) : Option (List String 
 
 #guard verdict EitherKey "stop" == some ([], none)
 #guard verdict DoubleBooking "bookAlice" ==
-  some (["effect with a literal Bool operand"], some "unaccounted rows")
+  some ([], none)
 
 end EntryVerdictCause

@@ -1,19 +1,10 @@
 # Whole-call checks for example entrypoints
 
-The Noctium orchestrator ran [`scripts/proofs/entry-verdicts.sh`](../../scripts/proofs/entry-verdicts.sh)
-on macOS arm64 on 29 December 2026, at commit
-`399f2a7511b6aaf10a9ba1d949feb0eefbf75dee`. A second worker ran
-it at `5198e1145ab1786c31904602eef34ce241aa79db` and reported the same
-totals. No changes to `Noctium/`, `proofs/` or the example contracts
-between those commits were reported. Their table is the
-[orchestrator's record](https://github.com/awjreynolds/noctium/issues/96#issuecomment-8203526843).
-On 30 December 2026 a worker ran the script again at commit
-`a47338880ad3161c2b3dd3655e0b6a12ecb6fd8a`, with two more example contracts. The 50 earlier rows are
-unchanged, and `Lamp.inspect` and `TwoCodeRelease.approve` were added. The
-retained table below is that output; its SHA-256, including the final newline, is
-`ce81d6fad34e6fafd24d1c0e9b477ca1f045dad2463d49eebbbddf0fe97279ae`.
-Dot counted the entries separately from the Lean sources at
-`5198e1145ab1786c31904602eef34ce241aa79db`. Dot did not run Lean.
+On 30 December 2026, [the whole-call check](../../scripts/proofs/entry-verdicts.sh)
+ran on macOS arm64 at commit `86c426c0e308cf370e4af6f7af670193f32975d0`.
+It accepted 20 of 52 entries, up from 14. All 32 refusals have a recorded reason.
+The SHA-256 of the retained table, including the final newline, is
+`58bb0e9601218b675d7dd02689299245da69f947749b3efca6b1304cad921219`.
 
 ## What a pass means
 
@@ -26,20 +17,21 @@ same outcome, under its stated modulus, coordinate and encoding premises.
 This is not a proof that the source text means what its author intended,
 nor is it an independent audit, a deployment or a proof about every contract.
 
-This table is not a record of 14 kernel runs. Lean's kernel confirms the check
-for five of the 14 entries. These proofs are separate from the table:
+Lean's kernel confirms five of the 20 accepted entries in separate proofs:
 
 | Entry | Theorem | Local command |
 | --- | --- | --- |
 | `EitherKey.stop` | [`checked`](../../proofs/EitherKeyKernel.lean#L14) | `bash scripts/proofs/replay-either-key.sh --kernel` |
 | `Mine.mint` | [`mint_checked`](../../scripts/proofs/OwnedKernel.lean#L13) | `bash scripts/proofs/replay-effect-calls.sh --kernel` |
 | `Mine.transfer` | [`transfer_checked`](../../scripts/proofs/OwnedKernel.lean#L21) | `bash scripts/proofs/replay-effect-calls.sh --kernel` |
-| `TwoCodeRelease.approve` | [`checked`](../../proofs/TwoPersonBlindCircuit.lean#L8) | `bash scripts/proofs/replay-cell-calls.sh --kernel` |
+| `TwoCodeRelease.approve` | [`checked`](../../proofs/TwoPersonBlindCircuit.lean#L11) | `bash scripts/proofs/replay-cell-calls.sh --kernel` |
 | `Lamp.inspect` | [`checked`](../../proofs/CellLamp.lean#L11) | `python3 scripts/check-unrun-lean.py proofs/CellLamp.lean` |
 
-A pull request runs only the one of `Lamp.inspect`. A person starts the other three on a
-hosted machine, with `call-replays` of the [long checks](../development/long-checks.md). For the other nine entries, only the
-compiled Lean program gave the answer.
+Pull requests run the kernel check for `Lamp.inspect`. The hosted
+[long checks](../development/long-checks.md) run `EitherKey.stop` in
+`stop-proof` and the two Mine operations and `TwoCodeRelease.approve` in
+`call-replays`. For the other 15 accepted entries, the verdict comes from
+the compiled Lean program.
 
 There is a weaker check. [`checkIn`](../../proofs/EffectCallExact.lean#L67-L83)
 omits the requirement `grounded call`. Its
@@ -86,17 +78,17 @@ independently proved false verdict.
 | examples/CellProof/Contract.lean | Lamp | inspect | true |  | 0 |  |
 | examples/CheckIn/Contract.lean | CheckIn | arrive | true |  | 0 |  |
 | examples/DirectedDisclosure.lean | DirectedDisclosure.Inbox | publish | false | state holds JubjubPoint | 4 | inputs |
-| examples/DoubleBooking/Contract.lean | DoubleBooking | bookAlice | false | effect with a literal Bool operand | 1 | unaccounted rows |
-| examples/DoubleBooking/Contract.lean | DoubleBooking | bookBob | false | effect with a literal Bool operand | 1 | unaccounted rows |
+| examples/DoubleBooking/Contract.lean | DoubleBooking | bookAlice | true |  | 0 |  |
+| examples/DoubleBooking/Contract.lean | DoubleBooking | bookBob | true |  | 0 |  |
 | examples/EitherKey/Contract.lean | EitherKey | stop | true |  | 0 |  |
-| examples/EligibilityEscrow.lean | EligibilityEscrow | release | false | expression poseidon2 | 1 | constraints |
-| examples/EligibilityEscrowComposition.lean | EligibilityRegistry | authorize | false | header declares call arguments | 3 | rows: native root input declarations are unsupported |
+| examples/EligibilityEscrow.lean | EligibilityEscrow | release | true |  | 0 |  |
+| examples/EligibilityEscrowComposition.lean | EligibilityRegistry | authorize | false | header declares call arguments | 1 | rows: native root input declarations are unsupported |
 | examples/EligibilityEscrowComposition.lean | EscrowVault | release | false | effect claimContractCall | 2 | effects |
-| examples/NoctiumPrivateClaim.lean | NoctiumExamples.PrivateClaim | claim | false | expression poseidon2 | 2 | constraints |
+| examples/NoctiumPrivateClaim.lean | NoctiumExamples.PrivateClaim | claim | true |  | 0 |  |
 | examples/Owned/Contract.lean | Mine | mint | true |  | 0 |  |
 | examples/Owned/Contract.lean | Mine | transfer | true |  | 0 |  |
-| examples/PrivateClaim.lean | PrivateClaim | claim | false | expression poseidon2 | 2 | constraints |
-| examples/PrivateStateCounter.lean | NoctiumExamples.PrivateStateCounter | advance | false | expression cast that widens to UInt up to 256, no full bit range | 1 | unaccounted rows |
+| examples/PrivateClaim.lean | PrivateClaim | claim | true |  | 0 |  |
+| examples/PrivateStateCounter.lean | NoctiumExamples.PrivateStateCounter | advance | true |  | 0 |  |
 | examples/ScalarCellTranscript.lean | ScalarCellTranscript | apply | true |  | 0 |  |
 | examples/ScalarSerialization.lean | ScalarSerialization.Codec | transcode | false | input has type Bytes 5 | 19 | rows: row outside the constraint model |
 | examples/SharedPrice/Contract.lean | SharedPrice | reprice | true |  | 0 |  |
@@ -127,7 +119,7 @@ independently proved false verdict.
 | examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | subSupply | true |  | 0 |  |
 | examples/openzeppelin/ShieldedRoleGate.lean | OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate | protectedAction | false | state is a Merkle tree | 9 | rows: expected a 32-byte hash atom |
 
-52 entries: 14 true, 38 false, 0 of them unexplained.
+52 entries: 20 true, 32 false, 0 of them unexplained.
 
 | Reason | Entries that have it | First detected reason | Sole detected reason |
 | --- | --- | --- | --- |
@@ -140,12 +132,10 @@ independently proved false verdict.
 | expression concatBytes | 6 | 0 | 0 |
 | expression cast from Native to Bool | 6 | 0 | 0 |
 | expression bytesLiteral | 5 | 0 | 0 |
-| effect with a literal Bool operand | 5 | 2 | 2 |
 | input has type Bytes 10 | 4 | 4 | 0 |
 | expression transientHash | 4 | 0 | 0 |
-| expression poseidon2 | 4 | 3 | 1 |
 | expression select of Bytes 1 | 3 | 0 | 0 |
-| header declares call arguments | 3 | 3 | 0 |
+| header declares call arguments | 3 | 3 | 1 |
 | effect claimContractCall | 3 | 2 | 0 |
 | expression bytesField of Bytes 2 | 3 | 0 | 0 |
 | return has type JubjubPoint | 3 | 0 | 0 |
@@ -162,7 +152,6 @@ independently proved false verdict.
 | state holds JubjubPoint | 1 | 1 | 0 |
 | input has type JubjubScalar | 1 | 0 | 0 |
 | read has type JubjubPoint | 1 | 0 | 0 |
-| expression cast that widens to UInt up to 256, no full bit range | 1 | 1 | 1 |
 | input has type Bytes 5 | 1 | 1 | 0 |
 | input has type Bytes 34 | 1 | 0 | 0 |
 | expression eq of foreign Noctium.Foreign.Kind.scalar (Noctium.Foreign.Curve.secp256k1) | 1 | 0 | 0 |
@@ -188,5 +177,4 @@ independently proved false verdict.
 | Kind of form | Entries with detected reasons of this kind only |
 | --- | --- |
 | state | 6 |
-| effect | 2 |
-| expression | 2 |
+| header | 1 |

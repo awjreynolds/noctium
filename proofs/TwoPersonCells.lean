@@ -57,10 +57,11 @@ theorem one_owner {s : State} {digest : Bytes32} {who other : Owner} (apart : s.
     | exact absurd (one.1.symm.trans two.1) apart
     | exact absurd (two.1.symm.trans one.1) apart
 
-/-- A circuit run reads the hash and the curve functions of its setting, and nothing else. -/
+/-- A circuit run with the same code hash agrees across settings when their curve and poseidon2 functions agree. -/
 theorem runs_in_every_setting {bytes : Noctium.Verification.ArtifactBytes.Bytes} {H : CodeHash}
     {around : EvalContext} {hash : Noctium.Verification.NativeRelation.Hash} {xs : List Node}
-    {run : Run} (curve : around.jubjub = (context H).jubjub) :
+    {run : Run} (curve : around.jubjub = (context H).jubjub)
+    (poseidon : around.poseidon2 = (context H).poseidon2) :
     CellTrace.Runs bytes (within H around) hash xs run ↔
       CellTrace.Runs bytes (context H) hash xs run := by
   have row_ (w) (row : Noctium.Zkir.Constraint) :
@@ -68,6 +69,7 @@ theorem runs_in_every_setting {bytes : Noctium.Verification.ArtifactBytes.Bytes}
         Noctium.Zkir.Constraint.Holds (context H) hash w row := by
     obtain ⟨⟩ := around
     cases curve
+    cases poseidon
     cases row <;> rfl
   simp only [CellTrace.Runs, row_]
 

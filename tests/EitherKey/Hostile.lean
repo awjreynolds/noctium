@@ -14,7 +14,8 @@ open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness littleEndian)
 
 def covered : Constraint → Bool
   | .fromCoordinates .. | .intoCoordinates .. | .scalarFromNative .. | .mulGenerator ..
-  | .pointMul .. | .pointAdd .. | .pointNeg .. | .pointTest .. | .toBytes .. | .encode .. => false
+  | .pointMul .. | .pointAdd .. | .pointNeg .. | .pointTest .. | .toBytes ..
+  | .encode .. | .poseidon .. => false
   | _ => true
 
 theorem decided_covered {ctx : EvalContext} {hash : Hash} {w : Witness} {row : Constraint}

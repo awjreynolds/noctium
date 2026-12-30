@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "1320645f6725a09a9a349d87759d2c96da765032dd59d1b75bf6417974768a28",
+    "docs/ROADMAP.md": "ea9778c90ac2b3a3d9e7c3c97f1c0a19ded37b2c47be98445528bf35ab814907",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -896,7 +896,7 @@
       "record": "docs/compatibility/zkir-compositions.json",
       "step": "R7-a",
       "reason": "Needs evidence. R6-i3 has no fresh reader check for 23 cited theorems. Recheck the affected claims before accepting the regenerated inventory.",
-      "digest": "72834ef8af2efc2f654ad6080198f92eb2df636bd14939c2d4eed64662f36755"
+      "digest": "ddb8eac71e23a91fd3f9155dd085b927b3e964c1f47747452c6bb008ec1d063b"
     },
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
@@ -6361,7 +6361,7 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "223e40290a33845b606256e577b2b7ac50aa357b0fcd8c4f0cc18bd7d90f199d"
+      "digest": "8889465d2fdc9bee6422cf25a60a96ea11f7cfdeb422bc2e65b2648d5ea752c5"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
@@ -6462,8 +6462,8 @@
     {
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
-      "reason": "The whole replay passed on 30 December on 0fb01995a, with all 52 cases about field forms. Read the changed script.",
-      "digest": "4e00a85087f396af177d9a95cf9e38da3d149595f8892c9b9f868dc91d160b2c"
+      "reason": "The whole replay passed on 30 December on 0fb01995a, with all 52 cases about field forms. Read the changed script. The row comparison now includes 12 more cases.",
+      "digest": "b177e6ffe1f8211b36bf6eb590f43659d8e4e6d4ec2f8d0383ea42a818e6191c"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",

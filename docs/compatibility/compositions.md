@@ -74,6 +74,7 @@ The check covers these effects, alone or in sequence, without a condition or und
 - List length, `head`, `pushFront`, `popFront` and reset, in a slot or below map keys. A push fails when the length would leave 64 bits. The head of an empty List is refused. A pop of an empty List leaves it as it is.
 - Block time comparisons and `readSelf`, under the separate `effect-call-context` claim below.
 - Unsigned comparisons and Bool values built with `boolAnd`, `boolOr` and `boolXor`, including `boolNot`.
+- Boolean literal values, `poseidon2` with a domain and two operands, and widening unsigned casts with checked bounds.
 - Events whose payload is empty or one Bytes32 value.
 - `require`.
 
