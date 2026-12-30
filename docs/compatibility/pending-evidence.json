@@ -6361,7 +6361,7 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "417fc8de8207c2c2ba34aa8a2f512d726efc4fd5f7bc510c3573ace24399e65f"
+      "digest": "8889465d2fdc9bee6422cf25a60a96ea11f7cfdeb422bc2e65b2648d5ea752c5"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
@@ -6463,7 +6463,7 @@
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
       "reason": "The whole replay passed on 30 December on 0fb01995a, with all 52 cases about field forms. Read the changed script. The row comparison now includes 12 more cases.",
-      "digest": "f45a5f23f8e10cfbb56f46a8bc1dd78043be724dcc899def2708a73e61d9208a"
+      "digest": "b177e6ffe1f8211b36bf6eb590f43659d8e4e6d4ec2f8d0383ea42a818e6191c"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",

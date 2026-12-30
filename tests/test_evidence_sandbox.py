@@ -1,7 +1,10 @@
+import contextlib
 import hashlib
 import importlib
+import io
 import json
 import os
+import runpy
 import shutil
 import subprocess
 from pathlib import Path
@@ -12,24 +15,42 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 shared = importlib.import_module("test_evidence_overlap")
 node = shared.node
+MACOS = sys.platform == "darwin"
 
 
 class Sandbox(shared.Worlds):
     def test_a_step_cannot_write_or_read_an_output_of_a_running_step(self):
-        for command in ("echo wrong > b", "cat b"):
+        kept = {"R1": "FAILED", "R2": "PASS"}, "two\n", {"R2": ["b"]}
+        alone = {"echo wrong > b": ({"R1": "FAILED", "R2": "BLOCKED"}, "wrong\n", {}),
+                 "cat b": ({"R1": "PASS", "R2": "PASS"}, "two\n", {"R2": ["b"]})}
+        wait = "meet" if MACOS else "seek"
+        for command, without_sandbox in alone.items():
             with self.subTest(command):
                 world = self.world({"R1": node(outputs=["a"]), "R2": node(outputs=["b"])},
-                                   {"R1": f"meet R2; {command}", "R2": "echo two > b; meet R1; sleep .3"})
-                self.assertEqual(world.run(), {"R1": "FAILED", "R2": "PASS"})
-                self.assertIn("Operation not permitted", Path(world.detail("R1")).read_text())
-                self.assertEqual((world.root / "b").read_text(), "two\n")
-                self.assertEqual(world.commits(), {"R2": ["b"]})
+                                   {"R1": f"{wait} R2; {command}", "R2": f"echo two > b; {wait} R1; sleep .3"},
+                                   sandboxed=MACOS)
+                found = world.run(), (world.root / "b").read_text(), world.commits()
+                self.assertEqual(found, kept if MACOS else without_sandbox)
+                if MACOS:
+                    self.assertIn("Operation not permitted", Path(world.detail("R1")).read_text())
+                elif found[0]["R1"] == "PASS":
+                    self.assertFalse(world.together("R1", "R2"))
+                else:
+                    self.assertIn("undeclared changes ['b']", world.detail("R1"))
+                    self.assertEqual(world.detail("R2"), "uncommitted changes")
 
     def test_a_step_that_only_compares_cannot_change_its_record(self):
         world = self.world({"R1": node(outputs=["a"], compares=True), "R2": node(overlap=["tree"])},
                            {"R1": "meet R2; cat a; echo new > a", "R2": "meet R1"})
         self.assertEqual(world.run(), {"R1": "FAILED", "R2": "PASS"})
         self.assertEqual((world.root / "a").read_text(), "old\n")
+
+    def test_without_the_sandbox_a_changed_record_fails_the_step_that_only_compares(self):
+        world = self.world({"R1": node(outputs=["a"], compares=True)}, {"R1": "echo new > a"}, sandboxed=False)
+        self.assertEqual(world.run(), {"R1": "FAILED"})
+        self.assertIn("changed records that it only compares: ['a']", world.detail("R1"))
+        self.assertEqual((world.root / "a").read_text(), "old\n")
+        self.assertEqual(world.commits(), {})
 
 
 class ProofPasses(shared.Worlds):
@@ -106,15 +127,34 @@ finally:
         self.assertEqual(result["R6-j"], "PASS", log + world.detail("R6-j"))
         return Path(world.detail("R6-j")).read_text() + log
 
+    def assert_reused(self, log):
+        """Fail unless macOS reused the recorded proof, or another system said that it has no record and ran the proof."""
+        if MACOS:
+            self.assertIn("ok observer skipped step=R6-e", log)
+        else:
+            self.assertIn("recheck observer: no session trace", log)
+            self.assertIn("ok observer ", log)
+            self.assertNotIn("skipped", log)
+
+    def test_another_system_records_nothing_and_runs_the_proof(self):
+        world = self.checkout()
+        work = world.root / "build"
+        proof_replay = runpy.run_path(str(shared.ROOT / "scripts/proof_replay.py"))
+        for code in (0, 3):
+            with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="one"), patch.object(sys, "platform", "linux"), \
+                    contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(proof_replay["record"](world.root, work, "R6-e", "observer", ["sh", "-c", f"exit {code}"]), code)
+            self.assertEqual(said.getvalue(), "recheck observer: no session trace\n")
+            self.assertFalse((work / "observer.proof.json").exists())
+
     def test_session_trace(self):
         world = self.checkout()
         with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="one"):
             log = self.decision(world)
-            self.assertIn("ok observer skipped step=R6-e", log)
-            self.assertIn("tools=", log)
-            self.assertIn("inputs=", log)
-            self.assertIn("trace=", log)
-            self.assertIn("skipped step=R6-e", self.decision(world))
+            self.assert_reused(log)
+            for field in ("tools=", "inputs=", "trace="):
+                self.assertEqual(field in log, MACOS, log)
+            self.assert_reused(self.decision(world))
             tool = world.root / ".lake/build/bin/cmp"
             previous = tool.read_bytes()
             try:
@@ -141,7 +181,7 @@ finally:
                 fault.write_text(name)
                 self.assertNotIn("skipped", self.decision(world))
             fault.unlink()
-            self.assertIn("skipped", self.decision(world))
+            self.assert_reused(self.decision(world))
             world.git("commit", "--allow-empty", "-qm", "new head")
             self.assertNotIn("skipped", self.decision(world))
 
@@ -166,17 +206,18 @@ finally:
                  "bash", "scripts/export.sh", work / "model"], cwd=world.root, capture_output=True,
                 env=os.environ | {"NOCTIUM_REFRESH_SESSION": "one"}, check=True)
             self.assertEqual((work / "model").read_bytes(), b"fresh")
-            self.assertEqual((work / "mint-profile-model.proof.json").exists(), match, result.stderr)
+            self.assertEqual((work / "mint-profile-model.proof.json").exists(), match and MACOS, result.stderr)
 
     def test_missing_trace_and_changed_log(self):
         world = self.checkout()
         with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="one"):
-            self.assertIn("skipped", self.decision(world))
+            self.assert_reused(self.decision(world))
             receipt = world.state / "R6-e.current/observer.proof.json"
-            receipt.unlink()
+            self.assertEqual(receipt.exists(), MACOS)
+            receipt.unlink(missing_ok=True)
             self.assertNotIn("skipped", self.decision(world))
             (world.state / "R6-e.current/step.log").write_text("wrong")
-            self.assertIn("skipped", self.decision(world))
+            self.assert_reused(self.decision(world))
             self.assertEqual(world.rows["R6-e"][0], "PASS")
 
     def test_unknown_open(self):
@@ -186,7 +227,7 @@ python3 -B -c 'import subprocess,sys; subprocess.run(["cat",sys.argv[1]],check=T
         (world.root / "build/extra").write_text("unknown\n")
         with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="one"):
             log = self.decision(world)
-            self.assertIn("undeclared read", log)
+            self.assertIn("undeclared read" if MACOS else "no session trace", log)
             self.assertNotIn("skipped", log)
             self.assertIn("ok observer ", log)
 

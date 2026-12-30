@@ -27,8 +27,11 @@ Lean's kernel confirms five of the 20 accepted entries in separate proofs:
 | `TwoCodeRelease.approve` | [`checked`](../../proofs/TwoPersonBlindCircuit.lean#L11) | `bash scripts/proofs/replay-cell-calls.sh --kernel` |
 | `Lamp.inspect` | [`checked`](../../proofs/CellLamp.lean#L11) | `python3 scripts/check-unrun-lean.py proofs/CellLamp.lean` |
 
-Hosted CI runs the kernel check for `Lamp.inspect`. For the other 15 accepted
-entries outside this list, the verdict comes from the compiled Lean program.
+Pull requests run the kernel check for `Lamp.inspect`. The hosted
+[long checks](../development/long-checks.md) run `EitherKey.stop` in
+`stop-proof` and the two Mine operations and `TwoCodeRelease.approve` in
+`call-replays`. For the other 15 accepted entries, the verdict comes from
+the compiled Lean program.
 
 There is a weaker check. [`checkIn`](../../proofs/EffectCallExact.lean#L67-L83)
 omits the requirement `grounded call`. Its

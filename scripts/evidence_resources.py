@@ -118,9 +118,7 @@ def check(graph, found):
                 raise ValueError(f"{name}: expected disposable ledger port {port}")
     for name, tools in found.items():
         node = graph[name]
-        docker = tools.get("docker", set()) - {
-            "R4": {"scripts/project-node.mjs"}, "R16-quick": {"scripts/rehearse-quick-linux.sh"}
-        }.get(name, set())
+        docker = tools.get("docker", set()) - ({"scripts/project-node.mjs"} if name == "R4" else set())
         if docker and not node.get("port"):
             raise ValueError(f"{name}: missing Docker port for {sorted(docker)}")
         if "overlap" not in node:

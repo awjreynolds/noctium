@@ -3,10 +3,6 @@
     "step": "R6-R6d-mint",
     "reason": "The mint case names other proof files."
   },
-  "tests/test_evidence_sandbox.py": {
-    "platform": "linux",
-    "reason": "It needs the sandbox of macOS."
-  },
   "tests/test_native_assurance.py": {
     "step": "R6-processor",
     "reason": "The reviewed test driver changed."

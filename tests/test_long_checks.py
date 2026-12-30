@@ -271,6 +271,14 @@ class PlantedFaults(unittest.TestCase):
             numbers.append(args.part)
         self.assertEqual(numbers, [f"{part}/{checks.MACHINES}" for part in range(1, checks.MACHINES + 1)])
 
+    def test_a_suite_runs_the_script_of_every_lean_file_that_no_other_workflow_compiles(self):
+        local = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))["LOCAL"]
+        commands = {command for suite in checks.SUITES for part in range(1, checks.parts_of(suite) + 1)
+                    for command in checks.commands_of(suite, part)}
+        self.assertEqual(sorted(name for name, (script, option) in local.items()
+                                if f"bash {script} {option}".strip() not in commands), [],
+                         "add the script of these files to a suite of scripts/long-checks.py")
+
     def test_each_machine_checks_its_own_lean_files(self):
         self.assertEqual(checks.parts_of("lean-files"), checks.MACHINES)
         for part in range(1, checks.MACHINES + 1):
