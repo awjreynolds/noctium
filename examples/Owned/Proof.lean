@@ -200,7 +200,18 @@ theorem operations : Mine.entrypoints = [mint, transfer] := rfl
 def rows (book : Book) : List (Value × Value) :=
   book.map fun row => (.bytes 32 row.1, .uint 4294967295 row.2)
 
+def Valid (book : Book) : Prop :=
+  ∀ row ∈ book, (row.1.length = 32 ∧ ∀ byte ∈ row.1, byte ≤ 255) ∧ row.2 ≤ 4294967295
+
+private theorem Valid.put {book : Book} {who : Account} {n : Nat} (valid : Valid book)
+    (bytes : who.length = 32 ∧ ∀ byte ∈ who, byte ≤ 255) (small : n ≤ 4294967295) :
+    Valid (updateAssoc who n book) :=
+  List.forall_mem_cons.mpr ⟨⟨bytes, small⟩,
+    fun row inside => valid row (List.mem_filter.mp inside).1⟩
+
 structure Stored (state : LedgerState) (book : Book) (issued : Nat) : Prop where
+  valid : Valid book
+  small : issued ≤ 4294967295
   balances : state.maps.lookup "balances" = some (rows book)
   supply : state.cells.lookup "supply" = some (.uint 4294967295 issued)
 
@@ -245,7 +256,7 @@ theorem transferRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after
       Stored after book' issued ∧ sender.eval ctx inputs = .ok a ∧
       receiver.eval ctx inputs = .ok b ∧ amount.eval ctx inputs = .ok n ∧
       after.cells = before.cells := by
-  obtain ⟨maps, cells⟩ := stored
+  obtain ⟨valid, small, maps, cells⟩ := stored
   open_entry h
   cases stored_balance (fun _ => held_stored) (by simp [held_stored])
   cases stored_balance into_stored into_skipped
@@ -260,7 +271,9 @@ theorem transferRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after
     entry_known
   have paid : amount.eval ctx env = .ok amount_value := by entry_known
   refine ⟨env, sender_value, receiver_value, amount_value, _, checked_2, from_, to_, available,
-    prior, paid, ?_, ⟨by simp [after_is, updateRows]; rfl, by simp [after_is, cells]⟩, sender_given,
+    prior, paid, ?_,
+    ⟨(valid.put sender_fits balances_fits.1).put receiver_fits balances_fits_2.1, small,
+      by simp [after_is, updateRows], by simp [after_is, cells]⟩, sender_given,
     receiver_given, amount_given, by simp [after_is]⟩
   rw [transferShape.2.1]
   exact .put from_ (known_usub available paid checked_3 (fits_uint.mpr ⟨by decide, balances_fits⟩))
@@ -322,7 +335,7 @@ theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : L
       Writes ctx env (mint.effects.drop 6) book issued book' (issued + n) ∧
       Stored after book' (issued + n) ∧
       after.cells.lookup "owner" = before.cells.lookup "owner" := by
-  obtain ⟨maps, cells⟩ := stored
+  obtain ⟨valid, small, maps, cells⟩ := stored
   open_entry h
   cases stored_balance old_stored old_skipped
   have old_fits : Fits ctx coin (balance book to_value) :=
@@ -335,7 +348,8 @@ theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : L
   have prior : supply.eval ctx env = .ok issued := by entry_known
   have paid : amount.eval ctx env = .ok amount_value := by entry_known
   refine ⟨env, to_value, amount_value, _, target, old, prior, paid, amount_given, ?_,
-    ⟨by simp [after_is, updateRows]; rfl, by simp [after_is]⟩, by simp [after_is]⟩
+    ⟨valid.put to_fits balances_fits.1, supply_fits.1,
+      by simp [after_is, updateRows], by simp [after_is]⟩, by simp [after_is]⟩
   rw [mintShape.2.1]
   exact .put target (known_sum old paid (by decide) (by omega)
       (fits_uint.mpr ⟨by decide, balances_fits⟩))
@@ -372,7 +386,7 @@ theorem deploymentSound {ctx : EvalContext} {inputs : EvalEnv} {state : LedgerSt
   rw [Expr.eval] at value
   split at value <;> try contradiction
   cases value
-  exact ⟨⟨rfl, rfl⟩, List.nodup_nil, rfl⟩
+  exact ⟨⟨nofun, by decide, rfl, rfl⟩, List.nodup_nil, rfl⟩
 
 inductive Reached : LedgerState → Prop where
   | deployed {ctx : EvalContext} {inputs : EvalEnv} {state : LedgerState} :
@@ -415,15 +429,104 @@ theorem ownerKept {ctx : EvalContext} {call : Entrypoint} {inputs outputs : Eval
       transferRun sound.toStored h
     rw [cells]
 
-private theorem zero {ctx : EvalContext} {env : EvalEnv} (field : ctx.modulus = Field.modulus) :
-    (Expr.uint 4294967295 0).eval ctx env = .ok 0 := by
-  have good : canonical ctx (.uint 4294967295) 0 = _root_.Bool.true := by
-    change (decide (4294967295 ≤ ScalarPolicy.maxUint) && decide (0 ≤ 4294967295) &&
-      decide (0 < ctx.modulus)) = _root_.Bool.true
-    rw [field]
-    decide
-  rw [Expr.eval, ite_eq_left good]
-  rfl
+private theorem coinFits {ctx : EvalContext} {n : Nat} (field : ctx.modulus = Field.modulus)
+    (small : n ≤ 4294967295) : Fits ctx coin n :=
+  fits_uint.mpr ⟨by decide, small, field ▸ Nat.lt_of_le_of_lt small (by decide +kernel)⟩
+
+private theorem sumFits {ctx : EvalContext} {n : Nat} (field : ctx.modulus = Field.modulus)
+    (small : n ≤ 4294967295) : Fits ctx (.uint (4294967295 + 4294967295)) n :=
+  fits_uint.mpr ⟨by decide, by omega, (fits_uint.mp (coinFits field small)).2.2⟩
+
+private theorem Valid.typed {ctx : EvalContext} {book : Book}
+    (field : ctx.modulus = Field.modulus) (valid : Valid book) :
+    TypedRows ctx key coin (rows book) := by
+  intro row inside
+  obtain ⟨⟨who, n⟩, listed, rfl⟩ := List.mem_map.mp inside
+  exact ⟨who, n, rfl, fits_bytes.mpr (valid _ listed).1, coinFits field (valid _ listed).2⟩
+
+private theorem listedOrZero (book : Book) (who : Account) :
+    (((rows book).lookup (Value.pack key who)).isSome = _root_.Bool.false ∧ balance book who = 0) ∨
+    (((rows book).lookup (Value.pack key who)).isSome = _root_.Bool.true ∧
+      (rows book).lookup (Value.pack key who) = some (Value.pack coin (balance book who))) := by
+  simp only [Value.pack, lookupRows]
+  cases held : book.lookup who <;> simp [balance, held]
+
+theorem transferAllowed {ctx : EvalContext} {before : LedgerState} {book : Book} {issued n : Nat}
+    {code a b : List Nat} (field : ctx.modulus = Field.modulus) (sound : Sound before book issued)
+    (code_fits : Fits ctx key code) (b_fits : Fits ctx key b) :
+    (∃ result, transfer.run ctx [("secret", .bytes 32 code), ("sender", .bytes 32 a),
+      ("receiver", .bytes 32 b), ("amount", .uint 4294967295 n)] before = .ok result) ↔
+      ctx.persistentHash32 code = .ok a ∧ a ≠ b ∧ ∃ held, book.lookup a = some held ∧ n ≤ held := by
+  have maps := sound.balances
+  constructor
+  · rintro ⟨⟨outputs, after⟩, ran⟩
+    open_entry ran
+    cases (ref_ok secret_given).1
+    cases (ref_ok sender_given).1
+    cases (ref_ok receiver_given).1
+    cases (ref_ok amount_given).1
+    rw [lookupRows] at held_stored
+    obtain ⟨_, found, same⟩ := Option.map_eq_some_iff.mp held_stored
+    cases same
+    exact ⟨checked_1_hash, checked_2, _, found, checked_3⟩
+  · rintro ⟨hash, apart, held, found, enough⟩
+    have first := credit book a 0 sound.unique
+    have second := credit (updateAssoc a 0 book) b 0 (distinct book a 0 sound.unique)
+    rw [other b a apart.symm] at second
+    have holds : balance book a = held := by simp [balance, found]
+    have balanced := sound.balanced
+    have small := sound.small
+    obtain ⟨_, _, inside, _⟩ := List.lookup_eq_some_iff.mp found
+    have a_bytes := (sound.valid (a, held) (by rw [inside]; simp)).1
+    have a_fits : Fits ctx key a := fits_bytes.mpr a_bytes
+    have n_fits := coinFits (n := n) field (by omega)
+    have held_fits := coinFits (n := held) field (by omega)
+    have rest_fits := coinFits (n := held - n) field (by omega)
+    have into_fits := coinFits (n := balance book b) field (by omega)
+    have sum_fits := coinFits (n := balance book b + n) field (by omega)
+    have wide_fits := sumFits (n := balance book b + n) field (by omega)
+    have typed := sound.valid.typed field
+    have typed_next : TypedRows ctx key coin
+        (updateAssoc (Value.pack key a) (Value.pack coin (held - n)) (rows book)) :=
+      updateRows book a (held - n) ▸ (sound.valid.put a_bytes (by omega)).typed field
+    have held_stored : (rows book).lookup (Value.pack key a) = some (Value.pack coin held) := by
+      simp [Value.pack, lookupRows, found]
+    rcases listedOrZero book b with ⟨unlisted, zero⟩ | ⟨listed, into_stored⟩
+    · rw [zero] at into_fits sum_fits wide_fits
+      accept_entry
+    · accept_entry
+
+theorem mintAllowed {ctx : EvalContext} {before : LedgerState} {book : Book} {issued n : Nat}
+    {code owner to : List Nat} (field : ctx.modulus = Field.modulus)
+    (sound : Sound before book issued)
+    (stored : before.cells.lookup "owner" = some (.bytes 32 owner))
+    (code_fits : Fits ctx key code) (owner_fits : Fits ctx key owner) (to_fits : Fits ctx key to) :
+    (∃ result, mint.run ctx [("secret", .bytes 32 code), ("to", .bytes 32 to),
+      ("amount", .uint 4294967295 n)] before = .ok result) ↔
+      ctx.persistentHash32 code = .ok owner ∧ issued + n ≤ 4294967295 := by
+  have maps := sound.balances
+  have cells := sound.supply
+  constructor
+  · rintro ⟨⟨outputs, after⟩, ran⟩
+    open_entry ran
+    cases (ref_ok secret_given).1
+    cases (ref_ok amount_given).1
+    exact ⟨checked_1_hash, supply_fits.1⟩
+  · rintro ⟨hash, enough⟩
+    have part := credit book to 0 sound.unique
+    have balanced := sound.balanced
+    have n_fits := coinFits (n := n) field (by omega)
+    have issued_fits := coinFits (n := issued) field (by omega)
+    have next_fits := coinFits (n := issued + n) field enough
+    have next_wide := sumFits (n := issued + n) field enough
+    have old_fits := coinFits (n := balance book to) field (by omega)
+    have sum_fits := coinFits (n := balance book to + n) field (by omega)
+    have wide_fits := sumFits (n := balance book to + n) field (by omega)
+    have typed := sound.valid.typed field
+    rcases listedOrZero book to with ⟨unlisted, zero⟩ | ⟨listed, old_stored⟩
+    · rw [zero] at old_fits sum_fits wide_fits
+      accept_entry
+    · accept_entry
 
 theorem firstState : Noctium.Verification.FirstState Mine fun (ownerHash : Account) => {
     allowed := ownerHash.length = 32 ∧ ∀ byte ∈ ownerHash, byte < 256
@@ -435,7 +538,8 @@ theorem firstState : Noctium.Verification.FirstState Mine fun (ownerHash : Accou
     have given : Fits ctx key hash :=
       fits_bytes.mpr ⟨bytes.1, fun byte inside => Nat.le_of_lt_succ (bytes.2 byte inside)⟩
     exact accept_construction rfl rfl
-      (initializes_cons (known_here given) (initializes_cons (zero field) initializes_nil)) rfl
+      (initializes_cons (known_here given)
+        (initializes_cons (known_uint (coinFits field (Nat.zero_le _))) initializes_nil)) rfl
   · intro ctx field (hash : Account) ledger ran
     obtain ⟨_, start, initialized, defaults, writes, _⟩ := (Constructor.run_iff _ _ _ _ _).mp ran
     cases Except.ok.inj defaults
