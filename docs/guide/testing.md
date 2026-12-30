@@ -66,21 +66,22 @@ Check both balances and the reserve after a refusal. The retry for 8 catches a f
 
 ## Values that a dishonest prover changes
 
-The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. For each change the runner can judge, the circuit or the ledger must refuse it, or the result must be the one that `Contract.lean` gives for the changed values. Some changes get no verdict.
+The same command then takes up to four accepted calls of each operation. It changes private and public inputs, ledger reads, the public statement and the starting state, one or a few at a time. It never changes a value that the circuit computes, such as a step inside a hash. Most trials use a copy of the circuit, adapted to accept what a real proof would accept. For each change the runner can judge, the circuit or the ledger must refuse it, or the result must be the one that `Contract.lean` gives for the changed values.
 
-The first line counts different changes. The number of trials can be higher, because several trials sometimes end in the same change. Each reason names only values that really changed. For example, `amount (5, with others 24)` means 5 changes to `amount` alone and 24 together with other values. A group change appears under each value involved, so don’t add those counts.
+The first line counts different changes. The number of trials can be higher, because several trials sometimes end in the same change. Each reason names the changed values, except where the table says “Not tried”. For example, `amount (5, with others 24)` means 5 changes to `amount` alone and 24 together with other values. A group change appears under each value involved, so don’t add those counts.
 
-An accepted change is not a fault by itself. There are four ordinary causes. The change is another valid call. The call is valid from another starting state. The operation never reads the changed state. Or the circuit accepts a read and the ledger itself checks the read against its own state.
+An accepted change is not a fault by itself. The table names the ordinary causes.
 
 | Line | Meaning |
 | --- | --- |
-| another call that the source accepts | The change gives a different, valid call. |
+| another call that the source accepts | The change gives a different, valid call, for example from another starting state. |
 | accepted by the source with the same public result | The value has no public effect in this call, for example state the operation does not read. Check whether you expected a rule for it. |
 | accepted by the circuit, refused by the ledger | The circuit accepts the change and the ledger refuses it. The replay makes no proof. |
-| no statement that the ledger can read | The runner could not build a statement with matching ledger reads. |
+| no statement that the ledger can read | Not tried. The runner could not build a statement with matching ledger reads. |
 | skipped ledger read with no public effect | The call skips this read. |
-| not part of the circuit | The runner found no circuit input for this value. |
-| NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. |
+| not part of the circuit | Not tried. The runner found no circuit input for this value. |
+| NOT CHANGED | Not tried. No evidence for this value. |
+| NOT CHECKED or NOT JUDGED | No evidence for this operation or value. |
 
 In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
@@ -98,7 +99,7 @@ Insert these lines immediately after `def tests : List Test := [`, before `unit 
 noctium test
 ```
 
-Look for `FAIL unit last token: expected an empty reserve` and `1 passed, 1 failed`. The final “source tests failed” and Lean exit messages report the same failure. A failed source test stops replay. The first claim spent 99, leaving 1. Replace the inserted lines with these. Spend the last token and check the new balance too.
+Look for `FAIL unit last token: expected an empty reserve` and `1 passed, 1 failed`. A failed source test stops replay. Only a failed `sequences` test still replays the short list of calls that shows its fault. The first claim spent 99, leaving 1. Replace the inserted lines with these. Spend the last token and check the new balance too.
 
 ```lean replace
   unit "last token" do
