@@ -12,7 +12,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "proofs/PublishedStatements.lean"
 RECORD = ROOT / "docs/review/published-statements.json"
-TRUST = ROOT / "docs/trust.md"
+PAGE = ROOT / "docs/proofs.md"
 READER = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
 
 
@@ -50,12 +50,8 @@ def with_namespaces(row, root=ROOT):
     return " ".join([row, *spaces, *nested])
 
 
-ITEMS = (
-    "Lean's kernel", "Lean's compiler", "Elaboration", "[Three fast functions]", "Your own rule",
-    "Ledger instructions", "ZKIR rows", "Midnight's proof system",
-    "Midnight's proofs and commitments", "Hash and curve functions",
-    "The ledger and its nodes", "The [Rust host]", "The build tools and packages",
-)
+ITEMS = ("Lean's kernel", "Hash and curve functions")
+HEADER = "| What you trust | Published theorems that assume it |\n| --- | --- |\n"
 
 
 PREMISES = {
@@ -71,42 +67,32 @@ PREMISES = {
 WITHOUT_TRUST_ITEM = {"Noctium.Compile.written_circuits": {"Eq", "Membership.mem"}}
 
 
-def trust_page(text, rows):
+def with_table(text, rows):
     unknown = {p for row in rows for p in row["premises"]
                if p not in PREMISES and p not in WITHOUT_TRUST_ITEM.get(row["name"], ())}
     if unknown:
         raise ValueError(f"classify new premises before publication: {sorted(unknown)}")
-    found = []
-    result = []
-    for line in text.splitlines():
-        if "|" in line and not (line.startswith("| ") and line.endswith("|")):
-            raise ValueError(f"unsupported trust row {line}")
-        if line.startswith("| "):
-            cells = line.split("|")[1:-1]
-            if len(cells) not in (3, 4):
-                raise ValueError(f"unexpected trust row {line}")
-            subject = cells[0].strip()
-            if subject in ("You trust", "Model"):
-                value = "Theorems with a formal premise"
-            elif subject == "---":
-                value = "---"
-            else:
-                item = next((key for key in ITEMS if subject.startswith(key)), None)
-                if not item:
-                    raise ValueError(f"unclassified trust item {subject}")
-                found.append(item)
-                uses = []
-                for row in rows:
-                    if item == "Lean's kernel" and row["axioms"]:
-                        uses.append(row["name"])
-                    if any(PREMISES.get(p) == item for p in row["premises"]):
-                        uses.append(row["name"])
-                value = ", ".join(f"`{name}`" for name in uses) or "None"
-            line = "|" + "|".join(cells[:3]) + f"| {value} |"
-        result.append(line)
-    if tuple(found) != ITEMS:
-        raise ValueError(f"missing or reordered trust item: {found}")
-    return "\n".join(result) + "\n"
+    if text.count(HEADER) != 1:
+        raise ValueError(f"{PAGE.name}: the table of the published theorems must stand there once")
+    before, _, after = text.partition(HEADER)
+    table = re.match(r"(?:[ \t]*\|.*\n)*", after)[0]
+    written = ""
+    for item in ITEMS:
+        uses = [row["name"] for row in rows if item == "Lean's kernel" and row["axioms"]
+                or any(PREMISES.get(p) == item for p in row["premises"])]
+        written += f"| {item} | {', '.join(f'`{name}`' for name in uses) or 'None'} |\n"
+    return before + HEADER + written + after[len(table):]
+
+
+def unlisted(rows, root=ROOT):
+    """Name each theorem of the pages that the list lacks, and each listed one that no page names."""
+    names, missing = {row["name"] for row in rows}, []
+    for row in (with_namespaces(name, root) for name in published(root)):
+        _, short, *spaces = row.split()
+        found = names & {short, *(f"{space}.{short}" for space in spaces)}
+        names -= found
+        missing += [] if found else [short]
+    return sorted(missing), sorted(names)
 
 
 def differences(path, actual, wanted):
@@ -137,13 +123,13 @@ def compare(path, wanted):
 
 def verify(generated, write=False):
     rows = json.loads(generated)["theorems"]
-    trust = trust_page(TRUST.read_text(), rows)
+    page = with_table(PAGE.read_text(), rows)
     if write:
         RECORD.write_text(generated)
-        TRUST.write_text(trust)
-    elif not all([compare(RECORD, generated), compare(TRUST, trust)]):
+        PAGE.write_text(page)
+    elif not all([compare(RECORD, generated), compare(PAGE, page)]):
         return 1
-    print(f"Published statements: {len(rows)} theorems and trust rows checked")
+    print(f"Published statements: {len(rows)} theorems and their table checked")
     return 0
 
 

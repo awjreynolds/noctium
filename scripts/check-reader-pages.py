@@ -320,8 +320,7 @@ def trust_errors(root):
         errors.append(f"{TRUST}: the local node uses ledger {node}")
     for page in (TRUST, THEOREMS):
         lines = [line for line in (root / page).read_text().splitlines() if "axioms" in line]
-        reviewed = lines[0].rsplit("|", 2)[0] if page == TRUST and lines else "".join(lines)
-        if len(lines) != 1 or set(re.findall(r"`([^`]+)`", reviewed)) != AXIOMS:
+        if len(lines) != 1 or set(re.findall(r"`([^`]+)`", lines[0])) != AXIOMS:
             errors.append(f"{page}: wrong list of axioms")
     return errors
 

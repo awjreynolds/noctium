@@ -2,7 +2,7 @@
 
 Start with [EffectCallExact.lean](EffectCallExact.lean): it holds the [main theorem](../docs/compiler.md#the-main-theorem).
 
-Run `lake build Proofs` at the repository root for every module under `Noctium/`, including modules nobody imports, and for every proof except those marked local only below. The target checks the [published statements](../docs/trust.md) through `PublishedStatements.lean` and `StatementFingerprint.lean`. Plain `lake build` skips proofs and does not cover every library module. For one proof module, run `lake script run proof proofs.PrivateClaim` or run `lake script run proof proofs.EffectCallExact`. The [runner](../scripts/check-unrun-lean.py) writes fresh modules and preserves relative source positions.
+Run `lake build Proofs` at the repository root for every module under `Noctium/`, including modules nobody imports, and for every proof except those marked local only below. The target checks the [published statements](../docs/proofs.md#what-each-theorem-assumes) through `PublishedStatements.lean` and `StatementFingerprint.lean`. Plain `lake build` skips proofs and does not cover every library module. For one proof module, run `lake script run proof proofs.PrivateClaim` or run `lake script run proof proofs.EffectCallExact`. The [runner](../scripts/check-unrun-lean.py) writes fresh modules and preserves relative source positions.
 
 When proof files read `NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR`, the runner compiles [ConfidentialToken](../examples/openzeppelin/ConfidentialToken.lean), writes fresh ledger and witness files, and sets the variable for those proofs. The runner expects two warnings for unfinished proofs in the [verification test](../tests/Verification.lean#L17). The test checks that the audit refuses both proofs.
 

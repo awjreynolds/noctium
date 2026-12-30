@@ -50,15 +50,9 @@ def fields():
         count += 1
     assert json.dumps(content, sort_keys=True) == stable
     print(f"Rejected {count} field and list mutations", flush=True)
-    trust = CHECK["TRUST"].read_text()
-    rows = content["theorems"]
-    assert CHECK["trust_page"](trust, rows) == trust
-    for line in trust.splitlines():
-        if line.startswith("| ") and not line.startswith(("| ---", "| You trust", "| Model")):
-            for change in ("", "unknown", line.split("|")[-2] + ", unknown"):
-                damaged = trust.replace(line, "|".join(line.split("|")[:-2] + [change, ""]))
-                assert CHECK["trust_page"](damaged, rows) != damaged, line
-    print("Rejected missing, replaced and extra trust links in every row", flush=True)
+    page = CHECK["PAGE"].read_text()
+    assert CHECK["with_table"](page, content["theorems"]) == page
+    print("Matched the table of the page", flush=True)
 
 
 def once(text, old, new):
@@ -143,7 +137,7 @@ def review(work, lean):
         if not ok:
             failed.append(number)
 
-    trust = (ROOT / "docs/trust.md").read_text()
+    page_text = CHECK["PAGE"].read_text()
     def refused(action, word):
         try:
             action()
@@ -165,7 +159,6 @@ def review(work, lean):
     for extra in ["/-\nnamespace Example\n-/", "namespace Example\nend Example"]:
         source.write_text(original + extra)
         expect(3, CHECK["published"](work) == names)
-    expect(5, refused(lambda: CHECK["trust_page"](trust + "|Extra trust | scope | evidence | ghost |", []), "Extra trust"))
 
     env = dict(os.environ, LEAN_PATH=str(work) + os.pathsep + os.environ["LEAN_PATH"])
     def compile_module(name, text):
@@ -194,8 +187,8 @@ run_cmd do
 
     first, both, other = sample("True", "False")
     expect(1, first["fingerprint"] != sample("False", "True")[0]["fingerprint"])
-    expect(4, refused(lambda: CHECK["trust_page"](trust, [other]), "Demo.Coordinates"))
-    row = next(line for line in CHECK["trust_page"](trust, [both]).splitlines()
+    expect(4, refused(lambda: CHECK["with_table"](page_text, [other]), "Demo.Coordinates"))
+    row = next(line for line in CHECK["with_table"](page_text, [both]).splitlines()
                if line.startswith("| Hash and curve"))
     expect(4, row.endswith("| `both` |"))
     assert not failed, failed

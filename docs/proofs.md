@@ -135,6 +135,17 @@ lake build Noctium.Verification.ShippedCertificate
 lake env lean tests/PublishedTheorems.lean
 ```
 
+## What each theorem assumes
+
+A program writes this table from [the list of published theorems](review/published-statements.json), with every premise that Lean finds. Besides the five above, the list has two from [the compiler page](compiler.md). [What you have to trust](trust.md) explains both rows.
+
+| What you trust | Published theorems that assume it |
+| --- | --- |
+| Lean's kernel | `Noctium.Compile.written_circuits`, `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Passes.pruneEntrypoint_run`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
+| Hash and curve functions | `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
+
+The list also has a fingerprint of every definition below a theorem. `python3 scripts/proofs/published-statements.py` compares the list and the table with Lean. With `--write` it writes them again. No check of a pull request on GitHub does this.
+
 ## Before you run a command
 
 Run `lake build` first. The scripts compile the proofs that they need and the contracts that they test. `lake build` alone does not check the files in [proofs](../proofs/README.md). The CI jobs for these commands are started by hand.
