@@ -29,6 +29,12 @@ class TwoCodeClaim(unittest.TestCase):
             "TwoPersonBlind.rules", "TwoPersonBlind.source_history", "TwoPersonBlind.circuit_history"])
         self.assertEqual(RECORD["axioms"], "Classical.choice Quot.sound propext")
 
+    def test_the_page_names_the_file_and_the_ledger_of_the_recorded_run(self):
+        run = json.loads((ROOT / "docs/development/release-trace.json").read_text())
+        self.assertIn(f"SHA-256 {run['live']['circuitSha256']},", PAGE)
+        self.assertIn(f"That node runs ledger {run['node']['ledger']}, not the target.", PAGE)
+        self.assertNotEqual(run["node"]["ledger"], run["target"]["ledger"])
+
     def test_only_the_seven_rules_are_accepted(self):
         rules = re.findall(r"^[1-9]\. .+$", PAGE, re.MULTILINE)
         self.assertEqual(len(rules), 7)
