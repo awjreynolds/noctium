@@ -130,7 +130,7 @@ private def reason (check : Check Unit) : String :=
 #guard reason (trial "Token.transfer: bal" (deposit 81 12) (leg 12 (move 1 3 81))) ==
   "expected refusal: Token.transfer: bal, actual: Token.transfer: balance"
 #guard reason (trial "unmatched claim: no call" (deposit 5 12) missing) ==
-  "pair pending native replay and changed values"
+  "a pair waits for its native replay. Keep callPair and refusePair in the test itself"
 #guard (reason (trial "unmatched claim" (deposit 5 12) missing)).startsWith
   "name the part of the claim that differs"
 #guard reason (trial "unmatched claim: opening" (deposit 5 12) (leg 0 (move 1 3 5))) ==
@@ -159,7 +159,7 @@ private def mixed : Check Unit := do
   let p ← callPair (← initial) (deposit 20 11) (leg 11 (move 1 3 20))
   discard (call p.right (move 1 3 1))
 
-#guard reason mixed == "use separate tests for pairs and for calls of one contract"
+#guard (Prod.fst <$> (mixed.recorded { calls := #[] }).toOption).any (·.isOk)
 
 private def prepared : Check (Snapshot Token) := do
   return (← callPair (← initial) (deposit 20 11) (leg 11 (move 1 3 20))).right
@@ -177,10 +177,12 @@ private def lateFailure : Check Unit := do
   trial "unmatched claim: opening" (deposit 5 12) (leg 12 (move 1 3 5))
   throw "late"
 
-#guard (unit "late" lateFailure).records.2.size == 3
+#guard ((lateFailure.recorded { calls := #[] }).toOption.map (·.2.calls.size)) == some 5
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
+  let [runner] := args | throw (IO.userError "expected the replay runner")
+  let session ← hashSession runner
   for (label, check) in cases do
-    let (outcome, state) := check.recorded { calls := #[] }
+    let (outcome, state) ← Hash.resolve session fun hashes => check.recorded { calls := #[], hashes }
     if let .error message := outcome then throw (IO.userError s!"{label}: {message}")
-    IO.println (Lean.Json.mkObj [("label", .str label), ("trace", .arr (pairTrace state.calls))]).compress
+    IO.println (Lean.Json.mkObj [("label", .str label), ("trace", .arr (← pairSteps state.calls session))]).compress

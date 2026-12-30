@@ -23,7 +23,7 @@ pub(super) struct Change {
     before: Fields,
     after: Fields,
     outputs: Fields,
-    refused: Option<bool>,
+    pub(super) refused: Option<bool>,
     #[serde(default)]
     duplicate: bool,
     #[serde(default, rename = "refusalStart")]
@@ -31,10 +31,23 @@ pub(super) struct Change {
 }
 
 impl Change {
-    fn source_call(&self, original: &Call) -> Call {
+    pub(super) fn describe(&self, original: &Call) -> Vec<String> {
+        let state = self.state.iter().map(|field| format!("starting {field}"));
+        state.chain(self.inputs_changed(original)).collect()
+    }
+
+    fn inputs_changed(&self, original: &Call) -> Vec<String> {
+        let names = self.names.iter().cloned();
+        names
+            .filter(|name| self.inputs.get(name) != original.inputs.get(name))
+            .collect()
+    }
+
+    pub(super) fn source_call(&self, original: &Call) -> Call {
         Call {
             operation: original.operation.clone(),
             contract: original.contract.clone(),
+            scope: original.scope,
             block_time_seconds: original.block_time_seconds,
             inputs: self.inputs.clone(),
             constructor: None,
@@ -974,12 +987,8 @@ impl Trial<'_> {
 
     fn change(&mut self, change: &Change) -> Result<()> {
         let plan = self.subject.plan;
-        let state = change.state.iter().map(|field| format!("starting {field}"));
-        let inputs = change.names.iter().cloned();
-        let inputs: Vec<_> = inputs
-            .filter(|name| change.inputs.get(name) != self.call.inputs.get(name))
-            .collect();
-        let name: Vec<_> = state.chain(inputs.iter().cloned()).collect();
+        let inputs = change.inputs_changed(self.call);
+        let name = change.describe(self.call);
         ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
         let Some(assignment) = self.with_inputs(change, &inputs)? else {

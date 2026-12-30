@@ -305,7 +305,7 @@ private def testProject (install : Option Installation) (path : System.FilePath)
       let status ← process install opts true #[s!"--root={root}", "-o", (dir / "Contract.olean").toString] display
       if status != 0 then return ← error s!"build failed for {display}"
       IO.println s!"PASS build {display} ({(← IO.monoMsNow) - start} ms)"
-      IO.println "Lean source tests and compiled circuit checks. No simulation, proof generation or ledger run."
+      IO.println "Lean source tests and compiled circuit checks. Pairs are also checked against the offline ledger rules. No proof, key or node."
       let path ← match install with
         | some i => pure i.library.toString
         | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}

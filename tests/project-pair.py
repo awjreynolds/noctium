@@ -38,19 +38,23 @@ FAULTS = {
                             "actual accepted",
     "wrong opening hides a gift": "pair 2: pair refusal mismatch: expected unmatched claim: "
                                   "arguments, actual unmatched claim: opening"}
-COUNT_NAMES = ("refusedByCircuit", "refusedByLedger", "agreeWithSource", "withoutCall", "notTried")
+FREE = {
+    ("missing", 0): {"addresses"}, ("single call", 0): {"addresses"}, ("duplicate", 1): {"opening"},
+    ("balance", 1): set(),
+    ("parent", 1): {"left/blockTimeSeconds", "left/inputs/amount", "left/inputs/opening"},
+    ("shopping", 0): {"left/uncheckedWallet"}, ("shopping", 3): {"left/uncheckedWallet"},
+    ("shopping", 2): {"left/uncheckedWallet", "expected"}}
+COUNT_NAMES = ("refusedByLedger", "valid", "withoutCall", "notTried")
 ARGUMENTS, DIRECT = "child arguments from the changed claim", "child without the parent"
 ADDRESS, TIME = "child address from the changed claim", "block time"
 COUNTS = {
-    "exact amount": ((297, 42, 19, 0, 0), {ARGUMENTS: (11, 11), DIRECT: (1, 1)}),
-    "wide amount": ((303, 47, 24, 0, 0), {ARGUMENTS: (16, 16), DIRECT: (1, 1)}),
-    "chosen coins": ((588, 51, 39, 0, 0), {ADDRESS: (2, 2), ARGUMENTS: (22, 22), DIRECT: (1, 1)}),
-    "no amount": ((588, 50, 38, 1, 0), {ADDRESS: (2, 2), ARGUMENTS: (21, 21), DIRECT: (1, 1)}),
-    "no clock": ((586, 51, 38, 0, 1), {ADDRESS: (2, 2), ARGUMENTS: (22, 22), DIRECT: (1, 1)}),
-    "clock": ((612, 51, 42, 0, 0), {TIME: (4, 3), ADDRESS: (2, 2), ARGUMENTS: (22, 22), DIRECT: (1, 1)})}
-UNSAMPLED = "accepted calls without changed values"
-WITHDRAWAL = {"pairs": 1, "refusedByCircuit": 4757, "refusedByLedger": 62, "agreeWithSource": 34,
-              "notTried": 3}
+    "exact amount": ((37, 21, 0, 0), {ARGUMENTS: (13, 13), DIRECT: (1, 1)}),
+    "wide amount": ((42, 26, 0, 0), {ARGUMENTS: (18, 18), DIRECT: (1, 1)}),
+    "chosen coins": ((54, 41, 0, 0), {ADDRESS: (2, 2), ARGUMENTS: (24, 24), DIRECT: (1, 1)}),
+    "no amount": ((51, 38, 3, 0), {ADDRESS: (2, 2), ARGUMENTS: (21, 21), DIRECT: (1, 1)}),
+    "no clock": ((54, 40, 0, 1), {ADDRESS: (2, 2), ARGUMENTS: (24, 24), DIRECT: (1, 1)}),
+    "clock": ((54, 44, 0, 0), {TIME: (4, 3), ADDRESS: (2, 2), ARGUMENTS: (24, 24), DIRECT: (1, 1)})}
+WITHDRAWAL = {"calls": 1, "tried": 2325, "refused": 2285}
 SECRETS = {"left": ("opening", "secret"), "right": ("secret", "sender", "receiver", "amount")}
 
 
@@ -65,7 +69,7 @@ def forms(value):
 def redacted(text, rows):
     for row in rows:
         for side, names in SECRETS.items():
-            inputs = row[side].get("visit", {}).get("inputs", {})
+            inputs = row.get(side, {}).get("inputs", {})
             for name in names:
                 if any(form in text for form in forms(inputs.get(name))):
                     raise AssertionError(f"private input {side} {name} reached the output")
@@ -84,7 +88,7 @@ def run(*args, trace=None, reject=None, env=None, private=None):
     return result
 
 
-def fixtures(directory):
+def fixtures(directory, runner):
     bundles = {}
     for name in ("PairContracts", "PairFaults", "PairFeatures"):
         bundles[name] = Path(directory) / name
@@ -94,7 +98,7 @@ def fixtures(directory):
         run("lake", "env", "lean", "-o", module, f"tests/{name}.lean")
     search = run("lake", "env", "printenv", "LEAN_PATH").stdout.strip()
     env = dict(os.environ, LEAN_PATH=str(directory) + os.pathsep + search)
-    rows = run("lean", "--run", "tests/PairReplay.lean", env=env).stdout.splitlines()
+    rows = run("lean", "--run", "tests/PairReplay.lean", runner, env=env).stdout.splitlines()
     traces = {row["label"]: row["trace"] for row in map(json.loads, rows)}
     assert traces.keys() == ORDERS.keys() | FAULTS.keys()
     return bundles, traces
@@ -127,9 +131,18 @@ def edits(node, path=()):
         yield path, None
 
 
-def corrupted(rows, index, path, edit):
-    rows = copy.deepcopy(rows[:index + 1])
-    parent = rows[index]
+def steps(trace):
+    return [row for row in trace if "pair" in row]
+
+
+def without_changes(row):
+    return {key: without_changes(value) if key in ("left", "right") else value
+            for key, value in row.items() if key != "changes"}
+
+
+def corrupted(rows, path, edit):
+    rows = copy.deepcopy(rows)
+    parent = rows[-1]
     for key in path[:-1]:
         parent = parent[key]
     if edit is None:
@@ -140,85 +153,76 @@ def corrupted(rows, index, path, edit):
 
 
 def sweep(pool, runner, bundle, trace, index):
-    """Try each edit of one record after an unchanged beginning. Return the places that nobody checks."""
-    rows = [{key: value for key, value in row.items() if key != "changes"} for row in trace]
-    run(runner, "replay-pairs", bundle, trace=rows[:index + 1], reject=UNSAMPLED)
-    tries = list(edits(rows[index]))
+    """Try each edit of one step after an unchanged beginning. Return the places that nobody checks."""
+    end = trace.index(steps(trace)[index]) + 1
+    rows = [without_changes(row) for row in trace[:end]]
 
-    def survives(entry):
-        path, edit = entry
-        result = run(runner, "replay-pairs", bundle, trace=corrupted(rows, index, path, edit),
-                     reject="")
-        return UNSAMPLED in result.stdout
+    def order(rows):
+        result = subprocess.run([runner, "replay-pairs", bundle], input=json.dumps(rows), cwd=ROOT,
+                                capture_output=True, text=True)
+        assert result.returncode in (0, 1), result.stdout
+        return [line for line in result.stdout.splitlines() if "steps in order" in line]
 
+    baseline = order(rows)
+    assert baseline, "the unchanged step does not replay"
+    tries = list(edits(rows[-1]))
+    kept = pool.map(lambda entry: order(corrupted(rows, *entry)) == baseline, tries)
     survivors = {"/".join(str(part) for part in path if not isinstance(part, int) and part not in "+-")
-                 for (path, _), kept in zip(tries, pool.map(survives, tries), strict=True) if kept}
+                 for (path, _), survives in zip(tries, kept, strict=True) if survives}
     return survivors, len(tries)
 
 
-def agreeing(trace, side, names):
-    """The changed pair in which only these inputs of one side differ from the honest pair."""
-    row = trace[0]
-    honest = row[side]["visit"]["inputs"]
-    for index, change in enumerate(row["changes"]):
-        if "left" not in change or change["address"] != row["right"]["address"]:
-            continue
-        inputs = change[side]["visit"]["inputs"]
-        if {name for name in honest if inputs[name] != honest[name]} == names and all(
-                change[other]["before"] == row[other]["before"] and change[other]["refused"] is False
-                for other in ("left", "right")):
-            return index
-    raise AssertionError(("no such change", side, names))
-
-
-def false_sources(pool, runner, bundle, trace, side, names):
-    """A valid changed pair must fail when its new source run gives anything else."""
-    trace = trace[:1]
-    place = agreeing(trace, side, names)
-    rerun = trace[0]["changes"][place][side]
-    faults = [("refused",), *((("visit", key) + (field,)) for key in ("after", "outputs", "walletAfter")
-                              for field in rerun["visit"][key])]
-    if rerun["visit"]["claims"]:
-        faults += [("visit", "claims", 0, "fields", 0), ("visit", "claims", 0, "address", 0)]
+def false_sources(pool, runner, bundle, trace):
+    """Every false verdict or result of a changed source run must fail, beside a pair and in one call."""
+    end = trace.index(steps(trace)[0]) + 1
+    trace = trace[:end]
+    step = trace[-1]
+    tries = []
+    for path in (("left", "changes"), ("right", "changes"), ("changes",)):
+        rows = step
+        for key in path:
+            rows = rows[key]
+        for refused in (True, False):
+            for index, row in enumerate(rows):
+                place = (*path, index)
+                if path == ("changes",):
+                    if "left" not in row or "seconds" in row:
+                        continue
+                    row, place = row["left"], (*place, "left")
+                if row["refused"] is refused:
+                    break
+            tries.append((*place, "refused"))
+            tries += [(*place, kind, field) for kind in ("after", "outputs") for field in row[kind]
+                      if not refused]
 
     def refuses(path):
         rows = copy.deepcopy(trace)
-        node = rows[0]["changes"][place][side]
+        node = rows[-1]
         for key in path[:-1]:
             node = node[key]
         value = node[path[-1]]
-        node[path[-1]] = value[:-1] if isinstance(value, list) else changed_again(value)
-        run(runner, "replay-pairs", bundle, trace=rows, reject="pair 1: changed ", private=rows)
+        node[path[-1]] = [] if isinstance(value, list) and value else changed_again(value)
+        run(runner, "replay-pairs", bundle, trace=rows, reject="", private=steps(rows))
 
-    list(pool.map(refuses, faults))
-    refusal = next(index for index, change in enumerate(trace[0]["changes"])
-                   if "left" in change and change[side]["refused"])
-    refused_run = trace[0]["changes"][refusal][side]
-    field = next(iter(refused_run["visit"]["after"]))
-    for path, value in (("refused",), False), (("visit", "after"), {field: "1"}), (
-            ("visit", "outputs"), {field: "1"}):
-        rows = copy.deepcopy(trace)
-        node = rows[0]["changes"][refusal][side]
-        for key in path[:-1]:
-            node = node[key]
-        node[path[-1]] = value
-        run(runner, "replay-pairs", bundle, trace=rows, reject="pair 1: changed ", private=rows)
-    return len(faults) + 3
+    list(pool.map(refuses, tries))
+    return len(tries)
 
 
 def summary(result):
     operations = json.loads(result.stderr)["operations"]
-    return {name: row["changed"] for name, row in operations.items() if row["accepted"]}
+    return {name: row["changed"] for name, row in operations.items() if "changed" in row}
 
 
 def check_counts(results):
     """The counts that a change of the counting code would move, one trace for each."""
     found = {label: next(iter(summary(results[label]).values())) for label in COUNTS}
-    for label, expected in COUNTS.items():
+    measured = {}
+    for label in COUNTS:
         row = found[label]
         conditions = {name: (item["tried"], item["valid"]) for name, item in row["conditions"].items()}
         counts = tuple(row[name] for name in COUNT_NAMES)
-        assert (counts, conditions) == expected, (label, counts, conditions)
+        measured[label] = (counts, conditions)
+    assert measured == COUNTS, measured
     names = found["chosen coins"]["otherValidPairs"]
     assert "parent.target and child address" in names, names
     assert found["wide amount"]["sameClaimOtherBook"] == ["parent.amount"]
@@ -376,10 +380,10 @@ def main():
     scratch = ROOT / "build/experiments"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
-        bundles, traces = fixtures(directory)
+        bundles, traces = fixtures(directory, runner)
         bundle = lambda label: bundles[
             "PairFeatures" if label == "shopping" else
-            "PairFaults" if traces[label][0]["left"]["contract"] == "Till" else "PairContracts"]
+            "PairFaults" if traces[label][0]["deployed"] == "Coins" else "PairContracts"]
         run(runner, "check-replay", bundle("missing"), reject="operation claimcontractcall")
         typed = Path(directory) / "typed"
         run(CLI, "compile", "tests/ContractCaller.lean", "--output", typed)
@@ -390,10 +394,10 @@ def main():
         def replay(label):
             reason = FAULTS.get(label)
             trace = traces[label]
-            result = run(runner, "replay-pairs", bundle(label), trace=trace, private=trace,
+            result = run(runner, "replay-pairs", bundle(label), trace=trace, private=steps(trace),
                          reject=reason)
             if reason is None:
-                order = f"  {len(trace)} steps in order: {ORDERS[label]}\n"
+                order = f"  {len(steps(trace))} steps in order: {ORDERS[label]}\n"
                 assert order in result.stdout, result.stdout
             return result
 
@@ -407,29 +411,25 @@ def main():
         for label in ("missing", "shopping"):
             print(results[label].stdout)
             for name, row in summary(results[label]).items():
-                assert row["refusedByCircuit"] and row["refusedByLedger"], (name, row)
-                assert row["agreeWithSource"] and row["otherValidPairs"], (name, row)
+                assert row["refusedByLedger"] and row["otherValidPairs"], (name, row)
                 assert row["conditions"]["child without the parent"]["tried"], (name, row)
         check_counts(results)
-        withdrawal = summary(results["missing"])["Vault.withdraw + Token.transfer"]
-        assert withdrawal.items() >= WITHDRAWAL.items(), withdrawal
-        assert "child.amount (no statement that the ledger can read)" in withdrawal["notTriedNames"]
+        legs = json.loads(results["missing"].stderr)["legs"]
+        assert WITHDRAWAL == {key: legs["Vault.withdraw"][key] for key in WITHDRAWAL}, legs["Vault.withdraw"]
         others = summary(results["missing"])["Vault.deposit + Token.transfer"]["otherValidPairs"]
         assert "parent.amount and child.amount" in others, others
         assert "parent.opening and child opening" in others, others
-        faults = false_sources(pool, runner, bundle("missing"), traces["missing"], "left", {"opening"})
-        faults += false_sources(pool, runner, bundle("shopping"), traces["shopping"], "right", {"amount"})
+        faults = false_sources(pool, runner, bundle("missing"), traces["missing"])
+        faults += false_sources(pool, runner, bundle("shopping"), traces["shopping"])
         print(f"{faults} false source runs refused", flush=True)
-        for label, index in (("missing", 0), ("single call", 0), ("duplicate", 1), ("balance", 1), ("parent", 1), ("shopping", 0),
-                             ("shopping", 2), ("shopping", 3)):
+        free = {}
+        for label, index in FREE:
             survivors, count = sweep(pool, runner, bundle(label), traces[label], index)
             print(f"{label} {index}: {count} edits, not checked: {sorted(survivors)}, "
                   f"{time.monotonic() - started:.0f} s", flush=True)
-            allowed = {"left/address", "seconds"} | {
-                "single call": {"right/address"}, "duplicate": {"opening"},
-                "parent": {"left/visit/inputs/amount", "left/visit/inputs/opening"}}.get(label, set())
-            assert survivors <= allowed, survivors - allowed
+            free[label, index] = survivors
         public(directory, runner)
+        assert free == FREE, free
         print("pair trace checks passed")
 
 

@@ -96,7 +96,7 @@ impl Operation<'_> {
         )?));
         ensure!(
             self.context.call_context.caller == Some(expected),
-            "required contract caller mismatch"
+            crate::PreparationRefusal::WrongCaller
         );
         self.program.extend([Op::Dup { n: 2 }, list_index(6)]);
         Ok(Op::Popeq {

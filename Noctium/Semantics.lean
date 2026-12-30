@@ -700,16 +700,17 @@ def Entrypoint.hasCallClaims (entry : Entrypoint) : Bool :=
   entry.effects.any fun effect => effect matches .claimContractCall ..
 
 def Entrypoint.runPendingLedger (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
-    (state : LedgerState) : Except String PendingLedgerCall := do
+    (state : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String PendingLedgerCall := do
   unless entry.hasCallClaims do
-    let (outputs, next) ← entry.run ctx env state
+    let (outputs, next) ← entry.run ctx env state report
     return ⟨outputs, next, #[]⟩
   match Disclosure.entrypoint entry with
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
-  let outputs ← entry.circuit.run ctx env
+  let outputs ← entry.circuit.run ctx env report
   let (finalEnv, next, claims) ← runEffectsPendingLedger ctx entry.effects entry.effectGuards
-    (outputs ++ env) state.resetCallEffects
+    (outputs ++ env) state.resetCallEffects report
   let returned ← Entrypoint.evalReturns ctx entry finalEnv
   return ⟨outputs ++ returned, next, claims⟩
 

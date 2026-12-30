@@ -1,4 +1,6 @@
 use anyhow::{Context, Result, bail, ensure};
+use base_crypto::hash::HashOutput;
+use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use noctium_runtime::{
     CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
     check, construct_state, environment, prepare_replay, replay_state,
@@ -24,6 +26,8 @@ use failure::Failure;
 mod hash;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
+#[path = "noctium-replay/pair.rs"]
+mod pair;
 struct Operation {
     plan: Plan,
     circuit: CheckedCircuit,
@@ -150,6 +154,9 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
         ) {
             limits.insert(format!("operation {op}"));
         }
+    }
+    if rows(&plan["continuations"]).next().is_some() {
+        limits.insert("a typed call does not run yet, a pair test needs claimContractCall".into());
     }
     let constructor = &plan["constructor"];
     for action in rows(&constructor["actions"]) {
@@ -430,6 +437,14 @@ fn refusal_site(
     let PreparationOperation::Step(index) = *step else {
         return None;
     };
+    if kind == PreparationRefusal::WrongCaller {
+        let steps = plan.operations[..=index].iter();
+        let callers = steps.filter(|step| operation_name(step) == "requireContractCaller");
+        return Some(RefusalSite {
+            field: "caller".into(),
+            number: callers.count(),
+        });
+    }
     let slot = refusal_slot(&plan.operations[..=index], kind)?;
     let number = (0..=index)
         .filter(|i| refusal_slot(&plan.operations[..=(*i)], kind).is_some())
@@ -440,9 +455,17 @@ fn refusal_site(
     })
 }
 
+#[derive(Clone, Copy, Default)]
+struct Scope {
+    address: [u8; 32],
+    caller: Option<ContractAddress>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
+    #[serde(skip)]
+    scope: Scope,
     #[serde(rename = "blockTimeSeconds")]
     block_time_seconds: Option<u64>,
     operation: String,
@@ -484,7 +507,11 @@ impl Call {
         &self,
         state: onchain_runtime::state::ChargedState<noctium_runtime::Db>,
     ) -> onchain_runtime::context::QueryContext<noctium_runtime::Db> {
-        let mut context = onchain_runtime::context::QueryContext::new(state, Default::default());
+        let mut context = onchain_runtime::context::QueryContext::new(
+            state,
+            ContractAddress(HashOutput(self.scope.address)),
+        );
+        context.call_context.caller = self.scope.caller.map(PublicAddress::Contract);
         if let Some(seconds) = self.block_time_seconds {
             context.call_context.tblock = base_crypto::time::Timestamp::from_secs(seconds);
         }
@@ -584,6 +611,9 @@ fn operation_name(step: &Instruction) -> &'static str {
         ListReset { .. } => "listReset",
         EmitEvent { .. } => "emitEvent",
         BlockTimeCompare { .. } => "blockTimeCompare",
+        ReadContractAddress { .. } => "readContractAddress",
+        RequireContractCaller { .. } => "requireContractCaller",
+        ClaimContractCall { .. } => "claimContractCall",
         _ => "unsupported",
     }
 }
@@ -660,6 +690,9 @@ fn replay(
                         }
                         PreparationRefusal::CounterUnderflow => {
                             "Guard the decrement with a sufficient balance check."
+                        }
+                        PreparationRefusal::WrongCaller => {
+                            "Check the caller before the other rules."
                         }
                     };
                     bail!(
@@ -745,7 +778,7 @@ fn run() -> Result<()> {
             "cost" =>
                 rest.is_empty()
                     || matches!(rest, [flag, _] if flag == "--save" || flag == "--baseline"),
-            "check-replay" | "prove-one" => rest.is_empty(),
+            "check-replay" | "check-tests" | "replay-pairs" | "prove-one" => rest.is_empty(),
             "replay" => rest.is_empty() || summary,
             _ => false,
         },
@@ -762,15 +795,68 @@ fn run() -> Result<()> {
         PHASE.set(("cost comparison", 0));
         return cost(&ops, rest);
     }
+    let pair_only: BTreeSet<_> = limits
+        .iter()
+        .filter(|limit| pair::only_in_pairs(limit))
+        .filter_map(|limit| limit.split_once(": "))
+        .map(|(name, _)| name.to_string())
+        .collect();
+    if ["replay", "check-tests", "replay-pairs"].contains(&command.as_str()) {
+        limits.retain(|limit| !pair::only_in_pairs(limit));
+    }
     ensure!(
         limits.is_empty(),
         "unsupported native replay: {}",
         limits.into_iter().collect::<Vec<_>>().join(", ")
     );
     dishonest::check_transcript_diagnostic()?;
-    if command == "check-replay" && rest.is_empty() {
-        return Ok(());
+    match command.as_str() {
+        "check-replay" | "check-tests" => Ok(()),
+        "replay-pairs" => pair::run(&ops),
+        _ => replay_calls(&ops, &pair_only, prove, summary),
     }
+}
+
+fn owner(name: &str) -> Option<&str> {
+    name.rsplit_once('.').map(|(contract, _)| contract)
+}
+
+fn find_operation<'a>(ops: &'a Operations, call: &Call) -> Result<(&'a String, &'a Operation)> {
+    let mut matches = ops.iter().filter(|(name, op)| {
+        let contract = call.contract.as_deref();
+        op.plan.entrypoint == call.operation && contract.is_none_or(|c| owner(name) == Some(c))
+    });
+    let found = matches.next().context("unknown operation")?;
+    ensure!(matches.next().is_none(), "ambiguous operation");
+    Ok(found)
+}
+
+fn check_wallet(call: &Call, operation: &Operation, address: &str, index: usize) -> Result<()> {
+    let Some(host) = &operation.witness else {
+        ensure!(
+            call.wallet == call.wallet_after
+                && call.wallet_calls.is_empty()
+                && call.wallet_rule.is_none()
+                && !call.unchecked_wallet,
+            "unexpected private state change"
+        );
+        return Ok(());
+    };
+    host.check(call, index, address).map(drop).map_err(|error| {
+        let failure = error.downcast_ref::<Failure>().copied();
+        let failure = failure.unwrap_or(Failure::WitnessCompletion);
+        let step = error.downcast_ref::<hosted::WitnessStep>();
+        let step = step.map(|step| format!("{step}: ")).unwrap_or_default();
+        anyhow::anyhow!("{step}{failure}")
+    })
+}
+
+fn replay_calls(
+    ops: &Operations,
+    pair_only: &BTreeSet<String>,
+    prove: bool,
+    summary: bool,
+) -> Result<()> {
     PHASE.set(("reading test calls", 0));
     let calls: Vec<Record> = serde_json::from_reader(io::stdin().lock()).map_err(|error| {
         use serde_json::error::Category::*;
@@ -800,7 +886,7 @@ fn run() -> Result<()> {
             Record::Call(call) => call,
             Record::Deployment(row) => {
                 ensure!(!prove, "cannot prove a deployment");
-                if row.check(&ops, index + 1)? {
+                if row.check(ops, index + 1)? {
                     deployed += 1;
                 } else {
                     deployments += 1;
@@ -810,49 +896,21 @@ fn run() -> Result<()> {
         };
         let index = index - deployed;
         PHASE.set(("replay", index + 1));
-        let mut matches = ops.iter().filter(|(name, op)| {
-            op.plan.entrypoint == call.operation
-                && call.contract.as_ref().is_none_or(|contract| {
-                    name.rsplit_once('.')
-                        .is_some_and(|(owner, _)| owner == contract)
-                })
-        });
-        let Some((name, operation)) = matches.next() else {
-            bail!("call {} unknown operation", index + 1)
-        };
+        let (name, operation) = find_operation(ops, call)
+            .map_err(|error| anyhow::anyhow!("call {} {error}", index + 1))?;
         ensure!(
-            matches.next().is_none(),
-            "call {} ambiguous operation",
+            !pair_only.contains(name),
+            "call {} {name} runs only in a pair, use callPair or refusePair",
             index + 1
         );
         let Operation {
             plan,
             circuit,
             circuit_sha256,
-            witness,
+            ..
         } = operation;
-        if let Some(host) = witness {
-            host.check(call, index + 1, &"0".repeat(64))
-                .map_err(|error| {
-                    let failure = error
-                        .downcast_ref::<Failure>()
-                        .copied()
-                        .unwrap_or(Failure::WitnessCompletion);
-                    let step = error
-                        .downcast_ref::<hosted::WitnessStep>()
-                        .map(|s| format!("{s}: "))
-                        .unwrap_or_default();
-                    anyhow::anyhow!("call {} {name}: {step}{failure}", index + 1)
-                })?;
-        } else {
-            ensure!(
-                call.wallet == call.wallet_after
-                    && call.wallet_calls.is_empty()
-                    && call.wallet_rule.is_none()
-                    && !call.unchecked_wallet,
-                "unexpected private state change"
-            );
-        }
+        check_wallet(call, operation, &"0".repeat(64), index + 1)
+            .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
         let execution = replay(call, plan, circuit)
             .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
         if prove {
@@ -901,7 +959,11 @@ fn run() -> Result<()> {
             .iter()
             .all(|row| !matches!(row, Record::Call(call) if !call.refused))
     {
-        dishonest::report(ops.keys(), &tallies)?;
+        for name in pair_only {
+            println!("{name}: runs only in a pair, not checked here");
+        }
+        let alone = ops.keys().filter(|name| !pair_only.contains(*name));
+        dishonest::report(alone, &tallies)?;
         if summary {
             eprintln!("{}", serde_json::to_string(&tallies)?);
         }

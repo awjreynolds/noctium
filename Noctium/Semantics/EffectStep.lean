@@ -823,7 +823,8 @@ private def pendingCommitmentFields (ctx : EvalContext) (env : EvalEnv) :
   | _ => throw "expected a terminal transient_hash for call commitment"
 
 def runEffectsPendingLedger (ctx : EvalContext) (effects : List Effect)
-    (guards : List (Option (Expr .bool))) (env : EvalEnv) (state : LedgerState) :
+    (guards : List (Option (Expr .bool))) (env : EvalEnv) (state : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) :
     Except String (EvalEnv × LedgerState × Array PendingCallClaim) := do
   unless guards.isEmpty || guards.length == effects.length do
     throw "effect guard metadata length mismatch"
@@ -844,7 +845,7 @@ def runEffectsPendingLedger (ctx : EvalContext) (effects : List Effect)
         fun reason => s!"cannot evaluate call commitment: {reason}"
       claims := claims.push ⟨claims.size, address, entryPointHash, commitmentFields⟩
     | _ =>
-      let (updated, after) ← runGuardedEffectStep ctx locals next effect guard
+      let (updated, after) ← runGuardedEffectStep ctx locals next effect guard report
       locals := updated
       next := after
   return (locals, next, claims)

@@ -3,6 +3,8 @@ import Noctium.Testing.Hash
 
 namespace Noctium.Testing
 
+def sampleSize := 4
+
 abbrev DuplicateChecks := List (Nat × String × _root_.Bool)
 
 structure Record where
@@ -30,20 +32,55 @@ structure TestState where
   seconds : Option Nat := none
   hashes : Hash.Table := {}
 
-abbrev Check := StateT TestState (ExceptT String Hash.Pending)
+abbrev Check := ExceptT String (StateT TestState Hash.Pending)
 
-def Check.run (check : Check α) (calls : Array Record) : Except String (α × Array Record) := do
-  let (result, state) ← Hash.offline (StateT.run check { calls }).run
-  return (result, state.calls)
+def Check.recorded (check : Check α) (state : TestState) : Hash.Pending (Except String α × TestState) :=
+  StateT.run (ExceptT.run check) state
+
+def Record.isConstructor (row : Record) : _root_.Bool :=
+  row.isDeployment || (row.json.getObjVal? "refusedDeployment").isOk
+
+def Record.pairOperations (row : Record) : List String :=
+  ["left", "right"].filterMap fun side => Except.toOption do
+    let call ← row.json.getObjVal? side
+    return (← call.getObjValAs? String "contract") ++ "." ++ (← call.getObjValAs? String "operation")
+
+def Record.uncheckedWallet (row : Record) : _root_.Bool :=
+  (some row.json :: [(row.json.getObjVal? "left").toOption, (row.json.getObjVal? "right").toOption]).any fun json =>
+    json.any fun json => (json.getObjVal? "uncheckedWallet").isOk
+
+def Record.isPair (row : Record) : _root_.Bool := (row.json.getObjVal? "pair").isOk
+
+private def withoutPairs (outcome : Except String α × TestState) : Except String (α × Array Record) := do
+  let value ← outcome.1
+  if outcome.2.calls.any Record.isPair then
+    throw "a pair waits for its native replay. Keep callPair and refusePair in the test itself"
+  return (value, outcome.2.calls)
+
+def Check.run (check : Check α) (calls : Array Record) : Except String (α × Array Record) :=
+  Hash.offline (withoutPairs <$> check.recorded { calls })
 
 def Check.run' (check : Check α) (calls : Array Record) : Except String α :=
   Prod.fst <$> check.run calls
 
 def Check.runNative (check : Check α) (calls : Array Record) (session : Hash.Session) :
     IO (Except String (α × Array Record)) :=
-  Hash.resolve session fun hashes =>
-    (StateT.run check { calls, hashes }).run.map fun result =>
-      result.map fun (value, state) => (value, state.calls)
+  Hash.resolve session fun hashes => withoutPairs <$> check.recorded { calls, hashes }
+
+def pairSteps (calls : Array Record) (session : Hash.Session) : IO (Array Lean.Json) := do
+  let mut sampled : List (String × String) := []
+  let mut trace := #[]
+  for row in calls do
+    let field := fun name => ((row.json.getObjVal? name).toOption.getD .null).compress
+    let name := fun side => ((row.json.getObjVal? side).bind (·.getObjValAs? String "operation")).toOption.getD ""
+    let operation := name "left" ++ "+" ++ name "right"
+    let known := sampled.filter (·.1 == operation)
+    let sample := row.isPair && field "expected" == "\"accepted\"" && known.length < sampleSize &&
+      !known.contains (operation, row.json.compress)
+    if sample then sampled := (operation, row.json.compress) :: sampled
+    let (_, rows) ← if sample then row.changes (some []) session else pure ([], [])
+    trace := trace.push (rows.headD row.json)
+  return trace
 
 def warp (seconds : Nat) : Check Unit := do
   unless seconds < 2 ^ 64 do throw "block time must fit UInt 64 seconds"
@@ -51,8 +88,6 @@ def warp (seconds : Nat) : Check Unit := do
     if seconds < previous then
       throw s!"block time cannot go backwards from {previous} to {seconds} seconds"
   modify fun state => { state with seconds := some seconds }
-
-def sampleSize := 4
 
 def changedCallsWithNotices (calls : Array Record) (session : Hash.Session) :
     IO (Array Lean.Json × Array String) := do

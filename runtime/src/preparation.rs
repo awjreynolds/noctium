@@ -24,6 +24,7 @@ pub enum PreparationRefusal {
     MissingKey,
     EmptyList,
     CounterUnderflow,
+    WrongCaller,
 }
 
 impl std::fmt::Display for PreparationRefusal {
@@ -33,6 +34,7 @@ impl std::fmt::Display for PreparationRefusal {
             Self::MissingKey => "missing map path key",
             Self::EmptyList => "head of empty List",
             Self::CounterUnderflow => "counter subtraction underflow",
+            Self::WrongCaller => "required contract caller mismatch",
         })
     }
 }
