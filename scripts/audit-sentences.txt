@@ -1,0 +1,57 @@
+README.md	In an AI-native world, people keep control through specification and verification.
+README.md	No independent audit.
+SECURITY.md	No independent audit covers this build.
+SECURITY.md	The project makes no production-readiness or end-to-end verified-contract claim.
+docs/ROADMAP.md	One recorded run also replaced the verifier key of one operation.
+docs/ROADMAP.md	There is no independent audit.
+docs/guide/README.md	Hand over for review
+docs/guide/README.md	Leave `Brief.json` until review.
+docs/guide/README.md	The installed tools cover local checks, optional deployment on a disposable Docker node and a report for review.
+docs/guide/audit.md	A match gives no audit or approval.
+docs/guide/audit.md	Expect `Verification report matches local evidence.` The check repeats compilation and tests with the same installed release.
+docs/guide/audit.md	For release review, repeat the independent model pin and export replay.
+docs/guide/audit.md	Hand over the token for review
+docs/guide/audit.md	Other optional files include `keys/Token.claim.verifier` and `localnet.txt`.
+docs/guide/audit.md	Review Lean code before running any command.
+docs/guide/audit.md	Review every brief field and every source file before marking the files public.
+docs/guide/audit.md	Send the newly created `Review` directory before running a local check, or omit the generated `.lake` link after checking.
+docs/guide/audit.md	The report hashes the verifier and receipt.
+docs/guide/audit.md	Use your own contact and choices for real reviews.
+docs/guide/cheat-sheet.md	| Publish a sum | `disclose(add(base, bonus))` | Review what the total reveals |
+docs/guide/checks.md	Save a copy for review before adding a theorem on page 6.
+docs/guide/first.md	“Unqualified” means the project has yet to certify integration with this target.
+docs/guide/limits.md	Compact offers proof verification and accumulation in experimental Ledger 10 mode.
+docs/guide/limits.md	For one record argument, write each field by name: `call target.pay({amount := a, fee := f, approved := ok})`.
+docs/guide/limits.md	They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review.
+docs/guide/limits.md	Use `receipt.amount` and `receipt.approved` inside the branch where you bind the result.
+docs/guide/localnet.md	Disposable tests always lock the verifier.
+docs/guide/localnet.md	For several operations, look for one verifier per operation in `keys/`.
+docs/guide/localnet.md	Keep the address, heights, transaction IDs and public values from `localnet.txt` with `keys/Token.claim.verifier`.
+docs/guide/localnet.md	Review the replacement rules and recovery steps before approving.
+docs/guide/localnet.md	The pipe carries them on descriptor 3 and leaves the terminal free for your approval.
+docs/guide/localnet.md	The text alone proves no finality to a reviewer.
+docs/guide/owner.md	Expect `Verification report matches local evidence.` Compare the digest independently as described in review.
+docs/guide/owner.md	Give a reviewer a separate copy
+docs/guide/owner.md	Review all three sources first.
+docs/guide/owner.md	Review the named files before sharing.
+docs/guide/owner.md	The pack omits the offline proof run, deployment receipt and verifier keys.
+docs/guide/proof.md	Add `import Noctium.Verification.EntryAcceptTactic`.
+docs/guide/proof.md	Before relying on the proof for release, ask a reviewer to check the exported files.
+docs/guide/proof.md	The reviewer compares the rules and their dependencies with a fingerprint from a separately reviewed build, then checks the exported proof again in a fresh Lean session.
+docs/guide/proof.md	The theorem does not sum the current map or verify a compiled circuit or a ledger transaction.
+docs/trust.md	An independent audit.
+docs/trust.md	The review pack describes an older commit and lists its known gaps.
+site/README.md	`native-counts.json` records the reviewed counts of accepted, open and paused rows.
+site/README.md	`reviewed.json`: the digest of each reviewed page.
+site/home.html	$accepted of 220 count today$qualification No proof covers the whole compiler, and there is no independent audit.
+site/home.html	In an AI-native world, people keep control through specification and verification.
+site/home.html	No audit.
+site/home.html	The guide starts with a small generated project and ends with a folder for a reviewer.
+site/layout.html	NoctiumResearch preview · Local net only · No auditFor agentsllms.txtMIT licenseGitHub $external$rows
+site/pages/cost.md	Peak RSS covers the largest native process across five trials, including fixture setup and verification, excluding compilation.
+site/pages/cost.md	Proof time excludes verification.
+site/pages/cost.md	Proof, prover key (PK), verifier key (VK) and post-call public state use tagged serialization, in bytes.
+site/pages/guarantees.md	$open rows wait for evidence or a review.
+site/pages/guarantees.md	An independent audit.
+site/pages/guarantees.md	No independent audit comes with it, and nothing here approves a contract for real funds.
+site/pages/guarantees.md	The review pack describes an older commit and lists its known gaps.
