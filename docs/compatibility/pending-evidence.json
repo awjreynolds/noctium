@@ -4135,7 +4135,7 @@
       "record": "sdk/node/tests/localnet-replay.mjs",
       "step": "R5",
       "reason": "No completed run of R5 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "ef9dfdda5740207e8ba0e0ce00abc24e108660e805056a471fb08825e71af500"
+      "digest": "dd5f2d0e482c647e5aed8b9fee3131df3545b98eb9e6e7e69282782a464ea1c2"
     },
     {
       "record": "sdk/typescript/test/caller-inspect-processor.mjs",

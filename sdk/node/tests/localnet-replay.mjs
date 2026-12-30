@@ -1817,10 +1817,11 @@ async function runQualification() {
     const refusedAttempt = attemptId();
     const cancelledAttempt = attemptId();
     assert.equal(new Set([deployId, cancelledAttempt, refusedAttempt, callAttempt]).size, 4);
+    let declinedBroadcasts;
     const providerCalls = [];
     const statePath = join(localnetConfig.journalDirectory, 'state.json');
     const targetStatePath = join(targetJournalDirectory, 'state.json');
-    let deployed, callBaseRevision, loss, acknowledgedHead, declinedBroadcasts;
+    let deployed, callBaseRevision, loss, acknowledgedHead;
     let stagedWitnessCancelled = false, stagedWitnessRefused = false, signingRefused = false, callQualified = false;
     transactionHost = openTransactionHost({
       metadata,
