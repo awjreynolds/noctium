@@ -34,7 +34,7 @@ open scoped Noctium
 noctium_circuit priceInputs where
   public seen : UInt 32
   private secret : UInt 32
-  assert eq(secret, seen), "wrong witness"
+  assert secret == seen, "wrong witness"
   output quoted : UInt 32 := seen
 end
 
@@ -45,7 +45,7 @@ noctium_contract Quote where
   end
   entry verify uses priceInputs where
     read price as current
-    assert eq(current, seen), "stale"
+    assert current == seen, "stale"
   end
 end
 """)

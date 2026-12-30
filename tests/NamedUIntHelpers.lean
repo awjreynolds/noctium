@@ -15,52 +15,52 @@ noctium_witness_circuit plainSum where
   public a : Amount
   public b : Amount
   public result : Amount
-  assert eq(add(a, b), result), "sum"
+  assert add(a, b) == result, "sum"
 end
 
 noctium_witness_circuit linkedSum with keepAmount where
   public a : Amount
   public b : Amount
   public result : Amount
-  assert eq(add(a, b), result), "sum"
+  assert add(a, b) == result, "sum"
 end
 
 noctium_witness_circuit plainDifference where
   public a : Amount
   public b : Amount
   public result : Amount
-  assert eq(sub(a, b), result), "difference"
+  assert a - b == result, "difference"
 end
 
 noctium_witness_circuit linkedDifference with keepAmount where
   public a : Amount
   public b : Amount
   public result : Amount
-  assert eq(sub(a, b), result), "difference"
+  assert a - b == result, "difference"
 end
 
 noctium_witness_circuit plainProduct where
   public a : Amount
   public b : Amount
   public result : Amount
-  assert eq(mul(a, b), result), "product"
+  assert mul(a, b) == result, "product"
 end
 
 noctium_witness_circuit linkedProduct with keepAmount where
   public a : Amount
   public b : Amount
   public result : Amount
-  assert eq(mul(a, b), result), "product"
+  assert mul(a, b) == result, "product"
 end
 
 noctium_witness_circuit plainZero where
   public a : Amount
-  assert eq(a, cast(Amount, 0)), "zero"
+  assert a == cast(Amount, 0), "zero"
 end
 
 noctium_witness_circuit linkedZero with keepAmount where
   public a : Amount
-  assert eq(a, cast(Amount, 0)), "zero"
+  assert a == cast(Amount, 0), "zero"
 end
 
 noctium_witness_circuit plainOrder where
@@ -75,50 +75,50 @@ end
 
 noctium_witness_circuit plainBranch where
   public a : Amount
-  if eq(a, cast(Amount, 0)) then
+  if a == cast(Amount, 0) then
     assert false, "zero"
   end
 end
 
 noctium_witness_circuit linkedBranch with keepAmount where
   public a : Amount
-  if eq(a, cast(Amount, 0)) then
+  if a == cast(Amount, 0) then
     assert false, "zero"
   end
 end
 
 noctium_witness_circuit plainArm where
   public a : Amount
-  assert eq(ite(true, let x := cast(Amount, 1) in x, a), a), "one"
+  assert ite(true, let x := cast(Amount, 1) in x, a) == a, "one"
 end
 
 noctium_witness_circuit linkedArm with keepAmount where
   public a : Amount
-  assert eq(ite(true, let x := cast(Amount, 1) in x, a), a), "one"
+  assert ite(true, let x := cast(Amount, 1) in x, a) == a, "one"
 end
 
 noctium_witness_circuit plainNarrow where
   public wide : UInt 16
   public a : Amount
-  assert eq(a, cast(Amount, wide)), "narrow"
+  assert a == cast(Amount, wide), "narrow"
 end
 
 noctium_witness_circuit linkedNarrow with keepAmount where
   public wide : UInt 16
   public a : Amount
-  assert eq(a, keepAmount(cast(Amount, wide))), "narrow"
+  assert a == keepAmount(cast(Amount, wide)), "narrow"
 end
 
 noctium_witness_circuit plainRange where
   public wide : UInt 16
   public observed : UInt 16
-  assert eq(cast(UInt 16, cast(Amount, wide)), observed), "range"
+  assert cast(UInt 16, cast(Amount, wide)) == observed, "range"
 end
 
 noctium_witness_circuit linkedRange with keepAmount where
   public wide : UInt 16
   public observed : UInt 16
-  assert eq(cast(UInt 16, keepAmount(cast(Amount, wide))), observed), "range"
+  assert cast(UInt 16, keepAmount(cast(Amount, wide))) == observed, "range"
 end
 
 noctium_witness_circuit linkedReturn with keepAmount where
@@ -140,7 +140,7 @@ end
 noctium_witness_circuit linkedMix with keepAmount where
   public a : Amount
   public p : Price
-  assert eq(a, p), "mixed"
+  assert a == p, "mixed"
 end
 
 private def ctx : EvalContext :=

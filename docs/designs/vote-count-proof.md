@@ -11,11 +11,11 @@ The compiler does not accept this proposed entry body today.
 ```lean
 entry finalize uses tallyInputs where
   read closed as isClosed
-  assert eq(isClosed, true), "poll still open"
+  assert isClosed == true, "poll still open"
   read electionDomain as expectedDomain
   read closedRoot as expectedRoot
-  assert eq(expectedDomain, domain), "wrong election"
-  assert eq(expectedRoot, root), "wrong ballot set"
+  assert expectedDomain == domain, "wrong election"
+  assert expectedRoot == root, "wrong ballot set"
   assert missing(results[domain]), "already counted"
   verifyProofs Count [
     countProof(domain := domain, root := root, tally := tally)

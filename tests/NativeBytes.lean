@@ -16,8 +16,8 @@ noctium_circuit byteValues where
   let joined : Bytes 64 := concatBytes(concatBytes(other31, bytes(0, "")), wide33)
   let part : Bytes 32 := sliceBytes(payload, 31, 63)
   let literal : Bytes 4 := bytes(4, "ABCD")
-  assert eq(concatBytes(sliceBytes(payload, 0, 31), sliceBytes(payload, 31, 64)), payload), "check failed: eq(concatBytes(sliceBytes(payload, 0, 31), sliceBytes(payload, 31, 64)), payload)"
-  assert eq(reverseBytes(empty0), empty0), "check failed: eq(reverseBytes(empty0), empty0)"
+  assert concatBytes(sliceBytes(payload, 0, 31), sliceBytes(payload, 31, 64)) == payload, "check failed: concatBytes(sliceBytes(payload, 0, 31), sliceBytes(payload, 31, 64)) == payload"
+  assert reverseBytes(empty0) == empty0, "check failed: reverseBytes(empty0) == empty0"
   output payload31 : UInt 8 := disclose(byteAt(payload, 31))
   output payload32 : UInt 8 := disclose(byteAt(payload, 32))
   output payload62 : UInt 8 := disclose(byteAt(payload, 62))

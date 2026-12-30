@@ -9,7 +9,7 @@ noctium_circuit unsignedSum where
   private left : UInt 8
   private right : UInt 8
   let sum : UIntRange 511 := add(left, right)
-  assert eq(sum, expected), "sum does not match expected"
+  assert sum == expected, "sum does not match expected"
   output result : UIntRange 511 := disclose(sum)
 end
 
@@ -22,7 +22,7 @@ end
 noctium_circuit unsignedDifference where
   private left : UInt 8
   private right : UInt 8
-  output result : UInt 8 := disclose(sub(left, right))
+  output result : UInt 8 := disclose(left - right)
 end
 
 noctium_circuit unsignedOrdinaryBoundaries where
@@ -68,7 +68,7 @@ end
 noctium_circuit unusedUnderflow where
   private left : UInt 8
   private right : UInt 8
-  let ignored : UInt 8 := sub(left, right)
+  let ignored : UInt 8 := left - right
   output value : UInt 8 := disclose(left)
 end
 
@@ -81,28 +81,28 @@ end
 noctium_circuit unusedBooleanUnderflow where
   private left : UInt 8
   private right : UInt 8
-  let ignored : Bool := eq(sub(left, right), uint(0))
+  let ignored : Bool := left - right == uint(0)
   output value : UInt 8 := disclose(left)
 end
 
 noctium_circuit unusedNativeUnderflow where
   private left : UInt 8
   private right : UInt 8
-  let ignored : Native := add(sub(left, right), 0)
+  let ignored : Native := add(left - right, 0)
   output value : UInt 8 := disclose(left)
 end
 
 noctium_circuit unusedHashUnderflow where
   private left : UInt 8
   private right : UInt 8
-  let ignored : Native := poseidon2(1, sub(left, right), 0)
+  let ignored : Native := poseidon2(1, left - right, 0)
   output value : UInt 8 := disclose(left)
 end
 
 noctium_circuit unusedSelectionUnderflow where
   private left : UInt 8
   private right : UInt 8
-  let ignored : Bool := select(false, eq(sub(left, right), uint(0)), false)
+  let ignored : Bool := select(false, left - right == uint(0), false)
   output value : UInt 8 := disclose(left)
 end
 
@@ -125,7 +125,7 @@ noctium_contract UnsignedLedger where
   cell total : UIntRange 511
   entry apply uses unsignedSum where
     read total as old
-    assert eq(old, 0), "old must be 0"
+    assert old == 0, "old must be 0"
     write total := result
   end
 end

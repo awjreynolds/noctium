@@ -23,7 +23,7 @@ noctium_contract GuardedNestedRecordSetMember where
 
   entry seed uses nestedRecordSetSeedInputs where
     member buckets[owner] as initialized
-    when eq(initialized, false) reset buckets[owner]
+    when initialized == false reset buckets[owner]
     insert buckets[owner][fields(active, amount)]
   end
 

@@ -15,7 +15,7 @@ noctium_circuit secretInputs where
   public confirm : Bool
   private ticket : Native
   output doubled : UInt 32 := disclose(cast(UInt 32, add(cast(UInt 8, 4), cast(UInt 8, 3))))
-  assert eq(ticket, 73), "invalid ticket"
+  assert ticket == 73, "invalid ticket"
 end
 
 noctium_contract Store where
@@ -29,19 +29,19 @@ noctium_contract Store where
   entry spend uses moveInputs where
     read left as before
     assert amount <= before, "too much"
-    write left := cast(UInt 32, sub(before, amount))
+    write left := cast(UInt 32, before - amount)
   end
   entry spendUnchecked uses moveInputs where
     read left as before
-    when amount <= before write left := cast(UInt 32, sub(before, amount))
+    when amount <= before write left := cast(UInt 32, before - amount)
   end
   entry spendTwice uses moveInputs where
     read left as before
     assert amount <= before, "too much"
-    write left := cast(UInt 32, sub(before, amount))
+    write left := cast(UInt 32, before - amount)
     read left as middle
     assert amount <= middle, "too much"
-    write left := cast(UInt 32, sub(middle, amount))
+    write left := cast(UInt 32, middle - amount)
   end
   entry spendUnpaid uses moveInputs where
     read left as before

@@ -20,7 +20,7 @@ noctium_contract Issue66OutputState where
   entry apply uses issue66OutputCircuit where
     write «counter» := selected
     read «counter» as observed
-    assert eq(observed, selected), "observed does not match selected"
+    assert observed == selected, "observed does not match selected"
   end
 end
 

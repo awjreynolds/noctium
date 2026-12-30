@@ -31,7 +31,7 @@ noctium_contract Notes where
   entry send uses noteInputs
       arguments [sender, tag, memo, hidden, memo_call_chunk_0, empty, only, memo_call_chunk_3,
         amount, urgent, point, pair] where
-    assert eq(persistentHash32(secret), sender), "wrong sender"
+    assert persistentHash32(secret) == sender, "wrong sender"
     insert memos[disclose(sender)] := disclose(memo)
     write lastTag := disclose(tag)
     write copies := disclose(memo_call_chunk_3)

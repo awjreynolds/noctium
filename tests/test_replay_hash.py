@@ -14,8 +14,8 @@ noctium_circuit hashCheck where
   public expected : Native
   private left : Native
   private right : Native
-  assert eq(poseidon2(7, left, right), expected), "domain or input mismatch"
-  assert eq(transientHashNativeVector([7, left, right]), expected), "vector mismatch"
+  assert poseidon2(7, left, right) == expected, "domain or input mismatch"
+  assert transientHashNativeVector([7, left, right]) == expected, "vector mismatch"
 end
 noctium_contract Digest where
   entry verify uses hashCheck where

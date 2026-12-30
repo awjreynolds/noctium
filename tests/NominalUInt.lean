@@ -161,7 +161,7 @@ noctium_contract NominalAmountMaps where
   end
   entry setNested uses nominalMapValues where
     member nestedBalances[disclose(key)] as pathPresent
-    when eq(pathPresent, false) insertDefault nestedBalances[disclose(key)]
+    when pathPresent == false insertDefault nestedBalances[disclose(key)]
     insert nestedBalances[disclose(key)][disclose(nestedKey)] := disclose(amount)
     read nestedBalances[disclose(key)][disclose(nestedKey)] as current
     return value : Amount := current
@@ -191,13 +191,13 @@ noctium_contract NominalAmountSets where
     insert amounts[disclose(amount)]
     member amounts[disclose(amount)] as rootPresent
     member amountSets[disclose(key)] as ownerPresent
-    when eq(ownerPresent, false) insertDefault amountSets[disclose(key)]
+    when ownerPresent == false insertDefault amountSets[disclose(key)]
     insert amountSets[disclose(key)][disclose(amount)]
     member amountSets[disclose(key)][disclose(amount)] as nestedPresent
     member deepAmountSets[disclose(key)] as deepParentPresent
-    when eq(deepParentPresent, false) insertDefault deepAmountSets[disclose(key)]
+    when deepParentPresent == false insertDefault deepAmountSets[disclose(key)]
     member deepAmountSets[disclose(key)][disclose(nestedKey)] as deepOwnerPresent
-    when eq(deepOwnerPresent, false)
+    when deepOwnerPresent == false
       insertDefault deepAmountSets[disclose(key)][disclose(nestedKey)]
     insert deepAmountSets[disclose(key)][disclose(nestedKey)][disclose(amount)]
     member deepAmountSets[disclose(key)][disclose(nestedKey)][disclose(amount)]
@@ -891,7 +891,7 @@ end
 noctium_circuit rejectsLowLevelAliasAssertion where
   private amount : Amount
   private count : Count
-  assert eq(amount, count), "amount does not match count"
+  assert amount == count, "amount does not match count"
 end
 
 /-- error: nominal UInt values require an explicit cast and must match the target type -/
@@ -1119,7 +1119,7 @@ end
 noctium_contract rejectsNominalRequireAliasMismatch where
   cell scratch : UInt 8
   entry check uses nominalConditionValues where
-    assert eq(amount, count), "amount does not match count"
+    assert amount == count, "amount does not match count"
   end
 end
 
@@ -1128,7 +1128,7 @@ end
 noctium_contract rejectsNominalBranchAliasMismatch where
   cell scratch : UInt 8
   entry check uses nominalConditionValues where
-    if eq(amount, count) then {
+    if amount == count then {
     } else {
     }
   end
@@ -1139,7 +1139,7 @@ end
 noctium_contract rejectsNominalEffectGuardAliasMismatch where
   cell scratch : UInt 8
   entry check uses nominalConditionValues where
-    when eq(amount, count) write scratch := 1
+    when amount == count write scratch := 1
   end
 end
 

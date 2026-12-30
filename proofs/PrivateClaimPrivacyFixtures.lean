@@ -52,7 +52,7 @@ private def queryEntry : Entrypoint := {
   effects := [.requireAbsent "spent" .native (.ref "secret")]}
 
 theorem query_leak_rejected : rejects
-      "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public map query path 'spent'; the key becomes public. Use a public account key like balances[to]. For a debit, assert eq(persistentHash32(secret), sender) and use balances[sender]."
+      "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public map query path 'spent'; the key becomes public. Use a public account key like balances[to]. For a debit, assert persistentHash32(secret) == sender and use balances[sender]."
       (Disclosure.entrypoint queryEntry) = Bool.true := by decide +kernel
 
 private def privateControl : Disclosure.Origins := [{name := "flag", kind := .parameter, span := {}}]

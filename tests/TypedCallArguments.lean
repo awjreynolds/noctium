@@ -21,10 +21,10 @@ noctium_circuit typedCallInput where
   private scalar : JubjubScalar
   private field : Secp256k1Base
   private empty : Bytes 0
-  assert eq(aux, 7), "aux must be 7"
-  assert eq(jubjubX(point), 0), "check failed: eq(jubjubX(point), 0)"
-  assert eq(jubjubScalarToNative(scalar), 1), "check failed: eq(jubjubScalarToNative(scalar), 1)"
-  assert eq(field, secp256k1Base(9)), "check failed: eq(field, secp256k1Base(9))"
+  assert aux == 7, "aux must be 7"
+  assert jubjubX(point) == 0, "check failed: jubjubX(point) == 0"
+  assert jubjubScalarToNative(scalar) == 1, "check failed: jubjubScalarToNative(scalar) == 1"
+  assert field == secp256k1Base(9), "check failed: field == secp256k1Base(9)"
 end
 
 noctium_contract TypedCallArguments where
@@ -75,7 +75,7 @@ noctium_contract TypedCaller where
   end
   entry rotateRoute uses rotateRouteInput where
     read adminCommitment as admin
-    assert eq(transientHashNativeVector([authority]), admin), "check failed: eq(transientHashNativeVector([authority]), admin)"
+    assert transientHashNativeVector([authority]) == admin, "check failed: transientHashNativeVector([authority]) == admin"
     write route := newTarget
   end
 end
@@ -97,7 +97,7 @@ noctium_circuit wrongCallArity where
 end
 
 /-- error: Noctium expression type mismatch. Expected Bool, found UInt 1.
-help: Use a Bool condition, for example eq(value, 0) for a number. -/
+help: Use a Bool condition, for example value == 0 for a number. -/
 #guard_msgs in
 noctium_circuit wrongCallType where
   output commitment : Native := callCommitment(TypedCallArguments, "store", 1,
@@ -145,8 +145,8 @@ noctium_witness_circuit hostedCallInput where
   private emptyPayload : Bytes 0
   private salt : Native
   let approved := witness approvePayload(payload, amount)
-  assert eq(approved, eq(byteAt(payload, 32), amount)), "check failed: eq(approved, eq(byteAt(payload, 32), amount))"
-  assert eq(salt, 7), "salt must be 7"
+  assert approved == (byteAt(payload, 32) == amount), "check failed: approved == (byteAt(payload, 32) == amount)"
+  assert salt == 7, "salt must be 7"
   output result : Bool := disclose(approved)
 end
 

@@ -20,7 +20,7 @@ noctium_witness_circuit transcode using statusWire where
   public wire : Bytes 4
   let decoded := deserialize(Payload statusWire, wire)
   output encoded : Bytes 4 := disclose(serialize(enumMember(statusWire, Done), 4))
-  output isDone : Bool := disclose(eq(decoded, enumMember(statusWire, Done)))
+  output isDone : Bool := disclose(decoded == enumMember(statusWire, Done))
 end
 
 #guard (Noctium.Witness.compile transcode.__program
@@ -80,7 +80,7 @@ private def otherStatusWire : Wire.Codec := {
 noctium_witness_circuit comparesTheSameEnumOfTwoModules using statusWire, otherStatusWire where
   public wire : Bytes 4
   let decoded := deserialize(Payload statusWire, wire)
-  output isDone : Bool := eq(decoded, enumMember(otherStatusWire, Done))
+  output isDone : Bool := decoded == enumMember(otherStatusWire, Done)
 end
 
 #guard ([(0, 0), (1, 1)] : List (Nat × Nat)).all fun (index, isDone) =>
@@ -112,7 +112,7 @@ private def longerStatusWire : Wire.Codec := {
 noctium_witness_circuit rejectsAnotherName using statusWire, renamedStatusWire where
   public wire : Bytes 4
   let decoded := deserialize(Payload statusWire, wire)
-  output mismatch : Bool := eq(decoded, enumMember(renamedStatusWire, Done))
+  output mismatch : Bool := decoded == enumMember(renamedStatusWire, Done)
 end
 
 /-- error: eq enum operands must have the same nominal type -/
@@ -120,7 +120,7 @@ end
 noctium_witness_circuit rejectsAnotherMember using statusWire, longerStatusWire where
   public wire : Bytes 4
   let decoded := deserialize(Payload statusWire, wire)
-  output mismatch : Bool := eq(decoded, enumMember(longerStatusWire, Done))
+  output mismatch : Bool := decoded == enumMember(longerStatusWire, Done)
 end
 
 /-- undisclosed private parameter 'wire' -/

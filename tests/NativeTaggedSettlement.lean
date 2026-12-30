@@ -47,8 +47,8 @@ noctium_contract NativeTaggedSettlement where
       bytes32("midnight:derive_token"), domain, own]), true) as priorUnshielded
     tokenBalance(persistentHashVector32([
       bytes32("midnight:derive_token"), domain, own]), false) as priorShielded
-    assert eq(priorUnshielded, 0), "priorUnshielded must be 0"
-    assert eq(priorShielded, 0), "priorShielded must be 0"
+    assert priorUnshielded == 0, "priorUnshielded must be 0"
+    assert priorShielded == 0, "priorShielded must be 0"
   end
 end
 

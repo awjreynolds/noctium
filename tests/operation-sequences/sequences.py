@@ -112,9 +112,9 @@ MINT_ENTRY = EDITS["MINT_ENTRY"]
 
 def drop_single_use_checks(text):
     for line in (
-        '    assert eq(spent, false), "claim already spent"\n',
-        '    assert eq(eq(funded, 0), false), "escrow has no funds"\n',
-        '    assert eq(previousCredit, 0), "beneficiary already credited"\n',
+        '    assert spent == false, "claim already spent"\n',
+        '    assert funded != 0, "escrow has no funds"\n',
+        '    assert previousCredit == 0, "beneficiary already credited"\n',
     ):
         text = replace(line, "")(text)
     return text
@@ -140,7 +140,7 @@ OPERATIONS = {
             "allow-second-claim": (IMPLEMENTATION, policy_edit("claim", "allow-second-claim")),
             "impossible": (
                 IMPLEMENTATION,
-                replace("eq(storedCampaign, campaign)", "eq(storedCampaign, add(campaign, 1))"),
+                replace("storedCampaign == campaign", "storedCampaign == add(campaign, 1)"),
             ),
         },
     },
@@ -158,7 +158,7 @@ OPERATIONS = {
             ),
             "impossible": (
                 IMPLEMENTATION,
-                replace("eq(isInitialized, true)", "eq(isInitialized, false)", *MINT_ENTRY),
+                replace("isInitialized == true", "isInitialized == false", *MINT_ENTRY),
             ),
         },
     },
@@ -171,7 +171,7 @@ OPERATIONS = {
         "edits": {
             "rename-ledger-local": (EQUIVALENT, EDITS["rename"]("previousCredit", "priorCredit")),
             "drop-single-use-checks": (IMPLEMENTATION, drop_single_use_checks),
-            "impossible": (IMPLEMENTATION, replace("eq(spent, false)", "eq(spent, true)")),
+            "impossible": (IMPLEMENTATION, replace("spent == false", "spent == true")),
         },
     },
 }

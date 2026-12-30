@@ -25,7 +25,7 @@ noctium_contract Token where
   /-- Anyone may lower the reserve by an amount up to what is left. -/
   entry claim uses request where
     read reserve as left
-    write reserve := sub(left, amount)
+    write reserve := left - amount
   end
 end
 ```
@@ -38,7 +38,7 @@ Expect one circuit and one contract. The target names the selected ledger and pr
 
 A cell stores one public value. The constructor sets the starting reserve once at deployment. The entry is the operation a caller requests. `uses` brings in the circuit inputs. `read` names a snapshot. `:=` supplies a value. Each `end` closes one `where` block.
 
-For a claim of 7, `sub(100, 7)` leaves 93. Unsigned subtraction refuses a negative result. So far nobody gets the 7.
+For a claim of 7, `100 - 7` leaves 93. Unsigned subtraction refuses a negative result. So far nobody gets the 7.
 
 ## Document a contract
 

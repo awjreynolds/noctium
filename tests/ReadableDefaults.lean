@@ -30,34 +30,34 @@ end
 
 noctium_witness_circuit curveDefaults where
   let jubjubScalarValue : JubjubScalar := default(JubjubScalar)
-  assert eq(jubjubScalarToNative(jubjubScalarValue),
-    jubjubScalarToNative(reduceToJubjubScalar(0))), "check failed: eq(jubjubScalarToNative(jubjubScalarValue), jubjubScalarToNative(reduceToJubjubScalar(0)))"
+  assert jubjubScalarToNative(jubjubScalarValue) ==
+    jubjubScalarToNative(reduceToJubjubScalar(0)), "check failed: jubjubScalarToNative(jubjubScalarValue) == jubjubScalarToNative(reduceToJubjubScalar(0))"
   let jubjubPointValue : JubjubPoint := default(JubjubPoint)
   let jubjubIdentity := jubjubFromCoordinates(0, 1)
   assert boolAnd(
-    eq(jubjubX(jubjubPointValue), jubjubX(jubjubIdentity)),
-    eq(jubjubY(jubjubPointValue), jubjubY(jubjubIdentity))), "check failed: boolAnd( eq(jubjubX(jubjubPointValue), jubjubX(jubjubIdentity)), eq(jubjubY(jubjubPointValue), jubjubY(jubjubIdentity)))"
+    jubjubX(jubjubPointValue) == jubjubX(jubjubIdentity),
+    jubjubY(jubjubPointValue) == jubjubY(jubjubIdentity)), "check failed: boolAnd( jubjubX(jubjubPointValue) == jubjubX(jubjubIdentity), jubjubY(jubjubPointValue) == jubjubY(jubjubIdentity))"
 
   let secp256k1BaseValue : Secp256k1Base := default(Secp256k1Base)
-  assert eq(secp256k1BaseValue, secp256k1Base(0)), "check failed: eq(secp256k1BaseValue, secp256k1Base(0))"
+  assert secp256k1BaseValue == secp256k1Base(0), "check failed: secp256k1BaseValue == secp256k1Base(0)"
   let secp256k1ScalarValue : Secp256k1Scalar := default(Secp256k1Scalar)
-  assert eq(secp256k1ScalarValue, secp256k1Scalar(0)), "check failed: eq(secp256k1ScalarValue, secp256k1Scalar(0))"
+  assert secp256k1ScalarValue == secp256k1Scalar(0), "check failed: secp256k1ScalarValue == secp256k1Scalar(0)"
   let secp256k1PointValue : Secp256k1Point := default(Secp256k1Point)
-  assert eq(secp256k1PointValue, secp256k1Identity()), "check failed: eq(secp256k1PointValue, secp256k1Identity())"
+  assert secp256k1PointValue == secp256k1Identity(), "check failed: secp256k1PointValue == secp256k1Identity()"
 
   let secp256r1BaseValue : Secp256r1Base := default(Secp256r1Base)
-  assert eq(secp256r1BaseValue, secp256r1Base(0)), "check failed: eq(secp256r1BaseValue, secp256r1Base(0))"
+  assert secp256r1BaseValue == secp256r1Base(0), "check failed: secp256r1BaseValue == secp256r1Base(0)"
   let secp256r1ScalarValue : Secp256r1Scalar := default(Secp256r1Scalar)
-  assert eq(secp256r1ScalarValue, secp256r1Scalar(0)), "check failed: eq(secp256r1ScalarValue, secp256r1Scalar(0))"
+  assert secp256r1ScalarValue == secp256r1Scalar(0), "check failed: secp256r1ScalarValue == secp256r1Scalar(0)"
   let secp256r1PointValue : Secp256r1Point := default(Secp256r1Point)
-  assert eq(secp256r1PointValue, secp256r1Identity()), "check failed: eq(secp256r1PointValue, secp256r1Identity())"
+  assert secp256r1PointValue == secp256r1Identity(), "check failed: secp256r1PointValue == secp256r1Identity()"
 
   let curve25519BaseValue : Curve25519Base := default(Curve25519Base)
-  assert eq(curve25519BaseValue, curve25519Base(0)), "check failed: eq(curve25519BaseValue, curve25519Base(0))"
+  assert curve25519BaseValue == curve25519Base(0), "check failed: curve25519BaseValue == curve25519Base(0)"
   let curve25519ScalarValue : Curve25519Scalar := default(Curve25519Scalar)
-  assert eq(curve25519ScalarValue, curve25519Scalar(0)), "check failed: eq(curve25519ScalarValue, curve25519Scalar(0))"
+  assert curve25519ScalarValue == curve25519Scalar(0), "check failed: curve25519ScalarValue == curve25519Scalar(0)"
   let curve25519PointValue : Curve25519Point := default(Curve25519Point)
-  assert eq(curve25519PointValue, curve25519Identity()), "check failed: eq(curve25519PointValue, curve25519Identity())"
+  assert curve25519PointValue == curve25519Identity(), "check failed: curve25519PointValue == curve25519Identity()"
 
   output verified : Bool := disclose(true)
 end

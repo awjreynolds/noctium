@@ -16,7 +16,7 @@ noctium_contract Issue68MapReads where
     read balances[account] as previous
     insert balances[account] := add(previous, 1)
     read balances[account] as updated
-    assert eq(updated, 8), "updated must be 8"
+    assert updated == 8, "updated must be 8"
   end
 end
 

@@ -14,7 +14,7 @@ Compare the first version of the [same faucet](first.md). Both start at 100 and 
 | | `  end` |
 | `function claim(uint16 amount) external {` | `  entry claim uses request where` |
 | `uint16 left = reserve;` | `    read reserve as left` |
-| `reserve = left - amount;` | `    write reserve := sub(left, amount)` |
+| `reserve = left - amount;` | `    write reserve := left - amount` |
 | `}` | `  end` |
 | `}` | `end` |
 

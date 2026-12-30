@@ -5,8 +5,8 @@ open scoped Noctium
 noctium_circuit sameJubjubPoint where
   private leftPoint : JubjubPoint
   private rightPoint : JubjubPoint
-  output same : Bool := disclose(eq(leftPoint, rightPoint))
-  output isDefault : Bool := disclose(eq(leftPoint, default(JubjubPoint)))
+  output same : Bool := disclose(leftPoint == rightPoint)
+  output isDefault : Bool := disclose(leftPoint == default(JubjubPoint))
   output origin : JubjubPoint := default(JubjubPoint)
 end
 

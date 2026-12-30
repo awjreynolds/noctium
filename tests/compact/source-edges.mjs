@@ -20,19 +20,19 @@ function expr(name, c, n, t, o) {
   pair(name, 'return ' + c + ';', 'return observed : ' + types(t ?? u) + ' := ' + n, t, o);
 }
 for (const [name, c, n] of [
-  ['unused', 'const z = x - 1;', 'let z := sub(x, 1)'],
-  ['guarded', 'if (x == 0) { const z = x - 1; }', 'if eq(x, 0) then { let z := sub(x, 1) } else { }'],
-  ['condition', 'const z = x - 1 == 0;', 'let z := eq(sub(x, 1), 0)'],
-  ['inactive', 'if (x != 0) { const z = x - 1; }', 'if boolNot(eq(x, 0)) then { let z := sub(x, 1) } else { }'],
+  ['unused', 'const z = x - 1;', 'let z := x - 1'],
+  ['guarded', 'if (x == 0) { const z = x - 1; }', 'if x == 0 then { let z := x - 1 } else { }'],
+  ['condition', 'const z = x - 1 == 0;', 'let z := x - 1 == 0'],
+  ['inactive', 'if (x != 0) { const z = x - 1; }', 'if boolNot(x == 0) then { let z := x - 1 } else { }'],
   [
     'shadow',
     'if (x == 0) { const x = 7; assert(x == 7, "inner"); }',
-    'if eq(x, 0) then { let x := uint(7) assert eq(x, 7), "inner" } else { }',
+    'if x == 0 then { let x := uint(7) assert x == 7, "inner" } else { }',
   ],
   [
     'sibling',
     'if (x == 0) { const y = x; assert(y == 0, "zero"); } else { const y = x; assert(y != 0, "other"); }',
-    'if eq(x, 0) then { let y := x assert eq(y, 0), "zero" } else { let y := x assert boolNot(eq(y, 0)), "other" }',
+    'if x == 0 then { let y := x assert y == 0, "zero" } else { let y := x assert boolNot(y == 0), "other" }',
   ],
 ])
   pair(name, c + ' return x;', n + ' return observed : UInt 8 := x');
@@ -43,7 +43,7 @@ for (const [a, z] of [
   pair(
     'order' + a,
     'assert(x == ' + a + ', "first"); assert(x == ' + z + ', "second"); return x;',
-    'assert eq(x, ' + a + '), "first" assert eq(x, ' + z + '), "second" return observed : UInt 8 := x',
+    'assert x == ' + a + ', "first" assert x == ' + z + ', "second" return observed : UInt 8 := x',
   );
 for (const [op, fn] of [
   ['&&', 'andThen'],
@@ -54,7 +54,7 @@ for (const [op, fn] of [
     ['right', 1, 0],
   ]) {
     const c = ['(x - 1 == 0)', '(x == 0)'];
-    const n = ['eq(sub(x, 1), 0)', 'eq(x, 0)'];
+    const n = ['x - 1 == 0', 'x == 0'];
     expr(fn + side, c[l] + ' ' + op + ' ' + c[r], fn + '(' + n[l] + ', ' + n[r] + ')', b);
   }
 }
@@ -69,7 +69,7 @@ for (const w of [0, 1, 2])
   pair(
     'loop' + w,
     'for (const i of 3..' + (3 + w) + ') { assert(x != i, "body"); } return x;',
-    'for i in 3 ..< ' + (3 + w) + ' do assert boolNot(eq(cast(Native, x), i)), "body" end return observed : UInt 8 := x',
+    'for i in 3 ..< ' + (3 + w) + ' do assert boolNot(cast(Native, x) == i), "body" end return observed : UInt 8 := x',
     u,
     { args: [2, 3, 4, 5] },
   );
@@ -113,7 +113,7 @@ for (const [name, c, n] of [
   );
 const cell = { state: 'export ledger saved: Uint<8>;', fields: 'cell saved : UInt 8' };
 for (const [name, c, n] of [
-  ['ctorSub', 'disclose(x) - 1', 'sub(x, 1)'],
+  ['ctorSub', 'disclose(x) - 1', 'x - 1'],
   ['ctorCast', '(disclose(x) as Uint<3>) as Uint<8>', 'cast(UInt 8, cast(UInt 3, x))'],
 ])
   pair(name, 'return saved;', 'read saved as seen return observed : UInt 8 := seen', u, {
@@ -126,9 +126,9 @@ for (const value of [0, 1])
   pair(
     'release' + value,
     'if (disclose(x == ' + value + ')) { saved = disclose(x); } return saved;',
-    'if disclose(eq(x, ' +
+    'if disclose(x == ' +
       value +
-      ')) then { write saved := disclose(x) } else { } read saved as seen return observed : UInt 8 := seen',
+      ') then { write saved := disclose(x) } else { } read saved as seen return observed : UInt 8 := seen',
     u,
     { ...cell, private: true },
   );
@@ -138,14 +138,14 @@ for (const v of [0, 1])
   });
 for (const i of [0, 1]) {
   const c = ['assert(x - 1 == 0, "sub");', 'assert((x as Uint<1>) == 1, "cast");'];
-  const n = ['assert eq(sub(x, 1), 0), "sub"', 'assert eq(cast(UInt 1, x), 1), "cast"'];
+  const n = ['assert x - 1 == 0, "sub"', 'assert cast(UInt 1, x) == 1, "cast"'];
   pair(
     'mixed' + i,
     c[i] + ' ' + c[1 - i] + ' return x;',
     n[i] + ' ' + n[1 - i] + ' return observed : UInt 8 := x',
   );
 }
-expr('skipAnd', '(x != 0) && (x - 1 == 0)', 'andThen(boolNot(eq(x, 0)), eq(sub(x, 1), 0))', b);
+expr('skipAnd', '(x != 0) && (x - 1 == 0)', 'andThen(boolNot(x == 0), x - 1 == 0)', b);
 
 const refusals = new Map([
   ['failed assert: result of subtraction would be negative', 'unsigned subtraction underflow'],

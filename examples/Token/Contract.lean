@@ -16,6 +16,6 @@ noctium_contract Token where
     assert known, "unknown account"
     when known read balances[account] as available
     assert amount <= available, "insufficient balance"
-    when amount <= available insert balances[account] := cast(UInt 32, sub(available, amount))
+    when amount <= available insert balances[account] := cast(UInt 32, available - amount)
   end
 end

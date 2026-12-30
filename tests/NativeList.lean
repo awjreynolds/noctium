@@ -23,12 +23,12 @@ noctium_contract NativeList where
   }
   entry append uses memoInput where
     member memos[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert memos[disclose(owner)] := emptyMap
     } else {
     }
     member memos[disclose(owner)][disclose(spender)] as memoPresent
-    if eq(memoPresent, false) then {
+    if memoPresent == false then {
       reset memos[disclose(owner)][disclose(spender)]
     } else {
     }
@@ -38,10 +38,10 @@ noctium_contract NativeList where
     head inbox as inboxHead
     length memos[disclose(owner)][disclose(spender)] as memoLength
     head memos[disclose(owner)][disclose(spender)] as memoHead
-    assert eq(inboxHead_x, x), "inboxHead_x does not match x"
-    assert eq(inboxHead_y, y), "inboxHead_y does not match y"
-    assert eq(memoHead_x, x), "memoHead_x does not match x"
-    assert eq(memoHead_y, y), "memoHead_y does not match y"
+    assert inboxHead_x == x, "inboxHead_x does not match x"
+    assert inboxHead_y == y, "inboxHead_y does not match y"
+    assert memoHead_x == x, "memoHead_x does not match x"
+    assert memoHead_y == y, "memoHead_y does not match y"
   end
   entry pop uses memoInput where
     popFront inbox
@@ -52,8 +52,8 @@ noctium_contract NativeList where
     reset memos[disclose(owner)][disclose(spender)]
     length inbox as inboxLengthAfterClear
     length memos[disclose(owner)][disclose(spender)] as memoLengthAfterClear
-    assert eq(inboxLengthAfterClear, uint(0)), "check failed: eq(inboxLengthAfterClear, uint(0))"
-    assert eq(memoLengthAfterClear, uint(0)), "check failed: eq(memoLengthAfterClear, uint(0))"
+    assert inboxLengthAfterClear == uint(0), "check failed: inboxLengthAfterClear == uint(0)"
+    assert memoLengthAfterClear == uint(0), "check failed: memoLengthAfterClear == uint(0)"
   end
   entry guarded uses memoInput where
     when enabled pushFront inbox := fields(disclose(x), disclose(y))

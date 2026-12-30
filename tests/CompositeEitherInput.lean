@@ -205,11 +205,11 @@ end CompositeEitherInput
 noctium_contract CompositeEitherInput where
   cell seen : Bool
   entry echo uses CompositeEitherInput.echo where
-    write seen := disclose(eq(result.is_left, 1))
+    write seen := disclose(result.is_left == 1)
     return echoed
   end
   entry echoNested uses CompositeEitherInput.echoNested where
-    write seen := disclose(eq(result.is_left, 1))
+    write seen := disclose(result.is_left == 1)
     return echoed
   end
 end

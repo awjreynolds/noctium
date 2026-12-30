@@ -8,8 +8,8 @@ noctium_circuit plainInputs where
   private outer : Bool
   private inner : Bool
   private amount : UInt 8
-  output both : Bool := disclose(andThen(outer, orElse(inner, eq(sub(amount, 1), 3))))
-  output chosen : UInt 8 := disclose(ite(inner, ite(outer, 1, sub(amount, 1)), 7))
+  output both : Bool := disclose(andThen(outer, orElse(inner, amount - 1 == 3)))
+  output chosen : UInt 8 := disclose(ite(inner, ite(outer, 1, amount - 1), 7))
 end
 
 noctium_contract Plain where
@@ -29,10 +29,10 @@ noctium_circuit plainInputs where
   private amount : UInt 8
   output both : Bool := disclose(andThen(outer, orElse(inner,
 
-    eq(sub(amount, 1), 3))))
+    amount - 1 == 3)))
 
   output chosen : UInt 8 :=   disclose(ite(inner,
-    ite(outer, 1, sub(amount, 1)), 7))
+    ite(outer, 1, amount - 1), 7))
 end
 
 noctium_contract Plain where

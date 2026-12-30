@@ -43,7 +43,7 @@ noctium_circuit boundedRelation where
   private left : UInt 8
   private right : UInt 8
   let sum : UIntRange 511 := add(left, right)
-  assert eq(sum, expected), "sum does not match expected"
+  assert sum == expected, "sum does not match expected"
   output result : UIntRange 511 := expected
 end
 ```

@@ -19,7 +19,7 @@ noctium_contract EitherKeyOnlyA where
     read B as b
     read stopped as already
     assert boolNot(already), "already stopped"
-    assert eq(persistentHash32(code), a), "wrong code"
+    assert persistentHash32(code) == a, "wrong code"
     write stopped := true
     return done : Bool := true
   end

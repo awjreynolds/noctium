@@ -73,7 +73,7 @@ end
 noctium_witness_circuit rejectMixedTupleEquality where
   public small : UIntRange 7
   public fieldValue : Native
-  output same : Bool := eq(tuple(small, fieldValue), tuple(small, small))
+  output same : Bool := tuple(small, fieldValue) == tuple(small, small)
 end
 
 noctium_contract MixedSequenceJoin where
@@ -92,7 +92,7 @@ noctium_uint_type Count := UInt 8
 noctium_witness_circuit rejectAliasedEquality where
   public amount : Amount
   public count : Count
-  output same : Bool := eq(tuple(amount), tuple(count))
+  output same : Bool := tuple(amount) == tuple(count)
 end
 
 /-- error: conditional branches require the same nominal UInt fields -/

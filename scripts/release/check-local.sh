@@ -68,7 +68,7 @@ for part in toolchain/lib/lean/Init.olean toolchain/lib/lean/libleanshared.dylib
   mv "$tmp/original" "$release/$part"
 done
 cp Contract.lean "$tmp/working"
-sed -i '' '/assert eq(current, seen)/d' Contract.lean
+sed -i '' '/assert current == seen/d' Contract.lean
 reject 'FAIL unit reject stale price: expected refusal: stale price' noctium test
 mv "$tmp/working" Contract.lean
 time isolated noctium test | tee "$tmp/test"

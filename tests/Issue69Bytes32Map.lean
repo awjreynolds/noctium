@@ -14,12 +14,12 @@ noctium_contract Issue69Bytes32Map where
   map registered : Bytes32 => Bool
   entry register uses issue69Bytes32Register where
     member registered[probe] as existed
-    when eq(existed, true) read registered[probe] as before
+    when existed == true read registered[probe] as before
     insert registered[disclose(account)] := true
     member registered[probe] as present
     read registered[probe] as marker
-    assert eq(present, true), "present must be true"
-    assert eq(marker, true), "marker must be true"
+    assert present == true, "present must be true"
+    assert marker == true, "marker must be true"
   end
 end
 
@@ -67,7 +67,7 @@ private def issue69Bytes32CastRejected : Expr .native :=
 noctium_circuit issue69Bytes32Equality where
   private left : Bytes32
   private right : Bytes32
-  output same : Bool := disclose(eq(left, right))
+  output same : Bool := disclose(left == right)
 end
 
 private def withoutRelease {ty : Ty} : Expr ty → Expr ty

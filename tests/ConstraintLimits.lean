@@ -60,13 +60,13 @@ end
 noctium_circuit limitDifference where
   public left : UInt 8
   public right : UInt 8
-  let difference : UInt 8 := sub(left, right)
+  let difference : UInt 8 := left - right
   let narrowSum : UInt 8 := cast(UInt 8, add(left, right))
 end
 
 noctium_circuit limitBareNumber where
   public value : UInt 8
-  let less : UInt 8 := sub(value, 1)
+  let less : UInt 8 := value - 1
 end
 
 noctium_contract ConstraintLimits where

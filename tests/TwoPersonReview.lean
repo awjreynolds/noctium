@@ -21,8 +21,8 @@ noctium_contract RejectZero where
   cell approvedA : Bool
   cell approvedB : Bool
   constructor(codeHashA : Bytes32, codeHashB : Bytes32) where
-    assert boolAnd(boolNot(eq(codeHashA, codeHashB)),
-      boolNot(eq(codeHashB, bytes32("")))), "fingerprints are equal"
+    assert boolAnd(boolNot(codeHashA == codeHashB),
+      boolNot(codeHashB == bytes32(""))), "fingerprints are equal"
     initialize fingerprintA := codeHashA
     initialize fingerprintB := codeHashB
     initialize approvedA := false

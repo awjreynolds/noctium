@@ -50,7 +50,7 @@ noctium_witness_circuit shieldedRoleGate using rolePathWire, roleLeafWire where
   ])
   let path := witness roleCommitmentPath(roleCommitment)
   let encodedLeaf := encode(roleLeafWire, field(path, leaf))
-  assert eq(encodedLeaf, roleCommitment), "encodedLeaf does not match roleCommitment"
+  assert encodedLeaf == roleCommitment, "encodedLeaf does not match roleCommitment"
   let leafPreimage := concatBytes(bytes(6, "mdn:lh"), encodedLeaf)
   let leafDigest := sha256(leafPreimage)
   let leafField := degradeToNative(leafDigest)
@@ -82,11 +82,11 @@ noctium_contract ShieldedRoleGate where
 
   entry protectedAction uses shieldedRoleGate where
     read instanceSalt as configuredSalt
-    assert eq(configuredSalt, instanceSalt), "configuredSalt does not match instanceSalt"
+    assert configuredSalt == instanceSalt, "configuredSalt does not match instanceSalt"
     checkRoot operatorRoles against disclose(candidateRoot) as rootMatches
     member revokedRoleNullifiers[disclose(nullifier)] as isRevoked
-    assert eq(rootMatches, true), "rootMatches must be true"
-    assert eq(isRevoked, false), "isRevoked must be false"
+    assert rootMatches == true, "rootMatches must be true"
+    assert isRevoked == false, "isRevoked must be false"
     increment protectedActions by 1
   end
 end

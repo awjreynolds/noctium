@@ -13,7 +13,7 @@ noctium_contract NativePreparationCursor where
     read balance as beforeBalance
     write balance := disclose(add(beforeBalance, delta))
     read balance as afterBalance
-    assert eq(afterBalance, expected), "afterBalance does not match expected"
+    assert afterBalance == expected, "afterBalance does not match expected"
     return observed : Native := afterBalance
   end
 end

@@ -19,7 +19,7 @@ private def cases : List (String × String × String) := [
     "9:20: error: 'from' is a reserved word. Choose another name."),
   ("type", (source "write reserve := amount").replace "amount : UInt 16" "amount : uint16",
     "4:18: error: Unknown type 'uint16'.\nhelp: Write UInt 16."),
-  ("hash", source "assert eq(hash(amount), amount), \"different\"",
+  ("hash", source "assert hash(amount) == amount, \"different\"",
     "9:14: error: Unknown function 'hash'.\nhelp: For a hash of Bytes32 use persistentHash32(...)."),
   ("function", source "assert mystery(amount), \"different\"",
     "9:11: error: Unknown function 'mystery'.")

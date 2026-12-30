@@ -102,6 +102,7 @@ class Families(unittest.TestCase):
 
     def test_a_pattern_over_expressions_belongs_in_a_reader(self):
         lines = {
+            "  | `(nlexpr | $operand:ident) => operand": 1,
             "  | `(nlexpr| add($left, $right)) => left": 1,
             "  let `(nlexpr| $n:num) := x | return none": 1,
             "  if let `(nlexpr| $n:num) := x then n else y": 1,

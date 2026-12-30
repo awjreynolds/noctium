@@ -130,7 +130,7 @@ private def booleanNotAuthoringResult (value : _root_.Bool) :=
   | _ => _root_.Bool.false
 
 /-- error: Noctium expression type mismatch. Expected Bool, found Native.
-help: Use a Bool condition, for example eq(value, 0) for a number. -/
+help: Use a Bool condition, for example value == 0 for a number. -/
 #guard_msgs in
 noctium_circuit invalidBooleanNotType where
   private value : Native
@@ -153,7 +153,7 @@ end
   | .ok _ => _root_.Bool.false
 
 /-- error: Noctium expression type mismatch. Expected Bool, found Native.
-help: Use a Bool condition, for example eq(value, 0) for a number. -/
+help: Use a Bool condition, for example value == 0 for a number. -/
 #guard_msgs in
 noctium_circuit invalidBooleanGateType where
   private left : Bool

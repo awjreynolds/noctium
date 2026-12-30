@@ -33,7 +33,7 @@ noctium_contract RecordKeyByteMapReset where
 
   entry store uses recordKeyByteMapStoreInputs where
     member profiles[owner] as ownerPresent
-    when eq(ownerPresent, false) insertDefault profiles[owner]
+    when ownerPresent == false insertDefault profiles[owner]
     insert profiles[owner][fields(tag, id)] := fields(label, digest)
   end
 

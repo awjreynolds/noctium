@@ -7,7 +7,7 @@ open scoped Noctium
 noctium_circuit unusedUintSubtraction where
   private left : UInt 8
   private right : UInt 8
-  let ignored : UInt 8 := sub(left, right)
+  let ignored : UInt 8 := left - right
   output fixed : UInt 8 := disclose(uint(7))
 end
 
@@ -16,7 +16,7 @@ noctium_witness_circuit guardedUnusedUintSubtraction where
   private right : UInt 8
   public enabled : Bool
   if enabled then
-    let ignored : UInt 8 := sub(left, right)
+    let ignored : UInt 8 := left - right
   end
   output fixed : UInt 8 := disclose(uint(7))
 end

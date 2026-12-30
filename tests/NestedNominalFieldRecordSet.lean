@@ -155,7 +155,7 @@ noctium_contract RejectNominalGuard where
     amount : Amount
   }
   entry update uses nominalGuardInputs where
-    when eq(guard, guard) insert buckets[owner][fields(disclose(amount))]
+    when guard == guard insert buckets[owner][fields(disclose(amount))]
   end
 end
 

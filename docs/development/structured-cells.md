@@ -132,7 +132,7 @@ definition `def loopEnd (n : Nat) := n + 1` gives the same bounds in
 for i in 1 ..< 3 do
   read private RangeWallet.last as previous
   let next : Native := witness rangeStep(i, previous)
-  assert eq(next, add(previous, i)), "counter increment mismatch"
+  assert next == add(previous, i), "counter increment mismatch"
   stage RangeWallet.last := next
 end
 ```

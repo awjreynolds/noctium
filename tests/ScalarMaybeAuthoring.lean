@@ -13,13 +13,13 @@ noctium_witness_circuit scalarMaybeAuthoring where
   let absentNative := none(Native)
   let fallbackUInt := select(
     field(absentUInt, is_some), field(absentUInt, value), uint(9))
-  assert eq(field(presentUInt, value), amount), "check failed: eq(field(presentUInt, value), amount)"
-  assert eq(field(absentUInt, value), uint(0)), "check failed: eq(field(absentUInt, value), uint(0))"
-  assert eq(fallbackUInt, uint(9)), "check failed: eq(fallbackUInt, uint(9))"
-  assert eq(field(presentBool, value), true), "check failed: eq(field(presentBool, value), true)"
-  assert eq(field(absentBool, value), false), "check failed: eq(field(absentBool, value), false)"
-  assert eq(field(presentNative, value), 17), "check failed: eq(field(presentNative, value), 17)"
-  assert eq(field(absentNative, value), 0), "check failed: eq(field(absentNative, value), 0)"
+  assert field(presentUInt, value) == amount, "check failed: field(presentUInt, value) == amount"
+  assert field(absentUInt, value) == uint(0), "check failed: field(absentUInt, value) == uint(0)"
+  assert fallbackUInt == uint(9), "check failed: fallbackUInt == uint(9)"
+  assert field(presentBool, value) == true, "check failed: field(presentBool, value) == true"
+  assert field(absentBool, value) == false, "check failed: field(absentBool, value) == false"
+  assert field(presentNative, value) == 17, "check failed: field(presentNative, value) == 17"
+  assert field(absentNative, value) == 0, "check failed: field(absentNative, value) == 0"
   output presentUIntOption := presentUInt
   output absentUIntOption := absentUInt
   output presentBoolOption := presentBool

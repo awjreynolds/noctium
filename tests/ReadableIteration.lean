@@ -92,7 +92,7 @@ noctium_witness_circuit emptyMapTupleEquality using emptyTupleIterationWire wher
     assert witness iterationEmptyMapVisit(), "check failed: witness iterationEmptyMapVisit()"
     return if chooseItem then item else item
   end)
-  output result : Bool := disclose(eq(mapped, tuple()))
+  output result : Bool := disclose(mapped == tuple())
 end
 
 #guard
@@ -108,7 +108,7 @@ noctium_witness_circuit rejectsEmptyTupleShapeEscape using emptyTupleIterationWi
   public chooseItem : Bool
   let mapped := map([witness iterationEmptyTuple()], fun item =>
     if chooseItem then item else item)
-  assert eq(mapped, tuple()), "check failed: eq(mapped, tuple())"
+  assert mapped == tuple(), "check failed: mapped == tuple()"
   let forwarded := slice(mapped, 0, 0)
   output result : Native := disclose(witness acceptEmptyNativeVector(forwarded))
 end
@@ -134,7 +134,7 @@ noctium_witness_circuit emptyNativeMapBranch using emptyTupleIterationWire,
     let mapped := map([witness iterationEmptyTuple()], fun item => item)
     let forwarded := mapped
     let received := witness acceptEmptyNativeVector(forwarded)
-    assert eq(received, 41), "received must be 41"
+    assert received == 41, "received must be 41"
   end
   output result : Native := 0
 end
@@ -222,12 +222,12 @@ noctium_witness_circuit blockIteration using bytePair where
   let mapped := map([items], fun item => do
     let widened := cast(Native, item)
     let adjusted := add(widened, offset)
-    assert boolNot(eq(adjusted, 999)), "check failed: boolNot(eq(adjusted, 999))"
+    assert boolNot(adjusted == 999), "check failed: boolNot(adjusted == 999)"
     return adjusted
   end)
   let sum : Native := fold(cast(Native, 0), [mapped], fun acc value => do
     let next := add(acc, value)
-    assert boolNot(eq(next, 85)), "check failed: boolNot(eq(next, 85))"
+    assert boolNot(next == 85), "check failed: boolNot(next == 85)"
     return next
   end)
   output first : Native := disclose(elementAt(mapped, 0))
@@ -262,5 +262,5 @@ noctium_witness_circuit conflictingEmptyViews using emptyTupleIterationWire wher
     let second := witness visitFlag(item)
     return add(item, item)
   end)
-  output result : Bool := eq(mapped, tuple())
+  output result : Bool := mapped == tuple()
 end

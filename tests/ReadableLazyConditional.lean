@@ -31,8 +31,8 @@ noctium_witness_circuit choose using payloadWire where
   else
     let value := witness loadRight() in value
   assert ite(choice,
-    assert(eq(expected, 7), "expected must be 7", true),
-    assert(eq(expected, 9), "expected must be 9", true)), "wrong value for the chosen arm"
+    assert(expected == 7, "expected must be 7", true),
+    assert(expected == 9, "expected must be 9", true)), "wrong value for the chosen arm"
   output selectedAmount : Native := disclose(field(selected, amount))
   output selectedEnabled : Bool := disclose(field(field(selected, extra), enabled))
 end
@@ -48,8 +48,8 @@ noctium_witness_circuit shortCircuit using payloadWire where
   let either := orElse(choice,
     let value := witness loadRight() in field(field(value, extra), enabled))
   assert orElse(
-    andThen(choice, assert(eq(expected, 7), "expected must be 7", true)),
-    assert(eq(expected, 9), "expected must be 9", true)
+    andThen(choice, assert(expected == 7, "expected must be 7", true)),
+    assert(expected == 9, "expected must be 9", true)
   ), "wrong value for the chosen arm"
   output selectedAmount : Native := expected
   output selectedEnabled : Bool := disclose(ite(choice, both, either))
@@ -60,11 +60,11 @@ noctium_witness_circuit branchChoice using payloadWire where
   public expected : Native
   if choice then
     let selected := witness loadLeft()
-    assert eq(field(selected, amount), expected), "check failed: eq(field(selected, amount), expected)"
+    assert field(selected, amount) == expected, "check failed: field(selected, amount) == expected"
     assert field(field(selected, extra), enabled), "check failed: field(field(selected, extra), enabled)"
   else
     let selected := witness loadRight()
-    assert eq(field(selected, amount), expected), "check failed: eq(field(selected, amount), expected)"
+    assert field(selected, amount) == expected, "check failed: field(selected, amount) == expected"
     assert boolNot(field(field(selected, extra), enabled)), "check failed: boolNot(field(field(selected, extra), enabled))"
   end
   witness afterChoice(expected)
@@ -79,13 +79,13 @@ noctium_witness_circuit branchShadowing using payloadWire where
   if choice then
     let selected := witness loadLeft()
     let x := add(x, 1)
-    assert eq(x, add(expected, 1)), "check failed: eq(x, add(expected, 1))"
-    assert eq(field(selected, amount), expected), "check failed: eq(field(selected, amount), expected)"
+    assert x == add(expected, 1), "check failed: x == add(expected, 1)"
+    assert field(selected, amount) == expected, "check failed: field(selected, amount) == expected"
     assert field(field(selected, extra), enabled), "check failed: field(field(selected, extra), enabled)"
   else
     let selected := witness loadRight()
     let {amount := x} := selected
-    assert eq(x, add(expected, 1)), "check failed: eq(x, add(expected, 1))"
+    assert x == add(expected, 1), "check failed: x == add(expected, 1)"
     assert boolNot(field(field(selected, extra), enabled)), "check failed: boolNot(field(field(selected, extra), enabled))"
   end
   witness afterChoice(expected)

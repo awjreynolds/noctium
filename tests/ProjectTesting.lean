@@ -334,7 +334,7 @@ noctium_contract Locks where
     assert deadline <= now, "locked"
   end
   entry debit uses lockInputs where
-    insert remaining[account] := cast(UInt 16, sub(now, 1))
+    insert remaining[account] := cast(UInt 16, now - 1)
   end
   entry denied uses lockInputs where
     assert flag, "denied"
@@ -367,7 +367,7 @@ private def mapSetupFailure (state : Noctium.LedgerState) : String :=
   discard (refuse (← Locks.deploy) "unknown account" (Locks.checked 73 73 bytes Bool.false 2 10))).result.isOk
 
 #guard (lockFailure (Locks.debit 73 73 bytes Bool.false 2 0)).contains
-  "Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for sub(a, b)."
+  "Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for a - b."
 #guard (lockFailure (Locks.debit 73 73 bytes Bool.false 2 65537)).contains "Check the cast range."
 
 #guard lockFailure (Locks.denied 300 73 bytes Bool.false 2 10) ==
@@ -505,16 +505,16 @@ private def shiftedSequence := sequences "positions" (RuleSite.deploy 1) {
 noctium_circuit rulesBeforeBytes where
   public y : Native
   public n : UInt 8
-  assert eq(y, y), "always true"
-  assert eq(y, 3), "must be three"
-  let b : Bytes32 := toBytes32(cast(Native, sub(n, uint(1))))
+  assert y == y, "always true"
+  assert y == 3, "must be three"
+  let b : Bytes32 := toBytes32(cast(Native, n - uint(1)))
 end
 
 noctium_circuit rulesBeforeUInt where
   public y : Native
   public n : UInt 8
-  assert eq(y, y), "always true"
-  assert eq(y, 3), "must be three"
+  assert y == y, "always true"
+  assert y == 3, "must be three"
   let z : UInt 8 := n
 end
 
@@ -538,11 +538,11 @@ noctium_contract DeploymentRules where
   cell value : UInt 8
   constructor(n : UInt 8, enabled : Bool) where
     initialize value := n
-    if enabled then { assert eq(n, 7), "branch seven" } else { }
+    if enabled then { assert n == 7, "branch seven" } else { }
     checkNumber(n)
   end
   noctium_function checkNumber(x : UInt 8) : Unit where
-    assert eq(x, 7), "function seven"
+    assert x == 7, "function seven"
   end
   entry inspect uses rulesBeforeUInt where end
 end

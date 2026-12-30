@@ -217,7 +217,7 @@ example : NativePrivacyObligation policy := Noctium.PrivateClaimVerification.fun
         (output / "changed-observer-rejection.json").write_text(json.dumps(rejection, indent=2) + "\n")
         build("proofs/PrivateClaimNativePrivacy.lean")
         source = (ROOT / "examples/PrivateClaim.lean").read_text()
-        marker = '    assert eq(storedRoot, root), "claim root changed"\n'
+        marker = '    assert storedRoot == root, "claim root changed"\n'
         assert source.count(marker) == 1
         build("examples/PrivateClaim.lean", source.replace(marker, ""))
         stale = export("proofs.PrivateClaimNativePrivacy", [f"{NS}.privacy"], "changed-source-stale-proof.ndjson")

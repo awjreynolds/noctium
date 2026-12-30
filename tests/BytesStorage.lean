@@ -38,16 +38,16 @@ noctium_contract BytesStorage where
     read wordCell as previousWord
 
     member values[disclose(owner)] as existedMap
-    when eq(existedMap, true)
+    when existedMap == true
       read values[disclose(owner)] as previousMap
 
     member payloads[disclose(domain)] as existedDomain
-    if eq(existedDomain, false) then {
+    if existedDomain == false then {
       insert payloads[disclose(domain)] := emptyMap
     } else {
     }
     member payloads[disclose(domain)][disclose(owner)] as existedTree
-    when eq(existedTree, true)
+    when existedTree == true
       read payloads[disclose(domain)][disclose(owner)] as previousTree
 
     write emptyCell := disclose(reverseBytes(assert(enabled, "enabled must hold", empty0)))

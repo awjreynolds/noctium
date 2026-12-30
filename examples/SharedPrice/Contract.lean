@@ -13,7 +13,7 @@ noctium_contract SharedPrice where
   end
   entry reprice uses repriceInputs where
     read price as current
-    assert eq(current, seen), "stale price"
+    assert current == seen, "stale price"
     write price := next
   end
 end

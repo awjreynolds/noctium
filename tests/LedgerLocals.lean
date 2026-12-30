@@ -73,7 +73,7 @@ noctium_contract StrictLocal where
   cell marker : Native
   entry check uses checkedInput where
     if enabled then {
-      let validated := sub(amount, 1)
+      let validated := amount - 1
       write marker := 1
     } else { }
   end

@@ -65,7 +65,7 @@ class Forms(unittest.TestCase):
         call = next(name for name in FORMS if name.startswith("ite("))
         counts = [len(script["case_lines"](FORMS[name], "core")) for name in (words, call)]
         self.assertEqual(counts[0], counts[1])
-        self.assertTrue(any("then sub(small, small) else" in line
+        self.assertTrue(any("then small - small else" in line
                             for line in script["case_lines"](FORMS[words], "core")))
 
     def rows(self):
@@ -242,7 +242,7 @@ class Forms(unittest.TestCase):
 
     def test_a_constructor_local_shows_what_may_fail(self):
         cases = ("core_form total () := boolAnd(true, false)\n"
-                 "core_form lossy (small : UInt 8) := sub(small, small)\n")
+                 "core_form lossy (small : UInt 8) := small - small\n")
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
             total, partial = script["planted_records"](Path(directory).relative_to(ROOT), cases)
         self.assertEqual(total["records"][-1]["elaborated"], [])

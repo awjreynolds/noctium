@@ -63,7 +63,7 @@ expect_failure 'FAIL unit empty: This test makes no call. Use call or refuse at 
 grep -Fq '3 passed, 1 failed' "$report"
 cp examples/SharedPrice/Tests.lean "$project/Tests.lean"
 
-sed '/assert eq(current, seen)/d' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
+sed '/assert current == seen/d' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
 expect_failure 'FAIL unit reject stale price: expected refusal: stale price'
 grep -Fq 'FAIL state machine retry after stale update: step 2: expected refusal: stale price' "$report"
 grep -Fq 'reprice(seen=5, next=9) at ' "$report"
@@ -75,7 +75,7 @@ sed 's/write price := next/write price := seen/' examples/SharedPrice/Contract.l
 expect_failure 'FAIL property store the new price: case 1: expected price 0'
 grep -Fq 'step 1: expected price 8' "$report"
 
-sed 's/assert eq(current, seen)/assert eq(current, next)/' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
+sed 's/assert current == seen/assert current == next/' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
 expect_failure 'case 1: unexpected refusal: stale price'
 grep -Fq 'reprice(seen=5, next=0) at ' "$report"
 grep -Fq 'Contract.lean:16:5' "$report"

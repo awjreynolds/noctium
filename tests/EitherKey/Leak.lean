@@ -19,8 +19,8 @@ noctium_contract EitherKeyLeak where
     read B as b
     read stopped as already
     assert boolNot(already), "already stopped"
-    assert boolOr(eq(persistentHash32(code), a), eq(persistentHash32(code), b)), "wrong code"
-    when disclose(eq(persistentHash32(code), a)) read stopped as again
+    assert boolOr(persistentHash32(code) == a, persistentHash32(code) == b), "wrong code"
+    when disclose(persistentHash32(code) == a) read stopped as again
     write stopped := true
     return done : Bool := true
   end

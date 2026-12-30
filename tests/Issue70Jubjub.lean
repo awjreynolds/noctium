@@ -18,17 +18,17 @@ noctium_circuit issue70Jubjub where
   let expectedPk : JubjubPoint := jubjubMulGenerator(sk)
   let skNative : Native := jubjubScalarToNative(sk)
   let randomnessNative : Native := jubjubScalarToNative(r)
-  assert eq(pk, expectedPk), "pk does not match expectedPk"
-  assert eq(eq(skNative, 0), false), "check failed: eq(eq(skNative, 0), false)"
-  assert eq(eq(randomnessNative, 0), false), "check failed: eq(eq(randomnessNative, 0), false)"
-  assert eq(eq(pk, identity), false), "pk is the identity"
+  assert pk == expectedPk, "pk does not match expectedPk"
+  assert skNative != 0, "check failed: skNative != 0"
+  assert randomnessNative != 0, "check failed: randomnessNative != 0"
+  assert pk != identity, "pk is the identity"
   let messagePoint : JubjubPoint := jubjubAdd(
     jubjubMulGenerator(message), jubjubMulGenerator(publicScalar))
   let c1 : JubjubPoint := jubjubMulGenerator(r)
   let sharedSecret : JubjubPoint := jubjubMul(pk, r)
   let c2 : JubjubPoint := jubjubAdd(messagePoint, sharedSecret)
   let recovered : JubjubPoint := jubjubAdd(c2, jubjubNeg(jubjubMul(c1, sk)))
-  assert eq(recovered, messagePoint), "recovered does not match messagePoint"
+  assert recovered == messagePoint, "recovered does not match messagePoint"
   output c1x : Native := disclose(jubjubX(c1))
   output c1y : Native := disclose(jubjubY(c1))
   output c2x : Native := disclose(jubjubX(c2))
@@ -46,10 +46,10 @@ noctium_contract Issue70Jubjub where
     write ciphertexts[disclose(account)] := fields(
       disclose(c1x), disclose(c1y), disclose(c2x), disclose(c2y))
     read ciphertexts[disclose(account)] as observed
-    assert eq(observed_c1x, c1x), "observed_c1x does not match c1x"
-    assert eq(observed_c1y, c1y), "observed_c1y does not match c1y"
-    assert eq(observed_c2x, c2x), "observed_c2x does not match c2x"
-    assert eq(observed_c2y, c2y), "observed_c2y does not match c2y"
+    assert observed_c1x == c1x, "observed_c1x does not match c1x"
+    assert observed_c1y == c1y, "observed_c1y does not match c1y"
+    assert observed_c2x == c2x, "observed_c2x does not match c2x"
+    assert observed_c2y == c2y, "observed_c2y does not match c2y"
   end
 end
 

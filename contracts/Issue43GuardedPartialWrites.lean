@@ -24,10 +24,10 @@ noctium_contract Issue43GuardedPartialWrites where
   cell shadowed : UInt 8
   cell valid : Native
   entry update uses issue43GuardedPartialWrites where
-    when disclose(enabled) write underflowed := disclose(sub(left, right))
+    when disclose(enabled) write underflowed := disclose(left - right)
     when disclose(enabled) write narrowed := disclose(cast(UInt 3, wide))
     when disclose(enabled) write asserted := disclose(assert(approved, "approved must hold", uint(7)))
-    when disclose(enabled) write shadowed := disclose(let enabled := true in sub(left, right))
+    when disclose(enabled) write shadowed := disclose(let enabled := true in left - right)
     when disclose(enabled) write valid := disclose(add(1, 2))
     when disclose(checkEnabled) assert assert(approved, "approved must hold", true), "approval required"
   end

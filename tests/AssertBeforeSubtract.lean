@@ -8,7 +8,7 @@ noctium_circuit checkedSubtract where
   public permitted : Bool
   public left : UInt 8
   public right : UInt 8
-  output difference : UInt 8 := assert(permitted, "permitted must hold", sub(left, right))
+  output difference : UInt 8 := assert(permitted, "permitted must hold", left - right)
 end
 
 noctium_contract AssertBeforeSubtract where

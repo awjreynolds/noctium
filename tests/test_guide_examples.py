@@ -433,7 +433,7 @@ class NewcomerMessages(unittest.TestCase):
             ("reserve := 100", "reserve := 70000", "unsigned constant exceeds its type", "widen its type"),
             ("  end\nend\n", "  end\n", "Unclosed block.", "Add 'end'"),
             ("  end\n  entry", "  entry", "Unclosed constructor.", "Add 'end'"),
-            ("sub(left, amount)", "left - amount", "unexpected token '-'", "Use sub(a, b)"),
+            ("left - amount", "left - amount", "unexpected token '-'", "Use a - b"),
             ("missing(balances[account])", "amount == 0", "Unexpected '=='", "Use eq(a, b)"),
             ('assert amount <= left, "reserve too low"', 'require(amount <= 50, "too much")',
              "Unexpected 'require'", 'Use assert condition, "message"'),
@@ -870,7 +870,7 @@ class GuideExamples(unittest.TestCase):
         )
 
         # The page says that removing the rule breaks an example and `effects_result`.
-        rule = '    assert eq(current, seen), "counter changed"\n'
+        rule = '    assert current == seen, "counter changed"\n'
         self.assertEqual(contract.count(rule), 1)
         broken = prove(contract.replace(rule, ""), proof, commands)
         self.assertTrue(REFUSED(broken), broken.stdout + broken.stderr)

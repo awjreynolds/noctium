@@ -20,7 +20,7 @@ noctium_contract NativeSet where
   tree groups : Native => Set Bytes32
   entry update uses setInputs where
     member groups[bucket] as initialized
-    when eq(initialized, false) reset groups[bucket]
+    when initialized == false reset groups[bucket]
     when adding insert registered[tag]
     when adding insert groups[bucket][tag]
     when removing remove registered[tag]
@@ -35,7 +35,7 @@ noctium_contract NativeSet where
     return groupContainsTag : Bool := inGroup
     return totalTags : UInt 64 := total
     return groupTags : UInt 64 := groupSize
-    return isEmpty : Bool := eq(total, uint(0))
+    return isEmpty : Bool := total == uint(0)
   end
   entry inspect uses setInspection where
     isEmpty registered as noTags

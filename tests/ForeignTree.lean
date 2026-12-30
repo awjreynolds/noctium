@@ -22,32 +22,32 @@ noctium_contract ForeignTree where
   end
   entry update uses foreignTreeValues where
     member scalars[disclose(owner)] as scalarOwnerPresent
-    if eq(scalarOwnerPresent, false) then {
+    if scalarOwnerPresent == false then {
       insert scalars[disclose(owner)] := emptyMap
     } else {
     }
     member scalars[disclose(owner)][disclose(domain)] as scalarLeafPresent
-    when eq(scalarLeafPresent, true) read scalars[disclose(owner)][disclose(domain)] as scalarBeforeRead
+    when scalarLeafPresent == true read scalars[disclose(owner)][disclose(domain)] as scalarBeforeRead
     insert scalars[disclose(owner)][disclose(domain)] := disclose(scalar)
     read scalars[disclose(owner)][disclose(domain)] as scalarAfterRead
 
     member curvePoints[disclose(domain)] as curvePointDomainPresent
-    if eq(curvePointDomainPresent, false) then {
+    if curvePointDomainPresent == false then {
       insert curvePoints[disclose(domain)] := emptyMap
     } else {
     }
     member curvePoints[disclose(domain)][disclose(owner)] as curvePointLeafPresent
-    when eq(curvePointLeafPresent, true) read curvePoints[disclose(domain)][disclose(owner)] as curvePointBeforeRead
+    when curvePointLeafPresent == true read curvePoints[disclose(domain)][disclose(owner)] as curvePointBeforeRead
     insert curvePoints[disclose(domain)][disclose(owner)] := disclose(curvePoint)
     read curvePoints[disclose(domain)][disclose(owner)] as curvePointAfterRead
 
     member secpPoints[disclose(domain)] as secpPointDomainPresent
-    if eq(secpPointDomainPresent, false) then {
+    if secpPointDomainPresent == false then {
       insert secpPoints[disclose(domain)] := emptyMap
     } else {
     }
     member secpPoints[disclose(domain)][bytes32("point")] as secpPointLeafPresent
-    when eq(secpPointLeafPresent, true) read secpPoints[disclose(domain)][bytes32("point")] as secpPointBeforeRead
+    when secpPointLeafPresent == true read secpPoints[disclose(domain)][bytes32("point")] as secpPointBeforeRead
     insert secpPoints[disclose(domain)][bytes32("point")] := disclose(secpPoint)
     read secpPoints[disclose(domain)][bytes32("point")] as secpPointAfterRead
 

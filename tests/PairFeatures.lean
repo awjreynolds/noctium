@@ -40,7 +40,7 @@ noctium_witness_circuit order where
   private opening : Native
   read private Desk.sold as previous
   let total : UInt 32 := witness newTotal(previous)
-  assert eq(total, cast(UInt 32, add(previous, amount))), "wrong total"
+  assert total == cast(UInt 32, add(previous, amount)), "wrong total"
   stage Desk.sold := total
 end
 

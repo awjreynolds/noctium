@@ -12,18 +12,18 @@
 | Test for absence | `missing(balances[account])` | A zero balance still counts as present |
 | Check the reserve | `assert amount <= left, "reserve too low"` | Refuse if false |
 | Credit an account | `insert balances[account] := amount` | Replaces an existing balance |
-| Spend | `write reserve := sub(left, amount)` | Refuse underflow |
+| Spend | `write reserve := left - amount` | Refuse underflow |
 | Name a public result | `output amount : UInt 16 := disclose(add(base, bonus))` | Publish the total |
 | Check membership | `member balances[account] as known` | True even for a stored zero |
 | Read or start at zero | `when known read balances[account] as old` | Put this after the membership check. A plain read refuses a missing key. |
-| Skip an unsafe write | `when amount <= left write reserve := sub(left, amount)` | Skip the write if false. The circuit keeps its rows. |
+| Skip an unsafe write | `when amount <= left write reserve := left - amount` | Skip the write if false. The circuit keeps its rows. |
 | Fix an address | `sealed cell registry : Bytes32` | Set once in the constructor |
 | Run tests | `noctium test` | Run source tests and replay from page 5 |
 | Expect success | `let a ← call (← Token.deploy) (claim 7 9 3)` | Start fresh and save the new state |
 | Expect refusal | `let b ← refuse a "already claimed" (claim 7 4 1)` | Check the reason and keep state |
 | Close a block | `end` | One for each `where` |
 
-Use `eq(a, b)` for equality. Sums grow wider. A cast such as `cast(UInt 8, total)` refuses totals above 255. Keep balances unsigned. Field arithmetic wraps.
+Use `a == b` for equality. Sums grow wider. A cast such as `cast(UInt 8, total)` refuses totals above 255. Keep balances unsigned. Field arithmetic wraps.
 
 Start with the first error in [your file](first.md). Read the line and column after the filename. An error on the next declaration often means a missing `end` above. If the first circuit is unknown, check both opening lines.
 

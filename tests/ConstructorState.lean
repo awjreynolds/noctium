@@ -51,12 +51,12 @@ noctium_contract GuardedReads where
       increment total by 1
       reset total
       read saved as seen
-      if eq(seen, amount) then { increment total by seen } else { increment total by 1 }
+      if seen == amount then { increment total by seen } else { increment total by 1 }
       read total as current
-      if eq(current, 42) then { decrement total by 1 } else { reset total }
+      if current == 42 then { decrement total by 1 } else { reset total }
       insert slots[seen] := seen
       read slots[seen] as stored
-      if eq(stored, amount) then { insert members[stored] } else { reset members }
+      if stored == amount then { insert members[stored] } else { reset members }
       member slots[stored] as existsInMap
       if existsInMap then { pushFront items := 7 } else { reset slots }
       member members[stored] as existsInSet

@@ -5,7 +5,7 @@ open scoped Noctium
 noctium_witness_circuit emptyLoopReturnInvalid where
   public value : Native
   for i in 2 ..< 2 do
-    if eq(value, 7) then
+    if value == 7 then
       return 9
     end
   end

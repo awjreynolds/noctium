@@ -27,7 +27,7 @@ noctium_contract Token where
     assert amount <= left, "reserve too low"
     assert missing(balances[account]), "already claimed"
     insert balances[account] := amount
-    when amount <= left write reserve := sub(left, amount)
+    when amount <= left write reserve := left - amount
   end
 end
 ```

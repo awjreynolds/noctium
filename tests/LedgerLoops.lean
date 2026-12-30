@@ -76,7 +76,7 @@ noctium_contract RepeatedChecks where
     if enabled then {
       for i in 0 ..< 2 do
         read total as step
-        assert boolNot(eq(step, 10)), "batch limit"
+        assert boolNot(step == 10), "batch limit"
         write total := add(step, 1)
       end
     } else { }

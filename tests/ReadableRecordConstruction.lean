@@ -190,7 +190,7 @@ noctium_witness_circuit patch using readingWire, envelopeWire where
     count := uint(1),
     reading := seed
   })
-  assert eq(field(replaced, reading), seed), "check failed: eq(field(replaced, reading), seed)"
+  assert field(replaced, reading) == seed, "check failed: field(replaced, reading) == seed"
   let wrapped := record(Payload envelopeWire, {payload := updated, epoch := 0})
   let patched := record(Payload envelopeWire, {..wrapped, epoch := seed})
   output result := disclose(field(patched, payload))

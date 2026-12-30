@@ -19,10 +19,10 @@ noctium_witness_circuit nominalUIntMaybe where
   let wrappedMaybe := tuple(presentAmount)
   let fromTuple : Amount := elementAt(field(wrappedTuple, value), 0)
   let fromMaybe : Amount := field(elementAt(wrappedMaybe, 0), value)
-  assert eq(roundtrip, amount), "roundtrip does not match amount"
-  assert eq(fromTuple, amount), "fromTuple does not match amount"
-  assert eq(fromMaybe, amount), "fromMaybe does not match amount"
-  assert eq(canonical, cast(Amount, uint(0))), "check failed: eq(canonical, cast(Amount, uint(0)))"
+  assert roundtrip == amount, "roundtrip does not match amount"
+  assert fromTuple == amount, "fromTuple does not match amount"
+  assert fromMaybe == amount, "fromMaybe does not match amount"
+  assert canonical == cast(Amount, uint(0)), "check failed: canonical == cast(Amount, uint(0))"
   output presentChoice := disclose(presentAmount)
   output absentChoice := absentAmount
   output otherAbsent := absentOther

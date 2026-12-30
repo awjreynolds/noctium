@@ -15,6 +15,6 @@ noctium_contract Issue43MapMembership where
   entry initOnce uses issue43MapMembership where
     insert balances[8] := 99
     member balances[account] as present
-    when disclose(eq(present, false)) insert balances[account] := proposed
+    when disclose(present == false) insert balances[account] := proposed
   end
 end

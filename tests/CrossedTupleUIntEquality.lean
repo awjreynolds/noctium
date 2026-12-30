@@ -25,13 +25,13 @@ private def crossedWire : Helpers.Wire.Codec := {
 noctium_witness_circuit narrowFirst using narrowWire, wideWire where
   public left : Payload narrowWire
   private right : Payload wideWire
-  output same : Bool := disclose(eq(left, right))
+  output same : Bool := disclose(left == right)
 end
 
 noctium_witness_circuit wideFirst using wideWire, narrowWire where
   public left : Payload wideWire
   private right : Payload narrowWire
-  output same : Bool := disclose(eq(left, right))
+  output same : Bool := disclose(left == right)
 end
 
 #guard (Noctium.Witness.compile narrowFirst.__program
@@ -44,7 +44,7 @@ end
 noctium_witness_circuit rejectsCrossedFirst using wideWire, crossedWire where
   public left : Payload wideWire
   public right : Payload crossedWire
-  output same : Bool := disclose(eq(left, right))
+  output same : Bool := disclose(left == right)
 end
 
 /-- error: eq aggregate operands must have compatible checked types -/
@@ -52,7 +52,7 @@ end
 noctium_witness_circuit rejectsCrossedReverse using crossedWire, wideWire where
   public left : Payload crossedWire
   public right : Payload wideWire
-  output same : Bool := disclose(eq(left, right))
+  output same : Bool := disclose(left == right)
 end
 
 end CrossedTupleUIntEquality

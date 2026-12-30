@@ -29,28 +29,28 @@ noctium_contract JubjubStorage where
     read pointCell as initialPointCell
 
     member scalarMap[disclose(owner)] as scalarMapExists
-    when eq(scalarMapExists, true)
+    when scalarMapExists == true
       read scalarMap[disclose(owner)] as previousScalarMap
     member pointMap[disclose(domain)] as pointMapExists
-    when eq(pointMapExists, true)
+    when pointMapExists == true
       read pointMap[disclose(domain)] as previousPointMap
 
     member scalars[disclose(owner)] as scalarOwnerExists
-    if eq(scalarOwnerExists, false) then {
+    if scalarOwnerExists == false then {
       insert scalars[disclose(owner)] := emptyMap
     } else {
     }
     member scalars[disclose(owner)][disclose(domain)] as scalarTreeExists
-    when eq(scalarTreeExists, true)
+    when scalarTreeExists == true
       read scalars[disclose(owner)][disclose(domain)] as previousScalarTree
 
     member points[disclose(domain)] as pointDomainExists
-    if eq(pointDomainExists, false) then {
+    if pointDomainExists == false then {
       insert points[disclose(domain)] := emptyMap
     } else {
     }
     member points[disclose(domain)][disclose(owner)] as pointTreeExists
-    when eq(pointTreeExists, true)
+    when pointTreeExists == true
       read points[disclose(domain)][disclose(owner)] as previousPointTree
 
     write scalarCell := disclose(scalar)

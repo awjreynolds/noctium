@@ -25,9 +25,9 @@ Use a bare name for a bound value. A numeral gets its type from the destination 
 | --- | --- | --- |
 | [`add(i, j)`](../../tests/ReadableFiniteRange.lean#L107) | Add numbers. Unsigned sums widen. Narrow destinations need a cast. | Rule | <!-- nlexpr nlexprAdd(_,_) -->
 | [`mul(i, i)`](../../tests/ConstructorLoops.lean#L37) | Multiply numbers. Unsigned products must fit the supported width. | No | <!-- nlexpr nlexprMul(_,_) -->
-| [`sub(n, 1)`](../../tests/SourceFormCoverage.lean#L566) | Subtract numbers. Unsigned underflow fails. | Rule | <!-- nlexpr nlexprSub(_,_) -->
+| [`n - 1`](../../tests/SourceFormCoverage.lean#L566) | Subtract numbers. Unsigned underflow fails. | Rule | <!-- nlexpr nlexprSub(_,_) -->
 | [`inv(scalar)`](../../tests/NativeInverse.lean#L10) | Invert Native or JubjubScalar. Zero has no inverse. | No | <!-- nlexpr nlexprInv(_) -->
-| [`sub(n, 1)`](../../tests/SourceFormCoverage.lean#L566) | Reject `n - 1`. The link shows the correction. | Refused | <!-- nlexpr infixSubtraction -->
+| [`n - 1`](../../tests/SourceFormCoverage.lean#L566) | Reject `n - 1`. The link shows the correction. | Refused | <!-- nlexpr infixSubtraction -->
 
 ## Conditions
 
@@ -36,17 +36,17 @@ Use a bare name for a bound value. A numeral gets its type from the destination 
 | [`boolAnd(left, right)`](../../tests/BooleanGates.lean#L14) | Conjunction. Both operands must be Boolean. | Rule | <!-- nlexpr nlexprBoolAnd(_,_) -->
 | [`boolOr(left, right)`](../../tests/BooleanGates.lean#L15) | Inclusive disjunction. Both operands must be Boolean. | Rule | <!-- nlexpr nlexprBoolOr(_,_) -->
 | [`boolNot(left)`](../../tests/BooleanGates.lean#L13) | Negate a Boolean. Numeric operands fail. | After | <!-- nlexpr nlexprBoolNot(_) -->
-| [`andThen(a, orElse(b, eq(sub(n, 1), 3)))`](../../tests/SourceFormCoverage.lean#L567) | Skip the second test after false. Both tests need Bool. | After | <!-- nlexpr nlexprAndThen(_,_) -->
-| [`orElse(b, eq(sub(n, 1), 3))`](../../tests/SourceFormCoverage.lean#L567) | Skip the second test after true. Both tests need Bool. | After | <!-- nlexpr nlexprOrElse(_,_) -->
+| [`andThen(a, orElse(b, n - 1 == 3))`](../../tests/SourceFormCoverage.lean#L567) | Skip the second test after false. Both tests need Bool. | After | <!-- nlexpr nlexprAndThen(_,_) -->
+| [`orElse(b, n - 1 == 3)`](../../tests/SourceFormCoverage.lean#L567) | Skip the second test after true. Both tests need Bool. | After | <!-- nlexpr nlexprOrElse(_,_) -->
 | [`boolXor(left, right)`](../../tests/BooleanGates.lean#L16) | Exclusive disjunction. Both operands must be Boolean. | Rule | <!-- nlexpr nlexprBoolXor(_,_) -->
 | [`<`](../../tests/SourceFunctions.lean#L9) | Strictly less. Only unsigned operands. | Rule | <!-- nlorder nlorder< -->
 | [`<=`](../../tests/UIntOrder.lean#L18) | At most. Only unsigned operands. | After | <!-- nlorder nlorder<= -->
 | [`>`](../../tests/UIntOrder.lean#L24) | Strictly greater. Only unsigned operands. | Rule | <!-- nlorder nlorder> -->
 | [`>=`](../../tests/UIntOrder.lean#L30) | At least. Only unsigned operands. | After | <!-- nlorder nlorder>= -->
-| [`eq(n, 0)`](../../tests/SourceFormCoverage.lean#L568) | Reject `n == 0`. The link shows the correction. | Refused | <!-- nlexpr solidityEquality -->
+| [`n == 0`](../../tests/SourceFormCoverage.lean#L568) | Reject `n == 0`. The link shows the correction. | Refused | <!-- nlexpr solidityEquality -->
 | [`a < b`](../../tests/SourceFunctions.lean#L9) | Compare two unsigned values. Field order is undefined here. | After | <!-- nlexpr nlexpr___ -->
-| [`eq(n, 0)`](../../tests/SourceFormCoverage.lean#L568) | Test equality. Byte lengths must agree. | Rule | <!-- nlexpr nlexprEq(_,_) -->
-| [`ite(b, 1, sub(n, 1))`](../../tests/SourceFormCoverage.lean#L566) | Evaluate the selected arm. Arms need a common type. | After | <!-- nlexpr nlexprIte(_,_,_) -->
+| [`n == 0`](../../tests/SourceFormCoverage.lean#L568) | Test equality. Byte lengths must agree. | Rule | <!-- nlexpr nlexprEq(_,_) -->
+| [`ite(b, 1, n - 1)`](../../tests/SourceFormCoverage.lean#L566) | Evaluate the selected arm. Arms need a common type. | After | <!-- nlexpr nlexprIte(_,_,_) -->
 | [`select(pick, y, userId)`](../../tests/AddressTypeForms.lean#L27) | Choose between evaluated values. A failure in either arm stops the call. | Rule | <!-- nlexpr nlexprSelect(_,_,_) -->
 | [`if enabled then 7 else 9`](../../tests/NamedProofUnit.lean#L34) | In a witness circuit, evaluate one branch under a Boolean guard. In an entry expression use `ite(enabled, 7, 9)`. | After | <!-- nlexpr nlexprIf_Then_Else_ -->
 

@@ -15,7 +15,7 @@ private def contractSource (name : String) (fields : List String) (written : Lis
   s!"noctium_contract {name} where\n" ++ String.join (fields.map (line "  ")) ++
     (if name == "LayoutOpaque" then
       "  constructor(memo : OpaqueBytes) where initialize note := memo end\n" else "") ++
-    "  entry update uses updateInputs where\n    assert eq(value, uint(15)), \"wrong layout value\"\n" ++
+    "  entry update uses updateInputs where\n    assert value == uint(15), \"wrong layout value\"\n" ++
     String.join (written.map fun index => line "    " s!"write c{index} := value") ++
     "  end\nend"
 

@@ -120,7 +120,7 @@ def check(scratch):
     results = {}
     for name, before, after in (
         ("baseline", None, None),
-        ("symmetric-root", b"eq(storedRoot, root)", b"eq(root, storedRoot)"),
+        ("symmetric-root", b"storedRoot == root", b"root == storedRoot"),
         ("missing-absence-check", b'    assert missing(spent[nullifier]), "nullifier already spent"\n', b""),
     ):
         if before and source.count(before) != 1:

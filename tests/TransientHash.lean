@@ -11,7 +11,7 @@ noctium_circuit transientHashValues where
   private d : Native
   private e : Native
   private enabled : Bool
-  assert eq(poseidon2(7, a, b), transientHashNativeVector([7, a, b])), "check failed: eq(poseidon2(7, a, b), transientHashNativeVector([7, a, b]))"
+  assert poseidon2(7, a, b) == transientHashNativeVector([7, a, b]), "check failed: poseidon2(7, a, b) == transientHashNativeVector([7, a, b])"
   output emptyHash : Native := transientHashNativeVector([])
   output singleHash : Native := disclose(transientHashNativeVector([a]))
   output legacyHash : Native := disclose(poseidon2(7, a, b))

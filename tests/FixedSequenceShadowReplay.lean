@@ -18,9 +18,9 @@ noctium_witness_circuit shadowSequence using shadowItemsWire where
   let outer : Native := item
   for item in witness shadowItems(item) do
     let observed : Native := witness shadowVisit(item, outer)
-    assert eq(observed, add(item, outer)), "check failed: eq(observed, add(item, outer))"
+    assert observed == add(item, outer), "check failed: observed == add(item, outer)"
   end
-  assert eq(item, outer), "item does not match outer"
+  assert item == outer, "item does not match outer"
   output result : Native := item
 end
 

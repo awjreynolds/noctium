@@ -8,7 +8,7 @@ noctium_uint_type Amount := UInt 8
 noctium_witness_circuit sameAmount where
   public left : Amount
   public right : Amount
-  output equal : Bool := disclose(eq(left, right))
+  output equal : Bool := disclose(left == right)
 end
 
 private def equalityContext : EvalContext := {

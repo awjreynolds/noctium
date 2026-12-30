@@ -17,21 +17,21 @@ noctium_contract ConstructorLoops where
     increment total by 2
     decrement total by 1
     read total as current
-    assert eq(current, 1), "counter order"
+    assert current == 1, "counter order"
     reset total
     insert members[delta]
     member members[delta] as found
     assert found, "missing member"
     remove members[delta]
     member members[delta] as gone
-    assert eq(gone, false), "member survived removal"
+    assert gone == false, "member survived removal"
     insert members[delta]
     reset members
     member members[delta] as retained
-    assert eq(retained, false), "member survived reset"
+    assert retained == false, "member survived reset"
     insert slots[7] := 4
     read slots[7] as stored
-    assert eq(stored, 4), "wrong map value"
+    assert stored == 4, "wrong map value"
     remove slots[7]
     for i in 1 ..< 4 do
       let squared := mul(i, i)
@@ -85,7 +85,7 @@ noctium_contract WordConditional where
   counter total
   constructor() where
     for i in 0 ..< 1 do
-      let x := if true then sub(2, 1) else 0
+      let x := if true then 2 - 1 else 0
       increment total by 1
     end
   end
@@ -136,7 +136,7 @@ setup ReadBeforeInitialize where
 /-- a step above reads 'total', but `initialize total` runs before every step -/
 #guard_msgs (substring := true) in
 setup BranchReadBeforeInitialize where
-  if eq(amount, 1) then { read total as first  insert seen[first] := true } else { }
+  if amount == 1 then { read total as first  insert seen[first] := true } else { }
   initialize total := amount done
 
 /-- a step above reads 'total', but `initialize total` runs before every step -/

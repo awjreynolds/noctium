@@ -62,7 +62,7 @@ end
 
 ```text
 Example.lean:6:9: error: Noctium expression type mismatch. Expected Bool, found Native.
-help: Use a Bool condition, for example eq(value, 0) for a number.
+help: Use a Bool condition, for example value == 0 for a number.
 ```
 
 ```lean reject
@@ -338,7 +338,7 @@ end
 
 ```text
 Example.lean:6:35: error: unexpected token '-' in a contract expression
-Example.lean:6:35: help: Use sub(a, b) in a contract expression instead of a - b.
+Example.lean:6:35: help: Use a - b in a contract expression instead of a - b.
 ```
 
 ```console

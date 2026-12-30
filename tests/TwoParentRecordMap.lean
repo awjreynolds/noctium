@@ -44,7 +44,7 @@ noctium_contract TwoParentRecordMap where
 
   entry setup uses twoParentRecordMapPath where
     member memos[owner] as ownerPresent
-    when eq(ownerPresent, false) insertDefault memos[owner]
+    when ownerPresent == false insertDefault memos[owner]
     insertDefault memos[owner][group]
   end
 

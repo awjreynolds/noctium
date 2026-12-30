@@ -30,9 +30,9 @@ root = Path(sys.argv[1])
 source = Path('examples/PrivateClaim.lean').read_text()
 changes = {
     'missing-root-guard': (
-        '    assert eq(storedRoot, root), "claim root changed"\n', '', 'wrong_root_effects_rejected'),
+        '    assert storedRoot == root, "claim root changed"\n', '', 'wrong_root_effects_rejected'),
     'missing-campaign-guard': (
-        '    assert eq(storedCampaign, campaign), "campaign changed"\n', '', 'wrong_campaign_effects_rejected'),
+        '    assert storedCampaign == campaign, "campaign changed"\n', '', 'wrong_campaign_effects_rejected'),
     'wrong-nullifier-domain': (
         'poseidon2(3, secret, campaign)', 'poseidon2(1, secret, campaign)', 'source_constraints'),
     'missing-nullifier-record': (

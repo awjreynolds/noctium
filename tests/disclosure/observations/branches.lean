@@ -7,7 +7,7 @@ noctium_witness_circuit choose where
   public amount : UInt 32
   private wide : UInt 32
   if disclose(flag) then
-    let unused := sub(limit, amount)
+    let unused := limit - amount
   else
     let narrow := cast(UInt 8, wide)
   end

@@ -128,7 +128,7 @@ noctium_contract RejectNominalRootMapGuard where
   map balances : Amount => Native
 
   entry lookup uses mapInputs where
-    when eq(key, key) remove balances[disclose(key)]
+    when key == key remove balances[disclose(key)]
   end
 end
 

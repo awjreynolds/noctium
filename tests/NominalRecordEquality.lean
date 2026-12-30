@@ -36,7 +36,7 @@ private def otherReadingWire : Helpers.Wire.Codec := {
 noctium_witness_circuit compare using pairedReadingWire where
   public left : Payload pairedReadingWire
   public right : Payload pairedReadingWire
-  output comparison : Bool := eq(left, right)
+  output comparison : Bool := left == right
 end
 
 #guard compare.__program.composites.structures.any fun declaration =>
@@ -84,7 +84,7 @@ private def compares (inputs : List (String × Value)) (expected : Nat) : _root_
 noctium_witness_circuit rejectsMixedIdentity using pairedReadingWire, otherReadingWire where
   public left : Payload pairedReadingWire
   public right : Payload otherReadingWire
-  output comparison : Bool := eq(left, right)
+  output comparison : Bool := left == right
 end
 
 /-- undisclosed private parameter 'left.reading' -/
@@ -92,7 +92,7 @@ end
 noctium_witness_circuit rejectsPrivateEquality using pairedReadingWire where
   private left : Payload pairedReadingWire
   public right : Payload pairedReadingWire
-  output comparison : Bool := eq(left, right)
+  output comparison : Bool := left == right
 end
 
 end NominalRecordEqualityFixture

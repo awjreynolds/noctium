@@ -187,7 +187,7 @@ noctium_contract RejectAmountListGuard where
   }
 
   entry guardedPush uses amountInput arguments [amount] where
-    when eq(amount, 0) pushFront records := fields(disclose(amount))
+    when amount == 0 pushFront records := fields(disclose(amount))
   end
 end
 

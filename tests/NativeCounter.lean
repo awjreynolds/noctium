@@ -23,12 +23,12 @@ noctium_contract NativeCounter where
   tree epochs : Bytes32 => Bytes32 => Counter
   entry bump uses counterPaths where
     member epochs[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert epochs[disclose(owner)] := emptyMap
     } else {
     }
     member epochs[disclose(owner)][disclose(spender)] as recordPresent
-    if eq(recordPresent, false) then {
+    if recordPresent == false then {
       reset epochs[disclose(owner)][disclose(spender)]
     } else {
     }
@@ -48,8 +48,8 @@ noctium_contract NativeCounter where
     reset epochs[disclose(owner)][disclose(spender)]
     read total as totalAfterReset
     read epochs[disclose(owner)][disclose(spender)] as epochAfterReset
-    assert eq(totalAfterReset, uint(0)), "check failed: eq(totalAfterReset, uint(0))"
-    assert eq(epochAfterReset, uint(0)), "check failed: eq(epochAfterReset, uint(0))"
+    assert totalAfterReset == uint(0), "check failed: totalAfterReset == uint(0)"
+    assert epochAfterReset == uint(0), "check failed: epochAfterReset == uint(0)"
   end
   entry guarded uses counterPaths where
     when enabled increment epochs[disclose(owner)][disclose(spender)] by 5

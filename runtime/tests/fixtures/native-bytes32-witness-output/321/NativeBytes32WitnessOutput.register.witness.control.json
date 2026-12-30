@@ -20,7 +20,7 @@
      "span":
      {"line": 8, "file": "tests/NativeBytes32WitnessOutput.lean", "column": 1},
      "message":
-     "check failed: eq(expectedAccountId, persistentHash32(accountSecret))",
+     "check failed: expectedAccountId == persistentHash32(accountSecret)",
      "condition":
      {"tag": "eq",
       "span":
