@@ -2,7 +2,8 @@
 """Check the record of a run of the two-code release on a local node, without a network.
 
   release-trace.py              check docs/development/release-trace.json
-  release-trace.py write LIVE   write it from the record of replay-either-key-localnet.sh --release
+  release-trace.py try LIVE     check the record of replay-either-key-localnet.sh --release
+  release-trace.py write LIVE   check it and write it to docs/development/release-trace.json
 
 The live program of the emergency stop makes both runs. This check is separate, because
 stop-trace.py also compares its record with the signed claim and the hostile values of the stop.
@@ -192,11 +193,12 @@ def check(root, trace):
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "write":
+    if len(sys.argv) == 3 and sys.argv[1] in ("try", "write"):
         trace = build(repository(ROOT), read(Path(sys.argv[2])))
         unchecked = check(ROOT, trace)
         require(unchecked == [*UNCHECKED], "the named commit is missing")
-        (ROOT / TRACE).write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n")
+        if sys.argv[1] == "write":
+            (ROOT / TRACE).write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n")
     elif len(sys.argv) == 1:
         trace = read(ROOT / TRACE)
         unchecked = check(ROOT, trace)

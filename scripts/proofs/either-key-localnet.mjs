@@ -95,7 +95,7 @@ if (mode === "prepare") {
     ["metadata", "noctium.json", join(compiled, "noctium.json")],
     ["abi", "noctium_native.h", join(root, "runtime/include/noctium_native.h")],
     ["profile", "target.json", join(root, target)],
-    ["toolchain", "native-zkir.json", join(process.env.NOCTIUM_CHECKOUT, "build/zkir/build-manifest.json")],
+    ["toolchain", "native-zkir.json", join(root, "tests/fixtures/checkpoint-artifact/native-zkir.json")],
     ...operations[0].files.map(([role, file]) => [role, file, join(compiled, file)])
   ]
   const recipe = write("recipe.json", { schemaVersion: 2, compilerDigest: checkoutCompiler(target),

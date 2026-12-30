@@ -74,7 +74,8 @@ ACTIONS = {
             "-of-${{ needs.plan.outputs.count }}",
             "path": "${{ runner.temp }}/result/result.json\n"
             "${{ runner.temp }}/result/details.json\n"
-            "${{ runner.temp }}/result/faults.json\n",
+            "${{ runner.temp }}/result/faults.json\n"
+            "${{ runner.temp }}/result/release-live.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
             "overwrite": True,
@@ -188,6 +189,15 @@ class Workflow(unittest.TestCase):
         lines = [line for line in WORKFLOW.read_text().splitlines() if "uses:" in line]
         self.assertEqual([line for line in lines if not PINNED.match(line)], [])
         self.assertIsNone(PINNED.match("      - uses: actions/checkout@v7"))
+
+    def test_the_network_run_pulls_exactly_the_pinned_images_and_keeps_its_record(self):
+        pins = json.loads(subprocess.check_output(
+            [sys.executable, "-B", ROOT / "scripts/project_pins.py"], text=True))
+        commands = checks.SUITES["release-network"]
+        pulled = [command for command in commands if command.startswith("docker")]
+        self.assertEqual(pulled, [f"docker pull {pins[name]}" for name in ("node", "relay")])
+        self.assertIn(f"/result/{checks.RELEASE_RECORD}\n", WORKFLOW.read_text())
+        self.assertTrue(commands[-1].endswith(f"{checks.RESULT_LINK}/{checks.RELEASE_RECORD}"))
 
     def test_the_workflow_names_no_secret(self):
         text = WORKFLOW.read_text()

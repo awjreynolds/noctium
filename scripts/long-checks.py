@@ -33,6 +33,11 @@ GENERATOR = (
     "import random_contracts; random_contracts.build()'"
 )
 RESULT_LINK = "build/experiments/long-checks"
+RELEASE_RECORD = "release-live.json"
+IMAGES = (
+    "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+    "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
+)
 FAULTS = "python3 -B scripts/lean-mutations.py --reserve 5"
 FAULT_LIBRARY = "build/experiments/fault-library"
 DIVIDED = {"random-contracts", "planted-faults"}
@@ -55,6 +60,13 @@ SUITES = {
     "stop-proof": [
         "bash scripts/proofs/replay-either-key.sh --kernel",
         "bash scripts/proofs/check-either-key-plan.sh --kernel",
+    ],
+    "release-network": [
+        "python3 -B scripts/proving_parameters.py --fetch build/verified-params",
+        "cargo fetch --locked --manifest-path runtime/Cargo.toml",
+        *(f"docker pull {image}" for image in IMAGES),
+        "bash scripts/proofs/replay-either-key-localnet.sh --release",
+        f"cp build/experiments/{RELEASE_RECORD} {RESULT_LINK}/{RELEASE_RECORD}",
     ],
     "published-theorems": [
         "lake build noctium",
