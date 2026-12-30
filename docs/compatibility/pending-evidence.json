@@ -1380,8 +1380,8 @@
     },
     {
       "record": "docs/development/private-claim-ledger-review-2026-12-18.json",
-      "step": "R6-a5",
-      "reason": "No completed run of R6-a5 on the current compiler and runtime. Retained for comparison only.",
+      "step": "R9d-deployment",
+      "reason": "No completed run of R9d-deployment on the current compiler and runtime. Retained for comparison only.",
       "digest": "02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885"
     },
     {
@@ -4069,7 +4069,7 @@
       "record": "scripts/record-pins/private-claim.json",
       "step": "R9d-deployment",
       "reason": "No completed run of R9d-deployment on the current compiler and runtime. Retained for comparison only.",
-      "digest": "05809a72c5c17fda69e9986ad7ae901155f9f0b240f58e8603999b01da32899a"
+      "digest": "f31a33d9a9efe084a82be586c8930628081aac3f37f30ee17d8602337a004ae4"
     },
     {
       "record": "scripts/record-pins/sdk-deployment.json",
