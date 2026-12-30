@@ -6,7 +6,7 @@ Start each command in the root of the checkout. Source `scripts/noctium-dev-env.
 
 | I changed | I run | It takes | Green looks like |
 | --- | --- | --- | --- |
-| Anything, committed, before a push | `python3 -B scripts/required-checks.py` | 2 to 3 minutes | `REQUIRED CHECKS GREEN` with the commit |
+| Anything, committed, before a push | `python3 -B scripts/required-checks.py` | 4 to 7 minutes | `REQUIRED CHECKS GREEN` with the commit |
 | A Markdown page | `python3 -B scripts/check-markdown-links.py`, then `python3 -B scripts/check-reader-pages.py` | Seconds | `Checked links` and `Compared` |
 | A guide page or `site/` | `python3 -B scripts/build-site.py` | 2 seconds | `PASS` with the number of pages |
 | A tested block in `tests/guide-cases/` | `python3 -B tests/test_guide_examples.py` | 6 minutes | `OK` |
@@ -33,7 +33,7 @@ A pull request also runs the test files in Python and Node. A new one needs no l
 
 ## The programs that people open most
 
-**[required-checks.py](required-checks.py)** decides whether a pull request may be pushed. `links`, `pins` and `quick` start one part, no name starts all. It writes no tracked file. It stops with `NOT RUN` when changes are not committed or the branch lacks the newest base: commit, or join. A failed part prints its own message. It also names each test that a join of this branch lost, and runs new and changed test files without a step of their own in a clean clone. `NOT RUN` before a test file there means that no test passed in it. `LEFT OUT` names what only GitHub runs. Runs here. `links` and `pins` are also the two workflows of these names.
+**[required-checks.py](required-checks.py)** decides whether a pull request may be pushed. `links`, `pins` and `quick` start one part, no name starts all. It writes no tracked file. It stops with `NOT RUN` when changes are not committed or the branch lacks the newest base: commit, or join. A failed part prints its own message. It also names each test that a join of this branch lost, and runs every test file without a step of its own in a clean clone, compared with the base. `NOT RUN` before a test file there means that no test passed in it. `LEFT OUT` names what only GitHub runs. Runs here. `links` and `pins` are also the two workflows of these names.
 
 **[ci.yml](../.github/workflows/ci.yml)** holds the four quick jobs of a pull request and one job that requires all four. Each has ten minutes. `python3 -B scripts/rehearse-quick.py` repeats the shorter steps here, in a copy without your builds. It took nine minutes, most of them for `run-other-tests.py`. A step can be red in it only because that copy lacks the compiler or the npm packages: start that step alone in a checkout that has both. `--full` repeats every step and is the only run that can end with `SHORT CHECKS GREEN` and the commit. Logs go to `build/rehearsal/`. The large jobs start only by hand: `gh workflow run ci.yml --ref BRANCH`. A `NOT RUN` in the rehearsal names a missing tool or an unknown step: install the tool, or add the step to `pull_request_steps.py`.
 

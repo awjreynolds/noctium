@@ -64,24 +64,11 @@ class OtherTests(unittest.TestCase):
                     self.assertIn(f"{text} tests/", output)
                     self.assertEqual("two" in output or "second" in output, not passed, output)
 
-    def test_only_new_and_changed_files_are_taken(self):
-        self.write(".py", 1, 1)
-        self.write(".mjs", 1, 1)
-        names = ["tests/test_a.py", "tests/a.test.mjs", "tests/test_new.py"]
-        self.assertEqual(CHECK["changed"](self.root, names, "HEAD"), [])
-        (self.root / names[2]).write_text(CASE.format(one=1, two=1))
-        self.write(".py", 1, 2)
-        self.assertEqual(CHECK["changed"](self.root, names, "HEAD^"), [names[0], names[2]])
-        self.assertEqual(CHECK["changed"](self.root, names[1:2], "HEAD^"), [])
-        with self.assertRaisesRegex(ValueError, "git cannot compare with gone"):
-            CHECK["changed"](self.root, names, "gone")
-
     def test_a_file_name_with_an_accent_is_read_as_it_is(self):
         name = "tests/test_café.py"
         (self.root / name).write_text(CASE.format(one=1, two=1))
         self.write(".py", 1, 1)
         self.assertIn(name, CHECK["LISTER"]["tracked_files"](self.root))
-        self.assertEqual(CHECK["changed"](self.root, [name], "4b825dc642cb6eb9a060e54bf8d69288fbee4904"), [name])
 
     def test_a_file_without_a_passed_test_is_named(self):
         self.write(".mjs", 1, 1)

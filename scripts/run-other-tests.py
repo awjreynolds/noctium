@@ -1,6 +1,6 @@
 """Run every Python and Node test file that no other step of a pull request runs.
 
-  run-other-tests.py [--base REV [--changed]] [--list] [--built]
+  run-other-tests.py [--base REV] [--list] [--built]
 
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
@@ -9,8 +9,7 @@ its build on both sides, a test that the base does not have is NOT JUDGED, and s
 runs by name. A file that ends at the limit while it waits for
 a build, and that a workflow job runs by name, is NOT JUDGED and does not run again. A file that builds the whole
 library itself is NOT RUN, because the limit is too short for that. A file that ends well without one passed
-test is NOT RUN too. --changed takes only the files that are new
-or changed since the base.
+test is NOT RUN too.
 
 After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
 be red, with the reason. The list can only shrink: a file that is green must leave it, and a new entry is refused.
@@ -361,25 +360,13 @@ def run_built(root, names, known, closed=frozenset()):
     return not wrong
 
 
-def changed(root, names, base):
-    """Return the files that are new or changed since the base."""
-    done = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base, "HEAD")
-    if done.returncode:
-        raise ValueError(f"git cannot compare with {base}: {done.stderr.strip()}")
-    found = set(done.stdout.split("\0"))
-    return [name for name in names if name in found]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", metavar="REV", help="compare each red file with this revision")
-    parser.add_argument("--changed", action="store_true", help="only the files that differ from the base")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
     parser.add_argument("--built", action="store_true", help="after a build, run all files without a base")
     arguments = parser.parse_args()
-    if arguments.changed and not arguments.base:
-        parser.error("--changed needs --base")
-    names = changed(ROOT, chosen(), arguments.base) if arguments.changed else chosen()
+    names = chosen()
     if arguments.list:
         print("".join(f"{name}\n" for name in names), end="")
         return 0
