@@ -22,8 +22,10 @@ lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
   --target "$profile" --emit ledger --emit witness --output "$scratch/token" >&2
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
+proofs=()
+while IFS= read -r module; do proofs+=("$module"); done < <(sed -n 's/^import //p' tests/EntryVerdicts.lean)
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallPlan \
+source scripts/proofs/mint-source-closure.sh --proof-only "${proofs[@]}" \
   examples.openzeppelin.ConfidentialToken >&2
 isolated_lean -D warningAsError=true -o "$scratch/oleans/EntryVerdicts.olean" \
   tests/EntryVerdicts.lean >&2
