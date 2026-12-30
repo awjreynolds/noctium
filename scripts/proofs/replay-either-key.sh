@@ -66,9 +66,11 @@ module tests/EitherKeyBlind/Bytes.lean
 module tests/EitherKeyBlind/Source.lean
 four_at_a_time module tests/EitherKey/Leak.lean tests/EitherKey/Control.lean \
   tests/EitherKey/Attempt.lean tests/EitherKey/OnlyA.lean tests/EitherKey/Repeat.lean
+module tests/EitherKey/NoCaller.lean
 module tests/EitherKey/Literals.lean
 export EITHER_KEY_FIELDS="$scratch/fields.json" EITHER_KEY_BOTH="$scratch/both.zkir"
 module tests/EitherKey/SourcePairs.lean
+module tests/EitherKey/EarlierRules.lean
 four_at_a_time check tests/EitherKeyRules.lean tests/EitherKey/SourceRule.lean \
   tests/EitherKey/SourceCheats.lean tests/EitherKey/Fields.lean
 if [[ $kernel == 1 ]]; then
@@ -84,7 +86,8 @@ if [[ $kernel == 1 ]]; then
   module tests/EitherKey/Refusals.lean
   module tests/EitherKey/ControlKernel.lean
   module tests/EitherKey/ControlRules.lean
-  check tests/EitherKey/LeakRules.lean
+  module tests/EitherKey/LeakRules.lean
+  check tests/EitherKey/WrongPairs.lean
 else
   echo "NOT RUN: the kernel proofs of the EitherKey file. Pass --kernel to run them." >&2
 fi

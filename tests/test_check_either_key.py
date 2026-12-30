@@ -241,7 +241,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
 
     def test_only_the_kernel_option_runs_the_kernel_files(self):
         local = [name for name, (script, _) in LOCAL.items() if script == self.REPLAY]
-        self.assertEqual(len(local), 12)
+        self.assertEqual(len(local), 13)
         for options, runs in (((), False), (("--kernel",), True)):
             result, log = self.replay(*options)
             text = "\n".join(what for sign, _, what in log if sign == "+")
@@ -262,7 +262,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
         workers = [what for sign, _, what in log if sign == "+"]
         names = {word for what in workers for word in what.split()
                  if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
-        self.assertEqual(len(names), 34)
+        self.assertEqual(len(names), 37)
         for name in sorted(names | {"closure", "cargo"}):
             with self.subTest(name=name):
                 result, _ = self.replay("--kernel", FAIL=name)
