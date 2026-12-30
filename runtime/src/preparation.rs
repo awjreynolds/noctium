@@ -7,6 +7,7 @@ use crate::CheckedCircuit;
 use crate::call_inputs::validate_call_input_header_json;
 use crate::plan::Plan;
 use crate::primitives::Db;
+use crate::refusals::PreparationOperation;
 use anyhow::{Context, Result, anyhow, ensure};
 use coin_structure::contract::ContractAddress;
 pub(crate) use cursor::driver::finish_preparation;
@@ -16,47 +17,6 @@ use onchain_runtime::context::QueryContext;
 use onchain_runtime::state::ChargedState;
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum PreparationRefusal {
-    DuplicateKey,
-    MissingKey,
-    EmptyList,
-    CounterUnderflow,
-    WrongCaller,
-}
-
-impl std::fmt::Display for PreparationRefusal {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::DuplicateKey => "map key already present",
-            Self::MissingKey => "missing map path key",
-            Self::EmptyList => "head of empty List",
-            Self::CounterUnderflow => "counter subtraction underflow",
-            Self::WrongCaller => "required contract caller mismatch",
-        })
-    }
-}
-
-impl std::error::Error for PreparationRefusal {}
-
-#[derive(Debug)]
-pub enum PreparationOperation {
-    Setup,
-    Step(usize),
-    Finalization,
-}
-
-impl std::fmt::Display for PreparationOperation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Setup => f.write_str("operation setup"),
-            Self::Step(index) => write!(f, "operation {}", index + 1),
-            Self::Finalization => f.write_str("operation finalization"),
-        }
-    }
-}
 
 pub fn prepare_replay(
     plan: &Plan,

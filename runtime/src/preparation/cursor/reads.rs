@@ -48,7 +48,7 @@ impl Operation<'_> {
                 &self.program[self.materialized_prefix..],
                 self.cost,
             )? {
-                return Err(anyhow!(crate::PreparationRefusal::DuplicateKey));
+                return Err(anyhow!(crate::refusals::PreparationRefusal::DuplicateKey));
             }
         }
         let read_reference = match expression {

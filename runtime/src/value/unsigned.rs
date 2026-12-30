@@ -1,4 +1,5 @@
 use super::Value;
+use crate::refusals::UnsignedUnderflow;
 use crate::{canonical_unsigned, max_uint, scalars::maximum};
 use anyhow::{Result, bail, ensure};
 
@@ -61,25 +62,3 @@ pub(crate) fn unsigned_arithmetic(
     result.validate()?;
     Ok(result)
 }
-
-#[derive(Debug)]
-pub struct UnsignedUnderflow;
-
-impl std::fmt::Display for UnsignedUnderflow {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("unsigned subtraction underflow")
-    }
-}
-
-impl std::error::Error for UnsignedUnderflow {}
-
-#[derive(Debug)]
-pub struct CastRange(pub num_bigint::BigUint);
-
-impl std::fmt::Display for CastRange {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("unsigned value outside declared type")
-    }
-}
-
-impl std::error::Error for CastRange {}

@@ -26,7 +26,7 @@ pub(crate) fn read_state_value(
         cell = match &*cell {
             StateValue::Map(map) => map
                 .get(key)
-                .ok_or_else(|| anyhow!(crate::PreparationRefusal::MissingKey))?,
+                .ok_or_else(|| anyhow!(crate::refusals::PreparationRefusal::MissingKey))?,
             StateValue::Array(parts)
                 if depth == 0 && parts.len() == 2 && numbered_key(plan, slot)?.is_some() =>
             {

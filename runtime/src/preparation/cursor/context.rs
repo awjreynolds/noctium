@@ -96,7 +96,7 @@ impl Operation<'_> {
         )?));
         ensure!(
             self.context.call_context.caller == Some(expected),
-            crate::PreparationRefusal::WrongCaller
+            crate::refusals::PreparationRefusal::WrongCaller
         );
         self.program.extend([Op::Dup { n: 2 }, list_index(6)]);
         Ok(Op::Popeq {

@@ -162,7 +162,9 @@ impl Operation<'_> {
             && subtract
             && matches!(current, Value::UInt { number, .. } if number < amount.into())
         {
-            return Err(anyhow!(crate::PreparationRefusal::CounterUnderflow));
+            return Err(anyhow!(
+                crate::refusals::PreparationRefusal::CounterUnderflow
+            ));
         }
         Ok(amount)
     }
