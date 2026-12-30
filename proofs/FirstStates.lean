@@ -1,6 +1,7 @@
 import examples.EligibilityEscrow
 import examples.EligibilityEscrowComposition
 import examples.PrivateClaim
+import examples.Token.Contract
 import examples.openzeppelin.ConfidentialTokenComposition
 import Noctium.Verification.EntryAcceptTactic
 import Noctium.Verification.FirstState
@@ -154,5 +155,59 @@ theorem privateClaim : FirstState PrivateClaim fun ((root, campaign) : Nat × Na
     (fun ctx field (root, campaign) after done =>
       have ⟨first, second, _⟩ := (ran field root campaign after).mp done
       ⟨first, second⟩)
+
+theorem one_insert {ctor : Constructor} {parameters : List ConstructorParameter}
+    {name : String} {keyType type : Ty} {key : Expr keyType} {value : Expr type}
+    {fields : List StateDecl} {ctx : EvalContext} {env : EvalEnv} {start : LedgerState}
+    (written : ctor = {parameters, mapInserts := [⟨name, .mk keyType key, type, value⟩]}) :
+    ctor.runActions ctx env fields start =
+      (runEffectWithEnv ctx (.writeMap name keyType type key value) env start).map Prod.snd := by
+  subst written
+  have plain : runEffectsWithGuardsAndEnv ctx [.writeMap name keyType type key value] [none] env
+      start = runEffectWithEnv ctx (.writeMap name keyType type key value) env start := by
+    rw [← runEffectsWithEnv_singleton]
+    rfl
+  simp only [Constructor.runActions, List.forIn_cons, List.forIn_nil, pure_bind,
+    List.nil_append]
+  rw [plain]
+  cases runEffectWithEnv ctx (.writeMap name keyType type key value) env start <;> rfl
+
+theorem uint32 {ctx : EvalContext} {value : Nat} (field : ctx.modulus = Field.modulus) :
+    canonical ctx (.uint 4294967295) value = _root_.Bool.true ↔ value ≤ 4294967295 := by
+  rw [fits_uint, field]
+  refine ⟨fun fits => fits.2.1, fun small => ⟨by decide, small, Nat.lt_of_le_of_lt small ?_⟩⟩
+  decide +kernel
+
+theorem token : FirstState Token fun ((owner, supply) : Nat × Nat) => {
+    allowed := owner < Field.modulus ∧ supply ≤ 4294967295
+    ledger := {maps := [("balances", [(.native owner, .uint 4294967295 supply)])]} } := by
+  have writes {ctx env start} := one_insert (ctx := ctx) (env := env) (fields := Token.state)
+    (start := start) (ctor := Token.constructor.getD {}) rfl
+  refine .of_success ⟨((0 : Nat), (0 : Nat)), by decide +kernel⟩ ?_ ?_
+  · rintro ctx field ⟨(owner : Nat), (supply : Nat)⟩ ⟨ownerFits, supplyFits⟩
+    refine (Constructor.run_iff _ _ _ _ _).mpr ⟨rfl, _, _, rfl, rfl, ?_⟩
+    have first {span} : (Expr.disclose span (.ref (ty := .native) "owner")).eval ctx
+        (bindArguments (parametersOf Token) (owner, supply)) = .ok owner :=
+      known_disclose (known_lookup rfl (fits_native.mpr (field ▸ ownerFits)))
+    have second {span} : (Expr.disclose span (.ref (ty := .uint 4294967295) "supply")).eval ctx
+        (bindArguments (parametersOf Token) (owner, supply)) = .ok supply :=
+      known_disclose (known_lookup rfl ((uint32 field).mpr supplyFits))
+    refine writes.trans ?_
+    simp only [runEffectWithEnv, first, second]
+    rfl
+  · rintro ctx field ⟨(owner : Nat), (supply : Nat)⟩ ledger done
+    obtain ⟨_, _, _, _, _, actions⟩ := (Constructor.run_iff _ _ _ _ _).mp done
+    have actions := writes.symm.trans actions
+    generalize wrote : runEffectWithEnv ctx _ _ _ = result at actions
+    cases result with
+    | error reason => cases actions
+    | ok result =>
+      obtain ⟨_, heldOwner, heldSupply, _, first, second, _, _⟩ := effect_writeMap wrote
+      rw [Expr.eval] at first second
+      have ⟨foundOwner, ownerFits⟩ := ref_ok first
+      have ⟨foundSupply, supplyFits⟩ := ref_ok second
+      cases Option.some.inj foundOwner
+      cases Option.some.inj foundSupply
+      exact ⟨field ▸ fits_native.mp ownerFits, (uint32 field).mp supplyFits⟩
 
 end FirstStates
