@@ -472,6 +472,7 @@ PY
     require_input CHROME RECOVERY_PROVIDER
     mkdir "$work/archive"
     bash "$T/prepare-replay-build.sh" "$work/archive" "$SDK_ARCHIVE"
+    printf '%s  %s\n' "$SDK_ARCHIVE_SHA256" "$work/archive/sdk.tgz" | shasum -a 256 --check
     measure 'Two Chrome workers shared one finalized call' python3 -B scripts/localnet/record-host-recovery.py \
       --package "$work/archive/node_modules/@noctium/sdk/web" --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
       --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/recovery.json" --fresh-web "$work/archive/web"

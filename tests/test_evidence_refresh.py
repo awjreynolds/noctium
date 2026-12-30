@@ -1,4 +1,6 @@
 from contextlib import redirect_stdout
+import gzip
+import hashlib
 import io
 import json
 import os
@@ -414,7 +416,21 @@ class EvidenceRefresh(unittest.TestCase):
         step = shell.split("  R14)")[1].split(";;")[0]
         build = step.index('bash "$T/prepare-replay-build.sh" "$work/archive" "$SDK_ARCHIVE"')
         self.assertLess(build, step.index("record-host-recovery.py"))
-        self.assertEqual(step.count('"$work/archive/'), 3)
+        self.assertEqual(step.count('"$work/archive/'), 4)
+        same, = (line for line in step.splitlines() if "shasum -a 256 --check" in line)
+        self.assertLess(build, step.index(same))
+        self.assertLess(step.index(same), step.index("record-host-recovery.py"))
+        archive = gzip.compress(b"package", mtime=0)
+        changed = archive[:4] + b"\1" + archive[5:]
+        self.assertEqual(gzip.decompress(changed), gzip.decompress(archive))
+        with tempfile.TemporaryDirectory() as work:
+            copy = Path(work) / "archive/sdk.tgz"
+            copy.parent.mkdir()
+            for content, passes in ((archive, True), (changed, False)):
+                copy.write_bytes(content)
+                result = subprocess.run(["bash", "-c", same.strip()], capture_output=True, env=os.environ | {
+                    "work": work, "SDK_ARCHIVE_SHA256": hashlib.sha256(archive).hexdigest()})
+                self.assertEqual(result.returncode == 0, passes)
 
     def test_r13c_refreshes_both_helper_proofs_with_another_verifier(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
