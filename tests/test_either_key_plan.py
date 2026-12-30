@@ -40,7 +40,7 @@ class EitherKeyPlanTests(unittest.TestCase):
         held = TemporaryDirectory(dir=experiments)
         cls.addClassCleanup(held.cleanup)
         cls.folder = Path(held.name)
-        required("lake", "build", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend")
+        required("lake", "build", "noctium")
         cls.library = required("lake", "env", "printenv", "LEAN_PATH")
         cls.plans = cls.folder / "plans"
         for source, plans in zip(CONTRACTS, (cls.plans, cls.plans / "other"), strict=True):
