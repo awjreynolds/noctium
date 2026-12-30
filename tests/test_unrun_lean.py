@@ -370,6 +370,9 @@ class UnrunLeanTests(unittest.TestCase):
 
     def test_every_local_file_of_this_repository_stays_local(self):
         self.assertEqual(check.misplaced(check.ROOT, check.LOCAL), [])
+        for script in {script for script, _ in check.LOCAL.values()}:
+            self.assertNotIn("scripts/check-unrun-lean.py", (check.ROOT / script).read_text(),
+                             f"{script}: check-unrun-lean.py refuses the local files")
 
     def test_no_hosted_file_imports_a_local_one(self):
         files = check.repository_files(check.ROOT)
