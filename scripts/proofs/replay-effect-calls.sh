@@ -22,8 +22,9 @@ echo "$profile_sha  $profile" | shasum -a 256 --check --quiet
 
 inventory=()
 while IFS= read -r module; do inventory+=("$module"); done \
-  < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Testing \
+  < <(sed -n 's/^import //p' tests/CompositionInventory.lean
+    sed -n 's/^import \(Noctium.*\)/\1/p' examples/Owned/Proof.lean)
+lake build noctium \
   Noctium.Verification.HelperShipped Noctium.Verification.EntryTactic "${inventory[@]}" >&2
 emit() {
   local source_file=$1 output=$2
@@ -85,7 +86,7 @@ if [[ -n $kept_rows ]]; then
 fi
 python3 -B scripts/check-compositions.py --effect-calls "$scratch/rows.jsonl"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_rows > "$scratch/zkir-cases"
-[[ $(wc -l < "$scratch/zkir-cases") -eq 2202 ]]
+[[ $(wc -l < "$scratch/zkir-cases") -eq 2214 ]]
 isolated_lean --run scripts/proofs/CompareEffectRows.lean "$scratch/zkir-cases"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine -- --sizes > "$scratch/vm-sizes"
 isolated_lean --run scripts/proofs/CompareEffectMachine.lean --sizes "$scratch/vm-sizes"

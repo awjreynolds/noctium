@@ -26,6 +26,7 @@ FILES = (CONTRACT, *(f"proofs/EitherKey{part}.lean" for part in (
     "Rules", "Source", "Bytes", "BytesFront", "BytesBack", "Kernel", "View", "Circuit", "Reader",
     "Proof")))
 PLAN_FILES = ("proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean",
+              "tests/EitherKey/PlanFields.lean",
               "scripts/proofs/check-either-key-plan.sh")
 ACCEPTED = "examples/EitherKey/CLAIM.md"
 CLAIM = "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"

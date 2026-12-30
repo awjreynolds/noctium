@@ -1,6 +1,8 @@
 use super::*;
 
-const SHAPES: [(&str, &str, &[(&str, usize)]); 13] = [
+type Shape = (&'static str, &'static str, &'static [(&'static str, usize)]);
+
+const SHAPES: [Shape; 13] = [
     (
         "memo",
         "Bytes<32>",

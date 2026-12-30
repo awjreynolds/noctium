@@ -17,9 +17,10 @@
     "proofs/EitherKeyCircuit.lean": "e594c2eea2fcf8e6bbf990e8c9fc50b9558fe60a848920fb60636e36c4b6ed67",
     "proofs/EitherKeyReader.lean": "fc1ccfb4409fe055302b35e56bab337b9e5d451fa3e7e866b4222e4883a21fc9",
     "proofs/EitherKeyProof.lean": "5064848e79a37b2cfc89002eda024ed4fff3d9614e0b1a441ee3718ac8ecaea4",
-    "proofs/EitherKeyPlan.lean": "79e9719af72f183284169de8d9303f756e894b59649a52e4b1c96f5fc3d88fb4",
-    "tests/EitherKey/PlanRefusals.lean": "f77af9aeca695478dd9a5bc7c485b36eb6e5909f7b59b9e49526c8941799fb43",
-    "scripts/proofs/check-either-key-plan.sh": "96c6a3cec7bcb3df336fc30aebfc56f7f1a45e783bbdea1d56fb437be8a751fa"
+    "proofs/EitherKeyPlan.lean": "895548113e370d1bf07d97dda25bc7d71c9caa0498d8027085f1bad4a52bfc90",
+    "tests/EitherKey/PlanRefusals.lean": "a1ed4aafa2b20813073edc89b128b9bb2faa9348a8d490410359441929351f09",
+    "tests/EitherKey/PlanFields.lean": "2dfaced6fbbf97f8284d100349283bc6317fcb07944baa2a7e3f530770e1e5c3",
+    "scripts/proofs/check-either-key-plan.sh": "5a5364e40c83e5e2ffa01c2681fe78961e591ff28e68801406a8a84465231f9b"
   },
   "theorem": {
     "name": "EitherKeyProof.rules",
@@ -30,19 +31,19 @@
       "propext"
     ],
     "secondChecker": {
-      "commit": "f9afe7a8eeb556f9479f1d70b56dcb946de4dd76",
+      "commit": "ce5b802beb031e77f43ecbb59e556ee940b63272",
       "theorem": "EitherKeyProof.rules",
-      "exportSha256": "a5df84c1daa7e7c124aa6b356bd608aeb6b8de95757056056a9a06f528073b64",
-      "declarations": 13715,
+      "exportSha256": "ecc183d9d1f590a7332de53d7ea89db92cac146d1edd91bd1f0003b29a935f78",
+      "declarations": 13733,
       "axioms": "Classical.choice Quot.sound propext"
     }
   },
   "hostile": {
     "record": "docs/development/either-key-hostile.json",
-    "sha256": "76fc9485acf7f8861b8fda2411d9279392cd13cc3d0a2ced8549c7a4d1be74b3",
-    "commit": "82510c76853310790dcf2c8d2a1a72dd01b335c5",
+    "sha256": "5eb4a1a18897ed7f6473076dfe5e52b3d69e99d16bb094a0c4d5d79f36572948",
+    "commit": "441ebc4891d0f938865dec4f6afc4547832e169e",
     "testFiles": {
-      "tests/EitherKey/Hostile.lean": "4e0952dd11e3c624c67b5c89dedd18ade636b07da6dba29f13cecf9f7cdc5d94",
+      "tests/EitherKey/Hostile.lean": "fafcf9425b969b695aee350e05a2d6727336dc9c14d473f69aa24684208a35f1",
       "runtime/examples/hostile_wires/cases.rs": "960cdb776d75e9006c576941e2ffddbf7d1c9348b4f61a6c3bd509c78c0c5826",
       "runtime/examples/hostile_wires/layout.rs": "0e82ce693c3b2f4bc1a46d3c2097bb0ca6d64f2abfc2b65209bdaafa930d9230",
       "runtime/examples/hostile_wires/main.rs": "a8c5d8bd791f9646e08ff480f021857b26676c4063c5e0ed5effdaf72f58760f",

@@ -274,13 +274,13 @@ for part in SourceCalls SourcePrepare Forward Recover RecoverRecord RecoverCurve
   isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFrom$part.olean" \
     "proofs/ConfidentialTokenBurnFrom$part.lean"
 done
-for part in NativeSteps NativeLocate NativeExpression NativeInputs NativePlan NativeLedger \
+for part in NativeSteps NativeLocate NativeRanges NativeExpression NativeInputs NativePlan NativeLedger \
   NativeMachine NativeEffects NativeCheck NativeAccess NativeWrites NativeWalk NativeInterpreter \
   NativeCircuit NativeCall NativeGroups NativeWitness NativeExact ApproveNative TransferNative \
   RegisterNative SweepNative TransferFromNative MoveNative ClearMemosNative BurnNative \
   BurnFromNative ReadsNative; do
-  isolated_lean -o "$scratch/oleans/proofs/ConfidentialToken$part.olean" \
-    "proofs/ConfidentialToken$part.lean"
+  src=proofs/ConfidentialToken$part
+  isolated_lean -o "$scratch/oleans/$src.olean" "$src.lean"
 done
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnHistorySoundness.olean" proofs/ConfidentialTokenBurnHistorySoundness.lean
 

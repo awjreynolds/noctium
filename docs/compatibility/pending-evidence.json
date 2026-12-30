@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "160c68cf0f7e96dc339a2efaa5ad94da52e72b3e3be7dc20251db5b362ca43bd",
+    "docs/ROADMAP.md": "ea9778c90ac2b3a3d9e7c3c97f1c0a19ded37b2c47be98445528bf35ab814907",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -114,6 +114,7 @@
     "docs/development/native-toolchain.md": "463616d46eaa44fcb4286ed56f2e0242a6bdff0dafd633b7d2491b797534afd8",
     "docs/development/native-unsigned-scalars.md": "57784a0108e534fd5ef48472caf3d47b8a069f5527bdc73b8eed2d52ed073db3",
     "docs/development/observer-policy.md": "16b71b69ef2df26ebd81743ba1160bf4c23057c07e64bed5787a02c3960e77a3",
+    "docs/development/opaque-byte-map.md": "7edde50ac734956ff5f505ee091f5e5b3455f7dab866d366b4c54eba007e2482",
     "docs/development/opaque-cell-snapshot-abi.md": "3e8bf705f3f32c506a165f79df6a6df242b64d25cf9f63b0ee3077025910a7bf",
     "docs/development/opaque-list-head-snapshot-abi.md": "d2083823b306a74ddde6e2c00276698c9283ed00124d0efd55b7818adc2475ef",
     "docs/development/opaque-string-snapshot-utf8.md": "2944bd21619aa6118472290ddacdf209b07cc0d34b79e6470305df20892017e1",
@@ -144,7 +145,7 @@
     "docs/development/sdk-linux-key.md": "f35ca878c8ff65193846f6997d80a67cdc78c63cb4e642558e584cb60d383c13",
     "docs/development/sdk-operation-coverage.md": "f3f22e3cd55ba0947113b912eb359f4452c6f524208ccd5397444d886f9d186c",
     "docs/development/sdk-pair-deployment-replay.md": "ea9c5d6fdbd376271e7149e164b5dfde9444afc4a599f57201d5335741fdd7b9",
-    "docs/development/sdk-scalar-builders.md": "60cddfee0009ac5a6c5d6233a26029faeaa91445603d7dd2260a0671651f789d",
+    "docs/development/sdk-scalar-builders.md": "aafba799d3066d2af0b27b38441355a131463b8a2a1fd6816576c7e152544e61",
     "docs/development/second-authority-rotation.md": "e25d4939a49fd085d0eb54e2dd237f602f4f2a81add67ca1b5e0f59f0d8bc516",
     "docs/development/sequential-state.md": "7146761b8a94ed10c83b151831081a4e1550803db9376061f6ec1b44c1f0687e",
     "docs/development/shielded-coins.md": "94fd404ba8b5101f75fe13b33410e0d2bc80769291441f28034687592846c5e5",
@@ -164,7 +165,7 @@
     "docs/development/web-witness-sdk.md": "c0e16db693357fb2728ce7bf41cc00fd13cff2f3e761fdbd870b580b9d4bcaa3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/guide/README.md": "e3d293d551359613a10eeaee729f06329d2b10edd33ef021d4d3f6f16a297b09",
-    "docs/guide/audit.md": "c28299b3172d6f3adba2018adde298496e4725bca5cec18c58afbd08d7d701d1",
+    "docs/guide/audit.md": "943c8f9ddc2c8a8ff4c557f027c6f0d0b0db92091f62f8418300541c011ce9c3",
     "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
     "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
     "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
@@ -172,12 +173,12 @@
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
-    "docs/guide/localnet.md": "4ee137b944c66cd6c90d186029f39a41f1847f8b24485361533974a264c9806e",
-    "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
+    "docs/guide/localnet.md": "809478f63060e40b2da621ff5e6badc4cdcda506fe2f2f77b65435144f65b50d",
+    "docs/guide/owner.md": "c85e1c062d3bf5dca32d549165f1e7b4b5ae6094852f6cd73804e40a28d2f9ee",
     "docs/guide/privacy.md": "0c8624440ad7a4e99862a50cd632a3346748269f5d25205e80d1cf400bcc46ad",
-    "docs/guide/proof.md": "ebfd8057df5c12b3eb0695bf6d26a82af1877c95567b8deaf13ba5f501b5a9a6",
+    "docs/guide/proof.md": "13ed961433cb14508dcd1fb06a4b5734c38b60ac665399e7d944e3ac4ca740cd",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "4b4f6917837776d097394a5c1f0ffdeb31c803bf28c224b9d92c6968cda95576",
+    "docs/guide/testing.md": "b049773ecd05a6b1b61cadc259d33ae4ac260429d0516e587c6715b4915ca21a",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -895,7 +896,7 @@
       "record": "docs/compatibility/zkir-compositions.json",
       "step": "R7-a",
       "reason": "Needs evidence. R6-i3 has no fresh reader check for 23 cited theorems. Recheck the affected claims before accepting the regenerated inventory.",
-      "digest": "72834ef8af2efc2f654ad6080198f92eb2df636bd14939c2d4eed64662f36755"
+      "digest": "ddb8eac71e23a91fd3f9155dd085b927b3e964c1f47747452c6bb008ec1d063b"
     },
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
@@ -1340,12 +1341,6 @@
       "step": "R9b",
       "reason": "No completed run of R9b on the current compiler and runtime. Retained for comparison only.",
       "digest": "2c5241e5862f95ff5d51633e5862159cc0985aff02ef5e5c8e7ec029e1f624c6"
-    },
-    {
-      "record": "docs/development/opaque-byte-map.md",
-      "step": "R16-review",
-      "reason": "Review the page after the joins that changed it.",
-      "digest": "7edde50ac734956ff5f505ee091f5e5b3455f7dab866d366b4c54eba007e2482"
     },
     {
       "record": "docs/development/opaque-cell-reset-localnet-receipt.json",
@@ -2004,32 +1999,32 @@
     {
       "record": "run:R1",
       "step": "R1",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R1a",
       "step": "R1a",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R2",
       "step": "R2",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-b",
       "step": "R7-b",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-c",
       "step": "R7-c",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-c2",
       "step": "R7-c2",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "runtime/examples/claim_deployment/mod.rs",
@@ -2071,7 +2066,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "a4aba694d2f0005bdb4a7a3f55c7ecc6d1e97dc0a7799c15a00a58400c62a693"
+      "digest": "f9cea2d89545a662a4b3313ccb3a61eb8f7e81657e9965b788662c83fddd8cec"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -2143,7 +2138,7 @@
       "record": "runtime/src/control/native/ledger_boundaries.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "65c0d097b4cc73c1ab2f28f81e2c3fa068211ce53c625902d4ca094a99032213"
+      "digest": "6d3b08a9aa9872867c68991b45e94fdcf3131797a841c18a89c47ca13c291a63"
     },
     {
       "record": "runtime/src/control/native/ledger_calls.rs",
@@ -2239,7 +2234,7 @@
       "record": "runtime/src/control/plan.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "7b0936b5c94f33eea5c3a192bb12947579b605097dd93b22e6f7a60c734e9aaf"
+      "digest": "0b5d9721fe62abcab7323b3194f839d96030b6f73cb8d659302a21f88a869315"
     },
     {
       "record": "runtime/src/control/response.rs",
@@ -2299,7 +2294,7 @@
       "record": "runtime/src/control/session/step.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "95c7686052a368d762160d83ba753cb3f259f40e75753bbd6fe1f57b6aeea18f"
+      "digest": "cb82c2eb09c2340f3f8270ed1a41ec881706300591d5e157c92c69a5dc002f89"
     },
     {
       "record": "runtime/src/control/session/task.rs",
@@ -2533,7 +2528,7 @@
       "record": "runtime/src/localnet/tests/refusals.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "beef855de26851520c1b3e15137eac68d9e5151f8a22c9560c204b342d8bc3f3"
+      "digest": "361f61c4eb2140d01ff0e24ac4129c608143cc057365517bdc8092f9c5bb6717"
     },
     {
       "record": "runtime/src/localnet/tests/sets.rs",
@@ -2767,7 +2762,7 @@
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "549a76ca14fda0e8acae6fc5779de885d6a730ef2ce4a1af31c3441bb0eaa236"
+      "digest": "921cccdf0d2bf30b4a4247366af5d8b617f2af6868f02772c4736adc86a1c112"
     },
     {
       "record": "runtime/tests/curve25519_reduce_64.rs",
@@ -2821,7 +2816,7 @@
       "record": "runtime/tests/eligibility_escrow_composition.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "9d1183175fe00a8fb81acd0a7d73c82f20557613785a6f0246763a10d719b555"
+      "digest": "e65e00b76815a1fe7c95fa5326b03c58362a5ca26d30c7392af9a5a584d34ac1"
     },
     {
       "record": "runtime/tests/eligibility_escrow_funded.rs",
@@ -3049,7 +3044,7 @@
       "record": "runtime/tests/opaque_byte_witness_cell.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "b848b8e3910c55acbadbfade53e980e001fc49f580fad8b909d2a7c596d87f76"
+      "digest": "eefabcf91e7b6334da0711708c382cfa98ad782dbe7c67bc2439139ab693b64a"
     },
     {
       "record": "runtime/tests/opaque_maybe.rs",
@@ -3139,7 +3134,7 @@
       "record": "runtime/tests/sdk_scalar_key.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "5f6cab5594c36aee2588f9692e7781f5f31dd59c658343504df547a66b7b2ce6"
+      "digest": "222a1906939d5b1e207c782f37b3cdb311fb9e7b56c215a40f81b4a108873e50"
     },
     {
       "record": "runtime/tests/sealed_nested_bytes40_localnet.rs",
@@ -3205,7 +3200,7 @@
       "record": "runtime/tests/typed_witness_localnet.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "ec2dcd1e11e7c8695f7d46a0038d43cb5873ef49c183562770ffb4d6954d7bbb"
+      "digest": "8bcb52f494159607d1d9ff607ca1785d0ec34a6be057b93e599ecf333847708f"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/counter.rs",
@@ -3235,7 +3230,7 @@
       "record": "runtime/tests/witness_control.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "bd45becea8735e34d875d01ae9343bf0d60f4da1ccf65cf757ab6b0ef19b2d19"
+      "digest": "856bcd2e74ba7925f4292532f5d1822c97b11cdd5aad842405e1a8d8093ed3d6"
     },
     {
       "record": "runtime/tests/zkir_constraint_proofs.rs",
@@ -3444,7 +3439,7 @@
       "record": "scripts/proofs/check-opaque-byte-witness.py",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "069689b23718446b78988d2e52e64e08524ad509354677530e8bb772664c8941"
+      "digest": "54f21b030c6741aa1e7184f9243f43ed5b917feebfa2537c24752bcb1184400c"
     },
     {
       "record": "scripts/proofs/check-private-claim-audit.py",
@@ -3534,7 +3529,7 @@
       "record": "scripts/proofs/check-sdk-inspect-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "c213c30e2d8691a82b6f478dfc786f9aee019830cb34054e5459153dfd03646b"
+      "digest": "92142ed0f6ca25a6ce40e39b6a32941beb17510b846b51cda2b8b7d6e0d86ced"
     },
     {
       "record": "scripts/proofs/check-sdk-inspect-readback.py",
@@ -3954,7 +3949,7 @@
       "record": "scripts/proofs/sdk_host_conformance.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "03532361426b2f88f697f23382e1557ac8aa5c6a0e953aa12527e6796369c025"
+      "digest": "3b2de8a24bf6aa2f63be36d1e2ae12b36b8d0ccd30ffa7803bbbd2c235e2cb6f"
     },
     {
       "record": "scripts/proofs/sdk_named_readback.py",
@@ -4134,7 +4129,7 @@
       "record": "sdk/node/tests/localnet-replay.mjs",
       "step": "R5",
       "reason": "No completed run of R5 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966"
+      "digest": "39d9b3f7d471af51545b620d92cfc79f2db3082881ce415beebbaf4931e03823"
     },
     {
       "record": "sdk/typescript/test/caller-inspect-processor.mjs",
@@ -4152,7 +4147,7 @@
       "record": "sdk/typescript/test/operation-profile.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "e6ac0b3d21cfa74d67295ac33e7a201f25f230d322e2b8531ff1c40f0da0ab76"
+      "digest": "4b8dab3def8b6b42a6dfffebf6233ff565a1e993a4fa4e2e00132a85089b3be6"
     },
     {
       "record": "sdk/typescript/test/pair-config.test.mjs",
@@ -4205,7 +4200,7 @@
     {
       "record": "sdk/typescript/test/replay_corpus.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built 26a7970f81ea8a2e3419462d17e59016a7bdcde9ef2984f7941e267b6a8a8d90",
+      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built 26a7970f81ea8a2e3419462d17e59016a7bdcde9ef2984f7941e267b6a8a8d90\nreplay_corpus.REPLAY_WORKERS[browserWorker]: pinned 5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71, built c4ce1e0d01fb60e839a74d1347df4415ea8668705e530df2f7bf9b81e94182b3\nreplay_corpus.REPLAY_WORKERS[nodeWorker]: pinned abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966, built 39d9b3f7d471af51545b620d92cfc79f2db3082881ce415beebbaf4931e03823",
       "digest": "d67841b502c1b8555cfa7d6a4ecbc07384c0ed5b4099bb44f5e0a0fb3c21425b"
     },
     {
@@ -6684,7 +6679,7 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "a648d9a6152dcd7e15e4d7fc1280f9c5d1dd0dfad43f81b9adc785c78e8552d4"
+      "digest": "8889465d2fdc9bee6422cf25a60a96ea11f7cfdeb422bc2e65b2648d5ea752c5"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
@@ -6702,7 +6697,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for documented contracts and for one sentence above a function, for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "4878bc5a4f8c41c1171434880804240f6055211f8052ff99f5b1f38bbd115de2"
+      "digest": "e13b254fa3b19694df78b44df236650facf91096d5c37610612205249999d560"
     },
     {
       "record": "docs/development/committed-returns.md",
@@ -6785,8 +6780,8 @@
     {
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
-      "reason": "The whole replay passed on 30 December on ae1615db3, with 46 cases about field forms. It now has 52. The 6 new ones passed. Read the changed script.",
-      "digest": "d6ab4d68ae2150a9ff265d7736481b8d7b44131024004fa857d0c345be25a375"
+      "reason": "The whole replay passed on 30 December on 0fb01995a, with all 52 cases about field forms. Read the changed script. The row comparison now includes 12 more cases.",
+      "digest": "b177e6ffe1f8211b36bf6eb590f43659d8e4e6d4ec2f8d0383ea42a818e6191c"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",
@@ -7939,6 +7934,18 @@
       "step": "R16-quick",
       "reason": "The program of R16-quick is new and has not run as an evidence step. Run it before renewing this pin.",
       "digest": "dcd145923c82ae153ab8d5992c7395979d84dd2e99b63e367a94ae0c52510dbf"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/node/tests/localnet-replay.mjs@abe9fc554acb",
+      "step": "R6-i0",
+      "reason": "Host recovery workers and the recorder await the reviewed ScalarWitness and R14 runs.",
+      "digest": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/web/tests/transaction-replay.mjs@5e186b8720a6",
+      "step": "R6-i0",
+      "reason": "Host recovery workers and the recorder await the reviewed ScalarWitness and R14 runs.",
+      "digest": "5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71"
     }
   ]
 }

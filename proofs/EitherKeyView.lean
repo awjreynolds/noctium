@@ -149,23 +149,23 @@ macro "derive_stop_view " contract:ident " against " circuit:ident " from " kern
         simp only [digest, flag, Cell.mk.injEq, List.cons.injEq, and_true, true_and] at a b c
         rw [written] at groups last
         rw [← a.1, ← a.2, ← b.1, ← b.2, ← c] at groups seen
-        exact ⟨groups, by rw [viewOf, flat, groups, seen]; rfl, last⟩)).raw,
-    (← `(command|
-      theorem c : EveryRunOnlyStops $circuit := by
-        rintro H hash s run ⟨rows, w, found, holds, _, ran, returned, _⟩
-        refine ⟨(fixed found holds ran).2.2, ?_⟩
-        rw [returned, (shape found).2.2.2]
-        rfl)).raw,
-    (← `(command|
-      theorem earlier_form : ViewDependsOnStateAlone $circuit := by
-        refine ⟨view, ?_⟩
-        rintro H hash s run ⟨rows, w, found, holds, _, ran, _, seen⟩
-        exact seen.trans (fixed found holds ran).2.1)).raw,
-    (← `(command|
-      theorem d : ViewDependsOnStateForEachHash $circuit := earlier_form_suffices earlier_form)).raw]
+        exact ⟨groups, by rw [viewOf, flat, groups, seen]; rfl, last⟩)).raw]
   return ⟨Lean.mkNullNode declarations⟩
 
 derive_stop_view EitherKey against EitherKeyBytes.circuit from EitherKeyKernel
+
+theorem c : EveryRunOnlyStops EitherKeyBytes.circuit := by
+  rintro H hash s run ⟨rows, w, found, holds, _, ran, returned, _⟩
+  refine ⟨(fixed found holds ran).2.2, ?_⟩
+  rw [returned, (shape found).2.2.2]
+  rfl
+
+theorem earlier_form : ViewDependsOnStateAlone EitherKeyBytes.circuit := by
+  refine ⟨view, ?_⟩
+  rintro H hash s run ⟨rows, w, found, holds, _, ran, _, seen⟩
+  exact seen.trans (fixed found holds ran).2.1
+
+theorem d : ViewDependsOnStateForEachHash EitherKeyBytes.circuit := earlier_form_suffices earlier_form
 
 theorem every_impact_active {rows : List Constraint} (found : unsharedRows circuit = .ok rows)
     (w : Witness) : ∀ row ∈ rows.filterMap impactRow, row.1.read w.native = one := by

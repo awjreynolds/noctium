@@ -4,11 +4,26 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = "scripts/proofs/published-statements.py"
-CHECK = runpy.run_path(str(ROOT / DRIVER))
+
+def load(path):
+    """Run a repository script. Return its names and every repository script that it loaded."""
+    ran = set()
+
+    def note(event, arguments):
+        if event == "exec":
+            ran.add(arguments[0].co_filename)
+
+    sys.addaudithook(note)
+    names = runpy.run_path(str(ROOT / path))
+    return names, [name for name in sorted(ran) if Path(name).is_relative_to(ROOT)]
+
+
+CHECK, LOADED = load(DRIVER)
 NAME = "Noctium.EffectCall.iff_source"
 SOURCE = "proofs/EffectCallExact.lean"
 
@@ -18,11 +33,17 @@ def once(text, old, new):
     return text.replace(old, new)
 
 
+def copy_driver(work):
+    """Copy the driver and every script that it loads into another folder."""
+    for source in LOADED:
+        target = work / Path(source).relative_to(ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, target)
+
+
 def trials(work, lean):
     original = (ROOT / SOURCE).read_text()
-    for path in (DRIVER, "scripts/check-reader-pages.py"):
-        (work / path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / path, work / path)
+    copy_driver(work)
     (work / "docs").mkdir()
     (work / "docs/compiler.md").write_text("")
     output = work / "record.json"

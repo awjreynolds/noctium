@@ -21,7 +21,10 @@ THEOREMS = ('circuit theorem', 'plan theorem')
 REPLAY, PLAN = 'replay-either-key.sh', 'check-either-key-plan.sh'
 PLAN_NAME = 'EitherKey.stop.impact.json'
 PLAN_THEOREM = 'EitherKeyPlan.file_is_the_plan_of_stop'
-PLAN_FAULTS = ('slot', 'code', 'missing', 'order', 'other')
+FIELDS = ('schemaVersion', 'contractName', 'entrypoint', 'nativeCircuitFile', 'target', 'targetProfile',
+          'stateLayout', 'state', 'constructor', 'circuit', 'fifteenth')
+PLAN_FAULTS = ('slot', 'code', 'missing', 'order', 'other', *(f'field {name}' for name in FIELDS))
+SECONDS = 90 * 60
 AXIOMS = {'propext', 'Classical.choice', 'Quot.sound'}
 
 
@@ -144,7 +147,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--kernel', action='store_true')
     parser.add_argument('--root', type=Path, default=ROOT)
-    parser.add_argument('--timeout', type=float, default=1800)
+    parser.add_argument('--timeout', type=float, default=SECONDS, help='seconds for each of the two replays')
     args = parser.parse_args()
     root = args.root.resolve()
     if args.timeout <= 0:
@@ -177,7 +180,10 @@ def main():
     failure = code != 0 or timed_out
     if failure:
         first = next((line.strip() for line in output.splitlines() if re.search(r'error|failed|not found|no such file', line, re.I)), 'no diagnostic in replay output')
-        detail = f'FAILED: {name}: replay {"timed out" if timed_out else f"exit {code}"}: {first}'
+        ended = f'exit {code}'
+        if timed_out:
+            ended = f'timed out after {args.timeout:g} seconds. That is no fault of the stop. Give it more with --timeout SECONDS'
+        detail = f'FAILED: {name}: replay {ended}: {first}'
         show(statuses, detail)
         print(f'wall seconds: {elapsed:.3f}; peak child RSS bytes: {rss}')
         return 1

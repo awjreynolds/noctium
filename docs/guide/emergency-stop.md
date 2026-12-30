@@ -68,13 +68,16 @@ end
 
 Source means the written contract and its modeled execution, including constructor, success and refusal. That is where the source proof ends. The circuit proof checks the instructions decoded from the exact compiled file `EitherKey.stop.zkir`, 13,698 bytes, Ledger 10.1.0.0-rc.2, SHA-256 `7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2`. [`EitherKeyKernel.checked`](../../proofs/EitherKeyKernel.lean) is the check that matches the typed stop entry to those exact circuit bytes. [`EitherKeyCircuit.circuit_rules`](../../proofs/EitherKeyCircuit.lean) uses that match and source acceptance to prove the circuit rules.
 
-The ledger plan is a second file, `EitherKey.stop.impact.json`, 3,978 bytes. It lists the ledger instructions of a stop. [`EitherKeyPlan.file_is_the_plan_of_stop`](../../proofs/EitherKeyPlan.lean) proves that this file holds exactly the twelve instructions, the reads, the tests and the return that the compiler makes from the typed `stop`. Three things stay outside this proof:
+The ledger plan is a second file, `EitherKey.stop.impact.json`, 3,978 bytes. It lists the ledger instructions of a stop. [`EitherKeyPlan.file_is_the_plan_of_stop`](../../proofs/EitherKeyPlan.lean) proves two things. The file holds exactly the twelve instructions, the reads, the tests and the return that the compiler makes from the typed `stop`. Its ten other fields, such as the names, the starting state and the target versions, are those of the contract and our target, and there is no further field. Some things stay outside this proof:
 
-- An ordinary Lean program, not a proof, compares every byte of the file with what the compiler writes. Only this comparison covers the other fields, such as the names, the starting state and the target versions.
+- The proof does not see spaces or the order of the fields. An ordinary Lean program, not a proof, compares every byte of the file with what the compiler writes.
+- For the state and the constructor, the proof uses the compiler's own functions to say what the contract asks for. A mistake in them would be on both sides.
 - The proof trusts our reader of the plan file.
 - The proof does not show that the compiler's translation of `stop` into these instructions is right.
 
 ## Run and read the check
+
+From the repository root, run `.lake/build/bin/noctium test examples/EitherKey` to test both codes, refusals and equal fingerprints with compiled replay.
 
 From the repository root, with its development tools set up:
 
@@ -82,7 +85,7 @@ From the repository root, with its development tools set up:
 python3 -B scripts/check-emergency-stop.py --kernel
 ```
 
-The command answers two questions. Is this the accepted emergency stop? Do its checks pass on this computer? First it compares the claim, the contract and the proof files with the [record of the stop](../development/stop-trace.json). Then it runs the proofs and prints one line for each of eight parts. On an Apple M3 Max it took 14 minutes, and its largest process used 8.2 GB of memory.
+The command answers two questions. Is this the accepted emergency stop? Do its checks pass on this computer? First it compares the claim, the contract and the proof files with the [record of the stop](../development/stop-trace.json). Then it runs the proofs and prints one line for each of eight parts. On an Apple M3 Max it took 14 minutes, and its largest process used 8.2 GB of memory. On a Linux machine with four processors the first of its two runs took 25 minutes once and 36 another time.
 
 Without `--kernel` it leaves out the two theorems about the compiled files. The kernel is the small part of Lean that checks proofs. The command then ends with exit status 2, so nobody can take it for a complete check.
 
@@ -95,7 +98,7 @@ Without `--kernel` it leaves out the two theorems about the compiled files. The 
 | `exact circuit` | The compiler wrote the exact file that the claim names. |
 | `circuit theorem` | The rules hold for that file, in our model. |
 | `plan comparison` | Each byte of the ledger plan file is the one that the compiler writes for this contract. The file is the one that ran on the local network. |
-| `plan theorem` | The plan file holds the instructions of the typed `stop`, and five changed files are refused. |
+| `plan theorem` | The plan file holds the instructions of the typed `stop` and the other fields of the contract. Sixteen changed files are refused. |
 
 | You see | It means |
 | --- | --- |
@@ -104,7 +107,8 @@ Without `--kernel` it leaves out the two theorems about the compiled files. The 
 | `failed:` after a part | The rest of the line is what stood in place of the expected line. It can come from the checker itself, not only from Lean. |
 | `changed since the record of the stop:` and a file | You have another version of this file. The claim is not about it. |
 | `accepted circuit digest mismatch` | The circuit bytes rebuilt from the proof files disagree with the claim. The replay did not start. |
-| `replay exit` or `replay timed out` | The first error of the run follows. |
+| `replay exit` | The first error of the run follows. |
+| `replay timed out` | Your computer needed more time. This is no fault of the stop. Each of the two runs may take 90 minutes. Give more with `--timeout SECONDS`. |
 
 The contract itself has two refusals: `already stopped` and `wrong code`. Both are correct behavior.
 

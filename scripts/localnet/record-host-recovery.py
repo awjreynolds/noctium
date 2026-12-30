@@ -60,10 +60,16 @@ def bundle_identity(bundle):
 def expected_words(host):
     """Name the value of each field that may hold text or a private result, for one host."""
     expected = json.loads(INPUTS.read_bytes())["inputs"]["expected"]
-    if host == "browser":
-        return {"entrypoint": ("claim",), "profile": (live["PROFILE"],), "maxDust": (MAX_DUST,),
-                "result": (int(expected),)}
-    return indexed["EVENTS"] | {
+    decisions = {"brokerDecision": ("approve",), "declinedDecision": ("deny",),
+                 "declinedBroadcasts": (0,), "privateCommitsBeforeFinality": (0,)}
+    if host in ("browser", "fresh"):
+        public = decisions | {"reason": ("finalized-state-mismatch",), "profile": (live["PROFILE"],),
+                              "maxDust": (MAX_DUST,)}
+        if host == "fresh":
+            return public | {"entrypoint": (indexed["ENTRYPOINT"],)}
+        return public | {"entrypoint": ("claim",), "result": (int(expected),)}
+    return decisions | indexed["EVENTS"] | {
+        "journalReloadCount": (1,),
         "entrypoint": (indexed["ENTRYPOINT"],), "profile": (live["PROFILE"],),
         "maxDust": (MAX_DUST,),
         "sourceResult": (expected,), "privateValue": (expected,), "privateRevision": ("r2",),
@@ -121,7 +127,7 @@ def web_directory(arguments, identity, k, web):
                    "maxDust": MAX_DUST}})
 
 
-def worker_race(arguments, endpoint):
+def worker_race(arguments, endpoint, identity):
     """Let two Chrome workers finish one call. Only one of them may commit the private value."""
     result = subprocess.run(
         [sys.executable, PAGE / "run-localnet.py", "--web", arguments.web,
@@ -131,6 +137,15 @@ def worker_race(arguments, endpoint):
     if result.returncode:
         cause = indexed["public_cause"](result.stdout, indexed["PAGES"])
         raise ReplayError(f"the race of two Chrome workers failed: {cause}")
+    report = json.loads(result.stdout)
+    compare("race", report, {name: identity[name] for name in
+                             ("k", "profile", "manifestSha256", "circuitSha256", "verifierKeySha256")})
+    race = {name: report.get(name) for name in ("workerIds", "broadcasts", "staleWriter",
+            "sealedAfterSha256", "submittedSha256", "cachedSha256", "cachedBroadcasts", "cachedPrivateCommits")}
+    race.update(privateCommits=report["casCreated"], sealedBeforeSha256=report["transactionDigest"],
+                receiptId=report["receipt"]["transactionId"])
+    recovery["check_race"](race)
+    return race
 
 
 def confirm(endpoint, host, transactions):
@@ -173,10 +188,10 @@ def join(arguments, identity, rust, browser, measured):
     parameters = digest(arguments.parameters / f"bls_midnight_2p{k}")
     private = {name: expected_words("Rust")[name][0] for name in ("sourceResult", "privateValue")}
     [result] = expected_words("browser")["result"]
-    files = {name: value for name, value in identity.items() if name != "verifierKeySha256"}
-    compare("Rust", rust, files | private | {
+    compare("Rust", rust, identity | private | {
         "parametersSha256": parameters, "genesis": live["GENESIS"]})
-    compare("browser", browser, {"k": k, "result": result, "parametersSha256": parameters,
+    compare("browser", browser, {"k": k, "verifierKeySha256": verifier,
+                                 "circuitSha256": identity["circuitSha256"], "result": result, "parametersSha256": parameters,
                                  "manifestSha256": identity["manifestSha256"],
                                  "profile": identity["profile"]})
     return {"issue": 1657, "k": k,
@@ -199,8 +214,7 @@ def measure(arguments, revision):
 
 
 def fresh_report(result, counts, identity, parameters):
-    indexed["require_public"]("fresh", result, indexed["EVENTS"] | {
-        "entrypoint": (indexed["ENTRYPOINT"],), "profile": (live["PROFILE"],), "maxDust": (MAX_DUST,)})
+    indexed["require_public"]("fresh", result, indexed["EVENTS"] | expected_words("fresh"))
     compare("fresh", result, {"manifestSha256": identity["manifestSha256"],
             "parametersSha256": digest(parameters / f"bls_midnight_2p{identity['k']}"),
             "profile": live["PROFILE"], "entrypoint": indexed["ENTRYPOINT"]})
@@ -246,13 +260,15 @@ def main():
         arguments.web = scratch / "web"
         web_directory(arguments, identity, identity["k"], arguments.web)
         browser = indexed["browser_call"](arguments, endpoint, expected_words("browser"))
+        browser["workerBeforeRestart"] = browser.pop("submittedWorkerId")
+        browser["workerAfterRestart"] = browser.pop("recoveredWorkerId")
         finality = browser["localnet"]
         receipts["browser"] = {"deployment": finality["deployment"], "call": finality["receipt"]}
         states["browser"] = confirm(endpoint, "browser", receipts["browser"])
         observed = {host: read_back(endpoint, rows) for host, rows in receipts.items()}
         record = join(arguments, identity, rust, browser, measured | {
             "nodeStates": states, "nodeTransactions": observed})
-        worker_race(arguments, endpoint)
+        browser["twoWorkers"] = worker_race(arguments, endpoint, identity)
     if arguments.fresh_web:
         fresh_call(arguments, identity)
     if live["replay"]["committed_revision"]() != revision:

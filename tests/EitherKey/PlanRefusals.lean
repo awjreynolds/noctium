@@ -87,6 +87,27 @@ def namedFaults (plan : Json) : List (String × Json × String) := [
   ("order", withRows plan fun rows => (rows.set! 9 rows[10]!).set! 10 rows[9]!,
     "operations 9 and 10 are exchanged")]
 
+def setAt : List (String ⊕ Nat) → Json → Json → Json
+  | [], value, _ => value
+  | .inl name :: rest, value, json =>
+    json.setObjVal! name (setAt rest value (json.getObjValD name))
+  | .inr index :: rest, value, .arr rows => .arr (rows.modify index (setAt rest value))
+  | .inr _ :: _, _, json => json
+
+def fieldFaults : List (String × List (String ⊕ Nat) × Json) := [
+  ("schemaVersion", [], toJson (3 : Nat)),
+  ("contractName", [], "Other"),
+  ("entrypoint", [], "other"),
+  ("nativeCircuitFile", [], "EitherKey.other.zkir"),
+  ("target", [], "midnight-ledger-10-zkir-4.0.0-rc.1"),
+  ("targetProfile", [.inl "ledger"], "10.1.0.0-rc.0"),
+  ("stateLayout", [.inl "version"], toJson (1 : Nat)),
+  ("state", [.inr 0, .inl "name"], "B"),
+  ("constructor", [.inl "initializers", .inr 2, .inl "value", .inl "expression", .inl "value"],
+    toJson Bool.true),
+  ("circuit", [.inl "inputs", .inr 0, .inl "visibility"], "public"),
+  ("fifteenth", [], .null)]
+
 def refuse (expected : Json) (name : String) (bytes : ByteArray) (wanted : String) :
     IO Unit := do
   unless refuses bytes do throw (IO.userError s!"no refusal of the fault {name}")
@@ -108,6 +129,12 @@ def replay (directory : System.FilePath) : IO Unit := do
     IO.FS.writeBinFile (directory / name / "EitherKey.stop.impact.json") bytes
   refuse plan "empty" .empty "not JSON"
   refuse plan "no line end" (plan.compress.toUTF8) "other bytes for the same values"
+  for (name, place, value) in fieldFaults do
+    let bytes := written (setAt (.inl name :: place) value plan)
+    refuse plan s!"field {name}" bytes (if name == "contractName" then "plan of another contract"
+      else s!"differs in {[name]}")
+    IO.FS.createDirAll (directory / name)
+    IO.FS.writeBinFile (directory / name / "EitherKey.stop.impact.json") bytes
   let circuit ← IO.ofExcept (plan.getObjVal? "circuit")
   let named := plan.setObjVal! "circuit" (circuit.setObjVal! "file" "stopInputs.zkir")
   refuse plan "circuit file that was not emitted" (written named) "differs in [circuit]"

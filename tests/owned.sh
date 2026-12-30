@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source tests/refused.sh
 mkdir -p build/experiments
-lake build Noctium.Verification.EntryTactic
+lake build Noctium.Verification.EntryTactic Noctium.Verification.EntryAcceptTactic \
+  Noctium.Verification.FirstState
 owned=$(mktemp -d "$PWD/build/experiments/owned.XXXXXXXX")
 trap 'rm -rf -- "$owned"' EXIT
 report="$owned/report"
@@ -61,6 +62,24 @@ refused "$report" "$report" check_owned examples/Owned/Proof.lean
 grep -Fq 'transfer.effectGuards = transferGuards' "$report"
 echo 'PASS removing the spender check breaks the transfer test and proof'
 
+breaks() {
+  python3 -B - "$@" <<'PY'
+import re
+import sys
+
+source, report, expected = sys.argv[1:]
+lines = open(source, encoding="utf-8").read().splitlines()
+rows = re.findall(r"Reshaped\.lean:(\d+):\d+: error", open(report, encoding="utf-8").read())
+broken = {
+    next(match[1] for line in reversed(lines[: int(row)])
+         if (match := re.match(r"(?:private )?theorem (\w+)", line)))
+    for row in rows
+}
+if broken != set(expected.split()):
+    raise SystemExit(f"expected {expected} to fail, found {sorted(broken)}")
+PY
+}
+
 fault() {
   local name=$1 contract=$2 shape=$3 theorem=$4 symptom=$5
   local copy="$owned/$name"
@@ -76,21 +95,7 @@ fault() {
   refused "$copy/pinned" "$copy/pinned" lean examples/Owned/Proof.lean
   grep -Eq '(transfer|mint).effects = (transfer|mint)Effects' "$copy/pinned"
   refused "$copy/reshaped" "$copy/reshaped" lean "$copy/Reshaped.lean"
-  python3 -B - "$copy/Reshaped.lean" "$copy/reshaped" "$theorem" <<'PY'
-import re
-import sys
-
-source, report, expected = sys.argv[1:]
-lines = open(source, encoding="utf-8").read().splitlines()
-rows = re.findall(r"Reshaped\.lean:(\d+):\d+: error", open(report, encoding="utf-8").read())
-broken = {
-    next(match[1] for line in reversed(lines[: int(row)])
-         if (match := re.match(r"(?:private )?theorem (\w+)", line)))
-    for row in rows
-}
-if broken != set(expected.split()):
-    raise SystemExit(f"expected {expected} to fail, found {sorted(broken)}")
-PY
+  breaks "$copy/Reshaped.lean" "$copy/reshaped" "$theorem"
   refused "$copy/run" "$copy/run" lean "$copy/Run.lean"
   grep -Fq "$symptom" "$copy/run"
   echo "PASS $name breaks $theorem"
@@ -100,7 +105,7 @@ faults=()
 fault credit-without-debit \
   's/insert balances\[sender\] := sub(held, amount)/insert balances[sender] := held/' \
   's/coin sender (.usub held amount)/coin sender held/' \
-  'transferConserves transferMoves transferRun' 'mint and transfer: wrong Alice balance' &
+  'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: wrong Alice balance' &
 faults+=($!)
 fault wrong-key \
   's/insert balances\[receiver\]/insert balances[sender]/' \
@@ -110,12 +115,12 @@ faults+=($!)
 fault self-transfer \
   's/boolNot(eq(sender, receiver))/eq(sender, sender)/' \
   's/\.require (\.boolXor (equalKey sender receiver) (\.bool _root_\.Bool\.true))/.require (equalKey sender sender)/' \
-  transferRun 'self transfer: expected refusal' &
+  'transferAllowed transferRun' 'self transfer: expected refusal' &
 faults+=($!)
 fault stale-supply \
   's/write supply := cast(UInt 32, add(before, amount))/write supply := before/' \
   's/\.writeCell "supply" coin (plus "before")/.writeCell "supply" coin supply/' \
-  'mintConserves mintRun' 'wrong supply' &
+  'mintAllowed mintConserves mintRun' 'wrong supply' &
 faults+=($!)
 for job in "${faults[@]}"; do wait "$job"; done
 
@@ -123,21 +128,58 @@ faults=()
 fault open-mint \
   's/assert eq(persistentHash32(secret), expected)/assert eq(expected, expected)/' \
   's/equalKey (\.persistentHash32 (\.ref "secret")) (\.ref "expected")/equalKey (.ref "expected") (.ref "expected")/' \
-  mintAuthorized 'stranger mint: expected refusal' &
+  'mintAllowed mintAuthorized' 'stranger mint: expected refusal' &
 faults+=($!)
 fault recipient-mint \
   's/assert eq(persistentHash32(secret), expected)/assert eq(persistentHash32(secret), to)/' \
   's/equalKey (\.persistentHash32 (\.ref "secret")) (\.ref "expected")/equalKey (.persistentHash32 (.ref "secret")) (.ref "to")/' \
-  mintAuthorized 'mint and transfer: ' &
+  'mintAllowed mintAuthorized' 'mint and transfer: ' &
 faults+=($!)
 fault reversed-transfer \
   's/:= sub(held, amount)/:= cast(UInt 32, add(held, amount))/; s/:= cast(UInt 32, add(into, amount))/:= sub(into, amount)/' \
   's/coin sender (.usub held amount)/coin sender (plus "held")/; s/coin receiver (plus "into")/coin receiver (.usub (.ref (ty := coin) "into") amount)/' \
-  'transferConserves transferMoves transferRun' 'mint and transfer: ' &
+  'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: ' &
 faults+=($!)
 fault whole-balance \
   's/:= sub(held, amount)/:= sub(held, held)/; s/:= cast(UInt 32, add(into, amount))/:= cast(UInt 32, add(into, held))/' \
   's/coin sender (.usub held amount)/coin sender (.usub held held)/; s/coin receiver (plus "into")/coin receiver (.cast coin (.uadd (.ref (ty := coin) "into") held))/' \
-  'transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
+  'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
+faults+=($!)
+for job in "${faults[@]}"; do wait "$job"; done
+
+faults=()
+fault refuses-whole-balance \
+  's/assert amount <= held/assert amount < held/' \
+  's/^  \.require covered/  .require (.ult amount held)/' \
+  'transferAllowed transferRun' 'insufficient balance' &
+faults+=($!)
+fault refuses-largest-supply \
+  's/assert add(before, amount) <= 4294967295/assert add(before, amount) < 4294967295/' \
+  's/^  \.require fits/  .require (.ult (.uadd supply amount) (.uint 4294967295 4294967295))/' \
+  mintAllowed 'supply overflow' &
+faults+=($!)
+for job in "${faults[@]}"; do wait "$job"; done
+
+constructor_fault() {
+  local name=$1 owner=$2
+  local copy="$owned/$name"
+  mkdir "$copy"
+  sed "s/initialize owner := ownerHash/initialize owner := $owner/" examples/Owned/Contract.lean \
+    > "$copy/Contract.lean"
+  if cmp -s examples/Owned/Contract.lean "$copy/Contract.lean"; then return 1; fi
+  cp examples/Owned/Proof.lean "$copy/Reshaped.lean"
+  LEAN_PATH="$copy:$PWD/.lake/build/lib/lean"
+  export LEAN_PATH
+  lean --root="$copy" -o "$copy/Contract.olean" "$copy/Contract.lean"
+  refused "$copy/proof" "$copy/proof" lean "$copy/Reshaped.lean"
+  breaks "$copy/Reshaped.lean" "$copy/proof" firstState
+  echo "PASS $name breaks firstState"
+}
+
+faults=()
+constructor_fault other-owner \
+  'select(eq(ownerHash, persistentHash32(bytes32("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))), persistentHash32(bytes32("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")), ownerHash)' &
+faults+=($!)
+constructor_fault closed-constructor 'assert(false, "never deploy", ownerHash)' &
 faults+=($!)
 for job in "${faults[@]}"; do wait "$job"; done

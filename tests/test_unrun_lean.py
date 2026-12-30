@@ -245,6 +245,19 @@ class UnrunLeanTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, job[1]):
                     check.check_selected(list(files))
 
+    def required_variables(self, text):
+        """Return the variables that a Lean file reads in another form than as an option."""
+        option = r'if let some \w+ (?:← |:= ← )IO\.getEnv "\w+"|\(← IO\.getEnv "\w+"\)'
+        return set(re.findall(r'IO\.getEnv "(\w+)"', re.sub(option, "", text)))
+
+    def test_a_required_variable_is_found_in_every_form(self):
+        for line in ('if let some a ← IO.getEnv "A" then', 'if let some a := ← IO.getEnv "A" then',
+                     'let a := (← IO.getEnv "A").getD "x"', 'if (← IO.getEnv "A").isSome then'):
+            self.assertEqual(self.required_variables(line), set(), line)
+        for line in ('let some a ← IO.getEnv "A" | throw (IO.userError "no")', 'let a ← IO.getEnv "A"',
+                     'let some a ← IO.getEnv "A"\n    | return', 'if let some b ← IO.getEnv "B" then\nlet some a ← IO.getEnv "A"'):
+            self.assertEqual(self.required_variables(line), {"A"}, line)
+
     def test_all_selects_named_files_but_not_prepared_ones(self):
         compiled = {"tests/A.lean", "proofs/B.lean", "examples/C.lean", "scripts/proofs/D.lean",
                     "sdk/web/tests/E.lean", "runtime/tests/G.lean", "site/H.lean", "docs/I.lean"}
@@ -254,25 +267,9 @@ class UnrunLeanTests(unittest.TestCase):
         self.assertTrue(all((check.ROOT / name).is_file() for name in check.PREPARED))
         files = check.repository_files(check.ROOT)
         graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
-        needs = {
-            name: set(re.findall(r'IO\.getEnv "(\w+)"', (check.ROOT / name).read_text()))
-            for name in check.every(graph)
-        }
-        unmet = {name: names - {check.TOKEN_FIXTURE} for name, names in needs.items()}
-        counter = "scripts/proofs/CounterArtifactReaders.lean"
-        grammar = "scripts/LanguageKinds.lean"
-        self.assertEqual({name: names for name, names in unmet.items() if names},
-                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}, grammar: {"NOCTIUM_LANGUAGE_SOURCES"},
-                          "tests/EitherKey/Fields.lean": {"EITHER_KEY_FIELDS"},
-                          "tests/EitherKeyRules.lean": {"EITHER_KEY_PRINT"}})
-        self.assertEqual(
-            [line.strip() for line in (check.ROOT / grammar).read_text().splitlines() if "IO.getEnv" in line],
-            ['if let some paths ← IO.getEnv "NOCTIUM_LANGUAGE_SOURCES" then'],
-        )
-        self.assertEqual(
-            [line.strip() for line in (check.ROOT / counter).read_text().splitlines() if "IO.getEnv" in line],
-            ['if let some dir ← IO.getEnv "NOCTIUM_COUNTER_ARTIFACTS" then checkCounterArtifacts dir'],
-        )
+        for name in sorted(check.every(graph)):
+            self.assertEqual(self.required_variables((check.ROOT / name).read_text()) - {check.TOKEN_FIXTURE}, set(),
+                             f"{name} cannot compile alone. Read the variable as an option, or add the file to PREPARED")
         self.assertTrue(list((check.ROOT / check.EXERCISES).glob("*.lean")))
 
     def test_every_lean_file_of_this_repository_is_compiled(self):
@@ -288,7 +285,9 @@ class UnrunLeanTests(unittest.TestCase):
 
     def test_the_sweep_finds_every_import_of_a_file_it_compiles_alone(self):
         files = check.repository_files(check.ROOT)
-        graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
+        lean = {name for name in files if name.endswith(".lean")}
+        graph = check.imports(check.ROOT, lean)
+        self.assertEqual(check.imports(check.ROOT, lean, check.named_imports), graph)
         self.assertEqual(check.unresolved(check.ROOT, graph, check.every(graph)), [])
         _, graph = self.unrun({"tests/exercises/New.lean": "import LooseQuota\n",
                                "tests/exercises/start/LooseQuota.lean": ""})
@@ -370,6 +369,9 @@ class UnrunLeanTests(unittest.TestCase):
 
     def test_every_local_file_of_this_repository_stays_local(self):
         self.assertEqual(check.misplaced(check.ROOT, check.LOCAL), [])
+        for script in {script for script, _ in check.LOCAL.values()}:
+            self.assertNotIn("scripts/check-unrun-lean.py", (check.ROOT / script).read_text(),
+                             f"{script}: check-unrun-lean.py refuses the local files")
 
     def test_no_hosted_file_imports_a_local_one(self):
         files = check.repository_files(check.ROOT)
@@ -395,6 +397,59 @@ class UnrunLeanTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.assertIn("proofs/", listed)
                 self.assertEqual({*check.PREPARED, *check.LOCAL} & set(listed.split()), set())
+
+    def records(self, division):
+        sources, parts = sum(division, []), len(division)
+        for part, own in enumerate(division, 1):
+            self.enterContext(mock.patch.object(check, "RESULTS", set(sources)))
+            self.enterContext(mock.patch.object(check, "PEAKS", {name: 100 + len(name) for name in sources}))
+            check.record_part(own, part, parts, self.root / f"{part}.json")
+
+    def test_the_parts_hold_every_lean_file_once(self):
+        sources = [f"tests/F{index:02}.lean" for index in range(20)]
+        shared = {f"proofs.S{index}": f"proofs/S{index}.lean" for index in range(5)}
+        graph = {name: dict([list(shared.items())[index % 5]]) for index, name in enumerate(sources)}
+        graph |= {name: {} for name in shared.values()}
+        for parts in range(1, 23):
+            division = check.divided(sources, graph, parts)
+            self.assertEqual((len(division), sorted(sum(division, []))), (parts, sources))
+        largest = max(len(check.jobs_for(own, graph)) for own in check.divided(sources, graph, 5))
+        self.assertEqual(largest, 5)
+        one = {name: {"proofs.S0": "proofs/S0.lean"} for name in sources} | {"proofs/S0.lean": {}}
+        self.assertEqual([len(own) for own in check.divided(sources, one, 4)], [5, 5, 5, 5])
+        division = check.divided(sources, graph, 3)
+        self.records(division)
+        found, problems = check.joined(division, self.root)
+        self.assertEqual((sorted(found), problems), (sources, []))
+
+    def test_every_fault_of_a_part_is_named(self):
+        sources = [f"tests/F{index}.lean" for index in range(7)]
+        division = [sources[:3], sources[3:5], sources[5:]]
+        self.records(division)
+        good = json.loads((self.root / "2.json").read_text())
+        first = next(iter(good["files"]))
+        for change, reason in (
+            (lambda r: r["files"].pop(first), f"part 2: not checked: {first}"),
+            (lambda r: r["files"][first].update(right=False), f"part 2: wrong: {first}"),
+            (lambda r: r["files"][first].update(right=1), f"part 2: wrong: {first}"),
+            (lambda r: r["files"].update({"tests/F0.lean": good["files"][first]}), "part 2: no file of this part: tests/F0.lean"),
+            (lambda r: r.update(part=1), "part 2: a record of part 1 of 3"),
+            (lambda r: r.update(parts=4), "part 2: a record of part 2 of 4"),
+        ):
+            record = json.loads(json.dumps(good))
+            change(record)
+            (self.root / "2.json").write_text(json.dumps(record))
+            with self.subTest(reason=reason):
+                self.assertEqual(check.joined(division, self.root)[1], [reason])
+        (self.root / "2.json").unlink()
+        self.assertEqual(check.joined(division, self.root)[1], ["part 2: no record"])
+
+    def test_the_peak_belongs_to_one_process(self):
+        large = [sys.executable, "-c", "x = bytearray(200 * 2**20); print(len(x))"]
+        code, text, peak = check.measured(large, dict(os.environ))
+        self.assertEqual((code, text), (0, f"{200 * 2**20}\n"))
+        self.assertGreater(peak, 190)
+        self.assertLess(check.measured([sys.executable, "-c", "print(1)"], dict(os.environ))[2], 150)
 
     def test_expected_errors_must_match_one_for_one(self):
         one = "tests/A.lean:1:0: error: first\n  detail\n"
@@ -449,7 +504,9 @@ class UnrunLeanTests(unittest.TestCase):
             with self.subTest(end=end), mock.patch.dict(os.environ, {"LEAN_PATH": ""}):
                 jobs = {("tests.A", "tests/A.lean"): set()}
                 lean = self.lean_that(errors + end)
+                self.enterContext(mock.patch.object(check, "WRONG", set()))
                 self.assertEqual(check.compile_jobs(lean, jobs, expected, 1, self.root), failures)
+                self.assertEqual(bool(check.WRONG), failures > 0)
 
     def refused(self, commands, apart=False):
         lean, = self.lean_that(commands)

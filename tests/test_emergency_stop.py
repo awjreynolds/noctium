@@ -1,12 +1,18 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
+import re
+import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +36,10 @@ PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak
 LINES = (SOURCE_LINE, ONLY, REPEAT, LEAK, CIRCUIT, KERNEL)
 COMPARED = 'COMPARED 3978 bytes with the plan of the typed contract'
 PLAN_THEOREM = 'KERNEL EitherKeyPlan.file_is_the_plan_of_stop: [propext, Classical.choice, Quot.sound]'
-REFUSED = tuple(f'KERNEL REFUSED {fault}' for fault in ('slot', 'code', 'missing', 'order', 'other'))
+FIELDS = ('schemaVersion', 'contractName', 'entrypoint', 'nativeCircuitFile', 'target', 'targetProfile',
+          'stateLayout', 'state', 'constructor', 'circuit', 'fifteenth')
+REFUSED = tuple(f'KERNEL REFUSED {fault}' for fault in ('slot', 'code', 'missing', 'order', 'other',
+                                                       *(f'field {name}' for name in FIELDS)))
 EMITTED = f'SHA-256 {PLAN_DIGEST} EitherKey.stop.impact.json'
 PLAN_LINES = (COMPARED, EMITTED, PLAN_THEOREM, *REFUSED)
 
@@ -205,6 +214,22 @@ class EmergencyStop(unittest.TestCase):
         self.expect(self.run_check(script=f'(sleep 1; touch {late}) & wait\n', timeout=.2), 1, 'replay timed out')
         time.sleep(1.2)
         self.assertFalse(late.exists())
+
+    def test_a_timeout_says_how_to_give_more_time(self):
+        result = self.run_check(script='#!/usr/bin/env bash\nsleep 120\n', timeout=.1)
+        self.expect(result, 1, 'replay timed out after 0.1 seconds. That is no fault of the stop. Give it more with --timeout SECONDS')
+
+    def test_a_replay_gets_as_long_as_a_part_on_a_hosted_machine(self):
+        workflow = (ROOT / '.github/workflows/long-checks.yml').read_text()
+        hosted = max(map(int, re.findall(r'timeout-minutes: (\d+)', workflow)))
+        values = runpy.run_path(str(CHECK))
+        self.assertEqual(values['SECONDS'], hosted * 60)
+        with mock.patch.object(sys, 'argv', [str(CHECK), '--root', str(self.root)]):
+            given = []
+            values['main'].__globals__['run_replay'] = lambda *arguments: (given.append(arguments[-1]), (1, '', 0, 0, False))[1]
+            with contextlib.redirect_stdout(io.StringIO()):
+                values['main']()
+        self.assertEqual(given, [values['SECONDS']])
 
     def test_swapped_reason(self):
         self.expect(self.run_check((SOURCE_LINE, REPEAT, ONLY, LEAK, CIRCUIT, KERNEL)), 1, 'source refusal reasons exchanged')

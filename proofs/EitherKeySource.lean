@@ -106,25 +106,18 @@ macro "accept_stop_run" : tactic => `(tactic| (
   have right_code := matches_key either
   accept_entry))
 
-set_option hygiene false in
-macro "derive_stop_source " contract:ident " returning " label:str : command => do
-  let declarations : Array Lean.Syntax := #[
-    (← `(command|
-      def stop := ($contract).entrypoints[0]'(by decide))).raw,
-    (← `(command|
-      theorem stop_facts : StopsByCode stop $label where
-        facts H around s before args outputs after stores ran := by open_stop_run
-        runs H around s before code stores opens := by accept_stop_run)).raw,
-    (← `(command|
-      theorem interface : Interface $contract := by stop_interface)).raw,
-    (← `(command|
-      theorem first_state : FirstState $contract := by stop_first_state)).raw,
-    (← `(command|
-      theorem source_rules : SourceRules $contract :=
-        source_rules_of interface first_state rfl stop_facts)).raw]
-  return ⟨Lean.mkNullNode declarations⟩
+def stop := EitherKey.entrypoints[0]'(by decide)
 
-derive_stop_source EitherKey returning "done"
+theorem stop_facts : StopsByCode stop where
+  facts H around s before args outputs after stores ran := by open_stop_run
+  runs H around s before code stores opens := by accept_stop_run
+
+theorem interface : Interface EitherKey := by stop_interface
+
+theorem first_state : FirstState EitherKey := by stop_first_state
+
+theorem source_rules : SourceRules EitherKey :=
+  source_rules_of interface first_state rfl stop_facts
 
 run_cmd do
   for root in [``stop_facts, ``interface, ``first_state, ``source_rules] do

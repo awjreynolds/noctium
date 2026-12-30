@@ -174,7 +174,7 @@ class EmergencyStop(unittest.TestCase):
 
 
 class ReleaseWithTwoCodes(unittest.TestCase):
-    """The contract is not proved and no claim about it is accepted."""
+    """Chosen calls are no proof. The proof and its limits are in examples/TwoPersonBlind/CLAIM.md."""
 
     OPERATION = "TwoCodeRelease.approve"
     STATES = {(0, 0): "nothing approved", (1, 0): "A approved", (0, 1): "B approved", (1, 1): "both approved"}

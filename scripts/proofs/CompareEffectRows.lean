@@ -42,7 +42,14 @@ private def identityPoint (p : Nat × Nat) : Except String (Nat × Nat) :=
 
 private def ctx : EvalContext where
   modulus := Field.modulus
-  poseidon2 := fun _ _ _ => .error "unused"
+  poseidon2 := fun domain a b =>
+    if (domain, a, b) = (1, 2, 3) then
+      .ok 16323296787651812390833595953902584438731345731750798730514972659803187358587
+    else if (domain, a, b) = (1, Field.modulus - 1, 3) then
+      .ok 20090382441786648079153164946143886139146131373915799024781785042204135269804
+    else if (domain, a, b) = (2 ^ 64 + 1, 2, 3) then
+      .ok 13818309409594261254216237887941328612046894201225632520597308487865984926402
+    else .error "outside ordered triple probe"
   persistentHash32 := fun bytes =>
     if bytes = List.replicate 32 0 then
       .ok (littleEndian 73096749128902868514139628699825908059138759393165817866082543087809882214 31 ++ [37])
@@ -67,7 +74,7 @@ private def rowAccepts (values : List (String × Nat)) (rows : Array Lean.Json) 
 
 private def families := ["bits", "wide", "not", "and", "or", "xor", "encode", "cond_select",
   "test_eq", "less_than", "mul", "add", "neg", "assert", "boolean", "scalar", "bytes",
-  "impact", "guarded", "public_input", "conditional", "hash", "curve"]
+  "impact", "guarded", "public_input", "conditional", "hash", "transient_hash", "literal_bool", "curve"]
 
 def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "expected row corpus")

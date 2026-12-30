@@ -36,7 +36,8 @@ import runpy
 import signal
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
+from threading import Timer
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,8 +86,15 @@ LOCAL |= {name: ("scripts/proofs/replay-either-key.sh", "--kernel") for name in 
     "tests/EitherKey/LeakRules.lean", "tests/EitherKey/WrongPairs.lean",
     "tests/EitherKeyBlind/Kernel.lean",
     "tests/EitherKeyBlind/View.lean", "tests/EitherKeyBlind/Proof.lean")}
+LOCAL |= {name: ("scripts/proofs/replay-cell-calls.sh", "--kernel") for name in (
+    "proofs/TwoPersonBlindCircuit.lean", "proofs/TwoPersonBlind.lean",
+    "tests/TwoPersonCalls.lean", "tests/TwoPersonAttempts.lean",
+    "tests/TwoPerson/EarlierRules.lean", "tests/TwoPerson/WrongPairs.lean",
+    "tests/CellGate/Circuit.lean", "tests/CellGate/Proof.lean",
+    "tests/CellSwitch/SwitchOn.lean", "tests/CellSwitch/Proof.lean")}
 LOCAL |= {name: ("scripts/proofs/check-either-key-plan.sh", "--kernel") for name in (
-    "proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean")}
+    "proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean",
+    "tests/EitherKey/PlanFields.lean")}
 LOCAL["tests/EitherKey/Hostile.lean"] = ("scripts/proofs/replay-either-key-hostile.sh", "")
 EVIDENCE = "scripts/evidence-steps.sh"
 BY_HAND = "long-checks:"
@@ -153,6 +161,8 @@ OPEN_PROOF = "declaration uses `sorry`"
 TIMEOUT_SECONDS = 600
 TIMED_OUT = 124
 RESULTS: set[str] = set()
+WRONG: set[str] = set()
+PEAKS: dict[str, int] = {}
 
 
 def repository_files(root: Path) -> list[str]:
@@ -162,14 +172,19 @@ def repository_files(root: Path) -> list[str]:
     return sorted({name for name in listed.stdout.split("\0") if name and (root / name).is_file()})
 
 
-def imports(root: Path, lean: set[str]) -> dict[str, dict[str, str]]:
+def named_imports(root: Path, files: list[str]) -> dict[str, tuple[str, ...]]:
+    """Map each file to the modules that its header names, on a machine without Lean."""
+    return {name: headers["header"]((root / name).read_text()) for name in files}
+
+
+def imports(root: Path, lean: set[str], read=read_imports) -> dict[str, dict[str, str]]:
     """Map each Lean file to its imported modules and their local files.
 
     Some test files import a sibling by its bare name, as if tests/ or their own directory
     were the root.
     """
     found = {}
-    for source, modules in read_imports(root, sorted(lean)).items():
+    for source, modules in read(root, sorted(lean)).items():
         local = {}
         for module in modules:
             candidate = local_source(source, module, lean)
@@ -302,6 +317,23 @@ def project_library(scratch: Path, source: str) -> Path:
     return scratch / "projects" / Path(source).parent
 
 
+def measured(command: list[str], env: dict[str, str]) -> tuple[int, str, int]:
+    """Run a command. Return its exit code, its output and the peak memory of its process in MiB."""
+    with TemporaryFile("w+") as log:
+        child = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT)
+        timer = Timer(TIMEOUT_SECONDS, child.kill)
+        timer.start()
+        _, status, usage = os.wait4(child.pid, 0)
+        late = not timer.is_alive()
+        timer.cancel()
+        child.returncode = os.waitstatus_to_exitcode(status)
+        peak = usage.ru_maxrss // (1024**2 if sys.platform == "darwin" else 1024)
+        if late and child.returncode == -signal.SIGKILL:
+            return TIMED_OUT, f"no result after {TIMEOUT_SECONDS} seconds", peak
+        log.seek(0)
+        return child.returncode, log.read(), peak
+
+
 def compile_file(
     lean: list[str], module: str, source: str, scratch: Path
 ) -> tuple[int, str, float]:
@@ -313,19 +345,11 @@ def compile_file(
     base = source.removesuffix(path + ".lean") or "."
     command = [*lean, f"--root={base}", "-o", str(output), "-i", str(output.with_suffix(".ilean")),
                source]
+    env = {**os.environ, "LEAN_PATH": str(local) + os.pathsep + os.environ["LEAN_PATH"]}
     started = time.monotonic()
-    try:
-        result = subprocess.run(
-            command,
-            env={**os.environ, "LEAN_PATH": str(local) + os.pathsep + os.environ["LEAN_PATH"]},
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        return TIMED_OUT, f"no result after {TIMEOUT_SECONDS} seconds", time.monotonic() - started
-    return result.returncode, result.stdout, time.monotonic() - started
+    code, text, peak = measured(command, env)
+    PEAKS[source] = max(PEAKS.get(source, 0), peak)
+    return code, text, time.monotonic() - started
 
 
 def jobs_for(sources: list[str], graph: dict[str, dict[str, str]]) -> dict[tuple, set[tuple]]:
@@ -418,6 +442,7 @@ def compile_jobs(
                 RESULTS.add(job[1])
                 if wrong:
                     failures += 1
+                    WRONG.add(job[1])
                     print(f"{job[1]}: {wrong}", file=sys.stderr, flush=True)
                 order.done(job)
     return failures
@@ -479,21 +504,98 @@ def separate_jobs(names: set[str]) -> dict[str, str]:
             for name in names if name in jobs or name.startswith(EXERCISES)}
 
 
+def packed(needs: dict[str, set[tuple]], parts: int, most: int) -> list[list[str]] | None:
+    """Give each file to the part that holds most of its jobs. No part gets more jobs than `most`."""
+    files, jobs = [[] for _ in range(parts)], [set() for _ in range(parts)]
+    for name in sorted(needs, key=lambda name: (-len(needs[name]), name)):
+        added = [len(needs[name] - held) for held in jobs]
+        free = [i for i in range(parts) if len(jobs[i]) + added[i] <= most]
+        if not free:
+            return None
+        best = min(free, key=lambda i: (added[i], len(jobs[i]), i))
+        files[best].append(name)
+        jobs[best] |= needs[name]
+    return [sorted(own) for own in files]
+
+
+def divided(sources: list[str], graph: dict[str, dict[str, str]], parts: int) -> list[list[str]]:
+    """Divide the files so that the largest part is small, and files with the same imports stay together."""
+    needs = {name: set(jobs_for([name], graph)) for name in sources}
+    low, high = 0, sum(map(len, needs.values()))
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (low, middle) if packed(needs, parts, middle) else (middle, high)
+    return packed(needs, parts, high) or []
+
+
+def record_part(sources: list[str], part: int, parts: int, path: Path) -> None:
+    """Write the peak memory of each file of a part and whether it gave its expected result."""
+    files = {name: {"peakMiB": PEAKS[name], "right": name not in WRONG} for name in sources if name in RESULTS}
+    path.write_text(json.dumps({"part": part, "parts": parts, "files": files}, indent=1) + "\n")
+
+
+def joined(division: list[list[str]], folder: Path) -> tuple[dict[str, dict], list[str]]:
+    """Return the files of all parts, and every file without exactly one right result in its part."""
+    found, problems = {}, []
+    parts = len(division)
+    for part, own in enumerate(division, 1):
+        path = folder / f"{part}.json"
+        if not path.is_file():
+            problems.append(f"part {part}: no record")
+            continue
+        record = json.loads(path.read_text())
+        if (record["part"], record["parts"]) != (part, parts):
+            problems.append(f"part {part}: a record of part {record['part']} of {record['parts']}")
+            continue
+        problems += [f"part {part}: not checked: {name}" for name in own if name not in record["files"]]
+        problems += [f"part {part}: no file of this part: {name}" for name in record["files"] if name not in own]
+        problems += [f"part {part}: wrong: {name}" for name, row in record["files"].items() if row["right"] is not True]
+        found |= record["files"]
+    return found, problems
+
+
+def join(division: list[list[str]], expected: dict[str, dict], folder: Path) -> int:
+    """Print the ten files with the highest peak and the totals. Fail unless every file was right."""
+    found, problems = joined(division, folder)
+    print("| Peak MiB | Lean file |\n| --- | --- |")
+    for name, row in sorted(found.items(), key=lambda item: -item[1]["peakMiB"])[:10]:
+        print(f"| {row['peakMiB']} | {name} |")
+    print()
+    for problem in problems:
+        print(f"- FAIL {problem}")
+    print(f"{len(found)} of {sum(map(len, division))} Lean files checked in {len(division)} parts, "
+          f"{len(set(expected) & set(found))} expected to fail, {len(problems)} problems")
+    return int(bool(problems))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="*", help="check only these files and what they import")
     parser.add_argument("--jobs", type=int, default=4, help="files to compile at once")
     parser.add_argument("--all", action="store_true", help="include files that scripts run")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
+    parser.add_argument("--part", metavar="P/N", help="check only part P of N parts")
+    parser.add_argument("--record", type=Path, help="write the result of each file of a part")
+    parser.add_argument("--join", nargs=2, metavar=("N", "FOLDER"), help="join the records of N parts")
     args = parser.parse_args()
+    if args.join and (args.part or args.record) or args.record and not args.part:
+        parser.error("--record needs --part, and --join stands alone")
+    part, parts = map(int, args.part.split("/")) if args.part else (1, 1)
+    if not 1 <= part <= parts:
+        parser.error(f"no part {args.part}")
     os.chdir(ROOT)
     files = repository_files(ROOT)
-    graph = imports(ROOT, {name for name in files if name.endswith(".lean")})
+    lean = {name for name in files if name.endswith(".lean")}
+    graph = imports(ROOT, lean, named_imports if args.join else read_imports)
     expected = preflight(ROOT, graph)
     if refused := sorted(set(args.files) - every(graph)):
         raise SystemExit(f"cannot compile these files alone: {refused}")
     selected = every(graph) if args.all else set(unrun(ROOT, graph)) - LOCAL.keys()
     sources = sorted(set(args.files) or selected | set(expected))
+    if args.join:
+        return join(divided(sources, graph, int(args.join[0])), expected, Path(args.join[1]))
+    if args.part:
+        sources = divided(sources, graph, parts)[part - 1]
     if args.list:
         print("\n".join(sources))
         return 0
@@ -506,6 +608,8 @@ def main() -> int:
     if args.files:
         modules = imported_modules(compiled)
     failures = check(jobs, expected, args.jobs, modules)
+    if args.record:
+        record_part(sources, part, parts, args.record)
     print(
         f"{len(sources)} Lean files checked, {len(set(expected) & set(sources))} expected to fail, "
         f"{failures} wrong, in {time.monotonic() - started:.0f}s"

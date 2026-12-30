@@ -5,7 +5,8 @@
   long-checks.py run SUITE PART OUT   run one part in the current checkout, write its results
   long-checks.py join COMMIT SUITE RESULTS OUTCOME
                                       fail unless every part ran and passed
-  long-checks.py faults RESULTS       join the planted faults of all parts, in the tested checkout
+  long-checks.py records SUITE RESULTS
+                                      join the records of all parts, in the tested checkout
 
 .github/workflows/long-checks.yml starts it. The guide is docs/development/long-checks.md.
 """
@@ -24,7 +25,7 @@ import threading
 import time
 import tomllib
 
-MACHINES = 16
+MACHINES = 12
 FIRST_SEED, LAST_SEED = 1001, 3400
 SEED_REPORT = "build/experiments/random-contracts-report.json"
 JUDGE = "cargo build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay"
@@ -35,7 +36,9 @@ GENERATOR = (
 RESULT_LINK = "build/experiments/long-checks"
 FAULTS = "python3 -B scripts/lean-mutations.py --reserve 5"
 FAULT_LIBRARY = "build/experiments/fault-library"
-DIVIDED = {"random-contracts", "planted-faults"}
+LEAN_FILES = "python3 -B scripts/check-unrun-lean.py --all"
+DIVIDED = {"random-contracts", "planted-faults", "lean-files"}
+RECORDS = {"planted-faults": ("faults.json", FAULTS), "lean-files": ("lean-files.json", LEAN_FILES)}
 SUITES = {
     "build": [
         "lake build",
@@ -49,23 +52,47 @@ SUITES = {
         "bash tests/cli-help.sh",
         "bash tests/component-disclosure-cli.sh",
         "python3 -B scripts/check-unrun-lean.py tests/StructuredCells.lean",
+        "bash scripts/proofs/compare-emissions.sh",
         "cargo build --locked --manifest-path runtime/Cargo.toml --bins",
         "cargo check --locked --manifest-path runtime/Cargo.toml --workspace --all-targets"
         " --all-features",
     ],
     "random-contracts": ["lake build noctium Noctium:shared", JUDGE, GENERATOR],
-    "stop-proof": ["bash scripts/proofs/replay-either-key.sh --kernel"],
+    "stop-proof": [
+        "bash scripts/proofs/replay-either-key.sh --kernel",
+        "bash scripts/proofs/check-either-key-plan.sh --kernel",
+        "bash scripts/proofs/replay-either-key-hostile.sh",
+    ],
+    "call-replays": [
+        "bash scripts/proofs/replay-cell-calls.sh --kernel",
+        "bash scripts/proofs/replay-effect-calls.sh --kernel",
+    ],
     "published-theorems": [
         "lake build noctium",
         "python3 -B scripts/proofs/published-statements.py",
         "python3 -B scripts/proofs/test-published-statements.py",
     ],
+    "all-tests": [
+        "lake build noctium Noctium.Verification.FirstState",
+        JUDGE,
+        "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
+        "sh examples/CheckIn/build.sh",
+        "python3 -B scripts/run-other-tests.py --built",
+    ],
     "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],
+    "lean-files": ["lake build noctium"],
 }
 COMMIT = re.compile(r"[0-9a-f]{40}")
 RESULT_FIELDS = {"commit", "suite", "part", "parts", "commands", "minutes", "peakMemoryMiB"}
 COMMAND_FIELDS = {"command", "exitCode", "minutes"}
 DETAIL_FIELDS = {"workflowCommit", "processors", "largestProcessMiB", "seeds", "counts", "failing"}
+PUBLIC = {
+    "no trial gave its wires another valid value": "no change tried",
+    "no wire of the circuit carries it": "an argument has no wire",
+    "no value of the source owns this wire": "a wire belongs to no value",
+    "a change was accepted and not judged": "a change was not judged",
+    "an entry was never replayed": "an entry was not replayed",
+}
 COUNTS = (
     "contracts",
     "compiled",
@@ -81,6 +108,8 @@ COUNTS = (
 
 
 def parts_of(suite):
+    if suite == "call-replays":
+        return len(SUITES[suite])
     return MACHINES if suite in DIVIDED else 1
 
 
@@ -96,6 +125,11 @@ def commands_of(suite, part):
     if suite == "planted-faults":
         planted = f"{FAULTS} --lib {FAULT_LIBRARY} --part {part}/{MACHINES}"
         return [*SUITES[suite], f"{planted} --record {RESULT_LINK}/faults.json"]
+    if suite == "lean-files":
+        checked = f"{LEAN_FILES} --jobs 1 --part {part}/{MACHINES}"
+        return [*SUITES[suite], f"{checked} --record {RESULT_LINK}/lean-files.json"]
+    if suite == "call-replays":
+        return [SUITES[suite][part - 1]]
     if suite != "random-contracts":
         return SUITES[suite]
     first, count = seeds_of(part)
@@ -197,13 +231,19 @@ def digest(kind):
     return hashlib.sha256(kind.encode()).hexdigest()[:16]
 
 
+def named(kind):
+    """Name a failure in public: its digest, and words only when it is about the test itself."""
+    words = next((words for end, words in PUBLIC.items() if kind.endswith(end)), "message withheld")
+    return f"{digest(kind)} {words}"
+
+
 def seed_results(report):
-    """Keep the counts and name each failure by its seed and a digest of its message."""
+    """Keep the counts and name each failure by its seed, a digest and its public words."""
     counts = {name: report[name] for name in COUNTS}
     counts["refusedByCompiler"] = sum(report["compilerRefusals"].values())
     failing = {}
     for name, kinds in report["failed"].items():
-        wrong = sorted(digest(kind) for kind in kinds if not kind.startswith("refusal"))
+        wrong = sorted(named(kind) for kind in kinds if not kind.startswith("refusal"))
         if wrong:
             failing[name[1:] if re.fullmatch(r"r\d+", name) else digest(name)] = wrong
     return counts, failing
@@ -316,7 +356,8 @@ def count_problems(details):
     if not isinstance(details["failing"], dict):
         return [*found, "it does not say which seeds failed"]
     if details["failing"]:
-        found.append(f"seeds failed: {', '.join(details['failing'])}")
+        kinds = sorted({str(kind) for kinds in details["failing"].values() for kind in kinds})
+        found.append(f"seeds failed: {', '.join(details['failing'])} ({'; '.join(kinds)})")
     return found
 
 
@@ -417,14 +458,15 @@ def join(args):
     return int(bool(problems))
 
 
-def join_faults(args):
-    """Give the fault records of all parts to the joiner of the tested commit. It names what is missing."""
+def join_records(args):
+    """Give the records of all parts to the joiner of the tested commit. It names what is missing."""
+    file, program = RECORDS[args.suite]
     with TemporaryDirectory() as name:
         for part in range(1, MACHINES + 1):
-            record = args.results / artifact("planted-faults", part) / "faults.json"
+            record = args.results / artifact(args.suite, part) / file
             if record.is_file():
                 (Path(name) / f"{part}.json").write_bytes(record.read_bytes())
-        command = [*shlex.split(FAULTS), "--join", str(MACHINES), name]
+        command = [*shlex.split(program), "--join", str(MACHINES), name]
         return subprocess.run([sys.executable, *command[1:]], check=False).returncode
 
 
@@ -448,9 +490,10 @@ def main():
     together.add_argument("results", type=Path)
     together.add_argument("outcome")
     together.set_defaults(action=join)
-    planted = actions.add_parser("faults")
-    planted.add_argument("results", type=Path)
-    planted.set_defaults(action=join_faults)
+    records = actions.add_parser("records")
+    records.add_argument("suite", choices=RECORDS)
+    records.add_argument("results", type=Path)
+    records.set_defaults(action=join_records)
     args = parser.parse_args()
     return args.action(args)
 

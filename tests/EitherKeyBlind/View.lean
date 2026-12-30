@@ -17,4 +17,17 @@ open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
 
 derive_stop_view EmergencyStop against BlindBytes.circuit from BlindKernel
 
+theorem c : EveryRunOnlyStops BlindBytes.circuit := by
+  rintro H hash s run ⟨rows, w, found, holds, _, ran, returned, _⟩
+  refine ⟨(fixed found holds ran).2.2, ?_⟩
+  rw [returned, (shape found).2.2.2]
+  rfl
+
+theorem earlier_form : ViewDependsOnStateAlone BlindBytes.circuit := by
+  refine ⟨view, ?_⟩
+  rintro H hash s run ⟨rows, w, found, holds, _, ran, _, seen⟩
+  exact seen.trans (fixed found holds ran).2.1
+
+theorem d : ViewDependsOnStateForEachHash BlindBytes.circuit := earlier_form_suffices earlier_form
+
 end BlindView

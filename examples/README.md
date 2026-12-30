@@ -180,6 +180,7 @@ and replay result in the test output. The report command stops without writing a
 - `BoundedScalars.lean`, `Disclosure.lean`, `StandardEvents.lean`: one feature each
 - `SharedPrice/`, `Token/`, `Owned/`, `DoubleBooking/`: projects with tests
 - `EitherKey/`: a stop that works once, with either of two codes. See [its rules](#the-rules-of-eitherkey)
+- `TwoPersonBlind/`: a contract that counts as released after two different codes. See [what we claim](TwoPersonBlind/CLAIM.md). `CellProof/`: the smallest contract of the [circuit proof](../docs/guide/proof.md)
 - [`CheckIn/`](CheckIn/README.md): a small web app on one contract. The same page runs in Node and in Chrome
 - `NoctiumPrivateClaim.lean`, `PrivateClaim.lean`: a private claim, for teaching and as pinned by its proofs
 - `PrivateStateCounter.lean`: private state in a wallet
@@ -190,7 +191,7 @@ and replay result in the test output. The report command stops without writing a
 
 ## The rules of EitherKey
 
-An emergency stop with two recovery codes. The [accepted claim](EitherKey/CLAIM.md) says what is proved, tested and only trusted.
+An emergency stop with two recovery codes. AI drafted the rules and the contract on 29 December 2026. The maintainer accepted the rules afterwards, on the same day. The [accepted claim](EitherKey/CLAIM.md) says what is proved, tested and only trusted.
 
 1. The contract stores only the fingerprints (hashes) of code A and code B, and whether it is stopped. It starts running. The two fingerprints never change.
 2. There is one action: stop. It is allowed exactly when the contract is still running and the fingerprint of the code given equals A or B. Either code is enough. Who sends it does not matter.
@@ -209,12 +210,14 @@ What carries each sentence:
 | 2. Allowed exactly when; either code; no matter who | Proofs about the source, for every sender, and about the circuit file. The rules also say that the file accepts exactly the calls of this source |
 | 3. A successful stop; a second stop | Proofs about the source and about the circuit file |
 | 3. A refused call changes nothing | Proof about the source. The circuit proof speaks only of successful stops |
-| 4. | Proof about the circuit file |
+| 4. | Proof about the circuit file. A [comparison](../proofs/EitherKeyKernel.lean) of this file with the compiled form of this contract ties the two |
 | 5. | Read back from the network, not proved |
 
 The proofs use our [model of Midnight](../docs/trust.md). They are in [`EitherKeyProof.lean`](../proofs/EitherKeyProof.lean). The formal rule 4 [was changed](../proofs/README.md) after the contract was written. [The network check](../scripts/proofs/replay-either-key-localnet.sh) refuses a deployment that has a maintenance key.
 
 **Stricter rules since 30 December 2026.** The accepted words did not change. A review found wrong contracts that passed the formal rules. Now `Same` says that source and circuit agree on outcomes in the circuit context, the source rules hold for every sender, time and balance, and `FirstState` names the exact cells. [WrongPairs.lean](../tests/EitherKey/WrongPairs.lean) shows three wrong pairs that passed before and fail now. The rules do not say that the two fingerprints differ, or that somebody knows a code for them. That depends on the deployment: [EarlierRules.lean](../tests/EitherKey/EarlierRules.lean) shows both cases.
+
+**What the rules do not see.** `Same` compares the accepted calls, the secret inputs, the public reads, the end state, the events and the answer. It does not compare each public write. So `Rules` alone does not fully tie a circuit file to its contract. A review proved this in Lean with a changed contract: it first writes whether code A was used, and then writes that it is stopped. `Rules` accepts this contract together with our circuit file. The circuit file made from the changed contract breaks rule 4: one public field is 1 for code A and 0 for code B. Our own stop is not affected. [`EitherKeyKernel.checked`](../proofs/EitherKeyKernel.lean) compares our contract with our file, and the same comparison refuses the changed contract with our file.
 
 Codes must be 32 random bytes, because a short code can be guessed from its public fingerprint. Every code with one of the two fingerprints works. A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive. That Midnight's proof hides the code is trust in Midnight. The sender, the time, the fee and failed attempts can be visible.
 

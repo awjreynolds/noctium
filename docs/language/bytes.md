@@ -28,7 +28,7 @@ Byte indices start at zero. String lengths count UTF-8 bytes. A FAB operation ta
 
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
-| [`poseidon2(17, credential, beneficiary)`](../../examples/EligibilityEscrowComposition.lean#L12) | Hash two Native values with a numeric domain. Byte operands fail. | No | <!-- nlexpr nlexprPoseidon2(_,_,_) -->
+| [`poseidon2(17, credential, beneficiary)`](../../examples/EligibilityEscrowComposition.lean#L12) | Hash two Native values with a numeric domain. Byte operands fail. | Rule | <!-- nlexpr nlexprPoseidon2(_,_,_) -->
 | [`persistentHash32(me)`](../../tests/AddressTypeForms.lean#L40) | Hash 32 bytes to 32 bytes. Other lengths fail. | Rule | <!-- nlexpr nlexprPersistentHash32(_) -->
 | [`sha256(leafPreimage)`](../../examples/openzeppelin/ShieldedRoleGate.lean#L55) | SHA-256 digest of bytes. A field input fails. | No | <!-- nlexpr nlexprSha256(_) -->
 | [`sha512(payload)`](../../tests/Sha512Fab.lean#L32) | SHA-512 digest of bytes. A field input fails. | No | <!-- nlexpr nlexprSha512(_) -->
