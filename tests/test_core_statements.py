@@ -56,7 +56,7 @@ class CoreStatements(unittest.TestCase):
 
     def test_the_solution_proves_each_statement(self):
         solution = self.lean("-o", self.root / "Solution.olean", REVIEW / "Solution.lean")
-        self.assertEqual((solution.returncode, solution.stdout), (0, ""))
+        self.assertEqual((solution.returncode, solution.stdout), (0, ""), solution.stdout)
         self.assertGreater(len(THEOREM.findall(self.challenge)), 1)
         text = stated(self.challenge)
         self.assertNotIn("{{proof}}", text)

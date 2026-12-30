@@ -58,11 +58,12 @@ export function operationSizes(operations, costs, pins) {
   return sizes
 }
 
-export async function compile(project: string, work: string) {
+export async function compile(project: string, work: string, accept: (source: string) => void = () => {}) {
   const snapshot = join(work, "source")
   const source = join(snapshot, "Contract.lean")
   mkdirSync(snapshot)
   copyFileSync(join(project, "Contract.lean"), source)
+  accept(source)
   const artifacts = join(work, "compiled")
   execFileSync(cli, ["compile", "Contract.lean", ...(release ? [] : ["--target", join(root, target)]), "--output", artifacts],
     { cwd: snapshot, stdio: "inherit", env: release ? process.env : { ...process.env, NOCTIUM_USE_LEAN_PATH: "1", LEAN_PATH: library() } })

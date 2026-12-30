@@ -248,6 +248,8 @@ class TokenGuide(unittest.TestCase):
                         self.assertIn("Operation not permitted", denied.stderr)
                     print("PASS denied checkout and Python", flush=True)
             else:
+                if not NOCTIUM.is_file():
+                    raise RuntimeError("build the compiler with `lake build` first")
                 subprocess.run(["lake", "build", "Noctium.Verification.Payout"], cwd=ROOT, check=True)
                 for item in (".lake", "examples", "scripts", "runtime", "lean-toolchain", "lakefile.lean",
                              "lake-manifest.json", "Noctium", "Noctium.lean", "NoctiumMain.lean", "profiles"):

@@ -191,9 +191,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         with patch.dict(overlay["rebuild"].__globals__, JOBS=1):
             self.assertEqual(overlay["rebuild"](needing, compile_module), {})
         self.assertEqual({*built}, {changed, *needing})
+        own = root.resolve()
         for module in {*modules} - {changed}:
             target = root / module.with_suffix(".olean")
-            self.assertEqual(target.resolve().is_relative_to(root.resolve()), module in needing)
+            self.assertEqual(target.resolve().is_relative_to(own), module in needing)
             self.assertTrue(target.exists())
 
     def test_a_contract_between_a_fault_and_its_suite_is_rebuilt(self):
