@@ -7,7 +7,6 @@ open EitherKeyRules (Bytes32 CodeHash context settled bytesCell flagCell secretT
 open Noctium (LedgerState)
 open Noctium.Verification.NativeRelation (scalar bit)
 open Noctium.EffectCall
-open OpenZeppelinPort.ConfidentialTokenNative (Coordinates)
 open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
 
 def nodes (s : State) : List Node :=
@@ -73,9 +72,9 @@ theorem rules_for_cells {bytes : Noctium.Verification.ArtifactBytes.Bytes}
   refine ⟨fun s who => publicView (nodes s) (nodes (mark s who)), ?_⟩
   intro hash s run apart
   have stores := ledger_stores s
-  have law : Coordinates (context H) := fun {_ _ _} made => by cases made
   change CellTrace.Runs bytes (context H) hash (nodes s) run ↔ _
-  rw [CellTrace.exact_call checked plain rfl law rfl (encoded declared stores) (layout s)]
+  rw [CellTrace.exact_call checked plain rfl (CellTrace.context_law H) rfl
+    (encoded declared stores) (layout s)]
   constructor
   · rintro ⟨env, results, next, ys, ran, cells, rfl⟩
     obtain ⟨code, t, value, rfl, ⟨who, fits, rfl, rfl⟩, outputs, kept⟩ :=

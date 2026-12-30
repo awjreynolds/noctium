@@ -4,6 +4,7 @@ import proofs.CircuitBytes
 import proofs.CheckCall
 
 namespace TwoPersonReview
+open CellTrace (fits_code)
 open TwoPersonBlind
 open EitherKeyRules (Bytes32 context)
 open Noctium (Constructor)
@@ -35,8 +36,8 @@ def rejectsZero : Constructor := RejectZero.constructor.get rfl
 def args := [("codeHashA", one.value), ("codeHashB", zero.value)]
 
 example : ∃ made, setup.run (context id) args TwoCodeRelease.state = .ok made := by
-  have fitsA := fits_code id one
-  have fitsB := fits_code id zero
+  have fitsA := fits_code (context id) one
+  have fitsB := fits_code (context id) zero
   apply Exists.intro
   accept_constructor
 
@@ -45,8 +46,8 @@ theorem rejects_distinct : ¬ TwoPersonRules.FirstState names RejectZero := by
   have apart : one ≠ zero := fun same =>
     absurd (congrArg Bytes32.bytes same) (by decide)
   obtain ⟨made, ran, _⟩ := (first rejectsZero rfl id one zero).2 apart
-  have fitsA := fits_code id one
-  have fitsB := fits_code id zero
+  have fitsA := fits_code (context id) one
+  have fitsB := fits_code (context id) zero
   have checked (state : Noctium.LedgerState) : rejectsZero.runActions (context id)
       args RejectZero.state state = _ :=
     Noctium.Verification.Entry.actions_require
@@ -71,8 +72,8 @@ fitsB : Noctium.Verification.Entry.Fits (context id) (Noctium.Ty.bytes 32) zero.
 -/
 #guard_msgs (whitespace := lax) in
 example : ∃ made, rejectsZero.run (context id) args TwoCodeRelease.state = .ok made := by
-  have fitsA := fits_code id one
-  have fitsB := fits_code id zero
+  have fitsA := fits_code (context id) one
+  have fitsB := fits_code (context id) zero
   apply Exists.intro
   accept_constructor
 

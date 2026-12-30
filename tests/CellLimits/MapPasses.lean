@@ -18,18 +18,19 @@ def fields (s : State) : Fields :=
 
 def nodes (s : State) := (fields s).nodes
 
-prove_cell_call Lamps flip against FlipBytes.circuit on State using nodes
-
 def ledger (s : State) : Noctium.LedgerState where
   cells := [("lit", .bool s.lit)]
   maps := [("seen", s.entries)]
 
-theorem start_encoded (s : State) :
+theorem start (s : State) :
     Noctium.EffectCall.encodeState Lamps.state (ledger s) = some (nodes s) := by
   refine encode_fields (fields := fields s) rfl ?_ ?_
   · simp [Fields.Fit, fields, s.encoded, show (Held.bool s.lit).Fits from trivial]
   · simp [Fields.In, fields, Held.In, ledger]
 
-run_cmd CellTrace.checkAxioms [``exactCall, ``start_encoded]
+prove_cell_call Lamps flip against FlipBytes.circuit on State using nodes
+  starting start
+
+run_cmd CellTrace.checkAxioms [``exactCall, ``start]
 
 end LampsProof

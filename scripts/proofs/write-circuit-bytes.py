@@ -3,6 +3,7 @@
 
   write-circuit-bytes.py CONTRACT.lean ENTRY            write ENTRYBytes*.lean
   write-circuit-bytes.py CONTRACT.lean ENTRY --check    compare them with a fresh compile
+  write-circuit-bytes.py CONTRACT.lean ENTRY --check FILE.lean    compare FILE.lean and its parts
 
 For tests/Gate/Contract.lean and the entry enter this writes tests/Gate/EnterBytes.lean, which
 defines EnterBytes.circuit. Longer circuits get a Front and a Back file. Run `lake build noctium`
@@ -22,9 +23,12 @@ PARTS_IN_ONE_FILE = 24
 def compiled(contract, entry):
     """Return the ZKIR bytes that the compiler emits for this entry."""
     with tempfile.TemporaryDirectory() as folder:
-        subprocess.run([ROOT / ".lake/build/bin/noctium", "compile", contract, "--target", TARGET,
-                        "--emit", "ledger", "--emit", "witness", "--output", folder],
-                       cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        run = subprocess.run([ROOT / ".lake/build/bin/noctium", "compile", contract, "--target", TARGET,
+                              "--emit", "ledger", "--emit", "witness", "--output", folder],
+                             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             check=False)
+        if run.returncode:
+            raise SystemExit(f"{contract} does not compile:\n{run.stdout}")
         found = sorted(Path(folder).glob(f"*.{entry}.zkir"))
         if len(found) != 1:
             names = sorted(path.name.split(".")[1] for path in Path(folder).glob("*.zkir"))
@@ -75,14 +79,17 @@ def literals(folder, name, data):
 
 
 def main():
-    if len(sys.argv) not in (3, 4) or sys.argv[3:] not in ([], ["--check"]):
+    if len(sys.argv) < 3 or sys.argv[3:4] not in ([], ["--check"]) or len(sys.argv) > 5:
         raise SystemExit(__doc__)
     contract, entry = Path(sys.argv[1]).resolve(), sys.argv[2]
+    checking = len(sys.argv) > 3
+    target = contract.parent / f"{entry[0].upper()}{entry[1:]}Bytes.lean"
+    if len(sys.argv) == 5:
+        target = Path(sys.argv[4]).resolve()
     data = compiled(contract, entry)
-    files = literals(contract.parent, entry[0].upper() + entry[1:] + "Bytes", data)
-    for path, text in files.items():
+    for path, text in literals(target.parent, target.stem, data).items():
         name = path.relative_to(ROOT)
-        if not sys.argv[3:]:
+        if not checking:
             path.write_text(text)
             print(f"wrote {name}")
         elif not path.is_file() or path.read_text() != text:

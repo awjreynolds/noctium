@@ -83,12 +83,14 @@ def main():
         directory = Path(name)
         path = directory / "rules.ndjson"
         with path.open("wb") as output:
-            subprocess.run([tools / "bin/leanexport", MODULE, "--", check.THEOREM, *HISTORIES],
+            subprocess.run([tools / "bin/leanexport", MODULE, "--", *HISTORIES, check.THEOREM],
                            stdout=output, check=True, timeout=check.SECONDS)
         if path.stat().st_size > check.EXPORT:
             raise SystemExit(f"the export has {path.stat().st_size} bytes")
         export, found = check.accepted(checker, directory, path)
         inspect_histories(export)
+        if max(export.places.values()) != export.places[check.named(check.THEOREM)]:
+            raise SystemExit("the rules are not the last declaration, so the changed copies would be no exports")
         for title, reason, lines in controls(check, export):
             path.write_text("\n".join(lines) + "\n")
             code, output, seconds, _ = check.replay(checker, directory, path)

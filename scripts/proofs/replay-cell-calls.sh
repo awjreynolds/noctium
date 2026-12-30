@@ -17,6 +17,7 @@ profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 lake build noctium Noctium.Verification.EntryTactic Noctium.Verification.EntryAcceptTactic >&2
 bytes=scripts/proofs/write-circuit-bytes.py
 python3 -B "$bytes" examples/CellProof/Contract.lean inspect --check
+python3 -B "$bytes" examples/TwoPersonBlind/Contract.lean approve --check proofs/CircuitBytes.lean
 python3 -B "$bytes" tests/CellGate/Contract.lean enter --check
 python3 -B "$bytes" tests/CellSwitch/Contract.lean switchOn --check
 python3 -B "$bytes" tests/CellSwitch/Contract.lean look --check
@@ -36,10 +37,11 @@ for source in proofs/TwoPersonBlindCircuit.lean proofs/TwoPersonBlind.lean \
   tests/TwoPersonCalls.lean tests/TwoPersonAttempts.lean \
   tests/CellGate/Contract.lean tests/CellGate/EnterBytesFront.lean \
   tests/CellGate/EnterBytesBack.lean tests/CellGate/EnterBytes.lean \
-  tests/CellGate/Circuit.lean tests/CellGate/Proof.lean \
+  tests/CellGate/State.lean tests/CellGate/Circuit.lean tests/CellGate/Proof.lean \
   tests/CellSwitch/Contract.lean tests/CellSwitch/SwitchOnBytesFront.lean \
   tests/CellSwitch/SwitchOnBytesBack.lean tests/CellSwitch/SwitchOnBytes.lean \
-  tests/CellSwitch/State.lean tests/CellSwitch/SwitchOn.lean tests/CellSwitch/Proof.lean; do
+  tests/CellSwitch/State.lean tests/CellSwitch/SwitchOn.lean tests/CellSwitch/Proof.lean \
+  tests/CellSwitch/LookBytes.lean tests/CellSwitch/Look.lean; do
   mkdir -p "$scratch/oleans/$(dirname "$source")"
   isolated_lean -D warningAsError=true -o "$scratch/oleans/${source%.lean}.olean" "$source"
   echo "PASS $source"

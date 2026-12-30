@@ -25,7 +25,11 @@ theorem fit (s : State) (small : s.level ≤ 255) : (fields s).Fit := by
   simp [Fields.Fit, fields, Held.Fits, small]
   decide
 
-theorem start (s : State) : (fields s).In (ledger s) := by
+theorem held (s : State) : (fields s).In (ledger s) := by
   simp [Fields.In, fields, Held.In, ledger, List.lookup]
+
+theorem start (s : State) (small : s.level ≤ 255) :
+    Noctium.EffectCall.encodeState Switch.state (ledger s) = some (nodes s) :=
+  encode_fields (declared s) (fit s small) (held s)
 
 end SwitchProof

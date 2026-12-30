@@ -8,7 +8,11 @@ def inspectLamp := Lamp.entrypoints[0]'(by decide)
 def nodes (lit : Bool) := [EitherKeyRules.flagCell lit]
 def ledger (lit : Bool) : Noctium.LedgerState := { cells := [("lit", .bool lit)] }
 
+theorem start (lit : Bool) :
+    Noctium.EffectCall.encodeState Lamp.state (ledger lit) = some (nodes lit) := rfl
+
 prove_cell_call Lamp inspectLamp against InspectBytes.circuit on Bool using nodes
+  starting start
 
 theorem reads_lamp (lit : Bool) (ctx : Noctium.EvalContext)
     (field : ctx.modulus = Noctium.Field.modulus)
@@ -20,8 +24,7 @@ theorem reads_lamp (lit : Bool) (ctx : Noctium.EvalContext)
         run = ⟨[], CellTrace.holds ys,
           results.flatMap (fun r => Noctium.EffectCall.valueFields r.2),
           publicView (nodes lit) ys⟩ :=
-  exactCall lit field law rfl (show Noctium.EffectCall.encodeState Lamp.state (ledger lit) =
-    some (nodes lit) from rfl)
+  exactCall lit field law rfl (start lit)
 
 run_cmd CellTrace.checkAxioms [``reads_lamp]
 

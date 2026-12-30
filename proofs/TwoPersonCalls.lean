@@ -1,4 +1,4 @@
-import proofs.TwoPersonModels
+import proofs.TwoPersonSeries
 
 namespace TwoPersonRules
 

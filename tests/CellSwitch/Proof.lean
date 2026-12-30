@@ -47,7 +47,7 @@ theorem switch_rule (H : CodeHash) (hash : Hash) (s : State) (small : s.level �
         run = ⟨secretTape code, holds (nodes (switched s)), [],
           publicView (nodes s) (nodes (switched s))⟩ := by
   have call := exactCall (ctx := context H) (hash := hash) (before := ledger s) (run := run) s rfl
-    (context_law H) rfl (encode_fields (declared s) (fit s small) (start s))
+    (context_law H) rfl (start s small)
   refine (circuit_rule call
     (fun code => [("code", .bytes 32 code.bytes)]) (Opens H s) (fun _ => fields (switched s))
     (fun _ => []) distinct_codes (fun _ => declared _)
