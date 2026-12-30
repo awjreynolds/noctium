@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import signal
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -108,6 +110,50 @@ class OtherTests(unittest.TestCase):
             self.assertEqual(output.count("tests/test_a.py ended at the limit and runs again alone"), 1)
             self.assertEqual(output.count("1 files in"), 2 if passed else 3, output)
 
+    def test_a_file_that_waits_for_a_build_at_the_limit_is_not_judged_and_runs_once(self):
+        slow = self.slow()
+        progress = "ℹ [12/987] Built Noctium.Base (1.2s)"
+        job = [("ci:proofs", "python3 -B tests/test_a.py")]
+        for text, jobs, judged in ((progress, job, False), ("build the compiler with `lake build` first", job, False),
+                                   (progress, [], True), ("[12/987] Built Other.Base", job, True), ("", job, True)):
+            suites = {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root, jobs=jobs: jobs}}
+            with self.subTest(text=text, jobs=jobs), patch.dict(CHECK["LISTER"], suites):
+                self.write(".py", 1, 1)
+                self.write(".py", f"[print({text!r}, flush=True), {slow}]", 1)
+                found, output = self.outcome(".py")
+                self.assertEqual(found, not judged, output)
+                self.assertEqual("NOT JUDGED tests/test_a.py: it ended at the limit while it waited for a build, "
+                                 "ci:proofs runs it, not on a pull request" in output, not judged, output)
+                self.assertEqual("FAIL tests/test_a.py" in output, judged, output)
+                self.assertEqual(output.count("1 files in"), 3 if judged else 1, output)
+                self.assertEqual("1 files: 0 passed, 1 red before or not judged, 0 broken here" in output, not judged, output)
+
+    def test_a_test_that_needs_the_compiler_fails_at_once_and_builds_nothing(self):
+        compiler = str(ROOT / "tests/compiler-core")
+        self.enterContext(patch.object(sys, "path", [compiler, *sys.path]))
+        editor = runpy.run_path(f"{compiler}/test_editor.py")
+        opened = []
+        server = editor["LanguageServer"].__new__(editor["LanguageServer"])
+        server.send = lambda **message: opened.append(message)
+        server.wait_for, server.unfinished = lambda request: [], lambda notices, uri: False
+        server.diagnostics(self.root / "scripts/run-python-tests.py")
+        self.assertEqual(opened[0]["params"]["dependencyBuildMode"], "never")
+        reported = lambda *parts: [{"method": "$/lean/fileProgress", "params": {
+            "textDocument": {"uri": "a"}, "processing": [{"kind": kind} for kind in parts]}}]
+        del server.unfinished
+        for parts, waits in (((), False), ((2,), False), ((1,), True), ((2, 1), True)):
+            self.assertEqual(server.unfinished(reported(*parts), "a"), waits, parts)
+        guide = runpy.run_path(str(ROOT / "tests/test_guide_examples.py"))["TokenGuide"]("test_walkthrough")
+        names = guide.test_walkthrough.__globals__
+        started = []
+        with (patch.dict(names, NOCTIUM=self.root / "no-compiler"), patch.dict(os.environ),
+              patch.object(names["subprocess"], "run", lambda *command, **_: started.append(command))):
+            os.environ.pop("NOCTIUM_RELEASE", None)
+            os.environ.pop("NOCTIUM_TRIAL", None)
+            with self.assertRaisesRegex(RuntimeError, CHECK["UNBUILT"]):
+                guide.test_walkthrough()
+        self.assertEqual(started, [])
+
     def test_the_limit_is_in_seconds(self):
         with patch.dict(CHECK["run"].__globals__, SECONDS=0.1):
             self.assertEqual(CHECK["finished"](["sleep", "600"], self.root)[0], None)
@@ -130,7 +176,7 @@ class OtherTests(unittest.TestCase):
             self.git("commit", "-qam", "change")
             found, output = self.outcome(".py")
             self.assertEqual(found, True, output)
-            self.assertIn("NOT RUN tests/test_a.py: builds the whole library itself, ci:proofs runs it", output)
+            self.assertIn("NOT RUN tests/test_a.py: builds the whole library itself, ci:proofs runs it, not on a pull request", output)
             self.assertIn("0 files: 0 passed", output)
             (self.root / "tests/test_a.py").write_text(slow.replace('"])', '"], cwd=self.root)'))
             self.git("commit", "-qam", "change")
@@ -156,9 +202,10 @@ class OtherTests(unittest.TestCase):
     def test_a_file_without_its_build_says_so(self):
         for text in ("object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist",
                      "- '/a/.lake/build/lib/lean/A.olean' \n-  'of module A does not exist",
+                     "A.lean:1:0: error: unknown module prefix 'Noctium'",
                      "No such file or directory: PosixPath('/a/.lake/build/bin/noctium')", "Cannot find module '/a/build/b/app.mjs' imported from /c"):
             self.assertRegex(text, CHECK["UNBUILT"])
-        for text in ("No such file or directory: '/a/build/experiments/x'", "Cannot find module '/a/scripts/b.mjs'", "module A does not exist"):
+        for text in ("No such file or directory: '/a/build/experiments/x'", "Cannot find module '/a/scripts/b.mjs'", "module A does not exist", "unknown module prefix 'Other'"):
             self.assertNotRegex(text, CHECK["UNBUILT"])
         broken = "exec('raise ValueError(\"object file \\'/a/.lake/build/A.olean\\' of module A does not exist\")')"
         for number in (1, 2):
@@ -187,7 +234,7 @@ class OtherTests(unittest.TestCase):
                     before_it, _, failed = output.partition(f"FAIL {name}")
                     lines = [line for line in before_it.splitlines() if line.startswith("NOT JUDGED")]
                     self.assertEqual(len(lines), not judged, output)
-                    self.assertTrue(all(line.startswith(f"NOT JUDGED {name}: {new}") and line.endswith("ci:proofs runs it")
+                    self.assertTrue(all(line.startswith(f"NOT JUDGED {name}: {new}") and line.endswith("ci:proofs runs it, not on a pull request")
                                         for line in lines), output)
                     named = failed.partition("Traceback")[0].partition("TAP version")[0]
                     self.assertEqual((old in named, new in named), (two == 2, judged), output)
@@ -197,7 +244,7 @@ class OtherTests(unittest.TestCase):
         lacks = "self.fail(\"object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist\")"
         job = [("ci:proofs", "python3 -B tests/test_a.py")]
         for one, jobs, passed, text in (
-                (lacks, job, True, "NOT JUDGED tests/test_a.py: the file is new and needs a build, ci:proofs runs it"),
+                (lacks, job, True, "NOT JUDGED tests/test_a.py: the file is new and needs a build, ci:proofs runs it, not on a pull request"),
                 (lacks, [], False, "NO JOB tests/test_a.py: the file is new and needs a build, no job runs it"),
                 (2, job, False, "FAIL tests/test_a.py")):
             self.write(".py", one, "self.fail('noctium: command not found')")
@@ -225,9 +272,10 @@ class OtherTests(unittest.TestCase):
         slow, mark = self.slow(), self.root.parent / "mark"
         shell = f'echo $$ > "{mark}.new"; mv "{mark}.new" "{mark}"; exec sleep 600'
         (self.root / "tests/helper.py").write_text(
-            "import os\nimport subprocess\nimport time\n\n\ndef start():\n"
-            f"    subprocess.Popen(['sh', '-c', {shell!r}])\n    while not os.path.isfile({str(mark)!r}):\n        time.sleep(0.01)\n    return 1\n")
-        for body in ("__import__('helper').start()", f"[__import__('helper').start(), {slow}]"):
+            "import os\nimport subprocess\nimport time\n\n\ndef start(apart=False):\n"
+            f"    subprocess.Popen(['sh', '-c', {shell!r}], start_new_session=apart)\n    while not os.path.isfile({str(mark)!r}):\n        time.sleep(0.01)\n    return 1\n")
+        stays, apart = "__import__('helper').start()", "__import__('helper').start(True)"
+        for body in (stays, f"[{stays}, {slow}]", f"[{apart}, {slow}]"):
             self.write(".py", body, 1)
             self.outcome(".py", None)
             child = int(mark.read_text())
@@ -254,6 +302,47 @@ class OtherTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 found = CHECK["run_built"](self.root, ["tests/test_a.py"], known)
             self.assertEqual((found, text in output.getvalue()), (passed, True), output.getvalue())
+
+    def built(self, root, one, known):
+        self.write(".py", one, 1)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            passed = CHECK["run_built"](root, ["tests/test_a.py"], known)
+        return passed, output.getvalue()
+
+    def test_after_a_build_a_missing_build_is_named_as_a_gap_of_the_preparation(self):
+        for text, lacks in (
+                ("object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist",
+                 "/.lake/build/lib/lean/A.olean' of module A does not exist"),
+                ("No such file or directory: '/a/runtime/target/debug/noctium-replay'", "/a/runtime/target/debug/noctium-replay"),
+                ("spawnSync /a/.lake/build/bin/noctium ENOENT", "spawnSync /a/.lake/build/bin/noctium ENOENT"),
+                ("ENOENT: no such file or directory, open '/a/runtime/target/debug/x'", "open '/a/runtime/target/debug/x"),
+                ("missing bls_midnight_2p12 (393478 bytes), run curl -fL", "missing bls_midnight_2p12 (393478 bytes), run curl")):
+            for known in ({}, {"tests/test_a.py": "old"}):
+                with self.subTest(text=text, known=known):
+                    passed, output = self.built(self.root, f"self.fail({text!r})", known)
+                    self.assertFalse(passed)
+                    self.assertIn("NOT PREPARED tests/test_a.py: the preparation is not complete\n", output)
+                    self.assertRegex(output, rf"(?m)^  .*{re.escape(lacks)}$")
+                    self.assertNotIn("FAIL tests/", output)
+                    self.assertIn("0 wrong, 1 not prepared", output)
+
+    def test_only_a_commit_that_a_shallow_clone_left_out_is_a_gap_of_the_preparation(self):
+        self.write(".py", 1, 1)
+        old = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        reads = "__import__('subprocess').run(['git', 'ls-tree', {!r}], check=True, capture_output=True)"
+        self.write(".py", reads.format(old), 1)
+        shallow = self.root.parent / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", self.root.as_uri(), str(shallow)], check=True)
+        for root, commit, gap in ((shallow, old, True), (shallow, "f" * 40, True), (self.root, "f" * 40, False)):
+            with self.subTest(root=root.name, commit=commit):
+                (root / "tests/test_a.py").write_text(CASE.format(one=reads.format(commit), two=1))
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertFalse(CHECK["run_built"](root, ["tests/test_a.py"], {}))
+                self.assertEqual(f"commit {commit} is not in this shallow clone" in output.getvalue(), gap, output.getvalue())
+                self.assertEqual("FAIL tests/test_a.py" in output.getvalue(), not gap)
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=shallow, text=True).strip()
+        self.assertEqual(CHECK["unprepared"](shallow, f"fatal: path 'gone' does not exist in '{head}'"), [])
+        self.assertEqual(CHECK["unprepared"](shallow, f"AssertionError: '{old}' != '{'e' * 40}'"), [])
 
     def test_an_entry_excuses_only_while_its_step_is_open(self):
         (self.root / "docs/compatibility").mkdir(parents=True)
@@ -297,6 +386,49 @@ class OtherTests(unittest.TestCase):
         self.assertEqual([self.root, "base"], [self.prepared[0], self.prepared[1].name])
         listed = subprocess.check_output(["git", "worktree", "list"], cwd=self.root, text=True)
         self.assertEqual(len(listed.splitlines()), 1)
+
+    def test_a_copy_that_cannot_be_removed_leaves_the_comparison(self):
+        self.write(".py", 2, 1)
+        self.write(".py", 3, 1)
+        for freed in (True, False):
+            stuck = []
+
+            def prepare(tree):
+                if tree != self.root:
+                    stuck.append(tree / "stuck")
+                    stuck[0].mkdir()
+                    (stuck[0] / "file").write_text("")
+                    stuck[0].chmod(0o500)
+
+            def pause(_):
+                if freed:
+                    stuck[0].chmod(0o700)
+
+            clock = SimpleNamespace(sleep=pause, monotonic=time.monotonic)
+            with self.subTest(freed=freed), patch.dict(CHECK["run"].__globals__, prepare=prepare, time=clock):
+                passed, output = self.outcome(".py")
+                folder = stuck[0].parents[1]
+                if not freed:
+                    self.addCleanup(shutil.rmtree, folder)
+                    self.addCleanup(stuck[0].chmod, 0o700)
+                self.assertTrue(passed, output)
+                self.assertIn("RED BEFORE tests/test_a.py", output)
+                self.assertEqual(f"LEFT BEHIND {folder}" in output, not freed, output)
+                self.assertEqual(folder.exists(), not freed)
+                listed = subprocess.check_output(["git", "worktree", "list"], cwd=self.root, text=True)
+                self.assertEqual(len(listed.splitlines()), 1)
+
+    def test_a_base_that_cannot_be_prepared_stays_an_error(self):
+        self.write(".py", 2, 1)
+
+        def prepare(tree):
+            if tree != self.root:
+                raise ValueError("not prepared")
+
+        with patch.dict(CHECK["run"].__globals__, prepare=prepare), self.assertRaisesRegex(ValueError, "not prepared"):
+            self.outcome(".py", "HEAD")
+        with self.assertRaisesRegex(subprocess.CalledProcessError, "'worktree', 'add'"):
+            CHECK["on_base"](self.root, "no-such-revision", [])
 
     def test_every_test_file_is_named_by_a_step_or_chosen(self):
         chosen = CHECK["chosen"]()

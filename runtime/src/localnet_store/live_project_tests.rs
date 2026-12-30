@@ -1,5 +1,5 @@
 use super::*;
-use crate::bundles::Fixture;
+use crate::{bundles::Fixture, localnet::store::hash};
 use futures::executor::block_on;
 use std::fs;
 
@@ -176,6 +176,9 @@ impl ProjectHost for Supervisor {
     fn approve(&self, _: &Json) -> bool {
         panic!("asked for approval")
     }
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        panic!("asked for a build")
+    }
 }
 
 fn identity() -> Json {
@@ -278,6 +281,9 @@ impl ProjectHost for Swapped {
     fn approve(&self, _: &Json) -> bool {
         self.0
     }
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        Some(Vec::new())
+    }
 }
 
 #[test]
@@ -300,7 +306,7 @@ fn a_contract_names_the_source_inside_its_bundle() {
     let fixture = Fixture::new();
     let built = |folder: &str| {
         let bundles = ContractBundleSet::new(vec![fixture.verified(folder)]).unwrap();
-        Contract::new(bundles).unwrap().source()
+        source_digest(&bundles)
     };
     let mut recipe = fixture.recipe();
     for file in &mut recipe.files {
@@ -701,6 +707,7 @@ fn approval_names_the_bound_address_separately_from_the_transaction() {
             Quote {
                 address: &"a".repeat(64),
                 source: &"c".repeat(64),
+                equal_source: None,
                 account: "dev-genesis",
                 authority: &authority,
                 transaction: &"b".repeat(64),
@@ -768,4 +775,71 @@ fn project_upgrade_refuses_added_removed_or_private_fields() {
                 .into()
         )
     );
+}
+
+struct Built(std::cell::Cell<usize>);
+
+impl ProjectHost for &Built {
+    fn node(&self) -> Result<NodeIdentity, String> {
+        serde_json::from_value(identity()).map_err(|error| error.to_string())
+    }
+    fn approve(&self, _: &Json) -> bool {
+        panic!("asked for approval")
+    }
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        self.0.set(self.0.get() + 1);
+        None
+    }
+}
+
+fn recorded_project() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.assemble("recorded");
+    crate::client::tests::project_session::documented_call::save_session(
+        &fixture.path(""),
+        fixture.path("recorded"),
+    );
+    fixture
+}
+
+fn refused(fixture: &Fixture, host: &Built, arguments: &[&str]) -> String {
+    let project = fixture.path("");
+    let request = json!({
+        "project": project, "session": project.join("journal"), "arguments": arguments,
+        "bundles": [], "inputs": "", "parameters": "/absent",
+    });
+    let request = serde_json::from_value(request).unwrap();
+    block_on(run_on(request, host, |_| Err("connected".into()))).unwrap_err()
+}
+
+#[test]
+fn a_read_asks_for_a_build_only_after_an_edit() {
+    let fixture = recorded_project();
+    let host = Built(std::cell::Cell::new(0));
+    for builds in 0..2 {
+        assert_eq!(refused(&fixture, &host, &["read"]), "connected");
+        assert_eq!(host.0.get(), builds);
+        fs::write(fixture.path("Contract.lean"), "edited").unwrap();
+    }
+}
+
+#[test]
+fn a_renamed_operation_is_explained_by_the_earlier_text() {
+    let fixture = recorded_project();
+    let host = Built(std::cell::Cell::new(0));
+    for command in ["call", "preview"] {
+        assert_eq!(
+            refused(&fixture, &host, &[command, "enter"]),
+            "Unknown operation enter. This contract has call."
+        );
+    }
+    fs::write(fixture.path("Contract.lean"), "renamed").unwrap();
+    for command in ["call", "preview"] {
+        assert_eq!(
+            refused(&fixture, &host, &[command, "enter"]),
+            "The deployed contract is of an earlier text of Contract.lean. It has no operation \
+             enter. It has call."
+        );
+    }
+    assert_eq!(host.0.get(), 0);
 }

@@ -60,6 +60,25 @@ test("audit reports a public revision without copying journal contents", async (
   assert.throws(() => deploymentEvidence(deployment,"b".repeat(64)), /Deployment source differs/)
   assert.throws(() => deploymentEvidence({...deployment,revisions:[]},pin), /invalid deployment record/)
   assert.equal(deploymentEvidence(null,pin).choice,"missing")
+  const text = "b".repeat(64)
+  assert.equal(deploymentEvidence(deployment,text,text).equalSource,text)
+  assert.equal(Object.hasOwn(deploymentEvidence(deployment,pin,null),"equalSource"),false)
+  for (const other of [null, undefined, pin, "c".repeat(64)])
+    assert.throws(() => deploymentEvidence(deployment,text,other), /^Error: Deployment source differs\. Use deploy --new/)
+  assert.throws(() => deploymentEvidence(deployment,text,null,true),
+    /^Error: Deployment source differs\. Make the pack from the unedited contract, or upgrade first\.$/)
+})
+
+test("a report builds only for a text that the session does not know", async () => {
+  const { comparedSource } = await import("../scripts/project-report.ts")
+  const seen = []
+  const compare = answers => bundles => { seen.push(bundles); return answers.shift() }
+  const build = async () => ["built"]
+  assert.equal(await comparedSource(compare(["known"]), async () => { throw Error("built") }), "known")
+  assert.equal(await comparedSource(compare([null, "equal"]), build), "equal")
+  assert.equal(await comparedSource(compare([null, null]), build), null)
+  assert.equal(await comparedSource(compare([null, "never"]), async () => { throw Error("failed") }), null)
+  assert.deepEqual(seen, [[], [], ["built"], [], ["built"], []])
 })
 
 function* faults(value, path = "record") {
@@ -198,11 +217,44 @@ test("the SDK answers an identity question from its supervisor", async () => {
   } finally { rmSync(folder, { recursive: true }) }
 })
 
+test("the SDK builds only when the client asks, and a failed build gives no bundle", async () => {
+  const { folder, open } = scriptedClient("await next();if(process.env.ASK)say({build:true});" +
+    "say(process.env.ASK?{refusal:await next()}:{view:{}})")
+  const options = { approve: () => true }
+  let builds = 0
+  const build = async () => { builds += 1; return [{ bundle: "/built", manifestSha256: "a" }] }
+  try {
+    await open().call("mint", { ...options, build })
+    assert.equal(builds, 0)
+    process.env.ASK = "1"
+    for (const run of [() => open().call("mint", { ...options, build }), () => open().preview("mint", { build }),
+      () => open().read({ build })])
+      await assert.rejects(run(), /^Error: {"bundles":\[{"bundle":"\/built","manifestSha256":"a"}\]}$/)
+    assert.equal(builds, 3)
+    await assert.rejects(open().call("mint", options), /^Error: {"bundles":\[\]}$/)
+    const failure = Error("unknown name")
+    await assert.rejects(open().call("mint", { ...options, build: async () => { throw failure } }),
+      error => error.message === '{"bundles":[],"failed":true}' && error.cause === failure)
+    await assert.rejects(open().call("mint", { ...options, build: "yes" }), /^TypeError: build must be a function$/)
+  } finally { delete process.env.ASK; rmSync(folder, { recursive: true }) }
+})
+
+test("a comparison says in one line why it builds, and names a failed build", async t => {
+  const { buildForComparison } = await import("../scripts/project-session.ts")
+  const said = []
+  t.mock.method(console, "error", line => said.push(line))
+  const reason = "Contract.lean changed since the deployment. Comparing its build with the deployed contract."
+  assert.deepEqual(await buildForComparison(async () => ["bundle"]), ["bundle"])
+  assert.deepEqual(said, [reason])
+  await assert.rejects(buildForComparison(async () => { throw Error("unknown name") }), /^Error: unknown name$/)
+  assert.deepEqual(said, [reason, reason, "unknown name"])
+})
+
 for (const [name, body, expected] of [
   ["nonzero exit", "say({view:{}});process.exitCode=1", /stopped without a result/],
   ["signal", "say({view:{}});process.kill(process.pid,'SIGTERM')", /stopped without a result/],
   ["native refusal", "say({refusal:'declined'});process.exitCode=1", /^Error: declined$/],
-  ...["view", "refusal"].flatMap(first => ["quote", "identify", "view", "refusal"].map(next =>
+  ...["view", "refusal"].flatMap(first => ["quote", "identify", "build", "view", "refusal"].map(next =>
     [first + " then " + next, "say({" + first + ":'first'});say({" + next + ":'second'})", /after a terminal reply/])),
 ]) test("project client terminal response, " + name, async () => {
   const { folder, open } = scriptedClient("await next();" + body)

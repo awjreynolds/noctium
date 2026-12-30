@@ -218,6 +218,7 @@ const readGuards = new WeakMap<object, () => void>()
 type ProjectView = {
   readonly address: string
   readonly source: string
+  readonly equalSource?: string | null
   readonly state: unknown
   readonly managed: boolean
   readonly latestTransaction: string
@@ -243,7 +244,7 @@ function projectClient<S extends Schema>(binding: Binding, schema: S, host: Proj
   type State = ValueOf<S["state"]>
   function checked(view: ProjectView, address?: string) {
     if (view.managed !== true) throw Error("Run noctium node start and read the original project.")
-    if (view.source !== source) throw Error("Restore Contract.lean and rebuild the client for the deployed revision.")
+    if (view.source !== source && view.equalSource !== source) throw Error("Restore Contract.lean and rebuild the client for the deployed revision.")
     if (typeof view.address !== "string" || !/^[0-9a-f]{64}$/.test(view.address) ||
         (address !== undefined && view.address !== address))
       throw Error("Wrong contract address. Use the address from deployment and read again.")

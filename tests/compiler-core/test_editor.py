@@ -14,11 +14,14 @@ REFUSED = "  output answer := disclose(tuple(map([tuple(small, small)], fun item
 ACCEPTED = "  output answer := disclose(tuple(map([tuple(small, small)], fun item => item)))\n"
 CIRCUIT = "\nnoctium_witness_circuit later where\n  public small : UInt 8\n  public text : OpaqueString\n"
 SECONDS = 120
+FATAL = 2
 
 
 class LanguageServer:
     def __init__(self):
-        self.process = subprocess.Popen(["lake", "env", "lean", "--server"], cwd=ROOT,
+        listed = subprocess.check_output(["lake", "env"], cwd=ROOT, text=True).splitlines()
+        environment = os.environ | dict(line.split("=", 1) for line in listed if "=" in line)
+        self.process = subprocess.Popen(["lean", "--server"], cwd=ROOT, env=environment,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL)
         self.watchdog = threading.Timer(SECONDS, self.process.kill)
@@ -63,7 +66,7 @@ class LanguageServer:
 
     def diagnostics(self, path):
         uri = path.as_uri()
-        self.send(method="textDocument/didOpen", params={"textDocument": {
+        self.send(method="textDocument/didOpen", params={"dependencyBuildMode": "never", "textDocument": {
             "uri": uri, "languageId": "lean4", "version": 1, "text": path.read_text()}})
         self.send(id=uri, method="textDocument/waitForDiagnostics",
                   params={"uri": uri, "version": 1})
@@ -79,7 +82,7 @@ class LanguageServer:
         progress = [notice["params"]["processing"] for notice in notices
                     if notice.get("method") == "$/lean/fileProgress"
                     and notice["params"]["textDocument"]["uri"] == uri]
-        return not progress or bool(progress[-1])
+        return not progress or any(part.get("kind") != FATAL for part in progress[-1])
 
 
 class EditorTemplate(unittest.TestCase):
