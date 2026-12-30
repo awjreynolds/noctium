@@ -1,5 +1,4 @@
 {
-  "sources": "63a9885a1b132d7f65d44b11fef72b7979703939b9d2bc71fddf7ddf7f1c16a8",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
@@ -892,14 +891,12 @@
     {
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
-      "reason": "held source awaits reading",
-      "digest": "374712b07850b7a1d9a347bb06872fb71275e1e151c44b969d1c3c6461141dd1"
+      "reason": "held source awaits reading"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
-      "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "bdd6a3dae12678d6030457cf2cb1f4fcc54207a19c1e680415a1901457c33d1c"
+      "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs."
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
@@ -3244,8 +3241,7 @@
     {
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
-      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "71a16f3e90d11af9fd148e4a152bab3101ad935a88deba4d0fa1422a95595596"
+      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks."
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -6347,7 +6343,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "65863f3887832a059617275f6e274f0e29bbe918a162a851c0d2205bb411b36a"
+      "digest": "6723c946978b5d7e890bfc6f504f6bef04ab79e8a02ad8023746bd99b00d890f"
     },
     {
       "record": "docs/development/committed-returns.md",
@@ -6430,8 +6426,8 @@
     {
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
-      "reason": "The replay passed on the joined tree on 29 December. Read the changed script.",
-      "digest": "95c43fb31e35eccd7f04b41d0d366e265b01cb819e24c8227a22cbb4c4d41c0e"
+      "reason": "The script has a new part, 46 cases about field forms and alignments. That part passed on 30 December. Run the whole replay again.",
+      "digest": "5476296d95401f50c93adfd4d260373db73c14bdfc5090139a0ebcfc383c409c"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",

@@ -14,105 +14,13 @@ from unittest.mock import patch
 
 EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 import evidence_overlap
 import evidence_pins as pins
 import evidence_start as dry
 import evidence_touch as touch
 import pending_evidence
-
-GRAPH = {
-    "R1": {"after": [], "outputs": ["out/fixture.json"], "seconds": "10", "overlap": ["lake"]},
-    "R2": {"after": ["R1"], "outputs": [], "seconds": "20", "products": ["model"], "overlap": []},
-    "R3": {"after": ["R2"], "outputs": [], "seconds": "30", "overlap": []},
-    "R4": {"after": ["R1"], "outputs": [], "seconds": "400"},
-    "R6-core": {"after": ["R1"], "outputs": [], "seconds": "5"},
-    "R9b": {"after": ["R1"], "outputs": ["scripts/record-pins/live.json"], "seconds": "50", "port": 41944},
-    "R16-quick": {"after": ["R4"], "outputs": []},
-}
-DRIVER = '''  R1)
-    proof emit ;;
-  R2)
-    bash "$P/build.sh" "$work/model" ;;
-  R3)
-    proof compare --model "$work/../R2.current/model" ;;
-  R4)
-    true ;;
-  R6-core)
-    proof core ;;
-  R9b)
-    proof live
-    record_pins write live ;;
-  R16-quick)
-    true ;;
-'''
-
-
-class Repository(unittest.TestCase):
-    def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        for name, text in {"proofs/A.lean": "a", "proofs/B.lean": "b", "proofs/Case.lean": "case",
-                           "Noctium/Core.lean": "import Noctium.Base\n",
-                           "Noctium/Base.lean": "base", "out/fixture.json": "{}", "docs/result.json": "{\"run\": 1}",
-                           "scripts/localnet10/stack.mjs": "", "scripts/noctium-dev-env.sh": "",
-                           pins.GRAPH: json.dumps(GRAPH), pins.DRIVER: DRIVER}.items():
-            self.write(name, text)
-        self.write("scripts/proofs/emit.py", 'MODEL = "' + "e" * 64 + '"\n')
-        self.write("scripts/proofs/build.sh", f"echo '{self.sha('out/fixture.json')}'\n")
-        self.write("scripts/proofs/compare.py", f'''SOURCES = {{"proofs/A.lean": "{self.sha('proofs/A.lean')}"}}
-RETAINED = "docs/result.json"
-REPORT = "{self.sha('docs/result.json')}"
-LONE = "{self.sha('proofs/B.lean')}"
-''')
-        self.write("scripts/proofs/core.py", "")
-        self.write("scripts/proofs/live.py", "")
-        self.write("scripts/record-pins/live.json", json.dumps({"docs/result.json": self.sha("docs/result.json")}))
-        self.write(pins.CORE, json.dumps({name: self.sha(name) for name in ("Noctium/Base.lean", "Noctium/Core.lean")}))
-        self.write(pins.INPUTS, json.dumps(
-            [["R3", "proofs/A.lean", self.sha("proofs/A.lean"), "scripts/proofs/compare.py"]]))
-        self.write(pending_evidence.LIST, json.dumps({"sources": "same", "reviewed": {}, "pending": []}))
-        self.write("scripts/evidence-keep.json", json.dumps({"port": ["out/fixture.json"]}))
-        self.write(pins.EMISSIONS, json.dumps({"case": {"source": "proofs/Case.lean", "pins": {"emitted": {
-            "sha256": "e" * 64, "holders": ["scripts/proofs/emit.py"]}}}}))
-        self.git("init", "-q")
-        self.commit()
-
-    def write(self, name, text):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-
-    def sha(self, name):
-        return pins.sha((self.root / name).read_bytes())
-
-    def git(self, *args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.root,
-                       check=True, capture_output=True)
-
-    def commit(self):
-        self.git("add", "-A")
-        self.git("commit", "-qm", "state")
-
-    def found(self, **options):
-        return sorted(pins.scan(self.root, **options).wrong.values())
-
-    def wrong(self, **options):
-        return {(pin.step, pin.holder, pin.path) for pin in self.found(**options)}
-
-    def gate(self, base=None, sources=True):
-        """Run the check of the pull request on this small repository, without its other inventories."""
-        with patch.object(pending_evidence, "source_digest", return_value="same" if sources else "other"), \
-                patch.object(pending_evidence, "records", side_effect=StopIteration):
-            try:
-                pending_evidence.check(self.root, base)
-            except StopIteration:
-                return ""
-            except ValueError as error:
-                return str(error)
-
-    def quiet(self, call, *args):
-        with redirect_stdout(io.StringIO()):
-            return call(*args)
+from tests.evidence_repository import DRIVER, GRAPH, Repository
 
 
 class Pins(Repository):
@@ -201,23 +109,11 @@ class Renewed(Repository):
         super().setUp()
         self.base = self.head()
 
-    def head(self):
-        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
-
     def renew_core(self):
         self.write("Noctium/Base.lean", "new")
         rows = json.loads((self.root / pins.CORE).read_text())
         self.write(pins.CORE, json.dumps(rows | {"Noctium/Base.lean": self.sha("Noctium/Base.lean")}))
         self.commit()
-
-    def passed(self, step, last=None):
-        folder = self.root / "build/experiments/evidence-touch"
-        self.write(f"build/experiments/evidence-touch/{step}.run/step.log", last or f"completed {step}\n")
-        log = folder / f"{step}.run/step.log"
-        digest = pins.sha(log.read_bytes())
-        (folder / f"{step}.json").write_text(json.dumps({
-            "proofHead": self.head(), "log": f"{step}.run/step.log", "sha256": digest,
-            "pass": pins.pass_receipt(step, self.head(), digest)}))
 
     def test_gate_requires_a_matching_pass_and_revision(self):
         self.renew_core()
@@ -349,6 +245,43 @@ class Renewed(Repository):
         self.write(tool, text + f'NEW = "{self.sha("Noctium/Core.lean")}"\n')
         self.assertIn("Noctium/Core.lean: scripts/proofs/compare.py now pins", self.gate(self.base))
 
+    def test_a_pin_that_leaves_with_its_file_needs_a_run_or_stays_open(self):
+        tool = "scripts/proofs/compare.py"
+        text = (self.root / tool).read_text()
+        self.write(tool, re.sub("LONE = .*\n", "", text))
+        (self.root / "proofs/B.lean").unlink()
+        self.assertIn("proofs/B.lean: scripts/proofs/compare.py no longer pins it", self.gate(self.base))
+        self.quiet(pending_evidence.hold, self.root, "no run without it", self.base)
+        self.assertEqual(self.gate(self.base), "")
+        self.commit()
+        self.passed("R3")
+        self.quiet(pending_evidence.renew, self.root, "R3")
+        self.quiet(pending_evidence.hold, self.root, "drop", self.base)
+        self.assertEqual(json.loads((self.root / pending_evidence.LIST).read_text())["pending"], [])
+        self.assertEqual(self.gate(self.base), "")
+
+    def test_an_open_pin_cannot_leave_after_its_file_is_gone(self):
+        (self.root / "proofs/B.lean").unlink()
+        self.quiet(pending_evidence.hold, self.root, "file is gone", self.base)
+        self.commit()
+        base, tool = self.head(), "scripts/proofs/compare.py"
+        self.write(tool, re.sub("LONE = .*\n", "", (self.root / tool).read_text()))
+        doc = json.loads((self.root / pending_evidence.LIST).read_text())
+        self.write(pending_evidence.LIST, json.dumps(doc | {"pending": []}))
+        self.assertIn("proofs/B.lean: scripts/proofs/compare.py no longer pins it", self.gate(base))
+
+    def test_an_earlier_name_of_a_pinned_file_is_no_removal(self):
+        (self.root / "Noctium/Base.lean").rename(self.root / "Noctium/Root.lean")
+        self.write("Noctium/Core.lean", "import Noctium.Root\n")
+        self.write(pins.CORE, json.dumps({name: self.sha(name) for name in ("Noctium/Root.lean", "Noctium/Core.lean")}))
+        self.commit()
+        base = self.head()
+        self.write("Noctium/Root.lean", "new")
+        self.write(pins.CORE, json.dumps({name: self.sha(name) for name in ("Noctium/Root.lean", "Noctium/Core.lean")}))
+        found = self.gate(base)
+        self.assertIn("Noctium/Root.lean: docs/review/core/sources.json now pins", found)
+        self.assertNotIn("Noctium/Base.lean", found)
+
     def test_a_moved_holder_keeps_its_pins(self):
         (self.root / "scripts/proofs/compare.py").rename(self.root / "scripts/proofs/moved.py")
         self.write(pins.INPUTS, (self.root / pins.INPUTS).read_text().replace("compare.py", "moved.py"))
@@ -356,12 +289,13 @@ class Renewed(Repository):
         self.commit()
         self.assertEqual(self.gate(self.base), "")
 
-    def test_the_pull_request_names_the_pin_before_the_changed_inventory(self):
+    def test_the_pull_request_names_the_pin_before_the_wrong_part_of_the_list(self):
         self.write("Noctium/Base.lean", "changed")
+        self.write(pending_evidence.LIST, json.dumps({"sources": "old", "reviewed": {}, "pending": []}))
         self.commit()
-        text = self.gate(self.base, sources=False)
+        text = self.gate(self.base)
         for part in ("Noctium/Base.lean", pins.CORE, "Step R6-core", "--touched HEAD --step R6-core",
-                     "review the evidence inventory"):
+                     "remove ['sources']"):
             self.assertIn(part, text)
 
 
@@ -377,7 +311,7 @@ class Tables(Repository):
         self.quiet(pending_evidence.hold, self.root, "try", None)
         self.assertIn("cannot be open", self.gate())
         self.write(name, before)
-        self.write(pending_evidence.LIST, json.dumps({"sources": "same", "reviewed": {}, "pending": []}))
+        self.write(pending_evidence.LIST, json.dumps({"reviewed": {}, "pending": []}))
 
     def test_a_short_digest_and_an_unknown_path_in_the_comparator_list(self):
         rows = json.loads((self.root / pins.CORE).read_text())
@@ -385,6 +319,19 @@ class Tables(Repository):
         self.refused(pins.CORE, json.dumps(rows | {"Noctium/Base.lean": base[:-1]}), "is not a SHA-256 digest")
         self.refused(pins.CORE, json.dumps({"Noctium/Core.lean": rows["Noctium/Core.lean"], "Noctium/Typo.lean": base}),
                      "Noctium/Typo.lean")
+
+    def test_a_repeated_key_is_refused_in_every_pin_table(self):
+        for name in (pins.CORE, pins.EMISSIONS, pins.GRAPH, "scripts/record-pins/live.json"):
+            before = (self.root / name).read_text()
+            key = next(iter(json.loads(before)))
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, f"duplicate evidence field: {key}"):
+                self.write(name, before.replace("{", f'{{"{key}": "not-a-digest", ', 1))
+                self.found()
+            self.write(name, before)
+        tool = "scripts/proofs/compare.py"
+        self.write(tool, (self.root / tool).read_text().replace("{", '{"proofs/A.lean": "not-a-digest", ', 1))
+        self.assertIn("proofs/A.lean: scripts/proofs/compare.py is broken here, the table has this key more than once",
+                      self.gate())
 
     def test_a_malformed_driver_pin(self):
         holder, driver = "scripts/proofs/run-native-assurance.py", "runtime/tests/driver.rs"
@@ -564,9 +511,9 @@ class Touched(Repository):
     def test_no_step_starts_after_the_deadline(self):
         graph = {name: node | {"overlap": []} for name, node in GRAPH.items()}
         began = time.monotonic()
-        code, text = self.execute('echo "$1" >> build/ran; sleep 3', limit=0.5, chosen=("R1", "R3x", "R6-core"),
+        code, text = self.execute('echo "$1" >> build/ran; sleep 90', limit=3, chosen=("R1", "R3x", "R6-core"),
                                   graph=graph | {"R3x": {"after": [], "outputs": [], "overlap": []}})
-        self.assertLess(time.monotonic() - began, 2.5)
+        self.assertLess(time.monotonic() - began, 60)
         self.assertEqual(code, 1)
         self.assertEqual((self.root / "build/ran").read_text(), "R1\n")
         self.assertEqual(text.count("the time limit is over"), 2)

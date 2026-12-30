@@ -91,7 +91,7 @@ The command also runs `check-refusal-guards.py` and `check-bare-refusals.py`. Th
 The limit is 50,000 bytes for every code file that the rules read. [The design](../designs/source-file-size.md) gives the reason and the way to divide a file. Compiler output, known by its whole first line, and data files have no limit.
 
 - A new file over the limit fails.
-- A listed file may only shrink. When it is smaller, run `--update` to lower its entry. When it is under the limit, `--update` removes the entry.
+- A listed file may only shrink. `--base` compares its size with its size at the merge base. The number in the list is the size at which it joined and stays, so two branches that change the same file do not both change that number. When the file is under the limit, `--update` removes the entry.
 - With `--base`, no listed file may be larger than at the merge base, and no new file may join the list, even when another file shrank.
 - One exception: a division can leave a part over the limit, because one definition is that large. Name it in `scripts/code_rules/divided-files.json`, as `{"old/file.rs": ["new/part.rs"]}`. What is left of the old file and its listed parts must together be smaller than the old file was. A rename alone is refused.
 
