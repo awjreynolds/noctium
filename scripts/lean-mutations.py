@@ -316,7 +316,7 @@ frontend_messages("frontOpeningMsg", "Frontend/Core", [
     ("disclosure/fresh-opening", "fresh opening requires the exact opening type without coercion", None, "Frontend/Core/Circuits"),
     ("disclosure/fresh-opening", "fresh opening must have a single use in the circuit", None, "Frontend/Core/Circuits"),
     ("disclosure/fresh-opening", "fresh commitment payload requires direct circuit inputs", "| throwErrorAt payload \"«HERE»\"", "Frontend/Core/Circuits"),
-    ("disclosure/fresh-opening", "fresh commitment payload requires direct circuit inputs", "throwErrorAt payload \"«HERE»\"\n  withRef value `(nlexpr| disclose($commitment))", "Frontend/Core/Circuits"),
+    ("disclosure/fresh-opening", "fresh commitment payload requires direct circuit inputs", "throwErrorAt payload \"«HERE»\"\n  withRef value `(nlexpr| disclose($(commitment.source)))", "Frontend/Core/Circuits"),
 ])
 frontend_messages("frontTypeMsg", "Frontend/Core", [
     ("EnumState", "duplicate Noctium source type '{name.getId}'", "throwErrorAt name s!\"«HERE»\"\n    let maximum ← match ScalarPolicy.sized bits.getNat with", "Frontend/Core/Expressions"),

@@ -5,6 +5,7 @@ import copy
 import json
 from pathlib import Path
 import runpy
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -35,8 +36,16 @@ def traced(accepted=True, **fields):
 class SourcePins(unittest.TestCase):
     def test_stale_last_source_stops_before_any_replay(self):
         fixture = copy.deepcopy(FIXTURE)
-        fixture["operations"]["mint"]["record"] = fixture["operations"]["claim"]["record"]
+        source = RUN["OPERATIONS"]["claim"]["source"]
         scope = RUN["main"].__globals__
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as record:
+            json.dump({"sourceSha256": {source: RUN["sha"]((ROOT / source).read_bytes())}}, record)
+            record.flush()
+            for name in ("claim", "mint"):
+                fixture["operations"][name]["record"] = record.name
+            self.refuse_mint(scope, fixture)
+
+    def refuse_mint(self, scope, fixture):
         with patch.dict(scope, load=lambda *_: fixture, Runner=self.fail_if_started):
             with patch("sys.argv", ["sequences.py", "claim", "mint"]):
                 with self.assertRaisesRegex(ValueError, "source_pin: mint"):

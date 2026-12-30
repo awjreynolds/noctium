@@ -61,7 +61,7 @@ lake build
 lake exe noctium compile examples/BoundedScalars.lean --output build/bounded
 ```
 
-The folder `build/bounded` then holds the circuits and the ledger plan. Compile only source that you trust: Lean runs its code. Transaction proofs need the [Rust client](docs/development/native-client.md).
+The folder `build/bounded` then holds the circuits and the ledger plan. Compile only trusted source: Lean runs its code. Transaction proofs need the [Rust client](docs/development/native-client.md).
 
 ## Limits
 
