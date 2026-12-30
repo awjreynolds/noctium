@@ -1,5 +1,7 @@
 import Contract
+import Noctium.Verification.EntryAcceptTactic
 import Noctium.Verification.EntryTactic
+import Noctium.Verification.FirstState
 
 namespace Mine.Accounting
 open Noctium Noctium.Verification.Entry Noctium.Verification.Outcomes
@@ -412,5 +414,36 @@ theorem ownerKept {ctx : EvalContext} {call : Entrypoint} {inputs outputs : Eval
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cells⟩ :=
       transferRun sound.toStored h
     rw [cells]
+
+private theorem zero {ctx : EvalContext} {env : EvalEnv} (field : ctx.modulus = Field.modulus) :
+    (Expr.uint 4294967295 0).eval ctx env = .ok 0 := by
+  have good : canonical ctx (.uint 4294967295) 0 = _root_.Bool.true := by
+    change (decide (4294967295 ≤ ScalarPolicy.maxUint) && decide (0 ≤ 4294967295) &&
+      decide (0 < ctx.modulus)) = _root_.Bool.true
+    rw [field]
+    decide
+  rw [Expr.eval, ite_eq_left good]
+  rfl
+
+theorem firstState : Noctium.Verification.FirstState Mine fun (ownerHash : Account) => {
+    allowed := ownerHash.length = 32 ∧ ∀ byte ∈ ownerHash, byte < 256
+    ledger := {
+      cells := [("supply", .uint 4294967295 0), ("owner", .bytes 32 ownerHash)]
+      maps := [("balances", [])] } } := by
+  refine .of_success ⟨List.replicate 32 0, by simp⟩ ?_ ?_
+  · intro ctx field (hash : Account) bytes
+    have given : Fits ctx key hash :=
+      fits_bytes.mpr ⟨bytes.1, fun byte inside => Nat.le_of_lt_succ (bytes.2 byte inside)⟩
+    exact accept_construction rfl rfl
+      (initializes_cons (known_here given) (initializes_cons (zero field) initializes_nil)) rfl
+  · intro ctx field (hash : Account) ledger ran
+    obtain ⟨_, start, initialized, defaults, writes, _⟩ := (Constructor.run_iff _ _ _ _ _).mp ran
+    cases Except.ok.inj defaults
+    obtain ⟨_, owner, _⟩ := bind_ok.mp writes
+    obtain ⟨held, given, _⟩ := bind_ok.mp owner
+    have ⟨found, fits⟩ := ref_ok given
+    cases Option.some.inj found
+    have bytes := fits_bytes.mp fits
+    exact ⟨bytes.1, fun byte inside => Nat.lt_succ_of_le (bytes.2 byte inside)⟩
 
 end Mine.Accounting

@@ -61,6 +61,24 @@ refused "$report" "$report" check_owned examples/Owned/Proof.lean
 grep -Fq 'transfer.effectGuards = transferGuards' "$report"
 echo 'PASS removing the spender check breaks the transfer test and proof'
 
+breaks() {
+  python3 -B - "$@" <<'PY'
+import re
+import sys
+
+source, report, expected = sys.argv[1:]
+lines = open(source, encoding="utf-8").read().splitlines()
+rows = re.findall(r"Reshaped\.lean:(\d+):\d+: error", open(report, encoding="utf-8").read())
+broken = {
+    next(match[1] for line in reversed(lines[: int(row)])
+         if (match := re.match(r"(?:private )?theorem (\w+)", line)))
+    for row in rows
+}
+if broken != set(expected.split()):
+    raise SystemExit(f"expected {expected} to fail, found {sorted(broken)}")
+PY
+}
+
 fault() {
   local name=$1 contract=$2 shape=$3 theorem=$4 symptom=$5
   local copy="$owned/$name"
@@ -76,21 +94,7 @@ fault() {
   refused "$copy/pinned" "$copy/pinned" lean examples/Owned/Proof.lean
   grep -Eq '(transfer|mint).effects = (transfer|mint)Effects' "$copy/pinned"
   refused "$copy/reshaped" "$copy/reshaped" lean "$copy/Reshaped.lean"
-  python3 -B - "$copy/Reshaped.lean" "$copy/reshaped" "$theorem" <<'PY'
-import re
-import sys
-
-source, report, expected = sys.argv[1:]
-lines = open(source, encoding="utf-8").read().splitlines()
-rows = re.findall(r"Reshaped\.lean:(\d+):\d+: error", open(report, encoding="utf-8").read())
-broken = {
-    next(match[1] for line in reversed(lines[: int(row)])
-         if (match := re.match(r"(?:private )?theorem (\w+)", line)))
-    for row in rows
-}
-if broken != set(expected.split()):
-    raise SystemExit(f"expected {expected} to fail, found {sorted(broken)}")
-PY
+  breaks "$copy/Reshaped.lean" "$copy/reshaped" "$theorem"
   refused "$copy/run" "$copy/run" lean "$copy/Run.lean"
   grep -Fq "$symptom" "$copy/run"
   echo "PASS $name breaks $theorem"
@@ -139,5 +143,29 @@ fault whole-balance \
   's/:= sub(held, amount)/:= sub(held, held)/; s/:= cast(UInt 32, add(into, amount))/:= cast(UInt 32, add(into, held))/' \
   's/coin sender (.usub held amount)/coin sender (.usub held held)/; s/coin receiver (plus "into")/coin receiver (.cast coin (.uadd (.ref (ty := coin) "into") held))/' \
   'transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
+faults+=($!)
+for job in "${faults[@]}"; do wait "$job"; done
+
+constructor_fault() {
+  local name=$1 owner=$2
+  local copy="$owned/$name"
+  mkdir "$copy"
+  sed "s/initialize owner := ownerHash/initialize owner := $owner/" examples/Owned/Contract.lean \
+    > "$copy/Contract.lean"
+  if cmp -s examples/Owned/Contract.lean "$copy/Contract.lean"; then return 1; fi
+  cp examples/Owned/Proof.lean "$copy/Reshaped.lean"
+  LEAN_PATH="$copy:$PWD/.lake/build/lib/lean"
+  export LEAN_PATH
+  lean --root="$copy" -o "$copy/Contract.olean" "$copy/Contract.lean"
+  refused "$copy/proof" "$copy/proof" lean "$copy/Reshaped.lean"
+  breaks "$copy/Reshaped.lean" "$copy/proof" firstState
+  echo "PASS $name breaks firstState"
+}
+
+faults=()
+constructor_fault other-owner \
+  'select(eq(ownerHash, persistentHash32(bytes32("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))), persistentHash32(bytes32("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")), ownerHash)' &
+faults+=($!)
+constructor_fault closed-constructor 'assert(false, "never deploy", ownerHash)' &
 faults+=($!)
 for job in "${faults[@]}"; do wait "$job"; done
