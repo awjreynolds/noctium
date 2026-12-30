@@ -210,8 +210,12 @@ def check(root, trace):
     """Refuse a trace that this repository does not give. Return what was not checked."""
     compare(repository(root), trace)
     files, hostile = trace["files"], trace["hostile"]
-    commits = {trace["commit"]: files, trace["theorem"]["secondChecker"]["commit"]: files}
-    commits[hostile["commit"]] = commits.get(hostile["commit"], {}) | hostile["testFiles"]
+    proofs = {name: found for name, found in files.items() if name != CONTRACT}
+    commits = {}
+    for commit, held in ((trace["commit"], {CONTRACT: files[CONTRACT]}),
+                         (trace["theorem"]["secondChecker"]["commit"], proofs),
+                         (hostile["commit"], hostile["testFiles"])):
+        commits[commit] = commits.get(commit, {}) | held
     absent = [commit for commit, held in commits.items() if not at_commit(root, commit, held)]
     return [*UNCHECKED, *(f"commit {commit}, which this clone does not have" for commit in absent)]
 

@@ -206,7 +206,7 @@ What carries each sentence:
 | 1. Starts running | Proof about the constructor in the source. The first state on a network is read back, not proved |
 | 1. The fingerprints never change | Proof about the exact circuit file: no successful stop changes them |
 | 2. One action | Proof about the source. The installed operations are read back from the network |
-| 2. Allowed exactly when; either code; no matter who | Proofs about the source and about the circuit file. The sender does not occur in them |
+| 2. Allowed exactly when; either code; no matter who | Proofs about the source, for every sender, and about the circuit file. The rules also say that the file accepts exactly the calls of this source |
 | 3. A successful stop; a second stop | Proofs about the source and about the circuit file |
 | 3. A refused call changes nothing | Proof about the source. The circuit proof speaks only of successful stops |
 | 4. | Proof about the circuit file |

@@ -8,7 +8,7 @@
       "sentence": "1. Stores only these three",
       "carrier": "source",
       "verdict": "same",
-      "reason": "Interface.state fixes exactly the declared sealed A and B byte cells and the unsealed stopped Boolean; this is a statement about the source contract's state layout, not all ledger metadata.",
+      "reason": "Interface.state fixes exactly the declared sealed A and B byte cells and the unsealed stopped Boolean; FirstState gives the exact list of cells that the constructor writes, and SourceSuccess keeps every other cell name as it was. This is a statement about the source contract, not all ledger metadata.",
       "lean": [
         {
           "file": "proofs/EitherKeySource.lean",
@@ -21,7 +21,7 @@
       "sentence": "1. Starts running",
       "carrier": "source, for the constructor; network, for the first state",
       "verdict": "weaker",
-      "reason": "FirstState proves that the modeled constructor stores the supplied fingerprints and stopped=false. The live run compares the finalized deployment byte by byte with that first state at two fresh addresses. On the state that was read back, Audit::refusals refuses an expectation with another stopped bit or with one changed byte of either fingerprint. Offline, another_deployment_is_refused refuses a deployment that is already stopped. This samples two deployments and is no universal deployment theorem.",
+      "reason": "FirstState proves that the modeled constructor stores the supplied fingerprints and stopped=false, whoever deploys it. It allows two equal fingerprints and fingerprints without a known code; the replay on the local network refuses equal codes and codes that do not open them. The live run compares the finalized deployment byte by byte with that first state at two fresh addresses. On the state that was read back, Audit::refusals refuses an expectation with another stopped bit or with one changed byte of either fingerprint. Offline, another_deployment_is_refused refuses a deployment that is already stopped. This samples two deployments and is no universal deployment theorem.",
       "lean": [
         {
           "file": "proofs/EitherKeySource.lean",
@@ -90,7 +90,7 @@
       "sentence": "2. Allowed exactly when; either code; no matter who",
       "carrier": "source and circuit",
       "verdict": "same",
-      "reason": "The source rules and exact circuit run equivalence use Opens (running and hash equals A or B) as both necessary and sufficient, and their modeled arguments contain only the private code with no caller parameter, so this is not a guarantee of ledger admission for every sender.",
+      "reason": "The source rules and exact circuit run equivalence use Opens (running and hash equals A or B) as both necessary and sufficient, and the source rules hold in every setting: sender, time and balances are free. Same ties the circuit to these calls. This is not a guarantee of ledger admission for every sender.",
       "lean": [
         {
           "file": "proofs/EitherKeySource.lean",
@@ -126,7 +126,7 @@
       "sentence": "3. A refused call changes nothing",
       "carrier": "source only",
       "verdict": "same",
-      "reason": "SourceRefusal establishes settled entry H args before = before when no opening code exists, with settled defined to return before on source evaluation error; it proves the modeled settled source state, not native ledger rollback.",
+      "reason": "SourceRefusal establishes settled entry H around args before = before in every setting when no opening code exists, with settled defined to return before on source evaluation error; it proves the modeled settled source state, not native ledger rollback.",
       "lean": [
         {
           "file": "proofs/EitherKeySource.lean",
