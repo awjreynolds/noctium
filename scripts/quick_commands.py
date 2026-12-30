@@ -28,6 +28,7 @@ NEEDS = {
     "tests/test_native_tool.py": "node",
     "tests/test_proving_parameters.py": "node",
     "tests/test_paused_hosts.py": "ruby",
+    "tests/test_quick_jobs.py": "ruby",
     "tests/test_replay_native_220.py": "cc",
     "tests/test_evidence_refresh.py": "ruby",
     "tests/test_replay_live_receipts.py": "rustc",
@@ -103,6 +104,15 @@ def choose(command):
     if part := PART.get(file):
         return (file, part), f"{file} without {part}: needs {tool}"
     return None, f"{file}: needs {tool}"
+
+
+def absent_tool(output):
+    """Return the program of NEEDS that a failed command did not find on this computer, or None."""
+    for tool in sorted(set(NEEDS.values())):
+        if shutil.which(tool) is None and re.search(
+                rf"No such file or directory: '{tool}'|\b{tool}: (?:command )?not found", output):
+            return tool
+    return None
 
 
 def stale(commands):

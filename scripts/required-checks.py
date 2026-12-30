@@ -78,7 +78,11 @@ def run_test(root, name):
 
 
 def run_command(root, command):
-    return run_test(root, command[1]) if command[0] == quick_commands.RUNNER else run_script(root, *command)
+    outcome = run_test(root, command[1]) if command[0] == quick_commands.RUNNER else run_script(root, *command)
+    if outcome[0] == "FAIL" and (tool := quick_commands.absent_tool(outcome[2])):
+        file = quick_commands.file_of(command)
+        return "NOT RUN", f"{file}: needs {tool}. Add it to NEEDS in scripts/quick_commands.py", ""
+    return outcome
 
 
 def links(root, base):
@@ -154,6 +158,9 @@ def run(root, jobs, base):
     if any(state == "FAIL" for state, _, _ in outcomes):
         print("REQUIRED CHECKS NOT GREEN")
         return 1
+    if any(state == "NOT RUN" for state, _, _ in outcomes):
+        print("REQUIRED CHECKS NOT GREEN")
+        return 2
     head = git(root, "rev-parse", "HEAD").stdout.strip()
     out = sum(state == "LEFT OUT" for state, _, _ in outcomes)
     if out:

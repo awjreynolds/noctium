@@ -206,6 +206,18 @@ class RequiredChecks(unittest.TestCase):
         self.assertIn("LEFT OUT tests/test_tool.py without Example: needs no-such-tool", output)
         self.assertIn("PASS tests/test_tool.py Example", output)
 
+    def test_a_tool_that_nobody_listed_is_not_run_and_not_green(self):
+        path = self.root / "tests/test_a.py"
+        path.write_text(CASE.format(mark="", value=1) + "\n    def test_tool(self):\n"
+                        "        import subprocess\n        subprocess.run(['no-such-tool'])\n")
+        self.commit()
+        code, output = self.outcome(jobs=["quick"])
+        self.assertEqual(code, 2, output)
+        self.assertIn("NOT RUN tests/test_a.py: needs no-such-tool. Add it to NEEDS", output)
+        path.write_text(path.read_text().replace("subprocess.run(['no-such-tool'])", "self.fail('no-such-tool')"))
+        self.commit()
+        self.assertEqual(self.outcome(jobs=["quick"])[0], 1)
+
     def test_what_the_workflow_no_longer_has_is_refused(self):
         for text, reason in ((FLOW.replace("{slow,tool}", "tool"), "no quick job of ci.yml runs tests/test_slow.py"),
                              (FLOW.replace("quick-one", "fast"), "has no job whose key starts with quick"),
