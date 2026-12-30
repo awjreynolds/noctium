@@ -437,14 +437,21 @@ def build():
         raise ValueError("site counts differ from qualified rows")
     files = render()
     reviewed = json.loads((SITE / "reviewed.json").read_text())
-    for name, digest in digests(files).items():
-        if reviewed.get(name) != digest:
-            if name.endswith(".sh"):
-                raise ValueError(f"untested command change on {name.removesuffix('.sh')}")
-            if name.endswith(".html"):
-                raise ValueError(f"claim without reviewed row on {name}")
-            raise ValueError(f"unreviewed file: {name}")
+    if changed := [unread(name, digest) for name, digest in digests(files).items() if reviewed.get(name) != digest]:
+        raise ValueError("\n".join(changed))
     return files
+
+
+def unread(name, digest):
+    """Say what to do about a file that differs from its reviewed digest."""
+    page = PAGES.get(name.split("/")[0])
+    source = page[2] if page else "its source"
+    if name.endswith(".sh"):
+        problem, work = f"untested command change on {name.removesuffix('.sh')}", f"Run the commands of {source}"
+    else:
+        problem = f"claim without reviewed row on {name}" if name.endswith(".html") else f"unreviewed file: {name}"
+        work = f"Read the change of {source}"
+    return f'{problem}. {work}, then write "{name}": "{digest}" in site/reviewed.json'
 
 
 def fingerprint(content):
