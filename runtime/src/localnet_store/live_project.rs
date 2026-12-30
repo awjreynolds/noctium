@@ -1261,27 +1261,11 @@ fn compatible(prior: &Contract, next: &Contract) -> Result<Vec<String>, String> 
             .bundles
             .operation(name)
             .ok_or("Missing operation. Rebuild the project.")?;
-        let invalid = |_| "Missing compiled plan. Rebuild the project.";
-        for role in [Role::Plan, Role::Metadata] {
-            upgrade::compare_declarations(
-                old.file(role).map_err(invalid)?,
-                new.file(role).map_err(invalid)?,
-            )?;
-        }
-        callers.extend(upgrade::caller_changes(
+        callers.extend(upgrade::compare_operation(
             name,
-            &upgrade::Interface {
-                plan: old.file(Role::Plan).map_err(invalid)?,
-                control: prior.operation(name)?.control.as_ref(),
-            },
-            &upgrade::Interface {
-                plan: new.file(Role::Plan).map_err(invalid)?,
-                control: next.operation(name)?.control.as_ref(),
-            },
+            (old, prior.operation(name)?.control.as_ref()),
+            (new, next.operation(name)?.control.as_ref()),
         )?);
-        if old.file(Role::Profile).map_err(invalid)? != new.file(Role::Profile).map_err(invalid)? {
-            return Err("Target profile changed. Restore the target or use deploy --new.".into());
-        }
     }
     if prior.private_cells()? != next.private_cells()? {
         return Err(
