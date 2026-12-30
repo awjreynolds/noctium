@@ -297,7 +297,7 @@ private def unemitted (plan : Json) (call : Entrypoint) : Except String Json := 
 
 private def malformed (ctor : Option Constructor) : Constructor :=
   {ctor.getD {} with
-    witness := some {name := "bad", type := .native, circuit := "bad", control := "{}"}}
+    «witness» := some {name := "bad", type := .native, circuit := "bad", control := "{}"}}
 
 private def foreign (file : String) (contract : Contract) (operation : Operation) (plan : Json)
     (reads : Json → _root_.Bool)
