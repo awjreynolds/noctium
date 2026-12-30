@@ -4,8 +4,10 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DIGEST = "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"
-MODULUS = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001
+RECORD = ROOT / "docs/development/either-key-third-evaluator.json"
+DIGEST = json.loads(RECORD.read_text())["circuitSha256"]
+BLS_PARAMETER = 0xd201000000010000
+MODULUS = BLS_PARAMETER**4 - BLS_PARAMETER**2 + 1
 NATIVE = "Scalar<BLS12-381>"
 ALIGNMENT = [{"value": {"tag": "bytes", "length": 32}, "tag": "atom"}]
 OPS = set("private_input public_input constrain_bits constrain_to_boolean not assert mul add persistent_hash bytes_into_natives test_eq cond_select load_constant or encode impact output".split())

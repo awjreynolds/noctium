@@ -86,7 +86,9 @@ class StopEvaluation(unittest.TestCase):
         path = stop.ROOT / "docs/development/either-key-third-evaluator.json"
         record = json.loads(path.read_text())
         self.assertEqual(record["results"], self.record)
-        self.assertEqual(record["circuitSha256"], stop.DIGEST)
+        claim = (stop.ROOT / "examples/EitherKey/CLAIM.md").read_text()
+        self.assertIn(f"SHA-256 {record['circuitSha256']}, for Ledger", claim)
+        self.assertEqual(stop.MODULUS.to_bytes(32, "big").hex()[:16], "73eda753299d7d48")
         self.assertEqual(set(record["operations"]), stop.OPS)
 
     def test_values_left_over(self):
