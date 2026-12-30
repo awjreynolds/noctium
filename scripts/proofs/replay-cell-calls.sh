@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ ${1:-} != --kernel || $# != 1 ]]; then
-  echo "usage: $0 --kernel" >&2
+recorded=()
+if [[ ${2:-} == --record ]]; then recorded+=(--record); fi
+if [[ ${1:-} != --kernel || $# != $((1 + ${#recorded[@]})) ]]; then
+  echo "usage: $0 --kernel [--record]" >&2
   exit 2
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -42,3 +44,5 @@ for source in proofs/TwoPersonBlindCircuit.lean proofs/TwoPersonBlind.lean \
   isolated_lean -D warningAsError=true -o "$scratch/oleans/${source%.lean}.olean" "$source"
   echo "PASS $source"
 done
+LEAN_PATH="$scratch/oleans:$base_lean_path" \
+  python3 -B scripts/proofs/check-two-code-second-kernel.py "${recorded[@]+"${recorded[@]}"}"

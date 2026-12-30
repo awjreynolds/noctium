@@ -183,14 +183,25 @@ fn field_atom(n: &BigUint) -> AlignedValue {
 }
 
 fn unreduced(value: &AlignedValue) -> String {
-    let published = fields(value);
-    if value.alignment != Alignment::singleton(AlignmentAtom::Field) {
-        return published;
+    let mut words = fields(value)
+        .split(',')
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut at = 1 + value.alignment.0.len();
+    for (segment, atom) in value.alignment.0.iter().zip(&value.value.0) {
+        at += match segment {
+            AlignmentSegment::Atom(AlignmentAtom::Field) => {
+                let number = BigUint::from_bytes_le(&atom.0);
+                assert_eq!((&number % modulus()).to_string(), words[at]);
+                words[at] = number.to_string();
+                1
+            }
+            AlignmentSegment::Atom(AlignmentAtom::Bytes { length }) => length.div_ceil(31) as usize,
+            _ => panic!("an entering value holds Field and Bytes atoms"),
+        };
     }
-    let number = BigUint::from_bytes_le(&value.value.0[0].0);
-    let (head, reduced) = published.rsplit_once(',').unwrap();
-    assert_eq!((&number % modulus()).to_string(), reduced);
-    format!("{head},{number}")
+    assert_eq!(at, words.len());
+    words.join(",")
 }
 
 fn emit_entering(label: &str, entering: &[AlignedValue], ops: Vec<Instruction>) {
@@ -284,6 +295,29 @@ fn field_forms() {
                     Op::Swap { n: 0 },
                     Op::Member,
                 ],
+            );
+        }
+    }
+}
+
+fn compound_forms() {
+    let around =
+        |n: BigUint| AlignedValue::concat([&[7u8; 32].into(), &field_atom(&n), &9u8.into()]);
+    for (small, prefix) in [(0u8, "zero"), (5, "five")] {
+        let (short, long) = (around(small.into()), around(modulus() + small));
+        for (label, stored, expected) in [
+            ("short-short", &short, &short),
+            ("short-long", &short, &long),
+            ("long-short", &long, &short),
+        ] {
+            let read = Op::Popeq {
+                cached: false,
+                result: expected.clone(),
+            };
+            emit_entering(
+                &format!("compound-{prefix}-{label}"),
+                std::slice::from_ref(stored),
+                vec![read],
             );
         }
     }
@@ -496,6 +530,7 @@ fn main() {
         Some("--boundaries") => return boundaries(),
         Some("--forms") => {
             field_forms();
+            compound_forms();
             return alignment_forms();
         }
         None => (),
