@@ -13,6 +13,7 @@ docs/guide/audit.md	Hand over the token for review
 docs/guide/audit.md	Other optional files include `keys/Token.claim.verifier` and `localnet.txt`.
 docs/guide/audit.md	Review Lean code before running any command.
 docs/guide/audit.md	Review every brief field and every source file before marking the files public.
+docs/guide/audit.md	Review test gaps near the top, including assertion messages from imported files.
 docs/guide/audit.md	Send the newly created `Review` directory before running a local check, or omit the generated `.lake` link after checking.
 docs/guide/audit.md	The report hashes the verifier and receipt.
 docs/guide/audit.md	Use your own contact and choices for real reviews.
@@ -39,6 +40,7 @@ docs/guide/proof.md	Add `import Noctium.Verification.EntryAcceptTactic`.
 docs/guide/proof.md	Before relying on the proof for release, ask a reviewer to check the exported files.
 docs/guide/proof.md	The reviewer compares the rules and their dependencies with a fingerprint from a separately reviewed build, then checks the exported proof again in a fresh Lean session.
 docs/guide/proof.md	The theorem does not sum the current map or verify a compiled circuit or a ledger transaction.
+docs/guide/testing.md	Open `report.json` in the review pack.
 docs/trust.md	An independent audit.
 docs/trust.md	The review pack describes an older commit and lists its known gaps.
 site/README.md	`native-counts.json` records the reviewed counts of accepted, open and paused rows.

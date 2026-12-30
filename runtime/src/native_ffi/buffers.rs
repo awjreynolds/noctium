@@ -21,6 +21,12 @@ pub(crate) unsafe fn output(pointer: *mut u64) -> Result<(), i32> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct RawInput {
+    pub(super) pointer: *const u8,
+    pub(super) length: usize,
+}
+
 pub(crate) unsafe fn input<'a>(
     pointer: *const u8,
     length: usize,

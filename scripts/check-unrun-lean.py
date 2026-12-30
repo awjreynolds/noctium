@@ -91,7 +91,8 @@ LOCAL |= {name: ("scripts/proofs/replay-cell-calls.sh", "--kernel") for name in 
     "tests/CellGate/Circuit.lean", "tests/CellGate/Proof.lean",
     "tests/CellSwitch/SwitchOn.lean", "tests/CellSwitch/Proof.lean")}
 LOCAL |= {name: ("scripts/proofs/check-either-key-plan.sh", "--kernel") for name in (
-    "proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean")}
+    "proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean",
+    "tests/EitherKey/PlanFields.lean")}
 LOCAL["tests/EitherKey/Hostile.lean"] = ("scripts/proofs/replay-either-key-hostile.sh", "")
 EVIDENCE = "scripts/evidence-steps.sh"
 BY_HAND = "long-checks:"
