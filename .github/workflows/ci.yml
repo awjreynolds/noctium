@@ -161,11 +161,6 @@ jobs:
             tests/test_{rehearse_quick,runtime_suites,scalar_review,scalar_states,sdk_counter_finality,sdk_initializer_elaboration,sdk_initializer_finality,sdk_inspection_finality}.py \
             tests/test_{sdk_pair_host_evidence,sdk_pair_results,sdk_pair_witness_audit,sdk_policy_reviews,sdk_scalar_edition,sdk_scalar_traces,standard_helper_event_delivery}.py \
             tests/test_{summarize_compiler_ci,workflow_files}.py
-      - name: Check that every Lean file is compiled
-        run: |
-          python3 -B tests/test_unrun_lean.py \
-            UnrunLeanTests.test_all_selects_named_files_but_not_prepared_ones \
-            UnrunLeanTests.test_every_lean_file_of_this_repository_is_compiled
       - &node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:

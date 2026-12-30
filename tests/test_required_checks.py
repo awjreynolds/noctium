@@ -18,7 +18,7 @@ CHECKS = runpy.run_path(str(ROOT / "scripts/required-checks.py"))
 QUICK = CHECKS["quick_commands"]
 MARK = "EVERY_PULL_REQUEST = True\n"
 WHICH = shutil.which
-REAL = {name: getattr(QUICK, name) for name in ("LEFT_OUT", "NEEDS", "PART")}
+REAL = {name: getattr(QUICK, name) for name in ("LEFT_OUT", "NEEDS", "PART", "PICKED")}
 CASE = ("import unittest\n\n{mark}\n\nclass Example(unittest.TestCase):\n    def test_one(self):\n"
         "        self.assertEqual({value}, 1)\n")
 STEP = """      - name: {name}
@@ -81,7 +81,7 @@ class RequiredChecks(unittest.TestCase):
         for name in ("a", "b", "c1", "c2", "slow", "tool", "u1", "u2"):
             (self.root / f"tests/test_{name}.py").write_text(CASE.format(mark="", value=1))
         listed = {"LEFT_OUT": {"tests/test_slow.py": "slow"}, "NEEDS": {"tests/test_tool.py": "no-such-tool"},
-                  "PART": {}}
+                  "PART": {}, "PICKED": {}}
         for name, value in listed.items():
             self.enterContext(patch.object(QUICK, name, value))
         self.enterContext(patch.object(QUICK.shutil, "which", lambda tool: None if tool == "uv" else WHICH(tool)))

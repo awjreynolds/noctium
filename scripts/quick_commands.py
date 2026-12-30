@@ -1,7 +1,8 @@
 """Read the Python commands of the jobs `quick*` from ci.yml, for a computer with Git and Python only.
 
 ci.yml is the one place where a step lives. LEFT_OUT names the files that stay out, NEEDS the tool
-without which a file stays out, and PART the test class that runs without that tool.
+without which a file stays out, PART the test class that runs without that tool, and PICKED the quick
+tests of a file that no quick job runs.
 """
 import glob
 from pathlib import Path
@@ -58,6 +59,12 @@ NEEDS = {
     "tests/test_runtime_suites.py": "cargo",
 }
 PART = {"tests/test_replay_native_220.py": "CommittedArtifacts"}
+PICKED = {
+    "tests/test_unrun_lean.py": (
+        "UnrunLeanTests.test_all_selects_named_files_but_not_prepared_ones",
+        "UnrunLeanTests.test_every_lean_file_of_this_repository_is_compiled",
+    ),
+}
 
 
 def job_lines(text):
@@ -91,8 +98,8 @@ def expanded(word, root):
 
 
 def read(root, base):
-    """Return the commands to run, one for each test file, and every other shell line of the jobs."""
-    found, other = [], []
+    """Return the picked tests and the commands of the jobs, and every other shell line of the jobs."""
+    found, other = [(file, *tests) for file, tests in PICKED.items()], []
     for line in job_lines((root / WORKFLOW).read_text()):
         given = re.sub(r"^python3 (?!-B )", "python3 -B ", line).replace('"$@"', f"--base {base}" if base else "")
         listed = re.fullmatch(LISTS, given)
