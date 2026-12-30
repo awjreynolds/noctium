@@ -27,4 +27,17 @@ Use `eq(a, b)` for equality. Sums grow wider. A cast such as `cast(UInt 8, total
 
 Start with the first error in [your file](first.md). Read the line and column after the filename. An error on the next declaration often means a missing `end` above. If the first circuit is unknown, check both opening lines.
 
+## Names to avoid
+
+With Noctium syntax open, a word from another part of the language might already be taken. For example, `tree` in a constructor parameter gives “unexpected token”. After a read, `stage` gives “reserved word”. Use `rootHash` and `live` instead.
+
+| Source of leading keywords | Avoid as names |
+| --- | --- |
+| [Contract state](../../Noctium/Frontend/Core/Grammar.lean) | `cell`, `constructor`, `counter`, `historicMerkleTree`, `map`, `merkleTree`, `numberedSet`, `sealed`, `set`, `tree` |
+| [Witness statements](../../Noctium/Authoring.lean) | `assert`, `for`, `if`, `let`, `output`, `private`, `public`, `read`, `stage`, `witness` |
+
+Also avoid `member`, `from`, `by`, `of`, `write`, `when` and `struct` as local names.
+
+These two lists cover the first keywords of those declarations. Lean and other Noctium rules reserve more names.
+
 [Back to the guide](README.md)

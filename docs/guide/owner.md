@@ -238,6 +238,6 @@ shasum -a 256 report.json
 noctium report . --check report.json
 ```
 
-Expect `Verification report matches local evidence.` Compare the digest independently as described in [review](audit.md). The check recompiles Proof.lean and repeats the tests. These theorems have no registered operation policy. The pack omits the offline proof run, deployment receipt and verifier keys. Return to the sibling Faucet directory for the next page.
+Expect `Verification report matches local evidence.` Compare the digest independently as described in [review](audit.md). The check recompiles Proof.lean and repeats the tests. These theorems have no registered operation policy. The pack omits the offline proof run, deployment receipt and verifier keys. Return to the sibling Faucet directory before you prove a rule.
 
-[Next, prove a rule about the faucet](proof.md)
+[Next, count two votes](ballot.md)

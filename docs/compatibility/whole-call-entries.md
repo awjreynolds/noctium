@@ -1,10 +1,10 @@
 # Whole-call checks for example entrypoints
 
 On 30 December 2026, [the whole-call check](../../scripts/proofs/entry-verdicts.sh)
-ran on macOS arm64 at commit `98d423b60c9492405f84592261fddd6fb994fb5f`.
-It accepted 20 of 54 entries. All 34 refusals have a recorded reason.
+ran on macOS arm64 at commit `e811ed39360eca763f098a2150c52bb93ff07219`.
+It accepted 20 of 56 entries. All 36 refusals have a recorded reason.
 The SHA-256 of the retained table, including the final newline, is
-`b03b22be036efe9cc9659b44847b4ac404fe9edfa0ec2cdeabadc162435ae7ba`.
+`aaa226ab0dd61239ac66175b572ba693ab59a50eff68c38fe5ce351bfd832cee`.
 
 ## What a pass means
 
@@ -74,6 +74,8 @@ independently proved false verdict.
 | examples/AggregateSerialization.lean | AggregateSerialization.Codec | choose | false | input has type Bytes 6 | 5 | rows: row outside the constraint model |
 | examples/AggregateSerialization.lean | AggregateSerialization.PaymentCaller | claim | false | input has type UInt up to 300, no full bit range | 7 | inputs |
 | examples/AggregateSerialization.lean | AggregateSerialization.HostedCodec | decode | false | input has type Bytes 36 | 8 | rows: row outside the constraint model |
+| examples/Ballot/Contract.lean | Ballot | vote | false | effect of the query context: blockTimeCompare | 4 | effects |
+| examples/Ballot/Contract.lean | Ballot | tally | false | effect of the query context: blockTimeCompare | 4 | effects |
 | examples/BoundedScalars.lean | BoundedScalars | apply | false | input has type UInt up to 510, no full bit range | 2 | inputs |
 | examples/CellProof/Contract.lean | Lamp | inspect | true |  | 0 |  |
 | examples/CheckIn/Contract.lean | CheckIn | arrive | true |  | 0 |  |
@@ -121,21 +123,22 @@ independently proved false verdict.
 | examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | subSupply | true |  | 0 |  |
 | examples/openzeppelin/ShieldedRoleGate.lean | OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate | protectedAction | false | state is a Merkle tree | 9 | rows: expected a 32-byte hash atom |
 
-54 entries: 20 true, 34 false, 0 of them unexplained.
+56 entries: 20 true, 36 false, 0 of them unexplained.
 
 | Reason | Entries that have it | First detected reason | Sole detected reason |
 | --- | --- | --- | --- |
 | state is an opaque string | 16 | 15 | 6 |
-| expression sliceBytes | 9 | 0 | 0 |
+| expression sliceBytes | 11 | 0 | 0 |
 | expression bytesAt | 8 | 0 | 0 |
+| expression concatBytes | 8 | 0 | 0 |
 | input has type JubjubPoint | 8 | 0 | 0 |
 | expression cast from Bool to Native | 7 | 0 | 0 |
+| expression bytesLiteral | 7 | 0 | 0 |
 | expression fromBytes | 6 | 0 | 0 |
-| expression concatBytes | 6 | 0 | 0 |
 | expression cast from Native to Bool | 6 | 0 | 0 |
-| expression bytesLiteral | 5 | 0 | 0 |
 | input has type Bytes 10 | 4 | 4 | 0 |
 | expression transientHash | 4 | 0 | 0 |
+| effect of the query context: blockTimeCompare | 4 | 4 | 2 |
 | expression select of Bytes 1 | 3 | 0 | 0 |
 | header declares call arguments | 3 | 3 | 1 |
 | effect claimContractCall | 3 | 2 | 0 |
@@ -144,7 +147,6 @@ independently proved false verdict.
 | input has type Bytes 36 | 2 | 1 | 0 |
 | expression fromBytes32 | 2 | 0 | 0 |
 | return has type Bytes 36 | 2 | 0 | 0 |
-| effect of the query context: blockTimeCompare | 2 | 2 | 2 |
 | return has type Bytes 10 | 1 | 0 | 0 |
 | return has type Bytes 2 | 1 | 0 | 0 |
 | input has type Bytes 6 | 1 | 1 | 0 |
