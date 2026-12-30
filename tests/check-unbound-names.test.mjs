@@ -71,3 +71,15 @@ test('a fragment may use the names of the worker that a replay adds it to', t =>
     status: 1, lines: [
       `${FRAGMENT}:2: nothing defines lost`, `${WORKER}:3: nothing defines missing`] });
 });
+
+test('an import of a name that its file does not export is reported', t => {
+  const cases = {
+    'a.ts': 'const kept = 1\nexport const moved = kept',
+    'b.mjs': `import { moved } from './a.ts'\nimport { gone } from './a.ts'\nmoved(gone)`,
+    'c.ts': `import { kept } from './a.ts'\nkept`,
+    'd.mjs': `import { move } from './a.ts'\nmove`,
+  };
+  assert.deepEqual(check(t, cases), { status: 1, lines: [
+    'b.mjs:2: no such export: gone', 'c.ts:1: no such export: kept', 'd.mjs:1: no such export: move',
+  ] });
+});

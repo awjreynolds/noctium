@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ $# != 0 && $* != --record ]]; then
+  echo "usage: $0 [--record]" >&2
+  exit 2
+fi
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source scripts/noctium-dev-env.sh
 unset LEAN_PATH LEAN_SRC_PATH
@@ -38,4 +42,4 @@ for module in Control Attempt; do
 done
 EITHER_KEY_HOSTILE="$scratch/report.json" isolated_lean -D warningAsError=true \
   tests/EitherKey/Hostile.lean
-python3 -B scripts/proofs/check-either-key-hostile.py "$scratch/report.json"
+python3 -B scripts/proofs/check-either-key-hostile.py "$scratch/report.json" "$@"
