@@ -18,7 +18,7 @@ Noctium is a language and a compiler for contracts on Midnight, written in Lean.
 - **Proved.** Lean's kernel, the part that accepts or refuses proofs, confirms the rules for the exact circuit file, in our model. It also confirms that the ledger plan file is the one for this contract, field by field.
 - **Compared.** A successful stop has the same public reads and instructions for either code. Four wrong versions are refused, each for the expected reason.
 - **Tested.** Midnight's circuit checks and our model gave the same answer on 5,329 changed values. On a local network each code stopped a fresh contract, and a second stop was refused.
-- **Repaired.** Our first Lean statement of the rules was weaker than the accepted words. Three wrong contracts that satisfied it now fail (issue 2751). Limit: the statement alone [says nothing about a public write](../examples/README.md#the-rules-of-eitherkey) that the same call overwrites.
+- **Repaired.** Our first Lean statement of the rules was weaker than the accepted words. Three wrong contracts that satisfied it now fail (issue 2751). Limit: the statement alone still accepts our circuit file for [a changed contract with an extra public write](../examples/README.md#the-rules-of-eitherkey). A separate comparison refuses that pair.
 
 This says nothing about another contract or a public network.
 
