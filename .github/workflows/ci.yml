@@ -22,8 +22,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  quick:
-    name: PR diff and retained evidence
+  quick-rules:
+    name: Changed lines and code rules
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -31,6 +31,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - run: python3 -B scripts/job_time.py start
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Check changed lines and scripts
         if: github.event_name == 'pull_request'
         shell: bash
@@ -45,8 +48,6 @@ jobs:
             done
       - name: Check project branding
         run: python3 scripts/check-branding.py
-      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Code rules
         env:
           UV_LOCKED: 'true'
@@ -78,6 +79,18 @@ jobs:
           python3 -B tests/test_foundation_record_refusals.py
           python3 -B tests/test_proof_profile_refusals.py
           python3 -B scripts/check-bare-refusals.py
+      - if: ${{ !cancelled() }}
+        run: python3 -B scripts/job_time.py end
+  quick-records:
+    name: Retained evidence records
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 -B scripts/job_time.py start
       - name: Check retained opcode and workload evidence
         run: |
           python3 -B tests/test_pending_evidence.py
@@ -90,23 +103,15 @@ jobs:
           python3 -B scripts/check-review-page.py
           python3 -B tests/test_operation_sequences.py
           python3 -B tests/test_sdk_host_conformance.py
-          python3 -B -m unittest tests/test_{compositions,check_either_key,check_either_key_hostile,entry_verdicts,project_upgrade,second_kernel,stop_trace,zkir_overloads,confidential_token_fixtures,native_workload_evidence}.py
+          python3 -B -m unittest tests/test_{compositions,check_either_key,entry_verdicts,project_upgrade,second_kernel,zkir_overloads,confidential_token_fixtures,native_workload_evidence}.py
       - name: Check the frozen native 220 matrix
         run: |
           python3 -B tests/test_paused_hosts.py
           python3 -B scripts/check-native-220.py
           python3 -B -m unittest \
-            tests/test_contract_inputs.py tests/test_native_220.py tests/test_replay_native_220.py tests/test_check_development_node.py \
-            tests/test_coin_readiness.py tests/test_execution_identity.py tests/test_evidence_refresh.py \
-            tests/test_{coin_citations,scalar_record_review,initializer_record_review,record_pins}.py \
-            tests/test_{proof_pins,evidence_overlap,local_build_space}.py \
-            tests/test_{replay_live_receipts,receipt_selection,browser_indexer_state}.py \
+            tests/test_{contract_inputs,native_220,replay_native_220,check_development_node,coin_readiness,execution_identity,evidence_refresh,coin_citations,scalar_record_review}.py \
+            tests/test_{initializer_record_review,record_pins,proof_pins,evidence_overlap,local_build_space,replay_live_receipts,receipt_selection,browser_indexer_state}.py \
             tests/test_refresh_reviews.py
-      - name: Compare native row checks
-        if: ${{ !cancelled() }}
-        run: |
-          uv run --project scripts/code_rules --locked python -B tests/test_run_native_checks.py
-          python3 -B scripts/run-native-checks.py --list
       - name: Check staged upgrade receipts and bundles
         run: |
           python3 -B scripts/proofs/replay-staged-upgrade.py --check
@@ -129,6 +134,25 @@ jobs:
         run: python3 -B scripts/check-runtime-suites.py
       - name: Check the list of pinned proof exports
         run: python3 -B scripts/proofs/check-export-pins.py
+      - if: ${{ !cancelled() }}
+        run: python3 -B scripts/job_time.py end
+  quick-programs:
+    name: Python and Node tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 -B scripts/job_time.py start
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
+      - name: Compare native row checks
+        run: |
+          pipx install uv==0.14.0
+          uv run --project scripts/code_rules --locked python -B tests/test_run_native_checks.py
+          python3 -B scripts/run-native-checks.py --list
       - name: Run the Python tests that no other job runs
         run: |
           for commit in b71952b888f4c54958cf90e662497869383a73ec b271407b11f0fd5279ca4aca31b6d4e61ffe2390 \
@@ -138,61 +162,15 @@ jobs:
           # The runner leaves out test_recovery of test_browser_exchanged.py. It fails until the live
           # drivers fit the current browser worker.
           python3 -B scripts/run-python-tests.py \
-            sdk/typescript/test/test_browser_*.py \
-            sdk/typescript/test/test_bundle_pins.py \
-            sdk/typescript/test/test_inspect_*.py \
-            sdk/typescript/test/test_live_publication.py \
-            sdk/typescript/test/test_live_start.py \
-            sdk/typescript/test/test_pair_builds.py \
-            sdk/typescript/test/test_pair_result_audit.py \
-            sdk/typescript/test/test_replay_build.py \
-            sdk/typescript/test/test_replay_pair_hosts.py \
-            sdk/typescript/test/test_scalar_runs.py \
-            tests/test_bounded_scalars_record.py \
-            tests/test_check_lean_uint128_sequence.py \
-            tests/test_check_literals.py \
-            tests/test_reader_assumptions.py \
-            tests/test_circuit_loader.py \
-            tests/test_compact_capability_register.py \
-            tests/test_compact_regression_evidence.py \
-            tests/test_compact_replay_prerequisites.py \
-            tests/test_confidential_token_full_bundles.py \
-            tests/test_eligibility_escrow_funded.py \
-            tests/test_eligibility_receipt_reference.py \
-            tests/test_event_receipts.py \
-            tests/test_{core_sources,export_pins,impact,inventory_noctium_worktrees}.py \
-            tests/test_list_source_pin_consumers.py \
-            tests/test_{live_record_runs,local_lake_pruning}.py \
-            tests/test_localnet10_images.py \
-            tests/test_localnet10_runtime.py \
-            tests/test_partial_observer.py \
-            tests/test_midnight_targets.py \
-            tests/test_npm_ledger_copies.py \
-            tests/test_pair_cas_interruption.py \
-            tests/test_private_claim_record.py \
-            tests/test_private_pair_finality.py \
-            tests/test_proof_source_closure.py \
-            tests/test_query_capability.py \
-            tests/test_replay_scalar_roles.py \
-            tests/test_run_c_programs.py \
-            tests/test_compact_tools.py \
-            tests/test_run_{compact_comparisons,identity,python_tests}.py \
-            tests/test_runtime_suites.py \
-            tests/test_scalar_review.py \
-            tests/test_scalar_states.py \
-            tests/test_sdk_counter_finality.py \
-            tests/test_sdk_initializer_elaboration.py \
-            tests/test_sdk_initializer_finality.py \
-            tests/test_sdk_inspection_finality.py \
-            tests/test_sdk_pair_host_evidence.py \
-            tests/test_sdk_pair_results.py \
-            tests/test_sdk_pair_witness_audit.py \
-            tests/test_sdk_policy_reviews.py \
-            tests/test_sdk_scalar_edition.py \
-            tests/test_sdk_scalar_traces.py \
-            tests/test_standard_helper_event_delivery.py \
-            tests/test_summarize_compiler_ci.py \
-            tests/test_workflow_files.py
+            sdk/typescript/test/test_{browser_*,bundle_pins,inspect_*,live_publication,live_start,pair_builds,pair_result_audit,replay_build,replay_pair_hosts,scalar_runs}.py \
+            tests/test_{quick_jobs,bounded_scalars_record,check_lean_uint128_sequence,check_literals,circuit_loader,compact_capability_register,compact_regression_evidence}.py \
+            tests/test_{compact_replay_prerequisites,compact_tools,confidential_token_full_bundles,core_sources,eligibility_escrow_funded,eligibility_receipt_reference}.py \
+            tests/test_{event_receipts,export_pins,impact,inventory_noctium_worktrees,list_source_pin_consumers,live_record_runs,local_lake_pruning,localnet10_images}.py \
+            tests/test_{localnet10_runtime,midnight_targets,npm_ledger_copies,pair_cas_interruption,partial_observer,private_claim_record,private_pair_finality}.py \
+            tests/test_{proof_source_closure,query_capability,reader_assumptions,replay_scalar_roles,run_c_programs,run_compact_comparisons,run_identity,run_python_tests}.py \
+            tests/test_{runtime_suites,scalar_review,scalar_states,sdk_counter_finality,sdk_initializer_elaboration,sdk_initializer_finality,sdk_inspection_finality}.py \
+            tests/test_{sdk_pair_host_evidence,sdk_pair_results,sdk_pair_witness_audit,sdk_policy_reviews,sdk_scalar_edition,sdk_scalar_traces,standard_helper_event_delivery}.py \
+            tests/test_{summarize_compiler_ci,workflow_files}.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
@@ -216,6 +194,19 @@ jobs:
         run: |
           node --test tests/check-unbound-names.test.mjs sdk/typescript/test/browser-deploy.test.mjs
           node scripts/check-unbound-names.mjs
+      - if: ${{ !cancelled() }}
+        run: python3 -B scripts/job_time.py end
+  quick:
+    name: PR diff and retained evidence
+    if: ${{ always() }}
+    needs: [quick-rules, quick-records, quick-programs]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every part
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: '[ "$RESULTS" = "success success success" ]'
   review-workflow:
     name: Offline review and outside exercises
     if: github.event_name == 'workflow_dispatch'

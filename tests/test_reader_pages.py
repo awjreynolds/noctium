@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
 TRACKED = CHECK["tracked"](ROOT)
@@ -48,19 +49,23 @@ class ReaderPages(unittest.TestCase):
             CHECK["RECORDED_COMPARISON"],
             CHECK["CALL_LIST"],
             CHECK["TOKEN_SCRIPT"],
+            CHECK["DISHONEST"],
+            CHECK["BYTE_CASES"],
+            CHECK["REPORT"],
+            CHECK["NATIVE_PROOFS"],
         }:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             if not (self.root / name).exists():
                 shutil.copy(ROOT / name, self.root / name)
         self.assertEqual(CHECK["errors"](self.root), [])
 
-    def refused(self, name, text):
+    def refused(self, name, text, check="errors"):
         path = self.root / name
         original = path.read_text()
         self.assertNotEqual(original, text)
         path.write_text(text)
         try:
-            found = CHECK["errors"](self.root)
+            found = CHECK[check](self.root)
         except ValueError as error:
             found = [str(error)]
         path.write_text(original)
@@ -72,11 +77,11 @@ class ReaderPages(unittest.TestCase):
         self.assertTrue(found, pattern)
         return text, found
 
-    def refuse_each(self, name, pattern, new, message, group=1):
+    def refuse_each(self, name, pattern, new, message, group=1, check="errors"):
         text, found = self.spans(name, pattern, group)
         for start, end in found:
             with self.subTest(name=name, text=text[start:end], new=new):
-                changed = self.refused(name, text[:start] + new + text[end:])
+                changed = self.refused(name, text[:start] + new + text[end:], check)
                 self.assertRegex("\n".join(changed), message)
 
     def test_the_one_import_for_authors(self):
@@ -410,6 +415,67 @@ class ReaderPages(unittest.TestCase):
                 page, row, "Two different inputs do not share a hash.", "state the limit"
             )
             self.refuse_each(page, rf"^(\| {subject}.*\n)", "", "state the limit")
+
+    def copied(self, name):
+        """Replace the linked folder of a file by a copy that a test may change."""
+        for folder in (self.root / name).parents:
+            if folder.is_symlink():
+                original = folder.readlink()
+                folder.unlink()
+                shutil.copytree(original, folder)
+
+    def test_every_sentence_that_a_source_decides(self):
+        check = "stated_errors"
+        for page, sentence, source, pattern, present in CHECK["STATED"]:
+            self.copied(page)
+            self.copied(source)
+            message = f"{page}: {source} decides this sentence: {sentence}"
+            text = (self.root / page).read_text()
+            code = (self.root / source).read_text()
+            with self.subTest(sentence=sentence, source=source):
+                self.assertIn(message, self.refused(page, text.replace(sentence, "")))
+                if present:
+                    changed = re.sub(pattern, "\n", code)
+                    self.assertIn(message, self.refused(source, changed, check))
+        accept = "Noctium/Verification/EntryAcceptTactic.lean"
+        numbers = ("uint", "native", "add", "sub", "mul", "uadd", "usub", "umul", "inv")
+        for source, rule in (
+            ("Noctium/Verification/EntryValues.lean", "theorem value_inv "),
+            *((accept, f"``Expr.{name} ") for name in (*numbers, "ult", "eq", "boolAnd")),
+        ):
+            text = (self.root / source).read_text()
+            with self.subTest(source=source, rule=rule):
+                found = "\n".join(self.refused(source, text + rule, check))
+                self.assertIn("decides this sentence", found)
+
+    def test_every_reason_without_a_trial(self):
+        page, source = CHECK["TESTING"], CHECK["DISHONEST"]
+        self.copied(page)
+        message = "mark as not tried"
+        for pattern, new in (
+            (r"^\| [^|]+ \| (Not tried\.)", "Tried."),
+            (r"^\| ([^|]+) \| Not tried\.", "other"),
+            (r"^\| [^|]+ \| ()(?!Not tried|-|Meaning)", "Not tried. "),
+        ):
+            self.refuse_each(page, pattern, new, message, check="untried_errors")
+        calls = r'self\.untried\(("[^"]+"|\w+),'
+        self.refuse_each(source, calls, '"NEW"', message, check="untried_errors")
+        self.assertIn(message, "\n".join(self.refused(source, "")))
+
+    def test_two_types_with_the_same_bytes(self):
+        page = CHECK["BYTES"]
+        self.copied(page)
+        sentence = rf"({re.escape(CHECK['SAME_BYTES'])})"
+        self.refuse_each(page, sentence, "", "share their bytes")
+        number = r'"id": "uint8/1",[^}]*\}[^}]*?"bytes": "([^"]+)"'
+        self.refuse_each(CHECK["BYTE_CASES"], number, "000002", "share their bytes")
+
+    def test_a_trust_page_that_grows(self):
+        text = (self.root / CHECK["TRUST"]).read_text()
+        spare = CHECK["TRUST_WORDS"] - len(text.split())
+        self.assertGreaterEqual(spare, 0)
+        found = self.refused(CHECK["TRUST"], text + " word" * (spare + 1))
+        self.assertIn("words, at most", "\n".join(found))
 
     def test_every_theorem_of_the_proof_index(self):
         text = (self.root / INDEX).read_text()
