@@ -19,7 +19,7 @@
     "proofs/EitherKeyProof.lean": "5064848e79a37b2cfc89002eda024ed4fff3d9614e0b1a441ee3718ac8ecaea4",
     "proofs/EitherKeyPlan.lean": "79e9719af72f183284169de8d9303f756e894b59649a52e4b1c96f5fc3d88fb4",
     "tests/EitherKey/PlanRefusals.lean": "f77af9aeca695478dd9a5bc7c485b36eb6e5909f7b59b9e49526c8941799fb43",
-    "scripts/proofs/check-either-key-plan.sh": "d87468c508b5ac9b247e7fe7edfa422ce4b088e1b729bca22ea2c622fad838b1"
+    "scripts/proofs/check-either-key-plan.sh": "96c6a3cec7bcb3df336fc30aebfc56f7f1a45e783bbdea1d56fb437be8a751fa"
   },
   "theorem": {
     "name": "EitherKeyProof.rules",
