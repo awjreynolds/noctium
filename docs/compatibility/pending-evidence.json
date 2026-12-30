@@ -7,9 +7,9 @@
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
     "docs/agents/human-decisions.md": "627931d04be8a0fdfc6c8faedefd3d2dcb138712b28e956a0bcf41a7e0f40463",
-    "docs/agents/implementer.md": "579739fea8d3d2de09663caa0889edc1b4656c34f2adeba1a86e734e2346aecc",
-    "docs/agents/issue-tracker.md": "51b855ed5031209f0b13a93db0b038c5b45c046eb0b685e9159d4aaa066326e3",
-    "docs/agents/orchestrator.md": "f8f6f29b9cef10c2556c7aad8ae58995f5eabe7a5244ee575fb73689022e84b0",
+    "docs/agents/implementer.md": "8c7cd3128ac54f4997fe8b47659a5afae2925d63e01b5ee0e6cd5cfa60c47306",
+    "docs/agents/issue-tracker.md": "0b060aec0c1cef88a36daa36d6a10d18b69b6f7d661cee6b5f5d3343ab18ba55",
+    "docs/agents/orchestrator.md": "42128316a7f1506ce6484dd69b3556dfdbcd4a6196dd355d67f732daa1605c94",
     "docs/agents/pr-verifier-fixer.md": "52c7302cd84a81c8a838250bb9a0763c36e96b1cb6a1cc47aa675df78a0661f0",
     "docs/agents/security-review.md": "ceabde33ba4ec2bb48234269b9da0bcdce24f064958fa35f1911ecfa74697dc5",
     "docs/agents/versions.md": "90b640b5640e631dc0984059ad408577c3049b85a102b6b96a624d6cc89104c1",
@@ -172,20 +172,20 @@
     "docs/development/web-witness-sdk.md": "c0e16db693357fb2728ce7bf41cc00fd13cff2f3e761fdbd870b580b9d4bcaa3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/guide/README.md": "e3d293d551359613a10eeaee729f06329d2b10edd33ef021d4d3f6f16a297b09",
-    "docs/guide/audit.md": "bd77037d3b4d58fb70ac21bdd15209d304149feee796e22e0ca13ad07124cba4",
+    "docs/guide/audit.md": "c28299b3172d6f3adba2018adde298496e4725bca5cec18c58afbd08d7d701d1",
     "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
     "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
     "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
     "docs/guide/first.md": "04aefea62007eb6997a0063b13fb1171b816555029f4f2be1adf5506cc0491e5",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
-    "docs/guide/limits.md": "3b82a5da591c9c75aa2272acb312842e62ca1588205d578247f45ae3627dd21a",
+    "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
     "docs/guide/localnet.md": "a80760748289b8de8957ba97896bfed1de359384de875c032a2862a3171f3e58",
     "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "a0d48c7246ba2ba241df89dff4495027d91a5b56a1a893539ce136cc2756a291",
+    "docs/guide/proof.md": "4c2898dd92569c7cbc81cd30491c0661411a953abf094c84a5e876d9b24e69cf",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "8fa5d6a703b51e5df815d01b60a53953a16efcd791d9d1883ec2f8ec406f39bf",
+    "docs/guide/testing.md": "a5723a4096d71a8c3e99131697e8269a086c269924745653684062f6bceadbe4",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -892,14 +892,12 @@
     {
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
-      "reason": "held source awaits reading",
-      "digest": "dcf1b8116863c325ebb095eeb2e41fdc680bed79306c32354c0bad4e098a3545"
+      "reason": "held source awaits reading"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
-      "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "bdd6a3dae12678d6030457cf2cb1f4fcc54207a19c1e680415a1901457c33d1c"
+      "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs."
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
@@ -3244,8 +3242,7 @@
     {
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
-      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "2011123f9aa0e3d81ea35d7e866540aca43946243565baea3baa3de21aa54d62"
+      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks."
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -6334,8 +6331,8 @@
     {
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
-      "reason": "Batch 25 adds the two grouped call compositions with record arguments. Run the native comparison with them.",
-      "digest": "0fc5867c100510df1c1bbf7282283993244f68368ae1f481976f93e020dcf81f"
+      "reason": "Batch 25 adds the two grouped call compositions with record arguments, and #2720 adds the plan of EitherKey.stop. Run the native comparison with them.",
+      "digest": "3445bd9c745cd60ce3d49451b0768786eb69917870e27b827fa819950d4f23f7"
     },
     {
       "record": "docs/designs/code-map.md",
@@ -6347,7 +6344,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "65863f3887832a059617275f6e274f0e29bbe918a162a851c0d2205bb411b36a"
+      "digest": "6723c946978b5d7e890bfc6f504f6bef04ab79e8a02ad8023746bd99b00d890f"
     },
     {
       "record": "docs/development/committed-returns.md",

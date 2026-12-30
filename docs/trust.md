@@ -1,46 +1,61 @@
 # What you have to trust
 
-Lean checks one exact statement under its assumptions. This page lists the assumptions and limits of the results described here. If one item is wrong, a proved result can still be false in practice.
+If one of these assumptions is wrong, a proved result can still be false in practice.
+
+## On your side
+
+| You trust | For what | What you can do |
+| --- | --- | --- |
+| The code you compile | Compiling runs code on your computer, with your rights. | Compile only code you trust. |
+| Your own rule | A theorem says what you meant. | Read the statement. |
+| Secret codes | Nobody guesses, steals or loses a code that a contract accepts by its hash. | Use 32 random bytes. Keep them secret. |
+| The digest of a bundle (compiled files and keys) | It comes from the bundle's author. | Ask the author directly, not where you got the bundle. A match does not mean correct files. |
 
 ## In Lean
 
 | You trust | For what | What supports it |
 | --- | --- | --- |
-| Lean's kernel, 4.35.0 | It accepts only valid proofs. | The theorems on [the theorem page](proofs.md) use three axioms: `propext`, `Classical.choice` and `Quot.sound`. A script refuses any other in these theorems. |
-| Lean's compiler | The Noctium compiler and the checks run as compiled programs. | Tests |
-| Elaboration | The typed contract says what the contract text says. | Tests cover selected cases. Read the typed contract if this matters to you. |
-| [Three fast functions](development/assurance.md#unproved-functions-in-the-compiled-circuit-check) in the gate | They are assumed to return the same result as the proved versions. | Tests. The whole-call check does not call them. |
-| Your own rule | A theorem says what you meant. | Only you can check this. |
+| Lean's kernel, 4.35.0 | It accepts only valid proofs. | [The theorems](proofs.md) use three axioms: `propext`, `Classical.choice` and `Quot.sound`. A script refuses any other. |
+| `leanexport` and the second proof checker, `nanoda` | One exports the theorem unchanged, the other checks it correctly. | Used for [EitherKey](../examples/EitherKey/CLAIM.md). Both come with Lean. |
+| Lean's compiler | It runs the Noctium compiler and the checks correctly. | Tests |
+| Elaboration | The typed contract says what the contract text says. | Tests of selected cases |
+| [Three fast functions](development/assurance.md#unproved-functions-in-the-compiled-circuit-check) in the gate | They return the same result as the proved versions. | Tests. The whole-call check avoids them. |
 
 ## Our models of Midnight
 
-A theorem about a compiled file uses a Lean model of Midnight. No theorem says that a model equals Midnight's code. They were compared by reading, and tests run both on selected examples. For a circuit row of a compiled file, such a test runs the program that an honest prover uses. It does not give hostile values to the constraints. Some [proof tests](compatibility/zkir-overloads.md#proofs) do that, but on circuits that the tests build themselves. For ZKIR there is a [recorded comparison](development/private-claim-lowering-proofs.md) of nine instructions. Three AI agents made it, not persons.
+A theorem about a compiled file uses a Lean model of Midnight. No theorem says that a model equals Midnight's code. We compared them by reading. For [nine ZKIR instructions](development/private-claim-lowering-proofs.md), three AI agents did this, not persons.
 
 | Model | Read against | The build uses |
 | --- | --- | --- |
-| Ledger instructions, including equality and event size limits, [EffectCallMachine.lean](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `e95ea68` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
-| ZKIR rows, [Meaning.lean](../Noctium/Zkir/Meaning.lean) in the whole-call check and [NativeRelation.lean](../Noctium/Verification/NativeRelation.lean) in the scalar proofs | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
+| [Ledger instructions](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `e95ea68` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
+| ZKIR rows, for the [whole-call check](../Noctium/Zkir/Meaning.lean) and the [scalar proofs](../Noctium/Verification/NativeRelation.lean) | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
 
-The [rc.2 comparison](compatibility/effect-machine.md) found agreement on 360,006 ledger programs, 386 boundary cases, 547 cell and record sizes and 2,202 ZKIR cases. These tests give evidence for the models. They do not prove equivalence.
+[Tests on rc.2](compatibility/effect-machine.md) found agreement on 360,006 ledger programs and 2,202 ZKIR cases, among others. They run the program of an honest prover. Only some [proof tests](compatibility/zkir-overloads.md#proofs) give hostile values to the constraints, on circuits of their own.
 
-The ledger model refuses equality when both serialized operands exceed 64 bytes. A successful log omits the event if its data exceeds 1,024 bytes. The whole-call checker bounds the count operands and declared event payloads. The proofs establish those bounds for the modeled calls.
-
-The ledger model also leaves out gas and the stack limit. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
+The ledger model leaves out gas and the stack limit. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
 
 ## Midnight and the host
 
+"Midnight" as support means Midnight's own work.
+
 | You trust | For what | What supports it |
 | --- | --- | --- |
-| Midnight's proof system and its public parameters | Making a proof for a false statement is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work |
-| Midnight's proofs and commitments | They hide the private values. The [private claim proof](../proofs/PrivateClaimNativePrivacy.lean#L108) compares the public values, public reads and ledger instructions of two successful calls. The [general source rule](../Noctium/Verification.lean#L98) does not compare reads. | Midnight's own work |
-| Hash and curve functions | They behave as each theorem assumes. Different inputs with the same hash exist, but finding them is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work. The [main theorem](compiler.md#the-main-theorem) assumes no law about hashes. |
+| Midnight's proof system | Making a proof for a false statement is too much work for any real attacker, under Midnight's assumptions. | Midnight |
+| The makers of its public parameters | They kept no secret that lets them forge proofs. | Midnight. Our digests show only that the files are the same. |
+| Midnight's key generation | The installed key is correct for the compiled circuit. | Midnight. A second run shows only that the key is the same. |
+| The link between proof and transaction | A proof counts only for its own call, ledger instructions and stored state. A failed call changes nothing in the contract. | Midnight. Our [test](../examples/EitherKey/CLAIM.md#what-was-tested-not-proved) did not compare the two values that bind a proof to its call. |
+| Midnight's proofs and commitments | They hide the private values. | Midnight. One [proof](../proofs/PrivateClaimNativePrivacy.lean#L108) compares the public values, reads and ledger instructions of two successful calls. The [general rule](../Noctium/Verification.lean#L98) leaves out reads. |
+| Hash and curve functions | They behave as each theorem assumes. Finding two inputs with one hash, or a random input from its hash, is too much work for any real attacker, under Midnight's assumptions. | Midnight. The [main theorem](compiler.md#the-main-theorem) assumes no law about hashes. |
 | The ledger and its nodes | They run the rules and report the true state. | Runs on a local network. The local node uses ledger 10.1.0.0-rc.0, not the target version. |
-| The [Rust host](../runtime/README.md) | It reads the two files correctly, makes the proof and keeps private values private. | Tests |
+| The ledger's rule for replacing a contract | Only the keys chosen at deployment can do it. Without keys, nobody can. Later ledger versions keep all rules. | Local runs read the chosen keys back. |
+| The [Rust host](../runtime/README.md) | It reads the two files correctly and keeps private values private. | Tests |
 | The build tools and packages | They arrive unchanged. | Pinned versions and digests |
 
 ## What no result here covers
 
 - Secrets that leak through timing, logs, failed calls or the bytes of a proof.
-- The first state and the installed key of a deployed contract. Deployment tests read both back and compare them. No proof covers them.
-- A public network. This repository has no record of such a run for the current target.
+- The first state and the installed key. Deployment tests only read them back.
+- A stored state that breaks the form a proof assumes, such as one row for each account.
+- A new run for this commit. A person starts the long proof replays, the real proofs and the network runs. A stored record shows an earlier run.
+- A public network. We have no such run for the current target.
 - An independent audit. None comes with this version. The [review pack](review/README.md) describes an older commit and lists its known gaps.

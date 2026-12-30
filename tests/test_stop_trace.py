@@ -1,0 +1,285 @@
+import copy
+from functools import reduce
+import json
+from pathlib import Path
+import re
+import runpy
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+from record_faults import accepted_changes, places, refuse_every_change
+
+EVERY_PULL_REQUEST = True
+ROOT = Path(__file__).resolve().parents[1]
+TRACE = runpy.run_path(str(ROOT / "scripts/proofs/stop-trace.py"))
+read, repository, build, compare = (
+    TRACE[name] for name in ("read", "repository", "build", "compare"))
+KEPT, HOSTILE = read(ROOT / TRACE["TRACE"]), read(ROOT / TRACE["HOSTILE"])
+FACTS = repository(ROOT)
+OTHER = "9" * 64
+COPIED = (*TRACE["FILES"], *HOSTILE["testFiles"],
+          *(TRACE[name] for name in ("HOSTILE", "KERNEL", "ACCEPTED", "VERIFIER_FILE",
+                                       "FINGERPRINTS")),
+          "midnight-releases.json", f"profiles/{TRACE['PROFILE']}-target.json")
+FREE_VALUES = {
+    "only a new build gives it": r"live\.(planSha256|manifestSha256)",
+    "only the node of the run gives it, no value may stand for two things":
+        r"live\.stops\.[AB]\.(address|(deploy|stop)\.(block|transaction|readAtBlock))",
+    "only the node of the run gives it, the order is checked":
+        r"live\.stops\.[AB]\.(deploy|stop)\.(height|readAtHeight)",
+    "check looks for it in the history of this clone": r"commit"}
+
+
+def at(record, place):
+    return reduce(lambda value, key: value[key], place, record)
+
+
+def put(record, place, value):
+    at(record, place[:-1])[place[-1]] = value
+
+
+def leaves(record):
+    return [place for place in places(record) if not isinstance(at(record, place), dict | list)]
+
+
+def replaced_everywhere(record):
+    """Yield the places of each value with a record that holds another value in all of them."""
+    groups = {}
+    for place in leaves(record):
+        value = at(record, place)
+        groups.setdefault((type(value), value), []).append(place)
+    for (kind, value), found in groups.items():
+        changed = copy.deepcopy(record)
+        for place in found:
+            text = kind is str and ("e" if value[:1] != "e" else "d") + value[1:]
+            put(changed, place, not value if kind is bool else value + 1 if kind is int else text)
+        yield found, changed
+
+
+def copied_over(record, chosen):
+    """Yield each pair of places with a record that holds the value of the second in both."""
+    for place in chosen:
+        for source in chosen:
+            if type(at(record, place)) is type(at(record, source)) and at(record, place) != at(
+                    record, source):
+                changed = copy.deepcopy(record)
+                put(changed, place, at(record, source))
+                yield place, source, changed
+
+
+def refusal(check, *given):
+    try:
+        check(*given)
+    except SystemExit as reason:
+        return str(reason)
+    return None
+
+
+class KeptRecord(unittest.TestCase):
+    def test_passes_and_names_what_is_not_checked(self):
+        named = TRACE["check"](ROOT, KEPT)
+        self.assertEqual(named[:len(TRACE["UNCHECKED"])], list(TRACE["UNCHECKED"]))
+        for record in (None, [], "text"):
+            self.assertEqual(refusal(compare, FACTS, record), "stop trace: the record is no object")
+
+    def test_every_single_change_is_refused(self):
+        refuse_every_change(self, KEPT, lambda record: compare(FACTS, record))
+
+    def test_every_value_that_is_changed_everywhere_is_refused_or_named(self):
+        used = set()
+        for found, changed in replaced_everywhere(KEPT):
+            if refusal(compare, FACTS, changed) is None:
+                names = {".".join(map(str, place)) for place in found} - {"live.commit"}
+                reasons = {reason for name in names for reason, free in FREE_VALUES.items()
+                           if re.fullmatch(free, name)}
+                self.assertEqual(len(reasons), 1, f"accepted: {names}")
+                used |= reasons
+        self.assertEqual(used, set(FREE_VALUES))
+
+    def test_no_entry_of_the_run_takes_the_value_of_another(self):
+        chosen = [place for place in leaves(KEPT) if place[0] == "live"]
+        accepted = [(place, source) for place, source, changed in copied_over(KEPT, chosen)
+                    if refusal(compare, FACTS, changed) is None]
+        self.assertEqual(accepted, [])
+
+
+class WrongRecords(unittest.TestCase):
+    """The wrong records that the review of 30 December 2026 found, and one for each other link."""
+
+    def refuses(self, reason, *changes):
+        record = copy.deepcopy(KEPT)
+        for place, value in changes:
+            put(record, place.split("."), value)
+        self.assertRegex(refusal(compare, FACTS, record) or "accepted", reason)
+
+    def test_another_first_state_that_all_entries_repeat(self):
+        self.refuses("the expected first state is not the rebuilt one",
+                     *((f"live.{place}.stateSha256", "0" * 64)
+                       for place in ("expected", "stops.A.deploy", "stops.B.deploy")))
+
+    def test_another_end_state_that_both_stops_repeat(self):
+        self.refuses("stop A: the end state is not the rebuilt one",
+                     *((f"live.stops.{code}.stop.stateSha256", "0" * 64) for code in "AB"))
+
+    def test_one_transaction_for_two_events(self):
+        value = KEPT["live"]["stops"]["A"]["deploy"]["transaction"]
+        self.refuses(f"{value} stands for two things", ("live.stops.A.stop.transaction", value))
+
+    def test_one_block_at_two_heights(self):
+        self.refuses("a height names two blocks, or a block has two heights",
+                     ("live.stops.A.stop.block", KEPT["live"]["stops"]["A"]["deploy"]["block"]))
+
+    def test_two_blocks_at_one_height(self):
+        self.refuses("a height names two blocks, or a block has two heights",
+                     ("live.stops.A.deploy.readAtBlock", "0" * 64))
+
+    def test_an_indexer_or_a_toolkit_is_no_node(self):
+        releases = read(ROOT / "midnight-releases.json")["releases"]
+        images = {f"{name}@{digest}": row for row in releases
+                  for name, digest in row.get("images", {}).items() if name != TRACE["NODE"]}
+        self.assertGreater(len(images), 1)
+        for image, row in images.items():
+            with self.subTest(image=image):
+                self.refuses("live.node has another text", ("live.node", image), (
+                    "node", {key: row.get(key) for key in ("version", "ledger")}))
+        self.refuses("the node is no published version",
+                     ("live.node", f"{TRACE['NODE']}@sha256:{OTHER}"))
+
+    def test_an_unknown_entry_without_a_value(self):
+        self.refuses("another value than this repository gives: record.unexpected",
+                     ("unexpected", None))
+
+    def test_two_values_for_one_key(self):
+        text = (ROOT / TRACE["TRACE"]).read_text()
+        twice = text.replace('"operation":', '"operation": "Different.stop", "operation":', 1)
+        self.assertNotEqual(twice, text)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "twice.json"
+            path.write_text(twice)
+            self.assertEqual(refusal(read, path), "the record gives operation twice")
+
+    def test_each_link_has_its_own_reason(self):
+        for reason, place, value in (
+                ("another circuit", "circuitSha256", OTHER),
+                ("another circuit", "circuitBytes", 13697),
+                ("another contract", "contractSha256", OTHER),
+                ("not the key of the circuit", "expected.verifierSha256", OTHER),
+                ("stop A: the installed key", "stops.A.deploy.verifierSha256", OTHER),
+                ("stop B: the first state", "stops.B.deploy.stateSha256", OTHER),
+                ("stop A: a read before", "stops.A.stop.readAtHeight", 7),
+                ("stop A: the readback is not before", "stops.A.deploy.readAtHeight", 9),
+                ("the two runs overlap", "stops.A.stop.readAtHeight", 15),
+                ("no whole number from 1", "stops.A.stop.height", True)):
+            with self.subTest(place=place, value=value):
+                self.refuses(reason, (f"live.{place}", value))
+        for place in (("deploy",), ("stop", "verifierSha256"), ("secondStop",)):
+            record = copy.deepcopy(KEPT)
+            del at(record, ("live", "stops", "B", *place[:-1]))[place[-1]]
+            self.assertIn(f"live.stops.B.{'.'.join(place)} is missing",
+                          refusal(compare, FACTS, record))
+
+
+class Repository(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        for name in COPIED:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, self.root / name)
+
+    def refuses(self, reason):
+        self.assertRegex(refusal(repository, self.root) or "accepted", reason)
+
+    def edit(self, name, old, new):
+        text = (self.root / name).read_text()
+        self.assertIn(old, text)
+        (self.root / name).write_text(text.replace(old, new, 1))
+
+    def test_accepts_the_files_of_this_checkout(self):
+        self.assertEqual(repository(self.root), FACTS)
+
+    def test_each_other_file_is_refused(self):
+        for name, old, new, reason in (
+                (TRACE["ACCEPTED"], "stop", "Stop", "is not the accepted claim"),
+                (TRACE["PROOF"], ": Rules EitherKey", ": Rules EitherKeyLeak", "another theorem"),
+                ("proofs/EitherKeyBytesFront.lean", "[\n  123", "[\n  124",
+                 "names another circuit"),
+                ("tests/EitherKey/Hostile.lean", "namespace", "namespace ",
+                 "Hostile.lean is another file")):
+            with self.subTest(name=name):
+                self.edit(name, old, new)
+                self.refuses(reason)
+                shutil.copyfile(ROOT / name, self.root / name)
+        (self.root / TRACE["VERIFIER_FILE"]).write_bytes(b"another key")
+        self.refuses("verifier-key.bin is not the key of the circuit")
+
+    def test_other_fingerprints_with_their_own_digests_do_not_fit_the_run(self):
+        known = read(ROOT / TRACE["FINGERPRINTS"])
+        for name in "AB":
+            changed = copy.deepcopy(known)
+            changed[f"fingerprint{name}"] = "e" + known[f"fingerprint{name}"][1:]
+            codes = [bytes.fromhex(changed[f"fingerprint{code}"]) for code in "AB"]
+            key = (ROOT / TRACE["VERIFIER_FILE"]).read_bytes()
+            states = {}
+            for state, stopped in (("before", False), ("after", True)):
+                states[state] = TRACE["digest"](
+                    TRACE["rebuild_stop_state"].stop(key, *codes, stopped=stopped))
+                changed["reconstruction"]["stop"][state] |= {
+                    "actualSha256": states[state], "expectedSha256": states[state]}
+            (self.root / TRACE["FINGERPRINTS"]).write_text(json.dumps(changed))
+            facts = repository(self.root)
+            self.assertEqual(facts["states"], list(states.values()))
+            self.assertEqual(refusal(compare, facts, KEPT),
+                             "stop trace: the expected first state is not the rebuilt one")
+
+    def test_every_change_of_the_second_checkers_record_is_refused(self):
+        kernel = read(ROOT / TRACE["KERNEL"])
+        fit, form = TRACE["fit"], TRACE["SECOND_KERNEL"]
+        found = accepted_changes(kernel, lambda record: fit(record, form, "second checker"))
+        only_the_second_checker_counts_them = {("changed", ("declarations",))}
+        self.assertEqual(found, only_the_second_checker_counts_them)
+        for key, value, reason in (("exportSha256", "no digest", "exportSha256 has another text"),
+                                   ("declarations", -1, "declarations is no whole number from 1"),
+                                   ("axioms", "propext sorryAx", "axioms has another text"),
+                                   ("theorem", "EitherKeyProof.other", "theorem has another text")):
+            (self.root / TRACE["KERNEL"]).write_text(json.dumps(kernel | {key: value}))
+            self.refuses(reason)
+
+    def test_other_counts_than_the_claim_are_refused(self):
+        for more, control in ((1, 8144), (0, 8146)):
+            hostile = copy.deepcopy(HOSTILE)
+            hostile |= {"changedCases": 5329 + more,
+                        "casesWithControlContract": 5334 + more + control}
+            hostile["controlContract"]["cases"] = control
+            [(place, refused)] = hostile["wires"]["%v0"]["refusedBy"].items()
+            hostile["wires"]["%v0"] |= {"cases": 11 + more, "refusedBy": {place: refused + more}}
+            (self.root / TRACE["HOSTILE"]).write_text(json.dumps(hostile))
+            self.refuses("another number of values than the claim")
+
+    def commit(self):
+        for words in ("init --quiet", "add .", "-c user.name=t -c user.email=t@localhost commit "
+                      "--quiet --no-verify -m state", "rev-parse HEAD"):
+            done = subprocess.run(["git", "-C", str(self.root), *words.split()], check=True,
+                                  text=True, capture_output=True)
+        return done.stdout.strip()
+
+    def test_files_of_another_commit_are_refused_and_an_absent_one_is_named(self):
+        for name, key in ((TRACE["KERNEL"], "commit"), (TRACE["HOSTILE"], "commit")):
+            self.edit(name, read(self.root / name)[key], "8" * 40)
+        absent = f"commit {'8' * 40}, which this clone does not have"
+        first = self.commit()
+        trace = build(repository(self.root), KEPT["live"] | {"commit": first})
+        self.assertEqual(TRACE["check"](self.root, trace), [*TRACE["UNCHECKED"], absent])
+        self.assertEqual(refusal(TRACE["new_trace"], self.root, trace["live"]),
+                         "stop trace: a named commit is missing")
+        self.edit("proofs/EitherKeyView.lean", "namespace", "namespace ")
+        self.assertRegex(refusal(TRACE["check"], self.root, trace),
+                         "files.proofs/EitherKeyView.lean")
+        trace = build(repository(self.root), KEPT["live"] | {"commit": first})
+        self.assertIn(f"another file than in commit {first[:9]}",
+                      refusal(TRACE["check"], self.root, trace))
+
+
+if __name__ == "__main__":
+    unittest.main()

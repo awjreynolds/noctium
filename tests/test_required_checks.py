@@ -5,19 +5,46 @@ import re
 import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 CHECKS = runpy.run_path(str(ROOT / "scripts/required-checks.py"))
+QUICK = CHECKS["quick_commands"]
 MARK = "EVERY_PULL_REQUEST = True\n"
+REAL = {name: getattr(QUICK, name) for name in ("LEFT_OUT", "NEEDS", "PART")}
 CASE = ("import unittest\n\n{mark}\n\nclass Example(unittest.TestCase):\n    def test_one(self):\n"
         "        self.assertEqual({value}, 1)\n")
 STEP = """      - name: {name}
         run: |
           [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
           python3 -B scripts/required-checks.py {job} "$@"
+"""
+
+
+FLOW = """name: x
+jobs:
+  quick-one:
+    steps:
+      - name: Whitespace
+        run: |
+          git diff --check HEAD^1 HEAD
+          uv run something
+      - run: python3 scripts/check-one.py "$@"
+      - name: Listed
+        run: |
+          python3 -B -m unittest tests/test_{a,b}.py
+          python3 -B scripts/run-python-tests.py \\
+            tests/test_c*.py \\
+            tests/test_{slow,tool}.py
+          python3 -B scripts/pending_evidence.py "$@"
+  other:
+    steps:
+      - run: python3 -B tests/test_not_here.py
 """
 
 
@@ -31,6 +58,16 @@ class RequiredChecks(unittest.TestCase):
         shutil.copy(ROOT / "scripts/run-python-tests.py", self.root / "scripts")
         for name in (*CHECKS["SCRIPTS"], "scripts/pending_evidence.py"):
             (self.root / name).write_text("import sys\nprint('ran', *sys.argv[1:])\n")
+        self.flow = self.root / ".github/workflows/ci.yml"
+        self.flow.parent.mkdir(parents=True)
+        self.flow.write_text(FLOW)
+        (self.root / "scripts/check-one.py").write_text("import sys\nprint('ran', *sys.argv[1:])\n")
+        for name in ("a", "b", "c1", "c2", "slow", "tool"):
+            (self.root / f"tests/test_{name}.py").write_text(CASE.format(mark="", value=1))
+        listed = {"LEFT_OUT": {"tests/test_slow.py": "slow"}, "NEEDS": {"tests/test_tool.py": "no-such-tool"},
+                  "PART": {}}
+        for name, value in listed.items():
+            self.enterContext(patch.object(QUICK, name, value))
         self.test = self.root / "tests/test_page.py"
         self.test.write_text(CASE.format(mark=MARK, value=1))
         self.git("init", "-q", "-b", "next")
@@ -44,7 +81,7 @@ class RequiredChecks(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-qm", "change", "--allow-empty")
 
-    def outcome(self, jobs=("links", "pins"), base=None, root=None):
+    def outcome(self, jobs=("links", "pins", "quick"), base=None, root=None):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             code = CHECKS["run"](root or self.root, list(jobs), base)
         return code, output.getvalue()
@@ -131,7 +168,78 @@ class RequiredChecks(unittest.TestCase):
         self.expect(2, "the full history is missing. Run: git fetch --unshallow", root=copy)
 
     def test_one_job_alone_does_not_claim_both(self):
-        self.expect(0, "NOT RUN pins: not asked for\nlinks passed", jobs=["links"])
+        self.expect(0, "NOT RUN pins: not asked for\nNOT RUN quick: not asked for\nlinks passed", jobs=["links"])
+
+    def test_the_quick_jobs_are_read_from_the_workflow(self):
+        code, output = self.outcome(jobs=["quick"], base="HEAD")
+        self.assertEqual(code, 0, output)
+        run = [line for line in output.splitlines() if line.startswith("PASS")]
+        self.assertEqual(run, ["PASS git diff --check HEAD HEAD", "PASS scripts/check-one.py --base HEAD"]
+                         + [f"PASS tests/test_{name}.py: 1 passed, 0 skipped" for name in ("a", "b", "c1", "c2")])
+        self.assertIn("LEFT OUT uv run something: not one Python command\n", output)
+        self.assertIn("LEFT OUT tests/test_slow.py: slow\n", output)
+        self.assertIn("LEFT OUT tests/test_tool.py: needs no-such-tool\n", output)
+        self.assertIn("3 commands of ci.yml did not run here", output)
+
+    def test_a_red_quick_command_is_red(self):
+        for name, text in (("tests/test_c2.py", CASE.format(mark="", value=2)),
+                           ("scripts/check-one.py", "raise SystemExit('the reason')\n")):
+            good = (self.root / name).read_text()
+            (self.root / name).write_text(text)
+            self.commit()
+            with self.subTest(name=name):
+                code, output = self.outcome(jobs=["quick"])
+                self.assertEqual(code, 1)
+                self.assertRegex(output, f"FAIL .*{name}")
+            (self.root / name).write_text(good)
+        self.test.write_text(CASE.format(mark=MARK, value=1) + "x = 1 \n")
+        self.commit()
+        code, output = self.outcome(jobs=["quick"], base="HEAD^1")
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL git diff --check HEAD^1 HEAD", output)
+
+    def test_a_tool_that_is_here_and_a_part_without_it(self):
+        with patch.object(QUICK, "NEEDS", {"tests/test_tool.py": "git"}):
+            self.assertIn("PASS tests/test_tool.py: 1 passed", self.outcome(jobs=["quick"])[1])
+        with patch.object(QUICK, "PART", {"tests/test_tool.py": "Example"}):
+            output = self.outcome(jobs=["quick"])[1]
+        self.assertIn("LEFT OUT tests/test_tool.py without Example: needs no-such-tool", output)
+        self.assertIn("PASS tests/test_tool.py Example", output)
+
+    def test_a_tool_that_nobody_listed_is_not_run_and_not_green(self):
+        path = self.root / "tests/test_a.py"
+        path.write_text(CASE.format(mark="", value=1) + "\n    def test_tool(self):\n"
+                        "        import subprocess\n        subprocess.run(['no-such-tool'])\n")
+        self.commit()
+        code, output = self.outcome(jobs=["quick"])
+        self.assertEqual(code, 2, output)
+        self.assertIn("NOT RUN tests/test_a.py: needs no-such-tool. Add it to NEEDS", output)
+        path.write_text(path.read_text().replace("subprocess.run(['no-such-tool'])", "self.fail('no-such-tool')"))
+        self.commit()
+        self.assertEqual(self.outcome(jobs=["quick"])[0], 1)
+
+    def test_what_the_workflow_no_longer_has_is_refused(self):
+        for text, reason in ((FLOW.replace("{slow,tool}", "tool"), "no quick job of ci.yml runs tests/test_slow.py"),
+                             (FLOW.replace("quick-one", "fast"), "has no job whose key starts with quick"),
+                             (FLOW.replace("{a,b}", "{a,gone}"), "names a file that is not here: tests/test_gone.py"),
+                             (FLOW.replace("test_c*", "test_d*"), r"names a file that is not here: tests/test_d\*.py")):
+            self.flow.write_text(text)
+            self.commit()
+            with self.subTest(reason=reason):
+                code, output = self.outcome(jobs=["quick"])
+                self.assertEqual(code, 1, output)
+                self.assertRegex(output, reason)
+
+    def test_the_real_workflow_is_read(self):
+        with contextlib.ExitStack():
+            for name, value in REAL.items():
+                self.enterContext(patch.object(QUICK, name, value))
+            commands, other = QUICK.read(ROOT, "HEAD")
+            self.assertEqual(QUICK.stale(commands), [])
+        files = {QUICK.file_of(command) for command in commands}
+        self.assertLessEqual({"scripts/proofs/check-export-pins.py", "tests/test_replay_native_220.py"}, files)
+        self.assertGreater(len(files), 100)
+        self.assertTrue(all(line.split()[0] != "python3" or "$file" in line for line in other), other)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 from code_rules.hits import Hit
@@ -34,14 +34,25 @@ def raised_sizes(
     before: Mapping[str, Mapping[str, int]],
     now: Mapping[str, Mapping[str, int]],
     divided: Mapping[str, list[str]],
+    base_size: Callable[[str], int],
+    size_now: Callable[[str], int],
 ) -> list[str]:
-    """Describe each listed size that the merge base does not allow.
+    """Describe each listed file that is larger than the merge base allows.
+
+    The limit of a listed file is its real size at the merge base. The number in the list is the
+    size at which it joined, so a smaller file needs no new number.
 
     A new path is allowed only as a named part of a file that the base lists. What is left of
     that file and all its named parts must together be smaller than the file was.
     """
-    old, new = listed_sizes(before), listed_sizes(now)
-    problems = []
+    joined, rows = listed_sizes(before), listed_sizes(now)
+    old = {path: base_size(path) for path in joined}
+    new = {path: size_now(path) for path in rows}
+    problems = [
+        f"{path}: the list says {size:,} bytes, {joined[path]:,} at the merge base."
+        for path, size in sorted(rows.items())
+        if path in joined and size > joined[path]
+    ]
     parts: set[str] = set()
     for source, names in sorted(divided.items()):
         fresh = [name for name in names if name in new and name not in old]
@@ -56,12 +67,12 @@ def raised_sizes(
         total = new.get(source, 0) + sum(new[name] for name in fresh)
         if total >= old[source]:
             problems.append(
-                f"{source}: it and its parts are listed at {total:,} bytes, "
+                f"{source}: it and its parts have {total:,} bytes, "
                 f"{old[source]:,} at the merge base. A division must make the total smaller."
             )
     for path, size in sorted(new.items()):
         if path in old and size > old[path]:
-            problems.append(f"{path}: listed at {size:,} bytes, {old[path]:,} at the merge base.")
+            problems.append(f"{path}: {size:,} bytes, {old[path]:,} at the merge base.")
         if path not in old and path not in parts:
             problems.append(
                 f"{path}: a new file over {LIMIT:,} bytes may not join the list. Divide it, or "
