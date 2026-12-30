@@ -9,6 +9,7 @@
 - Commit generated fixtures only when a current example or focused test consumes them. Remove superseded outputs and unfinished scaffolds before handing off.
 - Preserve source, wallet credentials and current private state during artifact cleanup. Restrict deletion to identified generated outputs owned by this project.
 - Look up capability status and evidence by exact ID with the [capability query](CONTRIBUTING.md#look-up-capability-evidence).
+- Look up which check to run, how to call it and what its refusal means in the [map of the checks](scripts/README.md). Do not open the programs for that.
 - POC checks cover compilation, the changed execution boundary and essential rejection cases. Run broader checks for a concrete failure or an explicit qualification gate.
 - Keep ordinary comments out of repository code except in example and in-repo starter contracts, where overviews and declaration docs also belong. Preserve shebangs, licences and required tool text. Each Lean `def` or Rust `fn` allows one short sentence directly above it (`/-- ... -/` or `///`) stating what the function returns, changes or refuses. Require one for [listed functions](docs/review/core-promises.txt). No excuses, TODOs, history or implementation notes. User projects set their own rules.
 - Never use a simulator, mock or stand-in as evidence that a contract works or can replace another one. That evidence comes from real keys, real proofs and a real ledger. An iOS simulator or Android emulator that runs our real code is a platform, not a stand-in; name it in the evidence.

@@ -29,6 +29,8 @@ A Lean test passes when Lean reports no error. The command first compiles what t
 
 ## Development checks
 
+The [map of the checks](scripts/README.md) says which check to run for a change, how to call it and what its refusal means.
+
 Run the affected checks locally and include their results in the PR. Automatic
 PR checks cover changed lines, Python and shell syntax, branding and retained
 evidence. They read stored receipts and repeat no ledger call, so a green result
