@@ -41,6 +41,8 @@ docs/guide/proof.md	The reviewer compares the rules and their dependencies with 
 docs/guide/proof.md	The theorem does not sum the current map or verify a compiled circuit or a ledger transaction.
 docs/trust.md	An independent audit.
 docs/trust.md	The review pack describes an older commit and lists its known gaps.
+docs/trust.md	| `Noctium.Compile.written_circuits`, `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Passes.pruneEntrypoint_run`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
+docs/trust.md	| `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
 site/README.md	`native-counts.json` records the reviewed counts of accepted, open and paused rows.
 site/README.md	`reviewed.json`: the digest of each reviewed page.
 site/home.html	$accepted of 220 count today$qualification No proof covers the whole compiler, and there is no independent audit.
