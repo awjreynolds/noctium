@@ -17,24 +17,70 @@ use serde_json::{Value as Json, json};
 use std::io::Write;
 use transient_crypto::{commitment::PureGeneratorPedersen, proofs::PARAMS_VERIFIER};
 
+struct Subject {
+    contract: &'static str,
+    operation: &'static str,
+    slots: &'static [&'static str],
+    flag: &'static str,
+    changes: &'static [(&'static str, &'static str)],
+}
+
+const STOP: Subject = Subject {
+    contract: "EitherKey",
+    operation: "stop",
+    slots: &["A", "B", "stopped"],
+    flag: "stopped",
+    changes: &[
+        ("stopped", "/cells/stopped"),
+        ("fingerprintA", "/cells/A/values/0"),
+        ("fingerprintB", "/cells/B/values/0"),
+    ],
+};
+
+const RELEASE: Subject = Subject {
+    contract: "TwoCodeRelease",
+    operation: "approve",
+    slots: &["fingerprintA", "fingerprintB", "approvedA", "approvedB"],
+    flag: "approvedA",
+    changes: &[
+        ("approvedA", "/cells/approvedA"),
+        ("approvedB", "/cells/approvedB"),
+        ("fingerprintA", "/cells/fingerprintA/values/0"),
+        ("fingerprintB", "/cells/fingerprintB/values/0"),
+    ],
+};
+
+impl Subject {
+    fn entry(&self) -> EntryPointBuf {
+        EntryPointBuf(self.operation.as_bytes().to_vec())
+    }
+
+    fn difference(&self, part: &str) -> String {
+        format!(
+            "{}: {part} differs from the offline expectation",
+            self.contract
+        )
+    }
+
+    fn matches(&self, part: &str, expected: &Json, actual: &Json) -> Result<()> {
+        ensure!(expected == actual, self.difference(part));
+        Ok(())
+    }
+}
+
+/// One accepted call: its place among the accepted calls, and the cells after it.
+pub struct Landed {
+    pub index: usize,
+    pub cells: Json,
+}
+
 pub struct Audit {
+    subject: &'static Subject,
     plan: Plan,
     expected: Json,
     initial: ContractState<Db>,
     manifest: Json,
     circuit: Json,
-}
-
-fn stop() -> EntryPointBuf {
-    EntryPointBuf(b"stop".to_vec())
-}
-
-fn matches(part: &str, expected: &Json, actual: &Json) -> Result<()> {
-    ensure!(
-        expected == actual,
-        "EitherKey: {part} differs from the offline expectation"
-    );
-    Ok(())
 }
 
 fn names(operations: &Json) -> Json {
@@ -56,20 +102,26 @@ const PARTS: [&str; 6] = [
 impl Audit {
     pub fn new(expected: &Json, bundle: &VerifiedBundle) -> Result<Self> {
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+        let subject = [&STOP, &RELEASE]
+            .into_iter()
+            .find(|subject| subject.operation == plan.entrypoint)
+            .context("no expectations for this contract")?;
         ensure!(
             plan.state
                 .iter()
                 .map(|d| d.name.as_str())
-                .eq(["A", "B", "stopped"]),
+                .eq(subject.slots.iter().copied()),
             "wrong slot order"
         );
         let key = bundle.file(Role::VerifierKey)?;
         let mut initial = ContractState::<Db>::default();
         initial.data = replay_state(&plan, &serde_json::from_value(expected["cells"].clone())?)?;
-        initial.operations = initial
-            .operations
-            .insert(stop(), ContractOperation::new(Some(decode(key)?), None));
+        initial.operations = initial.operations.insert(
+            subject.entry(),
+            ContractOperation::new(Some(decode(key)?), None),
+        );
         let audit = Self {
+            subject,
             plan,
             expected: expected.clone(),
             initial,
@@ -79,32 +131,30 @@ impl Audit {
             circuit: json!(hash(bundle.file(Role::Circuit)?)),
         };
         let identity = audit.identity(&audit.initial)?;
+        let cells = identity["cells"].as_object().context("missing cells")?;
         ensure!(
-            identity["cells"]["stopped"] == false,
-            "expected running state"
+            !cells.values().any(|value| value == &json!(true)),
+            "expected a first state without a used code"
         );
         audit.check_observations(None)?;
-        audit.check_state(&audit.expected, &audit.initial, false)?;
+        audit.check_state(&audit.expected, &audit.initial, None)?;
         Ok(audit)
     }
 
-    fn check_observations(&self, fields: Option<&Json>) -> Result<()> {
-        matches(
+    fn check_observations(&self, fields: Option<(&Json, &Json)>) -> Result<()> {
+        self.subject.matches(
             "the bundle manifest",
             &self.expected["manifestSha256"],
             &self.manifest,
         )?;
-        matches(
+        self.subject.matches(
             "the circuit file",
             &self.expected["circuitSha256"],
             &self.circuit,
         )?;
-        if let Some(observed) = fields {
-            matches(
-                "the list of public instructions",
-                &self.expected["fields"],
-                observed,
-            )?;
+        if let Some((expected, observed)) = fields {
+            self.subject
+                .matches("the list of public instructions", expected, observed)?;
         }
         Ok(())
     }
@@ -122,7 +172,16 @@ impl Audit {
         )
     }
 
-    pub fn observe(&self, node: &Node, tx: &BoundTransaction) -> Result<()> {
+    pub fn observe(
+        &self,
+        node: &Node,
+        tx: &BoundTransaction,
+        landed: Option<&Landed>,
+    ) -> Result<()> {
+        ensure!(
+            landed.is_some() == (tx.event() == ContractEvent::Call),
+            "a call without its expected state"
+        );
         let receipt = node
             .finalized_receipt(tx)?
             .context("missing finalized transaction")?;
@@ -133,12 +192,12 @@ impl Audit {
             "head and inclusion state differ"
         );
         let actual: ContractState<Db> = decode(&head.bytes)?;
-        let parts = match tx.event() {
-            ContractEvent::Deploy => Json::Null,
-            ContractEvent::Call => self.verify(tx, &actual)?,
+        let parts = match (tx.event(), landed) {
+            (ContractEvent::Deploy, _) => Json::Null,
+            (ContractEvent::Call, Some(landed)) => self.verify(tx, &actual, landed.index)?,
             _ => anyhow::bail!("unexpected maintenance"),
         };
-        self.check_state(&self.expected, &actual, tx.event() == ContractEvent::Call)?;
+        self.check_state(&self.expected, &actual, landed.map(|call| &call.cells))?;
         let refused = if tx.event() == ContractEvent::Deploy {
             ensure!(
                 encode(&self.initial)? == head.bytes,
@@ -161,24 +220,28 @@ impl Audit {
         &self,
         expected: &Json,
         actual: &ContractState<Db>,
-        stopped: bool,
+        after: Option<&Json>,
     ) -> Result<()> {
         let mut found = expected.as_object().context("missing record")?.clone();
         let mut parts: Vec<_> = found.keys().map(String::as_str).collect();
         parts.sort_unstable();
-        ensure!(parts == PARTS, "EitherKey: another list of expectations");
+        ensure!(
+            parts == PARTS,
+            "{}: another list of expectations",
+            self.subject.contract
+        );
         let mut data = self.initial.data.clone();
-        if stopped {
-            found["cells"]["stopped"] = json!(true);
-            data = replay_state(&self.plan, &serde_json::from_value(found["cells"].clone())?)?;
+        if let Some(cells) = after {
+            found["cells"] = cells.clone();
+            data = replay_state(&self.plan, &serde_json::from_value(cells.clone())?)?;
         }
         let identity = self.identity(actual)?;
-        let state = if stopped {
-            "the state after the stop"
+        let state = if after.is_some() {
+            "the state after the call"
         } else {
             "the first state"
         };
-        matches(
+        self.subject.matches(
             "the list of installed operations",
             &names(&found["operations"]),
             &names(&identity["operations"]),
@@ -188,7 +251,7 @@ impl Audit {
             (state, "cells"),
             ("the maintenance authority", "authority"),
         ] {
-            matches(part, &found[key], &identity[key])?;
+            self.subject.matches(part, &found[key], &identity[key])?;
         }
         ensure!(
             self.initial.operations == actual.operations
@@ -204,16 +267,17 @@ impl Audit {
 
     fn refusals(&self, actual: &ContractState<Db>) -> Result<Json> {
         let mut refused = json!({});
-        for (name, place, part) in [
-            (
-                "verifierKey",
-                "/operations/0/verifierSha256",
-                "the installed verifier key",
-            ),
-            ("stopped", "/cells/stopped", "the first state"),
-            ("fingerprintA", "/cells/A/values/0", "the first state"),
-            ("fingerprintB", "/cells/B/values/0", "the first state"),
-        ] {
+        let key = (
+            "verifierKey",
+            "/operations/0/verifierSha256",
+            "the installed verifier key",
+        );
+        let cells = self
+            .subject
+            .changes
+            .iter()
+            .map(|(name, place)| (*name, *place, "the first state"));
+        for (name, place, part) in std::iter::once(key).chain(cells) {
             let mut changed = self.expected.clone();
             let value = changed
                 .pointer_mut(place)
@@ -224,12 +288,12 @@ impl Audit {
                 _ => json!("0".repeat(64)),
             };
             let reason = self
-                .check_state(&changed, actual, false)
+                .check_state(&changed, actual, None)
                 .err()
                 .with_context(|| format!("accepted another {name}"))?
                 .to_string();
             ensure!(
-                reason == format!("EitherKey: {part} differs from the offline expectation"),
+                reason == self.subject.difference(part),
                 "another refusal of a changed {name}: {reason}"
             );
             refused[name] = json!(reason);
@@ -237,7 +301,12 @@ impl Audit {
         Ok(refused)
     }
 
-    fn verify(&self, tx: &BoundTransaction, state: &ContractState<Db>) -> Result<Json> {
+    fn verify(
+        &self,
+        tx: &BoundTransaction,
+        state: &ContractState<Db>,
+        index: usize,
+    ) -> Result<Json> {
         let native: SealedTransaction = decode(tx.bytes())?;
         let Transaction::Standard(stx) = native else {
             anyhow::bail!("expected standard transaction")
@@ -251,7 +320,8 @@ impl Audit {
             anyhow::bail!("missing call")
         };
         ensure!(
-            call.entry_point == stop() && hex::encode(call.address.0.0) == tx.contract_address(),
+            call.entry_point == self.subject.entry()
+                && hex::encode(call.address.0.0) == tx.contract_address(),
             "wrong operation or address"
         );
         let ProofVersioned::V4(proof) = &call.proof else {
@@ -262,8 +332,11 @@ impl Audit {
                 &intent.binding_commitment,
             ),
         )?;
-        let operation = state.operations.get(&stop()).context("missing stop")?;
-        let key = operation.v4_vk().context("missing stop verifier")?;
+        let operation = state
+            .operations
+            .get(&self.subject.entry())
+            .context("missing operation")?;
+        let key = operation.v4_vk().context("missing verifier")?;
         key.verify(&PARAMS_VERIFIER, proof, inputs.iter().copied())?;
         ensure!(inputs.len() > 2, "missing public instructions");
         let mut changed = inputs.clone();
@@ -276,7 +349,7 @@ impl Audit {
             .iter()
             .map(|f| num_bigint::BigUint::from_bytes_le(&f.as_le_bytes()).to_str_radix(16))
             .collect();
-        self.check_observations(Some(&json!(fields)))?;
+        self.check_observations(Some((&self.expected["fields"][index], &json!(fields))))?;
         let mut offset = 0;
         let mut parts = json!({});
         for (name, transcript) in [
@@ -344,7 +417,7 @@ mod challenges {
             }
             Json::Bool(b) => variants.push(json!(!b)),
             Json::Number(n) => variants.push(json!(n.as_u64().unwrap() ^ 1)),
-            Json::String(s) => variants.push(json!(if s == "stop" {
+            Json::String(s) => variants.push(json!(if s == "stop" || s == "approve" {
                 "start".to_owned()
             } else {
                 format!("{}{}", if s.starts_with('0') { "1" } else { "0" }, &s[1..])
@@ -377,44 +450,44 @@ mod challenges {
 
     pub(super) fn another_deployment_is_refused(work: &std::path::Path) -> Result<()> {
         let (record, audit) = offline(work)?;
-        audit.check_state(&record, &audit.initial, false)?;
+        audit.check_state(&record, &audit.initial, None)?;
         audit.refusals(&audit.initial)?;
         let changed = |change: &dyn Fn(&mut ContractState<Db>)| {
             let mut deployed = audit.initial.clone();
             change(&mut deployed);
             deployed
         };
-        let mut stopped = record["cells"].clone();
-        stopped["stopped"] = json!(true);
-        let stopped = replay_state(&audit.plan, &serde_json::from_value(stopped)?)?;
+        let mut used = record["cells"].clone();
+        used[audit.subject.flag] = json!(true);
+        let used = replay_state(&audit.plan, &serde_json::from_value(used)?)?;
         let key = base_crypto::schnorr::SigningKey::sample(rand::rngs::OsRng).verifying_key();
         for (deployed, reason) in [
             (
                 changed(&|state| state.operations = Default::default()),
-                "EitherKey: the list of installed operations differs from the offline expectation",
+                audit.subject.difference("the list of installed operations"),
             ),
             (
                 changed(&|state| {
                     state.operations = state
                         .operations
-                        .insert(stop(), ContractOperation::new(None, None));
+                        .insert(audit.subject.entry(), ContractOperation::new(None, None));
                 }),
-                "missing v4 key",
+                "missing v4 key".to_owned(),
             ),
             (
-                changed(&|state| state.data = stopped.clone()),
-                "EitherKey: the first state differs from the offline expectation",
+                changed(&|state| state.data = used.clone()),
+                audit.subject.difference("the first state"),
             ),
             (
                 changed(&|state| {
                     state.maintenance_authority.committee =
                         vec![ContractMaintenanceVerifyingKey::Schnorr(key.clone())];
                 }),
-                "EitherKey: the maintenance authority differs from the offline expectation",
+                audit.subject.difference("the maintenance authority"),
             ),
         ] {
             let found = audit
-                .check_state(&record, &deployed, false)
+                .check_state(&record, &deployed, None)
                 .err()
                 .with_context(|| format!("accepted a deployment, expected: {reason}"))?;
             ensure!(found.to_string() == reason, "unexpected refusal: {found}");
@@ -425,8 +498,9 @@ mod challenges {
 
     pub(super) fn every_expectation_is_required(work: &std::path::Path) -> Result<()> {
         let (record, mut audit) = offline(work)?;
-        let lean: Json = serde_json::from_slice(&std::fs::read(work.join("lean.json"))?)?;
-        audit.check_observations(Some(&lean["fields"]))?;
+        let fields = &record["fields"];
+        audit.check_observations(Some((fields, fields)))?;
+        let other_list = format!("{}: another list of expectations", audit.subject.contract);
         let observed = audit.initial.clone();
         let mut count = 0;
         for fault in faults(&record) {
@@ -434,7 +508,7 @@ mod challenges {
                 .iter()
                 .find(|part| fault.get(part).is_some() && fault.get(part) != record.get(part))
             {
-                None => vec!["missing record", "EitherKey: another list of expectations"],
+                None => vec!["missing record", other_list.as_str()],
                 Some(&"operations") => vec![
                     "the list of installed operations",
                     "the installed verifier key",
@@ -447,14 +521,14 @@ mod challenges {
             };
             audit.expected = fault.clone();
             let reason = audit
-                .check_state(&fault, &observed, false)
-                .and_then(|_| audit.check_observations(Some(&lean["fields"])))
+                .check_state(&fault, &observed, None)
+                .and_then(|_| audit.check_observations(Some((&fault["fields"], fields))))
                 .err()
                 .context("accepted changed expectation")?
                 .to_string();
             ensure!(
-                part.iter().any(|part| reason == *part
-                    || reason == format!("EitherKey: {part} differs from the offline expectation")),
+                part.iter()
+                    .any(|part| reason == *part || reason == audit.subject.difference(part)),
                 "expected {part:?}, unexpected refusal: {reason}"
             );
             count += 1;

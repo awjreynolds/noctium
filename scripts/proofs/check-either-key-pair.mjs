@@ -17,9 +17,9 @@ const late = structuredClone(rows)
 late[0][0].height = late[0][1].included
 assert.throws(() => checkPair(late, fields, readback), /the first state was read after the stop/)
 const [deploy, call] = rows[0]
-const race = { race: "StaleState/ReadMismatch/104", address: call.address, state: call.state }
+const race = { race: "StaleState/ReadMismatch/104", call: 1, address: call.address, state: call.state, from: 7, to: 9 }
 const printed = [{ submitted: "x" }, deploy, { step: 0 }, { submitted: "y" }, call, race]
-assert.deepEqual(auditRows(printed), [deploy, call])
+assert.deepEqual(auditRows(printed), { audits: [deploy, call], races: [race] })
 for (const [i, row] of printed.entries()) {
   if ("step" in row) continue
   assert.throws(() => auditRows(printed.toSpliced(i, 1)), /a readback is missing or late/)

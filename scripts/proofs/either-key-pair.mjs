@@ -4,13 +4,34 @@ const refusal = part => "EitherKey: " + part + " differs from the offline expect
 export const refusals = { verifierKey: refusal("the installed verifier key"), stopped: refusal("the first state"),
   fingerprintA: refusal("the first state"), fingerprintB: refusal("the first state") }
 
-export function auditRows(rows) {
+export const value = bytes => ({ kind: "bytes", values: Array.from(bytes) })
+
+export function auditRows(rows, places = [1]) {
   const kinds = rows.map(row => row.audit ?? (row.race && "Race") ?? (row.submitted && "Submitted")).filter(Boolean)
-  assert.deepEqual(kinds, ["Submitted", "Deploy", "Submitted", "Call", "Race"], "a readback is missing or late")
+  assert.deepEqual(kinds, ["Submitted", "Deploy", ...places.flatMap(() => ["Submitted", "Call", "Race"])], "a readback is missing or late")
   const audits = rows.filter(row => row.audit)
-  const race = rows.find(row => row.race)
-  assert.deepEqual(race, { race: "StaleState/ReadMismatch/104", address: audits[1].address, state: audits[1].state })
-  return audits
+  const races = rows.filter(row => row.race)
+  for (const [i, { from, to, ...race }] of races.entries()) {
+    const { address, state, included } = audits[i + 1]
+    assert.deepEqual(race, { race: "StaleState/ReadMismatch/104", call: places[i], address, state })
+    assert(Number.isSafeInteger(from) && Number.isSafeInteger(to) && included <= from && from + 2 <= to)
+  }
+  return { audits, races }
+}
+
+export function checkReadback(audits, readback) {
+  for (const row of audits) {
+    assert.deepEqual(Object.keys(row).sort(), ["address","audit","block","head","height","included","index","parts","refused","state","transaction","verifier"])
+    for (const key of ["block", "head", "transaction"]) assert.match(row[key], /^[0-9a-f]{64}$/)
+    assert(Number.isSafeInteger(row.included) && row.included > 0)
+    assert(Number.isSafeInteger(row.height) && row.height >= row.included)
+    assert(Number.isSafeInteger(row.index) && row.index >= 0)
+    assert.match(row.address, /^[0-9a-f]{64}$/)
+    assert.match(row.state, /^[0-9a-f]{64}$/)
+    assert.equal(row.address, audits[0].address)
+    assert.equal(row.verifier, readback.verifier, "the installed key differs from the offline expectation")
+  }
+  assert.equal(audits[0].state, readback.state, "the first state differs from the offline expectation")
 }
 
 export function checkPair(reports, fields, readback) {
@@ -20,19 +41,7 @@ export function checkPair(reports, fields, readback) {
     assert(Array.isArray(pair) && pair.every(row => row && typeof row === "object"))
     assert.deepEqual(pair.map(row => row.audit), ["Deploy", "Call"])
     const [deploy, call] = pair
-    for (const row of pair) {
-      assert.deepEqual(Object.keys(row).sort(), ["address","audit","block","head","height","included","index","parts","refused","state","transaction","verifier"])
-      for (const key of ["block", "head", "transaction"]) assert.match(row[key], /^[0-9a-f]{64}$/)
-      assert(Number.isSafeInteger(row.included) && row.included > 0)
-      assert(Number.isSafeInteger(row.height) && row.height >= row.included)
-      assert(Number.isSafeInteger(row.index) && row.index >= 0)
-      assert.match(row.address, /^[0-9a-f]{64}$/)
-      assert.match(row.state, /^[0-9a-f]{64}$/)
-    }
-    assert.equal(deploy.address, call.address)
-    assert.equal(deploy.state, readback.state, "the first state differs from the offline expectation")
-    for (const row of pair)
-      assert.equal(row.verifier, readback.verifier, "the installed key differs from the offline expectation")
+    checkReadback(pair, readback)
     assert.deepEqual(deploy.refused, refusals)
     assert.equal(call.refused, null)
     assert(deploy.height < call.included, "the first state was read after the stop")
@@ -46,7 +55,7 @@ export function checkPair(reports, fields, readback) {
   assert.deepEqual(reports[0][1].parts, reports[1][1].parts)
 }
 
-const entry = ({ included, block, transaction, height, head, state, verifier }) =>
+export const entry = ({ included, block, transaction, height, head, state, verifier }) =>
   ({ height: included, block, transaction, readAtHeight: height, readAtBlock: head, stateSha256: state, verifierSha256: verifier })
 
 export const stops = reports => Object.fromEntries(reports.map(([deploy, call], index) => [index ? "B" : "A", { address: deploy.address,

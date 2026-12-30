@@ -56,7 +56,9 @@ struct Configuration {
     sequence: bool,
     #[serde(default)]
     additional_bundles: Vec<BundlePath>,
-    either_key: Option<Json>,
+    audit: Option<Json>,
+    #[serde(default)]
+    races: Vec<race::Rival>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -464,7 +466,7 @@ async fn run(configuration: Configuration) -> Result<()> {
     let bundle = artifacts::verify(&configuration.bundle, Some(&configuration.manifest_sha256))?;
 
     let audit = configuration
-        .either_key
+        .audit
         .as_ref()
         .map(|expected| either_key::Audit::new(expected, &bundle))
         .transpose()?;
@@ -491,7 +493,8 @@ async fn run(configuration: Configuration) -> Result<()> {
                         lose_reply: bool,
                         entrypoint: &str,
                         writes: &Json,
-                        measurement: Option<Measurement>|
+                        measurement: Option<Measurement>,
+                        landed: Option<either_key::Landed>|
            -> Result<Option<CurrentStateContext>> {
         let funding = DevelopmentFunding::new(
             &node,
@@ -555,7 +558,7 @@ async fn run(configuration: Configuration) -> Result<()> {
         )
         .await?;
         if let (Some(check), Some(transaction)) = (&audit, observed) {
-            check.observe(&node, &transaction)?;
+            check.observe(&node, &transaction, landed.as_ref())?;
         }
         Ok(current)
     };
@@ -590,6 +593,7 @@ async fn run(configuration: Configuration) -> Result<()> {
             &plan.entrypoint,
             &accepted,
             None,
+            None,
         )
         .await?;
         submit(
@@ -598,6 +602,7 @@ async fn run(configuration: Configuration) -> Result<()> {
             false,
             &plan.entrypoint,
             &accepted,
+            None,
             None,
         )
         .await?;
@@ -688,6 +693,18 @@ async fn run(configuration: Configuration) -> Result<()> {
         dust: &dust_srs,
     };
     let mut lose_reply = true;
+    let mut accepted = 0;
+    ensure!(
+        configuration.races.iter().all(|rival| {
+            audit.is_some()
+                && rival
+                    .call
+                    .checked_sub(1)
+                    .and_then(|place| steps.get(place))
+                    .is_some_and(|step| !step.refused)
+        }),
+        "a rival call needs an accepted call"
+    );
     for (index, step) in std::iter::once(None)
         .chain(steps.iter().map(Some))
         .enumerate()
@@ -722,13 +739,13 @@ async fn run(configuration: Configuration) -> Result<()> {
                 "call {index} starting ledger state mismatch"
             );
             let ledger = noctium_runtime::ledger_fields(plan, data)?;
-            if audit.is_some() && index == 1 {
+            if let Some(rival) = configuration.races.iter().find(|rival| rival.call == index) {
                 competing = Some(
                     race.prepare(
                         operation.contract_address(),
                         &snapshot,
                         call_srs,
-                        &steps,
+                        &rival.inputs,
                         ttl,
                     )
                     .await?,
@@ -770,6 +787,16 @@ async fn run(configuration: Configuration) -> Result<()> {
             TransactionSource::Action(&deploy)
         };
         let wallet = step.map_or(&steps[0].wallet, |step| &step.wallet_after);
+        let landed = match step {
+            Some(step) => {
+                accepted += 1;
+                Some(either_key::Landed {
+                    index: accepted - 1,
+                    cells: serde_json::to_value(&step.after)?,
+                })
+            }
+            None => None,
+        };
 
         current = submit(
             source,
@@ -778,6 +805,7 @@ async fn run(configuration: Configuration) -> Result<()> {
             name,
             &writes,
             measurement,
+            landed,
         )
         .await?;
         for (key, expected) in wallet {
@@ -792,7 +820,8 @@ async fn run(configuration: Configuration) -> Result<()> {
             );
         }
         if let Some(proved) = competing {
-            race.submit(operation.contract_address(), proved).await?;
+            race.submit(operation.contract_address(), index, proved)
+                .await?;
         }
         if step.is_some() {
             lose_reply = false;
