@@ -46,6 +46,11 @@ SUITES = {
     ],
     "random-contracts": ["lake build noctium Noctium:shared", JUDGE, GENERATOR],
     "stop-proof": ["bash scripts/proofs/replay-either-key.sh --kernel"],
+    "published-theorems": [
+        "lake build noctium",
+        "python3 -B scripts/proofs/published-statements.py",
+        "python3 -B scripts/proofs/test-published-statements.py",
+    ],
 }
 COMMIT = re.compile(r"[0-9a-f]{40}")
 RESULT_FIELDS = {"commit", "suite", "part", "parts", "commands", "minutes", "peakMemoryMiB"}

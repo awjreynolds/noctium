@@ -1,6 +1,6 @@
 # Long checks on GitHub's machines
 
-[long-checks.yml](../../.github/workflows/long-checks.yml) runs our long checks on GitHub's free Linux machines. A person starts it. No push, pull request or schedule does.
+[long-checks.yml](../../.github/workflows/long-checks.yml) runs our long checks on GitHub's free Linux machines. A person starts it. No push, pull request or schedule does. Start `published-theorems` before each step from `next` to `main`: no check of a pull request does this.
 
 ```sh
 gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
@@ -13,6 +13,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `build` | 1 | The Lean library, `noctium`, short tests, the Rust programs, and `cargo check` over every Rust target |
 | `random-contracts` | 16 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 150 in each part |
 | `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) with `--kernel` |
+| `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
 
 [long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines.
 
