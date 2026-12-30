@@ -8,8 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PLAN = ROOT / "tests/fixtures/stop-plan/EitherKey.stop.impact.json"
 RECORD = ROOT / "docs/development/either-key-second-plan.json"
-PLAN_SHA = json.loads(RECORD.read_text())["planSha256"]
-CIRCUIT_SHA = "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"
+PLAN_SHA, CIRCUIT_SHA = (json.loads(RECORD.read_text())[key] for key in ("planSha256", "circuitSha256"))
 CODES = (bytes(range(32)), bytes(range(32, 64)))
 
 
