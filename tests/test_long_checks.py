@@ -27,10 +27,14 @@ INPUTS = {
     "commit": {"type": "string", "required": True},
     "suite": {"type": "choice", "required": True, "options": list(checks.SUITES)},
 }
+GROUP = (
+    "${{ contains(fromJSON('[\"random-contracts\", \"planted-faults\", \"lean-files\"]'), inputs.suite)"
+    " && 'long-checks' || 'long-checks-small' }}"
+)
 SETTINGS = {
     "permissions": {"contents": "read"},
     "cache-mode": "none",
-    "concurrency": {"group": "long-checks", "cancel-in-progress": False, "queue": "max"},
+    "concurrency": {"group": GROUP, "cancel-in-progress": False, "queue": "max"},
     "defaults": {"run": {"shell": "bash"}},
 }
 JOBS = {
@@ -75,6 +79,7 @@ ACTIONS = {
             "path": "${{ runner.temp }}/result/result.json\n"
             "${{ runner.temp }}/result/details.json\n"
             "${{ runner.temp }}/result/faults.json\n"
+            "${{ runner.temp }}/result/lean-files.json\n"
             "${{ runner.temp }}/result/release-live.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
@@ -149,7 +154,11 @@ def unchecked(path):
 class Workflow(unittest.TestCase):
     def test_the_workflow_stays_inside_what_was_approved(self):
         self.assertEqual(workflow_problems(loaded()), [])
-        self.assertLessEqual(checks.MACHINES, 16)
+        wide = set(json.loads(re.search(r"fromJSON\('(.*?)'\)", GROUP)[1]))
+        self.assertEqual(wide, checks.DIVIDED)
+        machines = {suite: checks.parts_of(suite) for suite in checks.SUITES}
+        small = max(count for suite, count in machines.items() if suite not in wide)
+        self.assertLessEqual(max(machines[suite] for suite in wide) + small, 16)
 
     def test_every_removed_or_changed_setting_is_refused(self):
         workflow, tried = loaded(), 0
@@ -190,12 +199,12 @@ class Workflow(unittest.TestCase):
         self.assertEqual([line for line in lines if not PINNED.match(line)], [])
         self.assertIsNone(PINNED.match("      - uses: actions/checkout@v7"))
 
-    def test_the_network_run_pulls_exactly_the_pinned_images_and_keeps_its_record(self):
+    def test_the_network_run_takes_the_pinned_images_first_and_keeps_its_record(self):
         pins = json.loads(subprocess.check_output(
             [sys.executable, "-B", ROOT / "scripts/project_pins.py"], text=True))
         commands = checks.SUITES["release-network"]
-        pulled = [command for command in commands if command.startswith("docker")]
-        self.assertEqual(pulled, [f"docker pull {pins[name]}" for name in ("node", "relay")])
+        self.assertEqual(commands[0], "bash scripts/proofs/pull-localnet-images.sh "
+                                      f"{pins['node']} {pins['relay']}")
         self.assertIn(f"/result/{checks.RELEASE_RECORD}\n", WORKFLOW.read_text())
         self.assertTrue(commands[-1].endswith(f"{checks.RESULT_LINK}/{checks.RELEASE_RECORD}"))
 
@@ -219,9 +228,10 @@ class Workflow(unittest.TestCase):
     def test_the_faults_are_joined_in_the_tested_checkout_also_after_a_failure(self):
         *_, checkout, joiner = loaded()["jobs"]["join"]["steps"]
         for step in (checkout, joiner):
-            self.assertEqual(step["if"], "always() && inputs.suite == 'planted-faults'")
+            suites = re.search(r"^always\(\) && contains\(fromJSON\('(.*)'\), inputs.suite\)$", step["if"])
+            self.assertEqual(json.loads(suites[1]), list(checks.RECORDS))
         self.assertEqual(checkout["with"]["path"], joiner["working-directory"])
-        self.assertIn('../scripts/long-checks.py faults "$RUNNER_TEMP/results"', joiner["run"])
+        self.assertIn('../scripts/long-checks.py records "$SUITE" "$RUNNER_TEMP/results"', joiner["run"])
 
 
 class Split(unittest.TestCase):
@@ -279,6 +289,32 @@ class PlantedFaults(unittest.TestCase):
             numbers.append(args.part)
         self.assertEqual(numbers, [f"{part}/{checks.MACHINES}" for part in range(1, checks.MACHINES + 1)])
 
+    def test_a_suite_runs_the_script_of_every_lean_file_that_no_other_workflow_compiles(self):
+        local = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))["LOCAL"]
+        commands = {command for suite in checks.SUITES for part in range(1, checks.parts_of(suite) + 1)
+                    for command in checks.commands_of(suite, part)}
+        self.assertEqual(sorted(name for name, (script, option) in local.items()
+                                if f"bash {script} {option}".strip() not in commands), [],
+                         "add the script of these files to a suite of scripts/long-checks.py")
+
+    def test_each_machine_checks_its_own_lean_files(self):
+        self.assertEqual(checks.parts_of("lean-files"), checks.MACHINES)
+        for part in range(1, checks.MACHINES + 1):
+            build, run = checks.commands_of("lean-files", part)
+            self.assertEqual(build, "lake build noctium")
+            self.assertTrue(run.endswith(f"--all --jobs 1 --part {part}/{checks.MACHINES} "
+                                         f"--record {checks.RESULT_LINK}/lean-files.json"))
+
+    def test_the_real_joiner_of_the_lean_files_names_the_parts_that_did_not_run(self):
+        folders = [folder for folder in os.environ["PATH"].split(os.pathsep)
+                   if not Path(folder, "lean").exists()]
+        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "records", "lean-files", str(self.folder)],
+                                capture_output=True, text=True, check=False,
+                                env={**os.environ, "PATH": os.pathsep.join(folders)})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for part in range(1, checks.MACHINES + 1):
+            self.assertIn(f"FAIL part {part}: no record", result.stdout, result.stderr)
+
     def test_a_command_writes_into_the_result_folder_at_once(self):
         os.chdir(self.folder)
         for name in ("first", "second"):
@@ -295,12 +331,12 @@ class PlantedFaults(unittest.TestCase):
         seen = []
 
         def joiner(command, check):
-            self.assertEqual(command[1:-1], ["-B", "scripts/lean-mutations.py", "--reserve", "5", "--join", "16"])
+            self.assertEqual(command[1:-1], ["-B", "scripts/lean-mutations.py", "--reserve", "5", "--join", str(checks.MACHINES)])
             seen.append({path.name: path.read_text() for path in Path(command[-1]).iterdir()})
             return subprocess.CompletedProcess(command, 7)
 
         with mock.patch.object(checks.subprocess, "run", joiner), mock.patch.object(
-                sys, "argv", ["", "faults", str(self.folder)]):
+                sys, "argv", ["", "records", "planted-faults", str(self.folder)]):
             self.assertEqual(checks.main(), 7)
         self.assertEqual(seen, [{f"{part}.json": f"record {part}" for part in parts}])
 
@@ -311,7 +347,7 @@ class PlantedFaults(unittest.TestCase):
         self.join([1, 2, 5])
 
     def test_the_real_joiner_names_the_parts_that_did_not_run(self):
-        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "faults", str(self.folder)],
+        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "records", "planted-faults", str(self.folder)],
                                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 1)
         for part in range(1, checks.MACHINES + 1):
@@ -422,7 +458,7 @@ class Join(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertEqual(self.problems("random-contracts"), [
                     f"part {part}: no result",
-                    f"150 seeds did not pass, the first is {checks.seeds_of(part)[0]}"])
+                    f"{checks.seeds_of(part)[1]} seeds did not pass, the first is {checks.seeds_of(part)[0]}"])
             moved.rename(folder)
 
     def test_a_part_of_another_suite_is_unknown(self):

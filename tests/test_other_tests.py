@@ -255,14 +255,13 @@ class OtherTests(unittest.TestCase):
                 found = CHECK["run_built"](self.root, ["tests/test_a.py"], known)
             self.assertEqual((found, text in output.getvalue()), (passed, True), output.getvalue())
 
-    def test_an_entry_excuses_only_while_its_step_is_open_and_on_its_platform(self):
+    def test_an_entry_excuses_only_while_its_step_is_open(self):
         (self.root / "docs/compatibility").mkdir(parents=True)
         (self.root / CHECK["OPEN"]).write_text(json.dumps({"pending": [{"step": "R1"}]}))
         (self.root / CHECK["KNOWN"]).write_text(json.dumps({
             "a": {"step": "R1", "reason": "old"}, "tests/test_a.py": {"step": "R2", "reason": "old"},
-            "c": {"platform": "linux", "reason": "Mac"}, "d": {"reason": "none"}}))
-        self.assertEqual(CHECK["excused"](self.root, "linux"), ({"a": "R1 old", "c": "Mac", "d": "none"}, {"tests/test_a.py"}))
-        self.assertEqual(CHECK["excused"](self.root, "darwin")[0], {"a": "R1 old", "d": "none"})
+            "d": {"reason": "none"}}))
+        self.assertEqual(CHECK["excused"](self.root), ({"a": "R1 old", "d": "none"}, {"tests/test_a.py"}))
         for one, text in ((2, "its step is closed. Repair it"), (1, "its step is closed. Take it off")):
             self.write(".py", one, 1)
             with contextlib.redirect_stdout(io.StringIO()) as output:
@@ -280,7 +279,7 @@ class OtherTests(unittest.TestCase):
         listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())
         for name, entry in listed.items():
             self.assertLessEqual({"reason"}, entry.keys(), name)
-            self.assertLessEqual(entry.keys(), {"reason", "step", "platform"}, name)
+            self.assertLessEqual(entry.keys(), {"reason", "step"}, name)
         self.assertEqual(CHECK["excused"](ROOT)[1], set(), "the step of these files is closed: they must be green and leave the list")
         self.assertLessEqual(listed.keys(), {*CHECK["chosen"]()})
         self.assertEqual(runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]["all-tests"][-1],

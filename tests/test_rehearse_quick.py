@@ -443,16 +443,6 @@ class Outcome(unittest.TestCase):
                 self.assertIn(f"LATER 1 slow commands wait for --full:\n    echo slow {'.github' if staged else 'a.txt'}",
                               output)
 
-    def test_linux_runs_the_full_set_and_returns_its_failure(self):
-        launcher = ROOT / "scripts/rehearse-quick-linux.sh"
-        with tempfile.TemporaryDirectory() as folder, patch.object(subprocess, "call", return_value=7) as call:
-            self.assertEqual(QUICK["main"](["--linux", folder]), 7)
-            call.assert_called_once_with(["bash", launcher, Path(folder).resolve()])
-        script = launcher.read_text()
-        self.assertIn("python3 -B scripts/rehearse-quick.py --full /logs", script)
-        self.assertIn("--network none", script)
-        subprocess.run(["bash", "-n", launcher], check=True)
-
 
 if __name__ == "__main__":
     unittest.main()
