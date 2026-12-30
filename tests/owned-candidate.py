@@ -55,8 +55,8 @@ def walk(work, cache):
     proof = proof.removeprefix("cd ../Owned\n")
     setup = "\n".join(proof.splitlines()[:2]) + "\n"
     check = check.removesuffix("cd ../Faucet\n")
-    counts = ("6 passed, 0 failed", "PASS compiled circuit replay (13 calls)",
-              "Mine.mint compiled replay: 6 accepted, 2 refused", "Mine.transfer compiled replay: 2 accepted, 3 refused")
+    counts = ("8 passed, 0 failed", "PASS compiled circuit replay (19 calls)",
+              "Mine.mint compiled replay: 9 accepted, 2 refused", "Mine.transfer compiled replay: 5 accepted, 3 refused")
     run("test", project, check, *counts)
     run("proof", project, proof)
     (project / "Contract.lean").write_text(re.sub(r'^.*"wrong spender".*\n', '', source, flags=re.M))

@@ -40,6 +40,8 @@ if protocols != PROTOCOLS or any(type(v) is not int for v in protocols.values())
 pins = build_identity(work, target)
 verify_terminal_workers(pins)
 supplement = supplement_identity()
+recovery = runpy.run_path(str(root / "scripts/localnet/check-host-recovery.py"))
+restarts = {}
 results = []
 controls = {}
 heads = {}
@@ -61,7 +63,7 @@ crash_mode = os.environ.get("NOCTIUM_CRASH_AFTER_ACCEPTANCE", "0")
 if crash_mode not in ("0", "1"):
     raise ValueError("invalid Node interruption mode")
 for drop in (False, True):
-    (work / "web/mode.json").write_text(json.dumps({"dropAck": drop}))
+    (work / "web/mode.json").write_text(json.dumps({"dropAck": drop, "collectRecovery": True}))
     with disposable_node("noctium-sdk-native-", separate_relay_bridge=True) as endpoint:
         node_start = finality["capture_start"](endpoint)
         node = replay(
@@ -89,6 +91,8 @@ for drop in (False, True):
         browser_pair, browser_second = audited_calls(endpoint, "browser", browser, browser_start, drop)
 
     scenario = "dropped" if drop else "normal"
+    restarts[scenario] = {host: recovery["sdk_recovery"](host, report, drop)
+                          for host, report in (("node", node), ("browser", browser))}
     starts[scenario] = {"node": node_start, "browser": browser_start}
     receipts[scenario] = {"node": node_pair, "browser": browser_pair}
     followups[scenario] = {"node": node_second, "browser": browser_second}
@@ -116,6 +120,9 @@ if crash_mode == "1":
     summary["nodeTerminatedAfterAcceptance"] = True
 if json.dumps(checker["check_publication"](work / "scalar-profile", summary, terminated=crash_mode == "1")) != json.dumps(results):
     raise ValueError("scenario differs from audited receipts")
+record = {"qualification": summary, "recovery": restarts}
+recovery["check_sdk"](record, summary)
+(work / "host-recovery.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
 for result in results:
