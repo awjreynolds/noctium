@@ -1,28 +1,60 @@
 import Noctium.Semantics
-import Noctium.Field
 
 namespace Noctium.Verification
 
-/-- What one deployment is given and what the ledger holds after it. -/
+def ParameterValue : ConstructorParameterType → Type
+  | .scalar type => type.Denote
+  | .opaqueString => String
+  | .aggregate _ _ leaves => (leaf : Fin leaves.length) → leaves[leaf].type.Denote
+
+def Arguments : List ConstructorParameter → Type
+  | [] => Unit
+  | [last] => ParameterValue last.type
+  | first :: rest => ParameterValue first.type × Arguments rest
+
+def bindParameter (parameter : ConstructorParameter) (value : ParameterValue parameter.type) :
+    EvalEnv :=
+  match parameter, value with
+  | ⟨name, .scalar type⟩, value => [(name, Value.pack type value)]
+  | ⟨name, .opaqueString⟩, value => [(name, .opaqueString value)]
+  | ⟨_, .aggregate _ _ leaves⟩, value =>
+    (List.finRange leaves.length).map fun leaf => (leaves[leaf].name, Value.pack _ (value leaf))
+
+def bindArguments : (parameters : List ConstructorParameter) → Arguments parameters → EvalEnv
+  | [], _ => []
+  | [last], value => bindParameter last value
+  | first :: _ :: _, (value, others) => bindParameter first value ++ bindArguments _ others
+
+def parametersOf (contract : Contract) : List ConstructorParameter :=
+  (contract.constructor.getD {}).parameters
+
+def deploy (contract : Contract) (ctx : EvalContext) (arguments : Arguments (parametersOf contract)) :
+    Except String LedgerState :=
+  (contract.constructor.getD {}).run ctx (bindArguments _ arguments) contract.state
+
 structure Deployment where
-  arguments : List Value := []
   allowed : Prop := True
   ledger : LedgerState
 
-/-- Run the constructor on one value for each declared parameter, in order. -/
-def deploy (contract : Contract) (ctx : EvalContext) (values : List Value) :
-    Except String LedgerState :=
-  let ctor := contract.constructor.getD {}
-  ctor.run ctx ((ctor.parameters.map (·.name)).zip values) contract.state
+def FirstState (contract : Contract)
+    (deployment : Arguments (parametersOf contract) → Deployment) : Prop :=
+  (∃ arguments, (deployment arguments).allowed) ∧
+    ∀ ctx, ctx.modulus = Field.modulus → ∀ arguments,
+      ((deployment arguments).allowed →
+        deploy contract ctx arguments = .ok (deployment arguments).ledger) ∧
+      (¬(deployment arguments).allowed → ∃ reason, deploy contract ctx arguments = .error reason)
 
-/-- The constructor succeeds exactly for the allowed deployments, of which there is one at least.
-The ledger is then exactly the given one. It refuses all other values of its parameters. -/
-def FirstState {Given : Type} (contract : Contract) (deployment : Given → Deployment) : Prop :=
-  (∃ given, (deployment given).allowed) ∧
-    ∀ ctx, ctx.modulus = Field.modulus →
-      ∀ values, values.length = (contract.constructor.getD {}).parameters.length →
-        ∀ ledger, deploy contract ctx values = .ok ledger ↔
-          ∃ given, (deployment given).allowed ∧ (deployment given).arguments = values ∧
-            ledger = (deployment given).ledger
+theorem FirstState.of_success {contract : Contract}
+    {deployment : Arguments (parametersOf contract) → Deployment}
+    (some : ∃ arguments, (deployment arguments).allowed)
+    (accepts : ∀ ctx, ctx.modulus = Field.modulus → ∀ arguments, (deployment arguments).allowed →
+      deploy contract ctx arguments = .ok (deployment arguments).ledger)
+    (only : ∀ ctx, ctx.modulus = Field.modulus → ∀ arguments ledger,
+      deploy contract ctx arguments = .ok ledger → (deployment arguments).allowed) :
+    FirstState contract deployment :=
+  ⟨some, fun ctx field arguments => ⟨accepts ctx field arguments, fun refused => by
+    cases result : deploy contract ctx arguments with
+    | error reason => exact ⟨reason, rfl⟩
+    | ok ledger => exact absurd (only ctx field arguments ledger result) refused⟩⟩
 
 end Noctium.Verification
