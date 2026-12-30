@@ -92,7 +92,7 @@ def verify_products(step, root):
 
 
 CLAIM = frozenset("""
-private-claim-current private-claim-restored specification helper helperProvenance sourceProvenance
+private-claim-current private-claim-restored ledgerReview specification helper helperProvenance sourceProvenance
 archiveReport archive archiveBytes materialManifest keygenInvocation nativeManifest proverKey verifierKey
 initialState deployment audit restoredAudit reconstructedAudit runtimeSourceCommit runtimeSourceTree
 """.split())

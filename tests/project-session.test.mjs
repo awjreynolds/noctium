@@ -17,6 +17,19 @@ test("only deployment chooses replacement authority", () => {
   assert.match(result.stderr, /expected localnet, report, node, deploy, upgrade, call or read/)
 })
 
+test("an upgrade names a changed interface, and always says that it compares no rules", async () => {
+  const { quoteText } = await import("../scripts/project-session.ts")
+  const change = { operation: "mint", priorVerifierSha256: "old", nextVerifierSha256: "new" }
+  const text = callers => quoteText({ account: "dev-genesis", authority: { threshold: 1, committee: ["k"], counter: 1 },
+    changes: callers && [change], callers, transaction: "t", dust: "1", cap: "2" })
+  const named = "mint input amount: UInt 32 became UInt 16"
+  assert.ok(text([named]).includes("\nCALLER INTERFACE CHANGED. Check every program that calls this contract.\n" + named + "\n"))
+  const rules = "\nThis check compares inputs and answers, not rules. A call that passed before can be refused now.\n"
+  for (const upgrade of [[named], []]) assert.ok(text(upgrade).includes(rules))
+  for (const none of [[], null]) assert.doesNotMatch(text(none), /INTERFACE/)
+  assert.ok(!text(null).includes(rules))
+})
+
 test("smoke inputs go through a pipe with an independent prompt", () => {
   const script = source("scripts/persistent-local-smoke.sh")
   assert.doesNotMatch(script,/<<|--seed/)

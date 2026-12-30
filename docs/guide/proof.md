@@ -109,6 +109,28 @@ Then your proof uses these names. Lean shows every fact that is left when a proo
 
 A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. It covers cells, asserts and a guarded cell read. It has no rule for a number in the contract text, arithmetic, `boolAnd` or a comparison, except equality of `Bytes32`. It names the fact or the rule that is missing.
 
+## State what the constructor stores
+
+A rule about the calls says nothing about the start. If a constructor stores another owner than the one it was given, every rule about later calls can still hold. So state the first state too. Here the constructor takes an owner hash and stores it. The whole theorem with its proof is `kept` in [the tested file](../../tests/FirstState.lean).
+
+```lean first state
+theorem kept : FirstState KeptOwner fun (ownerHash : List Nat) => {
+    allowed := ownerHash.length = 32 ∧ ∀ byte ∈ ownerHash, byte < 256
+    ledger := {cells := [("owner", .bytes 32 ownerHash)]} } := by
+```
+
+It says three things. The constructor succeeds for each allowed argument. It refuses each other one. Afterwards the ledger holds exactly these values and nothing else. The arguments are the declared parameters: `fun () =>` for none, a tuple such as `fun (a, b) =>` for more than one.
+
+- Write the expected values by hand. `ledger := (deploy KeptOwner ctx ownerHash).toOption.get!` is wrong: it asks the contract what the contract does, so a constructor that stores a wrong value passes.
+- The value that is written last stands first in `cells` and in `maps`.
+- If the constructor never reads a parameter, it cannot refuse a value of it.
+- The theorem gives one ledger for the arguments, whatever the hash and curve functions of our model return. So a constructor that calculates a hash and stores it has no such theorem. Take the hash as an argument instead. A constructor that stores a curve point (`JubjubPoint`) has none either, also when the point is an argument, because our model takes the check of a point from outside.
+- A constructor that takes text (`OpaqueString`) has no such theorem yet.
+
+The theorem is about the source. At a deployment our runtime checks the number, the names and the types of the arguments. Whether the values are the ones you want, the person who deploys must check: read the state back with [`noctium read`](localnet.md) and compare it with the theorem.
+
+Our examples [have this theorem or are named with a reason](../../scripts/check-first-states.py). A person judges each reason, no program does. CheckIn, DoubleBooking and SharedPrice have no published proof: only their tests look at the first state.
+
 The idea comes from clean, a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
 
 [Next, require registration](calls.md)

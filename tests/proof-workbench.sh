@@ -132,4 +132,6 @@ reject forbidden_axiom check tests.Verification VerificationFixture.contract.run
 reject 'qualified Lean identifier' scaffold proofs..PrivateClaimVerification PrivateClaim.claim \
   "$claim.policy" functional
 reject 'qualified Lean identifier' check "${claimArgs[@]}" functional $'Proof\n#check True'
+python3 -B tests/test_first_states_lean.py
+python3 -B scripts/check-first-states.py --lean
 echo "Proof workbench checked"
