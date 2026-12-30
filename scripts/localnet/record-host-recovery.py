@@ -63,8 +63,7 @@ def expected_words(host):
     decisions = {"brokerDecision": ("approve",), "declinedDecision": ("deny",),
                  "declinedBroadcasts": (0,), "privateCommitsBeforeFinality": (0,)}
     if host in ("browser", "fresh"):
-        public = decisions | {"workerBeforeRestart": ("worker-1",), "workerAfterRestart": ("worker-2",),
-                              "reason": ("finalized-state-mismatch",), "profile": (live["PROFILE"],),
+        public = decisions | {"reason": ("finalized-state-mismatch",), "profile": (live["PROFILE"],),
                               "maxDust": (MAX_DUST,)}
         if host == "fresh":
             return public | {"entrypoint": (indexed["ENTRYPOINT"],)}
@@ -141,10 +140,11 @@ def worker_race(arguments, endpoint, identity):
     report = json.loads(result.stdout)
     compare("race", report, {name: identity[name] for name in
                              ("k", "profile", "manifestSha256", "circuitSha256", "verifierKeySha256")})
-    race = report["twoWorkers"]
+    race = {name: report.get(name) for name in ("workerIds", "broadcasts", "staleWriter",
+            "sealedAfterSha256", "submittedSha256", "cachedSha256", "cachedBroadcasts", "cachedPrivateCommits")}
+    race.update(privateCommits=report["casCreated"], sealedBeforeSha256=report["transactionDigest"],
+                receiptId=report["receipt"]["transactionId"])
     recovery["check_race"](race)
-    if race["receiptId"] != report["receipt"]["transactionId"]:
-        raise ReplayError("race named another receipt")
     return race
 
 
@@ -260,6 +260,8 @@ def main():
         arguments.web = scratch / "web"
         web_directory(arguments, identity, identity["k"], arguments.web)
         browser = indexed["browser_call"](arguments, endpoint, expected_words("browser"))
+        browser["workerBeforeRestart"] = browser.pop("submittedWorkerId")
+        browser["workerAfterRestart"] = browser.pop("recoveredWorkerId")
         finality = browser["localnet"]
         receipts["browser"] = {"deployment": finality["deployment"], "call": finality["receipt"]}
         states["browser"] = confirm(endpoint, "browser", receipts["browser"])

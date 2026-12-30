@@ -126,7 +126,7 @@ class HostRecovery(unittest.TestCase):
             "approvalRequest": {"attemptId": "5" * 64, "contractAddress": sha256(b"rust")},
             "deployment": receipt("rust", "Deploy"), "receipt": receipt("rust", "Call")}
         self.browser = page_report(shared)
-        self.browser.update(workerBeforeRestart="worker-1", workerAfterRestart="worker-2")
+        self.browser["submittedWorkerId"] = sha256(b"submitting worker")
         self.browser["localnet"]["approval"]["declinedBroadcasts"] = 0
         self.browser["localnet"]["broadcasts"] = 1
         self.race = {"workerIds": ["a", "b"], "broadcasts": 1, "privateCommits": 1,
@@ -135,7 +135,8 @@ class HostRecovery(unittest.TestCase):
                      "cachedBroadcasts": 0, "cachedPrivateCommits": 0,
                      "staleWriter": {"status": "refused", "reason": "stale-revision",
                                      "expectedRevision": "2", "actualRevision": "3"}}
-        report = shared | {"twoWorkers": self.race, "receipt": {"transactionId": "6" * 64}}
+        report = shared | self.race | {"casCreated": 1, "transactionDigest": "7" * 64,
+                                       "receipt": {"transactionId": "6" * 64}}
         self.raced, self.races = subprocess.CompletedProcess([], 0, json.dumps(report)), []
         self.node, self.states = Node(), self.root / "states.json"
         self.states.write_text(json.dumps(RECORDED))
@@ -165,7 +166,7 @@ class HostRecovery(unittest.TestCase):
         tools = {**live["replay"], "committed_revision": lambda: next(revisions)}
         with patch.dict(live, replay=tools, rpc=self.node.rpc, observe=self.node.observe,
                         disposable_ledger=lambda *_: nullcontext(("http://n", "container"))), \
-                patch.dict(record["indexed"], browser_call=lambda *_: self.browser), \
+                patch.dict(record["indexed"], browser_call=lambda *_: self.browser.copy()), \
                 patch.dict(recovery["check"].__globals__, reference_states=lambda: json.loads(self.states.read_bytes())), \
                 patch.dict(SCOPE, rust_call=lambda *_: self.rust,
                            web_directory=lambda *_: None), \
@@ -203,7 +204,10 @@ class HostRecovery(unittest.TestCase):
 
     def test_the_record_holds_both_halves_and_measured_digests(self):
         value = self.record()
-        self.assertEqual((value["rust"], value["browserResult"]), (self.rust, self.browser))
+        expected = self.browser.copy()
+        expected["workerBeforeRestart"] = expected.pop("submittedWorkerId")
+        expected["workerAfterRestart"] = expected.pop("recoveredWorkerId")
+        self.assertEqual((value["rust"], value["browserResult"]), (self.rust, expected | {"twoWorkers": self.race}))
         self.assertEqual(value["browserResult"]["twoWorkers"], self.race)
         self.assertEqual((value["k"], value["revision"]), (9, "2" * 40))
         self.assertEqual(value["browserWasmSha256"], sha256(b"wasm"))
@@ -278,6 +282,11 @@ class HostRecovery(unittest.TestCase):
             holder["k"] = 7
         with self.assertRaisesRegex(recovery["RecoveryError"], "circuit size"):
             recovery["check"](value, RECORDED)
+
+    def test_recovery_requires_a_different_worker(self):
+        self.browser["submittedWorkerId"] = self.browser["recoveredWorkerId"]
+        with self.assertRaisesRegex(recovery["RecoveryError"], "reused the submitting worker"):
+            self.record()
 
     def test_a_failed_race_of_two_workers_leaves_no_record(self):
         self.record()
@@ -400,6 +409,8 @@ class HostRecovery(unittest.TestCase):
                 if path[-2:-1] == ("staleWriter",):
                     return "another stale fields"
                 return f"no {key}"
+            if key in ("workerBeforeRestart", "workerAfterRestart"):
+                return "no digest for the browser workers"
             if key in ("browserWasmSha256", "providerSha256"):
                 return "no digest for the measured files"
             if "twoWorkers" in path:

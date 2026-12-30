@@ -191,8 +191,9 @@ def check_race(race):
 
 def check_browser(browser, localnet):
     """Chrome restarted its worker while the call was pending and refused an altered state."""
-    same("browser workerBeforeRestart", browser["workerBeforeRestart"], "worker-1")
-    same("browser workerAfterRestart", browser["workerAfterRestart"], "worker-2")
+    digests("browser workers", browser["workerBeforeRestart"], browser["workerAfterRestart"])
+    if browser["workerBeforeRestart"] == browser["workerAfterRestart"]:
+        raise RecoveryError("browser reused the submitting worker")
     same("browser recovered call", localnet["submittedSha256"], localnet["recoveredSha256"],
          localnet["receipt"]["transactionId"])
     refusal = localnet["alteredStateRefusal"]
