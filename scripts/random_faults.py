@@ -27,6 +27,23 @@ def private_check_lost(rows):
     return [row for row in rows if not (row["op"] == "constrain_bits" and row["val"] in private)]
 
 
+def boolean_input_ignored(rows):
+    """Compute as if each Bool input were true. Its own rows and the public statement keep it."""
+    given = {row["output"] for row in rows if row["op"] in ("private_input", "public_input")}
+    checked = given & {row["val"] for row in rows if row["op"] == "constrain_to_boolean"}
+
+    def fixed(value):
+        if isinstance(value, list):
+            return [fixed(item) for item in value]
+        return "0x01" if isinstance(value, str) and value in checked else value
+
+    untouched = ("private_input", "public_input", "constrain_to_boolean", "impact")
+    return [
+        row if row["op"] in untouched else {key: fixed(value) for key, value in row.items()}
+        for row in rows
+    ]
+
+
 def limit_raised(rows):
     """Let each comparison with a constant accept one more value."""
     return on(
@@ -68,6 +85,7 @@ CIRCUIT = {
     "range-one-bit-wide": on("constrain_bits", lambda row: {**row, "bits": row["bits"] + 1}),
     "private-range-lost": private_check_lost,
     "boolean-check-lost": on("constrain_to_boolean", lambda row: None),
+    "boolean-input-ignored": boolean_input_ignored,
     "limit-raised": limit_raised,
     "and-is-or": on("and", lambda row: {**row, "op": "or"}),
     "not-lost": on("not", lambda row: {"op": "copy", "val": row["a"], "output": row["output"]}),
