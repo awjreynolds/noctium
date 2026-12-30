@@ -180,13 +180,28 @@ private def comparisonAdvice (message : String) : Option String := do
   let [_, types] := message.splitOn "Cannot combine " | none
   return "!= needs matching types, not " ++ types ++ " Cast one operand to the other type."
 
-private def comparisonLine (left op b : String) : Option String := do
-  let mid := (left.takeEndWhile operatorWord).toString
-  let prior := (left.dropEndWhile operatorWord).trimAsciiEnd
-  let cmp := (prior.takeEndWhile (fun c => "=!<>".toList.contains c)).toString
-  let first := ((prior.dropEnd cmp.length).trimAsciiEnd.takeEndWhile operatorWord).toString
-  guard (!first.isEmpty && ["==", "!=", "<", ">", "<=", ">="].contains cmp)
-  return s!"boolAnd({first} {cmp} {mid}, {mid} {op} {b})"
+private def followsComparison (left : String) : Bool := Id.run do
+  let mut depth := 0
+  let mut next := ' '
+  for c in left.toList.reverse do
+    if c == ')' || c == ']' then depth := depth + 1
+    else if c == '(' || c == '[' then
+      if depth == 0 then return false
+      depth := depth - 1
+    else if depth == 0 then
+      if c == ',' || (c == ':' && next == '=') then return false
+      if c == '<' || c == '>' || (next == '=' && (c == '=' || c == '!')) then return true
+    next := c
+  return false
+
+private def joinedAdvice (left right : String) : Option (String × Option String) := do
+  let before := (left.dropEnd 1).toString
+  let a := (before.takeEndWhile operatorWord).toString
+  guard (left.endsWith "!" && !a.isEmpty && right.startsWith "=" && !right.startsWith "==")
+  let b := (right.drop 1).trimAscii.toString
+  let lhs := ((before.splitOn ":=").getLast?.getD "").trimAscii.toString
+  let whole := (lhs == a || lhs == "assert " ++ a) && !b.isEmpty && b.toList.all operatorWord
+  return ("Put a space before '!='. A name can end in '!'.", if whole then some s!"{a} != {b}" else none)
 
 private def statementAdvice (code : String) : Option (String × Option String) := do
   if code.startsWith "require(" && code.endsWith ")" then
@@ -238,8 +253,8 @@ private def operatorAdvice (op left right message : String) : Option (String × 
   if op == "!=" then
     if let some reason := comparisonAdvice message then return (reason, none)
   if op == "==" || op == "!=" then
-    guard (!b.isEmpty && (rest == b || (rest.drop b.length).trimAsciiStart.startsWith ","))
-    return ("Comparisons do not chain.", ← comparisonLine left op b)
+    guard (followsComparison left)
+    return ("Comparisons do not chain. Group each comparison with parentheses or boolAnd.", none)
   if op == "[" && rest == b ++ "]" && left.trimAsciiStart.startsWith "let " then
     let name := (((left.dropEnd a.length).trimAsciiEnd.dropEnd 2).trimAsciiEnd.takeEndWhile operatorWord).toString
     return ("Read a map into a local name first.", some s!"read {a}[{b}] as {name}")
@@ -256,6 +271,8 @@ private def operatorHelp (message line : String) (column : Nat) : Option (Nat ×
   let pos := operatorColumn line column
   let right := (line.drop pos).toString
   let left := (line.take pos).trimAsciiEnd.toString
+  if message.startsWith "unexpected token '='" then
+    if let some advice := joinedAdvice left right then return (left.length - 1, advice)
   let ops := ["===", "==", "!=", "//", ";", "[", "?"] ++ (operatorTable "" "").map Prod.fst
   let some op := ops.find? (fun op => right.startsWith op) | none
   guard (!right.startsWith "/-")

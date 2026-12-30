@@ -14,8 +14,6 @@ class SolidityMessages(unittest.TestCase):
         allowed = {
             'a @= b': 'a == b',
             'a @=== b': 'a == b',
-            'a == b @== c': 'boolAnd(a == b, b == c)',
-            'a < b @== c': 'boolAnd(a < b, b == c)',
             'a @+ b': 'add(a, b)',
             'a @* b': 'mul(a, b)',
             'a @&& b': 'andThen(a, b)',
@@ -31,18 +29,21 @@ class SolidityMessages(unittest.TestCase):
             'a@;': 'let r := a',
             '@// comment': '-- comment',
             'amount @+ 1': 'add(amount, 1)',
-            'a < b @!= c': 'boolAnd(a < b, b != c)',
+            'a@!=b': 'a != b',
+            'a@!= b': 'a != b',
         }
         division = ("Noctium has no division or remainder operator. Supply q and r as inputs, "
                     "check r < b and add(mul(q, b), r) == a, and require r == 0 for exact division.")
+        chain = "Comparisons do not chain. Group each comparison with parentheses or boolAnd."
+        joined = "Put a space before '!='. A name can end in '!'."
         caller = ("In an entry, use readCaller as (present, isContract, caller, user). "
                   "Check present first, then use caller if isContract or user otherwise.")
         for marked, message in [
             ('a @= b', 'Use == to compare two values.'),
             ('a @=== b', 'Use == to compare two values.'),
             ('a == @-1', 'Numbers of this type are never negative.'),
-            ('a == b @== c', 'Comparisons do not chain.'),
-            ('a < b @== c', 'Comparisons do not chain.'),
+            ('a == b @== c', chain),
+            ('a < b @== c', chain),
             ('a @+ b', "Use add instead of '+'."),
             ('a @* b', "Use mul instead of '*'."),
             ('a @/ b', division),
@@ -69,7 +70,18 @@ class SolidityMessages(unittest.TestCase):
             ('flag @!= a', '!= needs matching types, not Bool and UInt 8. Cast one operand to the other type.'),
             ('h @!= a', '!= compares Bytes32 with UInt 8. Byte strings have no scalar cast.'),
             ('amount @+ 1', "Use add instead of '+'."),
-            ('a < b @!= c', 'Comparisons do not chain.'),
+            ('a < b @!= c', chain),
+            ('a - b == c @== a', chain),
+            ('a == b @== true', chain),
+            ('a == b @!= false', chain),
+            ('(a - b) == (b - c) @== a', chain),
+            ('a == b @== c - a', chain),
+            ('boolNot(a == b @== c)', chain),
+            ('(a == b) == (b == c) @== true', chain),
+            ('a@!=b', joined),
+            ('a@!= b', joined),
+            ('a - b@!=c', joined),
+            ('a@!=b - c', joined),
             ('a - b @+ c', "Use add instead of '+'."),
             ('a @+ b - c', "Use add instead of '+'."),
         ]:

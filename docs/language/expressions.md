@@ -21,7 +21,7 @@ Use a bare name for a bound value. A numeral gets its type from the destination 
 
 ## Calculations
 
-`a - b - c` means `(a - b) - c`. Write `a - (b - c)` to subtract the difference. In `a - b == c`, subtraction runs first. Comparisons do not chain. The lexer reads `a--b` as `a` followed by a comment, and Noctium rejects the missing space. Write `a --b` for a comment or `a - b` for subtraction. Use `boolAnd(a == b, b == c)` to test all three for equality. Negative literals are unavailable.
+`a - b - c` means `(a - b) - c`. Write `a - (b - c)` to subtract the difference. In `a - b == c`, subtraction runs first. Comparisons do not chain. Put a space before `!=`, because a name can end in `!`. The lexer reads `a--b` as `a` followed by a comment, and Noctium rejects the missing space. Write `a --b` for a comment or `a - b` for subtraction. Use `boolAnd(a == b, b == c)` to test all three for equality. Negative literals are unavailable.
 
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
