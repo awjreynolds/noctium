@@ -1,7 +1,7 @@
 {
-  "commit": "cc1d09160b7abdfbdb1eddb8c76bccaa1cb6c914",
-  "exportSha256": "c7ee10b01cae4a90ae2a9b8b83b3de6d10f61248850917195775eff294c2bf8d",
-  "declarations": 14271,
+  "commit": "c285a4238b1f1330dd13e12c1a077f08e1232f6e",
+  "exportSha256": "83050770751ed2c05a610d7815a8c07048e0dc9472f334e30e78fb7150c75916",
+  "declarations": 14295,
   "axioms": "Classical.choice Quot.sound propext",
   "theorems": [
     "TwoPersonBlind.rules",
