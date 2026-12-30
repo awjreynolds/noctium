@@ -162,8 +162,9 @@ theorem a_refused_sender : EarlierSource EitherKeyNoCaller ∧ ¬ SourceAccepts 
     by earlier_first_state, List.forall_mem_singleton.mpr no_caller_calls⟩, fun accepts => ?_⟩
   obtain ⟨_, ran⟩ := (accepts id someone (Switch.first codeA codeB) running (arguments codeA)
     ⟨rfl, rfl, rfl⟩).mpr ⟨codeA, rfl, rfl, .inl rfl⟩
-  have refused : (noCaller.run (within id someone) (arguments codeA) running).toOption.isNone =
-    true := by decide +kernel
+  have refused : (match noCaller.run (within id someone) (arguments codeA) running with
+      | .error message => message == "state transition guard failed"
+      | .ok _ => false) = true := by decide +kernel
   rw [ran] at refused
   cases refused
 
