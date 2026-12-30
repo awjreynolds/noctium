@@ -402,6 +402,8 @@ impl Host<'_> {
             })
             .transpose()?;
         let mut submitted = None;
+        let mut broadcasts = 0;
+        let mut signed = false;
         let mut recovery = None;
         let mut reopened_store = None;
         let mut reloads = 0;
@@ -432,16 +434,19 @@ impl Host<'_> {
                         self.fund(payload()?, snapshot.as_ref().context("funding snapshot")?)
                             .await?,
                     ),
-                    "approval.sign.v1" => Reply::Signed(
-                        self.seal(
-                            payload()?,
-                            snapshot.as_ref().context("signing snapshot")?,
-                            true,
-                        )
-                        .await?
-                        .context("native signing failed")?,
-                    ),
+                    "approval.sign.v1" => {
+                        let sealed = self
+                            .seal(
+                                payload()?,
+                                snapshot.as_ref().context("signing snapshot")?,
+                                true,
+                            )
+                            .await?;
+                        signed = sealed.is_some();
+                        Reply::Signed(sealed.context("native signing failed")?)
+                    }
                     "chain.submit.v1" => {
+                        broadcasts += 1;
                         ensure!(submitted.is_none(), "unexpected rebroadcast");
                         let tx = request.transaction().context("submit binding")?;
                         let outcome = self
@@ -562,8 +567,11 @@ impl Host<'_> {
                             "recoveredSha256": digest,
                             "journalReloaded": reloads == 1,
                             "journalReloadCount": reloads,
-                            "privateCommitsBeforeFinality": self.private_commits.get() - initial_commits,
-                            "broadcasts": 1
+                            "approval": {
+                                "brokerDecision": if signed {"approve"} else {"deny"},
+                                "privateCommitsBeforeFinality": self.private_commits.get() - initial_commits
+                            },
+                            "broadcasts": broadcasts
                         }));
                     }
                     let bytes = client.receipt_state()?;
@@ -695,25 +703,19 @@ fn audit_proved_call(
     Ok(())
 }
 
-fn run_source(execution: &mut WitnessExecution, attempt: &str) -> Result<Vec<String>> {
+fn run_source(execution: &mut WitnessExecution, attempt: &str) -> Result<(Vec<String>, Json)> {
     let expected = ["cache", "cache", "lookup", "cache", "lookup"];
     let mut calls = Vec::new();
     for _ in 0..64 {
         let status = execution.advance()?;
         match status["status"].as_str().unwrap_or_default() {
             "completed" => {
-                ensure!(
-                    calls
-                        .iter()
-                        .map(String::as_str)
-                        .eq(expected.iter().copied()),
-                    "wrong provider sequence: {calls:?}"
-                );
+                ensure!(calls == expected, "wrong provider sequence: {calls:?}");
                 ensure!(
                     status["result"] == "14",
                     "typed witness returned the wrong value"
                 );
-                return Ok(calls);
+                return Ok((calls, status["result"].clone()));
             }
             "need_host" => {
                 let request = &status["request"];
@@ -1083,7 +1085,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         &parameters,
         &node.sync()?.state.parameters,
     )?;
-    let callbacks = run_source(&mut execution, &attempt)?;
+    let (callbacks, result) = run_source(&mut execution, &attempt)?;
     let mut proof = execution.prepare_contract_proof(&mut OsRng)?;
     let mut proved = proof
         .prove(
@@ -1111,7 +1113,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "a declined approval changed the contract"
     );
     let deployment_commits = host.private_commits.get();
-    let (final_state, receipt, recovery) = host
+    let (_, receipt, recovery) = host
         .finalize_with_restart(
             client,
             &expected_state("14")?,
@@ -1146,12 +1148,8 @@ async fn run(scenario: Scenario) -> Result<Json> {
         receipt["contractStateBytes"] == finalized.bytes.len(),
         "receipt state length differs from finalized bytes"
     );
-    ensure!(
-        host.private_value()?
-            .as_ref()
-            .is_some_and(|value| value["value"] == "14"),
-        "private commit missing"
-    );
+    let value = host.private_value()?.context("private commit missing")?;
+    ensure!(value["value"] == result, "wrong private value");
     let reopened = open_journal()?;
     let private_revision = reopened
         .revision(&namespace)
@@ -1160,20 +1158,18 @@ async fn run(scenario: Scenario) -> Result<Json> {
         private_revision == "r2",
         "expected one call private commit after deployment"
     );
-    ensure!(
-        reopened
-            .private_value(&namespace, KEY)
-            .map_err(|_| anyhow!("reopened private value unavailable"))?
-            .as_ref()
-            .is_some_and(|value| value["value"] == "14"),
-        "private value missing after journal reopen"
-    );
-    let _ = final_state;
+    let stored = reopened
+        .private_value(&namespace, KEY)
+        .map_err(|_| anyhow!("reopen failed"))?
+        .context("missing value")?;
+    ensure!(stored == value, "reopened private value changed");
     let mut recovery = recovery.context("missing restart evidence")?;
-    let before_finality = recovery
+    let mut decisions = recovery
         .as_object_mut()
-        .and_then(|row| row.remove("privateCommitsBeforeFinality"))
-        .context("missing commit count")?;
+        .and_then(|row| row.remove("approval"))
+        .context("missing decisions")?;
+    decisions["declinedDecision"] = json!(if approval_denied { "deny" } else { "approve" });
+    decisions["declinedBroadcasts"] = json!(declined_broadcasts);
 
     Ok(json!({
         "entrypoint": "TypedWitness.ScalarWitness.claim",
@@ -1190,20 +1186,17 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "impactSha256": plan_sha256,
         "parametersSha256": parameters.sha256(),
         "providerCalls": callbacks,
-        "sourceResult": "14",
-        "privateValue": "14",
+        "sourceResult": result,
+        "privateValue": stored["value"],
         "approvalDenied": approval_denied,
         "approvalRequest": approval,
-        "approval": {
-            "brokerDecision": "approve", "declinedDecision": "deny",
-            "declinedBroadcasts": declined_broadcasts, "privateCommitsBeforeFinality": before_finality
-        },
+        "approval": decisions,
         "privateCommits": private_commits,
         "privateRevision": private_revision,
         "deployment": deployment_receipt,
         "receipt": receipt,
         "exactState": {"bytes": finalized.bytes.len(), "sha256": state_sha256},
-        "privateCommitAfterFinality": true
+        "privateCommitAfterFinality": decisions["privateCommitsBeforeFinality"] == 0 && private_commits == 1
     }))
 }
 

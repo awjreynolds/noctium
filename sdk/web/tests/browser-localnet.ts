@@ -44,7 +44,7 @@ type ProofStats = {
     entrypoint: string, profile: string, manifestSha256: string, parametersSha256: string,
 }
 type Checkpoint = {
-    submittedWorkerId: string,
+    submittedWorkerId: string, brokerDecision: string, declinedDecision: string,
     attemptId: string, recoveryContext: Uint8Array, transactionDigest: string, expectedState: string,
     transactionId: string, deployment: Receipt, proof: ProofStats, declinedBroadcasts: number, broadcasts: number,
 }
@@ -316,6 +316,7 @@ export class Journal {
 type DriveOptions = {
     approve: boolean, intentSha256?: string,
     requests?: string[],
+    signing?: string[],
     transaction?: (operation: string, transaction: Transaction) => Promise<void>,
     lostBroadcast?: () => Promise<never>,
     alter?: (reply: ProviderReply) => ProviderReply,
@@ -384,6 +385,11 @@ async function drive(client: BrowserClient, journal: Journal, options: DriveOpti
                 }
                 reply = options.alter ? options.alter(answer) : answer
             }
+            if (request.operation === "approval.sign.v1" && options.signing) {
+                const kind = (reply as ProviderReply).kind
+                check(kind === "signed" || kind === "failure", "Unexpected signing outcome")
+                options.signing.push(kind === "signed" ? "approve" : "deny")
+            }
             const replyBytes = encode(reply)
             try { client.complete(request.requestId, replyBytes, wallet ? options.intentSha256 : undefined) } finally { replyBytes.fill(0) }
         } finally {
@@ -421,7 +427,7 @@ async function finalized(client: BrowserClient, journal: Journal, options: Drive
 }
 
 export async function refuseAlteredState(client: BrowserClient, journal: Journal, options: DriveOptions,
-    attemptId: string) {
+    attemptId: string, refusal?: (error: string) => void) {
     const key = "attempt/" + attemptId
     const before = await journal.read<Attempt>(key)
     let altered = 0
@@ -447,6 +453,7 @@ export async function refuseAlteredState(client: BrowserClient, journal: Journal
         check(before && after?.revision === before.revision && after.digest === before.digest
             && !await journal.read("state/noctium") && !await journal.read("cas/" + attemptId),
         "Altered finalized state changed durable or private state")
+        refusal?.(status.error)
         return true
     }
     throw new Error("Timed out waiting for a finalized observation")
@@ -488,14 +495,18 @@ export async function submitLocalnet(proved: BrowserProvedCall, runId: string, a
         const call = proved.startCallClient(nativeDescriptor)
         try {
             const requests: string[] = []
-            const denied = await drive(call, journal, { approve: false, intentSha256, requests }, "prepare")
+            const signing: string[] = []
+            const denied = await drive(call, journal, { approve: false, intentSha256, requests, signing }, "prepare")
             check(denied.status === "step_error" && requests.at(-1) === "approval.sign.v1"
                 && !requests.includes("chain.submit.v1") && !requests.includes("private_state.compare_exchange.v1")
                 && !await journal.read("attempt/" + attemptId) && !await journal.read("state/noctium"),
             "Declined approval submitted or changed private state")
 
-            const prepared = await drive(call, journal, { approve: true, intentSha256 }, "prepare")
+            const prepared = await drive(call, journal, { approve: true, intentSha256, signing }, "prepare")
             phase(prepared, "Prepared")
+            const [declinedDecision, brokerDecision] = signing
+            check(signing.length === 2 && declinedDecision === "deny" && brokerDecision === "approve",
+                "Missing refusal or signed retry")
             const transactionId = prepared.transactionId
             check(transactionId, "Missing prepared transaction ID")
             const broadcasts: Transaction[] = []
@@ -508,6 +519,7 @@ export async function submitLocalnet(proved: BrowserProvedCall, runId: string, a
                         check(operation === "chain.submit.v1" && broadcasts.length === 0, "Unexpected transaction request")
                         broadcasts.push(binding)
                         await journal.checkpoint({ submittedWorkerId: workerInstance, attemptId, recoveryContext, transactionId,
+                            brokerDecision, declinedDecision,
                             broadcasts: broadcasts.length, declinedBroadcasts: requests.filter(op => op === "chain.submit.v1").length,
                             transactionDigest: await sha256(encoder.encode(binding.transaction)),
                             expectedState: binding.expectedState, deployment, proof: measured })
@@ -566,13 +578,16 @@ export async function recoverTransaction(runId: string) {
             phase(restored, "Submitted")
             check(restored.transactionId === checkpoint.transactionId && requests[0] === "journal.load.v1",
                 "Worker did not recover the submitted attempt")
-            const alteredStateRefused = await refuseAlteredState(call, journal, observe, checkpoint.attemptId)
+            let reason: string | undefined
+            const alteredStateRefused = await refuseAlteredState(call, journal, observe, checkpoint.attemptId,
+                error => { if (error === "noctium_client_Receipt") reason = "finalized-state-mismatch" })
             const privateCommitsBeforeFinality = journal.casCounts.created
             const receipt = await finalized(call, journal, observe)
+            const exactState = hex(call.receiptState()) === checkpoint.expectedState
             check(receipt.transactionId === checkpoint.transactionId && receipt.event === "Call"
                 && receipt.contractAddress === checkpoint.deployment.contractAddress
                 && BigInt(receipt.height) > BigInt(checkpoint.deployment.height)
-                && hex(call.receiptState()) === checkpoint.expectedState,
+                && exactState,
             "Finalized state or receipt identity differs from the proved call")
             check(!await journal.read("state/noctium"), "Private state committed before acceptance handling")
             for (let i = 0; i < 2; i++) {
@@ -590,13 +605,13 @@ export async function recoverTransaction(runId: string) {
             const { policy } = parse<{ policy: { maxDust: string } }>(nativeDescriptor)
             return { passed: true, callbacks: 5, ...checkpoint.proof,
                 submittedWorkerId: checkpoint.submittedWorkerId, recoveredWorkerId: workerInstance,
-                localnet: { deployment: checkpoint.deployment, receipt, approvalDenied: true,
-                    approval: { brokerDecision: "approve", declinedDecision: "deny",
+                localnet: { deployment: checkpoint.deployment, receipt, approvalDenied: checkpoint.declinedDecision === "deny",
+                    approval: { brokerDecision: checkpoint.brokerDecision, declinedDecision: checkpoint.declinedDecision,
                         declinedBroadcasts: checkpoint.declinedBroadcasts, privateCommitsBeforeFinality },
-                    alteredStateRefusal: { reason: "finalized-state-mismatch", privateCommits: privateCommitsBeforeFinality },
+                    alteredStateRefusal: { reason, privateCommits: privateCommitsBeforeFinality },
                     submittedSha256: checkpoint.transactionId, recoveredSha256: restored.transactionId,
-                    alteredStateRefused, maxDust: policy.maxDust, recoveredWithoutReproof: true,
-                    broadcasts: checkpoint.broadcasts, privateCommits, exactState: true } }
+                    alteredStateRefused, maxDust: policy.maxDust, recoveredWithoutReproof: requests[0] === "journal.load.v1" && restored.transactionId === receipt.transactionId,
+                    broadcasts: checkpoint.broadcasts, privateCommits, exactState } }
         } finally {
             call.free()
         }

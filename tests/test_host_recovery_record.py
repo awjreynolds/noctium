@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import platform
+import re
 from pathlib import Path
 import runpy
 import subprocess
@@ -127,7 +128,9 @@ class HostRecovery(unittest.TestCase):
             "deployment": receipt("rust", "Deploy"), "receipt": receipt("rust", "Call")}
         self.browser = page_report(shared)
         self.browser["submittedWorkerId"] = sha256(b"submitting worker")
-        self.browser["localnet"]["approval"]["declinedBroadcasts"] = 0
+        self.browser["localnet"]["approvalDenied"] = True
+        self.browser["localnet"]["approval"].update(brokerDecision="approve", declinedDecision="deny",
+                                                   declinedBroadcasts=0)
         self.browser["localnet"]["broadcasts"] = 1
         self.race = {"workerIds": ["a", "b"], "broadcasts": 1, "privateCommits": 1,
                      "sealedBeforeSha256": "7" * 64, "sealedAfterSha256": "7" * 64,
@@ -184,6 +187,21 @@ class HostRecovery(unittest.TestCase):
         with self.assertRaisesRegex((ReplayError, recovery["RecoveryError"]), message):
             self.record(**options)
         self.assertFalse(self.output.exists())
+
+    def test_writers_do_not_supply_constant_recovery_outcomes(self):
+        for name in ("runtime/tests/typed_witness_localnet.rs", "sdk/web/tests/browser-localnet.ts"):
+            with self.subTest(writer=name):
+                source = (ROOT / name).read_text()
+                literal = r'\b(?:brokerDecision|declinedDecision|approvalDenied|broadcasts|' \
+                          r'privateCommitsBeforeFinality|declinedBroadcasts|privateCommitAfterFinality)' \
+                          r'(?:"?\s*:|"\]\s*=)\s*(?:json!\()?\s*(?:"approve"|"deny"|true|false|[01]\b)'
+                self.assertIsNone(re.search(literal, source))
+
+    def test_missing_signing_events_do_not_turn_into_approval(self):
+        report = page_report({})["localnet"]
+        self.assertFalse(report["approvalDenied"])
+        self.assertNotIn("brokerDecision", report["approval"])
+        self.assertNotIn("declinedDecision", report["approval"])
 
     def test_fresh_recovery_counts_provider_requests(self):
         with tempfile.TemporaryDirectory() as folder:
