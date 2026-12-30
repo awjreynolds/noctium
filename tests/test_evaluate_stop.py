@@ -3,6 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
+EVERY_PULL_REQUEST = True
 MODULE = Path(__file__).resolve().parents[1] / "scripts/proofs/evaluate_stop.py"
 SPEC = importlib.util.spec_from_file_location("evaluate_stop", MODULE)
 stop = importlib.util.module_from_spec(SPEC)
