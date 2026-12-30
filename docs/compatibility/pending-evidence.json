@@ -6430,8 +6430,8 @@
     {
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
-      "reason": "The replay passed on the joined tree on 29 December. Read the changed script.",
-      "digest": "95c43fb31e35eccd7f04b41d0d366e265b01cb819e24c8227a22cbb4c4d41c0e"
+      "reason": "The script has a new part, 46 cases about field forms and alignments. That part passed on 30 December. Run the whole replay again.",
+      "digest": "5476296d95401f50c93adfd4d260373db73c14bdfc5090139a0ebcfc383c409c"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",
