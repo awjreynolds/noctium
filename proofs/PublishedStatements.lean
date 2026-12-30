@@ -3,6 +3,7 @@ import Noctium.Compile
 import Noctium.Passes
 import Noctium.Verification.ShippedCertificate
 import proofs.EffectCallExact
+import proofs.EffectCallTime
 import proofs.HelperCalls
 import proofs.ConfidentialTokenNativeExact
 

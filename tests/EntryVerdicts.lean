@@ -1,4 +1,5 @@
 import proofs.EffectCallPlan
+import proofs.EffectCallTime
 
 namespace Noctium.EntryVerdicts
 
@@ -112,8 +113,8 @@ def refusedEffect : Effect → Option String
   | .memberRecordSet .. | .writeRecordMap .. | .writeRecordMapComposite ..
   | .writeCompositePath .. | .setInsertRecord .. | .removeRecordMap .. | .removeRecordSet ..
   | .require _ | .requireAbsent .. | .readCompositePath .. | .readRecordMapComposite ..
-  | .listHead .. => none
-  | .blockTimeCompare .. | .readContractAddress _ => some "of the query context: "
+  | .listHead .. | .blockTimeCompare .. => none
+  | .readContractAddress _ => some "of the query context: "
   | .emitEvent kind _ =>
     if kind.payloadSize = 0 ∨ kind.payloadSize = 32 then none
     else some s!"with {kind.payloadSize} payload bytes: "
@@ -177,6 +178,7 @@ def reasons (decls : List StateDecl) (call : Entrypoint) (bytes : ArtifactBytes.
     ((refusedEffect effect).map fun detail => s!"effect {detail}{name}").toList ++
       types "read" (boundTypes effect) ++
       expressions ((condition.map (⟨.bool, ·⟩)).toList ++ operands)
+  let unused := if usesComparisons call then [] else ["unused block time comparison"]
   let sizes := if (checkSizes call).isOk then [] else ["cell or event over a ledger limit"]
   let fields := if decls.length ≤ Backend.Impact.rootSegmentLength then []
     else [s!"state has over {Backend.Impact.rootSegmentLength} fields"]
@@ -185,7 +187,7 @@ def reasons (decls : List StateDecl) (call : Entrypoint) (bytes : ArtifactBytes.
     expressions (call.circuit.constraints.map (⟨_, ·⟩) ++
       call.circuit.outputs.map fun out => ⟨_, out.value⟩) ++
     effects ++ types "return" (call.returns.map (·.ty)) ++
-    expressions (call.returns.map fun out => ⟨_, out.value⟩) ++ sizes).eraseDups
+    expressions (call.returns.map fun out => ⟨_, out.value⟩) ++ sizes ++ unused).eraseDups
 
 def stopsAt (decls : List StateDecl) (call : Entrypoint) (bytes : ArtifactBytes.Bytes) :
     Option String := Id.run do
@@ -205,13 +207,14 @@ def stopsAt (decls : List StateDecl) (call : Entrypoint) (bytes : ArtifactBytes.
   unless validates call do return some "source validation"
   unless applicable decls call.circuit.inputs do return some "state or input encoding"
   unless (checkSizes call).isOk do return some "ledger limits"
-  unless grounded call do return some "query context"
-  unless check decls call bytes do return some "names"
+  unless usesComparisons call do return some "unused block time comparison"
+  unless timed call do return some "query context"
+  unless checkAt decls call bytes do return some "names"
   return none
 
 def judge (contract : String) (bytes : ArtifactBytes.Bytes) (decls : List StateDecl)
     (call : Entrypoint) : IO Json := do
-  let accepted := check decls call bytes
+  let accepted := checkAt decls call bytes
   let refused ← IO.ofExcept (reasons decls call bytes)
   let at_ := stopsAt decls call bytes
   unless accepted == at_.isNone do
@@ -252,11 +255,11 @@ private def probe (name : String) (contract : Contract) (call : Entrypoint)
     if literal && bit == "0x01" then
       let unused := row.setObjVal! "b" (.str "0x7f")
       let equivalent := Json.obj (file.insert "instructions" (.arr (rows.set! i unused)))
-      unless check contract.state call equivalent.compress.toUTF8.data.toList do
+      unless checkAt contract.state call equivalent.compress.toUTF8.data.toList do
         throw (IO.userError s!"{name}.{call.name} row {i}: bit 1 always selects a, so changing b must pass")
     for copy in changes row do
       let changed := Json.obj (file.insert "instructions" (.arr (rows.set! i copy)))
-      if check contract.state call changed.compress.toUTF8.data.toList then
+      if checkAt contract.state call changed.compress.toUTF8.data.toList then
         throw (IO.userError s!"{name}.{call.name} accepted changed row {i}: {copy.compress}")
       count := count + 1
   if count > 0 then
@@ -285,7 +288,7 @@ unsafe def elabEntryVerdicts : CommandElab := fun stx => liftTermElabM do
         throwError "{name}.{call.name}: the compiler wrote {listedName} in its place"
       let file ← IO.ofExcept (item.getObjValAs? String "nativeCircuitFile")
       let bytes := (← IO.FS.readBinFile s!"{directory}/{file}").data.toList
-      if check contract.state call bytes then
+      if checkAt contract.state call bytes then
         let plan ← IO.ofExcept (item.getObjValAs? String "nativePlanFile")
         let impact := (← IO.FS.readBinFile s!"{directory}/{plan}").data.toList
         probe name contract call bytes impact

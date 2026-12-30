@@ -48,9 +48,13 @@ In words: when the check passes, the circuit accepts exactly the calls that the 
 - `hash` serves transient hash rows of other lengths. The whole-call check refuses those rows, so this parameter has no effect on checked calls.
 - `encoded` says that the state before the call has a ledger encoding.
 
-The theorem is [`iff_source`](../proofs/EffectCallExact.lean). Its proof uses three axioms, all from Lean itself: `propext`, `Classical.choice` and `Quot.sound`.
+[`iff_source`](../proofs/EffectCallExact.lean) covers calls without query context reads.
 
-The theorem leaves out the contract text, the plan file, gas, the stack limit, key generation and the constructor. No theorem says that the check accepts everything that the compiler writes.
+For an entry with a deadline, [`checkAt`](../proofs/EffectCallTime.lean) requires a later use of each time comparison. [`iff_source_at`](../proofs/EffectCallTime.lean) gives the same equivalence for every 64-bit Unix second. The proof puts the same second in the typed call and slot 2 of the ledger query context. We [assume Midnight uses this layout](trust.md#our-models-of-midnight). The caller chooses arguments and proposes a transcript. Ledger replay checks the proposed answer at the block second.
+
+Each proof uses three axioms from Lean: `propext`, `Classical.choice` and `Quot.sound`.
+
+Both theorems leave out the contract text, the plan file, gas, the stack limit, key generation and the constructor. No theorem says that the check accepts everything that the compiler writes.
 
 ## Run the check
 
@@ -58,7 +62,7 @@ The theorem leaves out the contract text, the plan file, gas, the stack limit, k
 bash scripts/proofs/replay-effect-calls.sh
 ```
 
-The script compiles its test contracts and runs the check on 31 entrypoints. The check refuses two more, because they read the block time or the contract address. Those two pass a weaker form of the check, with its own theorem [`iff_source_in`](../proofs/EffectCallExact.lean).
+The script runs `check` on 31 entrypoints and uses [`checkIn`](../proofs/EffectCallExact.lean) for two more, one reading block time and one reading the contract address. Its theorem [`iff_source_in`](../proofs/EffectCallExact.lean) requires a matching query context. The [example table](compatibility/whole-call-entries.md) runs `checkAt`, which covers deadlines and still refuses address reads.
 
 The script also makes changed copies of each circuit: a row removed, a value replaced, two rows exchanged. The check must refuse every copy. The script also refuses the theorems that it lists if they use an axiom outside the three above. The CI job for it is started by hand.
 
