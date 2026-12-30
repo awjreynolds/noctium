@@ -58,6 +58,11 @@ SUITES = {
     "stop-proof": [
         "bash scripts/proofs/replay-either-key.sh --kernel",
         "bash scripts/proofs/check-either-key-plan.sh --kernel",
+        "bash scripts/proofs/replay-either-key-hostile.sh",
+    ],
+    "call-replays": [
+        "bash scripts/proofs/replay-cell-calls.sh --kernel",
+        "bash scripts/proofs/replay-effect-calls.sh --kernel",
     ],
     "published-theorems": [
         "lake build noctium",
@@ -100,6 +105,8 @@ COUNTS = (
 
 
 def parts_of(suite):
+    if suite == "call-replays":
+        return len(SUITES[suite])
     return MACHINES if suite in DIVIDED else 1
 
 
@@ -118,6 +125,8 @@ def commands_of(suite, part):
     if suite == "lean-files":
         checked = f"{LEAN_FILES} --jobs 1 --part {part}/{MACHINES}"
         return [*SUITES[suite], f"{checked} --record {RESULT_LINK}/lean-files.json"]
+    if suite == "call-replays":
+        return [SUITES[suite][part - 1]]
     if suite != "random-contracts":
         return SUITES[suite]
     first, count = seeds_of(part)

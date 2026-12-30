@@ -22,8 +22,9 @@ echo "$profile_sha  $profile" | shasum -a 256 --check --quiet
 
 inventory=()
 while IFS= read -r module; do inventory+=("$module"); done \
-  < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Testing \
+  < <(sed -n 's/^import //p' tests/CompositionInventory.lean
+    sed -n 's/^import \(Noctium.*\)/\1/p' examples/Owned/Proof.lean)
+lake build noctium \
   Noctium.Verification.HelperShipped Noctium.Verification.EntryTactic "${inventory[@]}" >&2
 emit() {
   local source_file=$1 output=$2
