@@ -1,5 +1,5 @@
 {
-  "sources": "bd4c790af0f01d346afb4cb96810eaae62283903f6f790f2185745f0ddcd15fe",
+  "sources": "7a2becd4037fdbe908e82b719054968b0cb9f8469b7b2bdd466a6d3515e89b72",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
@@ -185,7 +185,7 @@
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
     "docs/guide/proof.md": "a0d48c7246ba2ba241df89dff4495027d91a5b56a1a893539ce136cc2756a291",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "0bad5a9334b337e742b9ae7db412b1cba4cf3d80f5c66b115311fc0239ea3dbe",
+    "docs/guide/testing.md": "dccc0fc1a187c57f459c29783bd59275a64aa372fe780253374d0b0e7a04a1d8",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
