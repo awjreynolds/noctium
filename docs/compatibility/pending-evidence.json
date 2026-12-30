@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "c868c881206cd5bc1249a9e86f94b7c066b2b2923b642fa70784ede2f37d9d0d",
+    "docs/ROADMAP.md": "160c68cf0f7e96dc339a2efaa5ad94da52e72b3e3be7dc20251db5b362ca43bd",
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
     "docs/agents/human-decisions.md": "627931d04be8a0fdfc6c8faedefd3d2dcb138712b28e956a0bcf41a7e0f40463",
@@ -182,7 +182,7 @@
     "docs/guide/localnet.md": "a80760748289b8de8957ba97896bfed1de359384de875c032a2862a3171f3e58",
     "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "4c2898dd92569c7cbc81cd30491c0661411a953abf094c84a5e876d9b24e69cf",
+    "docs/guide/proof.md": "8e13fa178cd8bd469f5228d606d1319e523e37f479370994b8aeb77da7392f3f",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
     "docs/guide/testing.md": "4b4f6917837776d097394a5c1f0ffdeb31c803bf28c224b9d92c6968cda95576",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
@@ -1380,8 +1380,8 @@
     },
     {
       "record": "docs/development/private-claim-ledger-review-2026-12-18.json",
-      "step": "R6-a5",
-      "reason": "No completed run of R6-a5 on the current compiler and runtime. Retained for comparison only.",
+      "step": "R9d-deployment",
+      "reason": "No completed run of R9d-deployment on the current compiler and runtime. Retained for comparison only.",
       "digest": "02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885"
     },
     {
@@ -4069,7 +4069,7 @@
       "record": "scripts/record-pins/private-claim.json",
       "step": "R9d-deployment",
       "reason": "No completed run of R9d-deployment on the current compiler and runtime. Retained for comparison only.",
-      "digest": "05809a72c5c17fda69e9986ad7ae901155f9f0b240f58e8603999b01da32899a"
+      "digest": "f31a33d9a9efe084a82be586c8930628081aac3f37f30ee17d8602337a004ae4"
     },
     {
       "record": "scripts/record-pins/sdk-deployment.json",
@@ -4273,7 +4273,7 @@
       "record": "tests/check-private-claim-current.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "b3afaac0010f555afbaa48f8ac36b63889a16496a22632095570e1c5f0c22679"
+      "digest": "2b3bf75ffbe2c0eaa877813cf2d67fe004e9dd302606612518683e8e102a1b9e"
     },
     {
       "record": "tests/check-private-claim-hosts.py",
@@ -6352,6 +6352,18 @@
       "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
     },
     {
+      "record": "pin:scripts/record-pins/private-claim.json#docs/development/private-claim-ledger-review-2026-12-18.json@02aa8d53c7da",
+      "step": "R9d-deployment",
+      "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
+      "digest": "02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885"
+    },
+    {
+      "record": "pin:tests/check-private-claim-current.py#docs/development/private-claim-ledger-review-2026-12-18.json@000000000000",
+      "step": "R9d-deployment",
+      "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
@@ -6361,7 +6373,7 @@
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
       "reason": "Batch 25 adds the two grouped call compositions with record arguments, and #2720 adds the plan of EitherKey.stop. Run the native comparison with them.",
-      "digest": "3445bd9c745cd60ce3d49451b0768786eb69917870e27b827fa819950d4f23f7"
+      "digest": "febb9e53b24ebbc54e3fac0fcb77fdf9827872da55221fc9ab7dc817b1ff4bc1"
     },
     {
       "record": "docs/designs/code-map.md",

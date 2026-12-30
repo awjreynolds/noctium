@@ -33,8 +33,9 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def pins_of_run(run):
+def pins_of_run(run, ledger):
     pins = {name: digest((run / path).read_bytes()) for name, path in FILES.items()}
+    pins["ledgerReview"] = digest(ledger)
     deployment = json.loads((run / FILES["deployment"]).read_bytes())["deployment"]
     pins["initialState"] = digest(bytes(deployment["receipt"]["contractState"]))
     source = json.loads((run / FILES["sourceProvenance"]).read_bytes())
@@ -47,7 +48,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     try:
-        pins = pins_of_run(parser.parse_args().run)
+        pins = pins_of_run(parser.parse_args().run, (ROOT / "docs/development/private-claim-ledger-review-2026-12-18.json").read_bytes())
         PINS["save"]("private-claim", pins, names=PINS["CLAIM"])
         (ROOT / PINS["PINS"] / "private-claim-manifest.sha256").write_text(pins["nativeManifest"])
     except (OSError, ValueError, KeyError, TypeError) as error:

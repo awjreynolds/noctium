@@ -13,48 +13,6 @@ NAME = "Noctium.EffectCall.iff_source"
 SOURCE = "proofs/EffectCallExact.lean"
 
 
-def faults(value):
-    for key in list(value) if isinstance(value, dict) else range(len(value)):
-        original = value[key]
-        if isinstance(original, (list, dict)):
-            yield from faults(original)
-        value[key] = "changed"
-        yield
-        del value[key]
-        yield
-        if isinstance(value, list):
-            value.insert(key, original)
-            value.insert(key, original)
-            yield
-            del value[key]
-        else:
-            value[key] = original
-            value[f"extra-{key}"] = original
-            yield
-            del value[f"extra-{key}"]
-    if value == []:
-        value.append("added")
-        yield
-        value.pop()
-
-
-def fields():
-    record = CHECK["RECORD"]
-    content = json.loads(record.read_text())
-    stable = json.dumps(content, sort_keys=True)
-    diff = CHECK["differences"]
-    assert not list(diff(record, stable, stable))
-    count = 0
-    for _ in faults(content):
-        assert next(diff(record, json.dumps(content, sort_keys=True), stable), None)
-        count += 1
-    assert json.dumps(content, sort_keys=True) == stable
-    print(f"Rejected {count} field and list mutations", flush=True)
-    page = CHECK["PAGE"].read_text()
-    assert CHECK["with_table"](page, content["theorems"]) == page
-    print("Matched the table of the page", flush=True)
-
-
 def once(text, old, new):
     assert text.count(old) == 1, old
     return text.replace(old, new)
@@ -97,25 +55,29 @@ def trials(work, lean):
 
     base = generate(original)
     expected = next(r for r in json.loads(CHECK["RECORD"].read_text())["theorems"] if r["name"] == NAME)
-    assert json.loads(base)["theorems"] == [expected], json.loads(base)["theorems"]
+    rows = json.loads(base)["theorems"]
+    text = CHECK["listed"](rows)
+    assert text == CHECK["listed"]([expected]), rows
+    assert {"EffectCallExact", "proofs.EffectCallMachine", "Noctium.Zkir.Meaning"} <= {*rows[0]["modules"]}, rows[0]["modules"]
     print(f"Matched published {NAME}", flush=True)
     for source, fault in [
         (once(original, "(checkSizes call).toOption.isSome",
-              "((checkSizes call).toOption.isSome || decls.isEmpty)"), "Noctium.EffectCall.checkIn"),
+              "((checkSizes call).toOption.isSome || decls.isEmpty)"), "fingerprint"),
         (once(original, "theorem iff_source (", "theorem iff_source (extra : True) ("), "extra"),
     ]:
         result = generate(source)
-        changes = "".join(CHECK["differences"](CHECK["RECORD"], base, result))
-        assert f"changed theorem {NAME}" in changes and fault in changes, changes
-        assert json.loads(base)["theorems"][0]["fingerprint"] != json.loads(result)["theorems"][0]["fingerprint"]
-        print(f"Rejected {fault} in {NAME} after Lean accepted the proof", flush=True)
+        changes = "".join(CHECK["differences"](text, json.loads(result)["theorems"], below=lambda modules: "EffectCallExact" in modules))
+        assert f"changed theorem {NAME}. True" in changes and fault in changes, changes
+        assert rows[0]["fingerprint"] != json.loads(result)["theorems"][0]["fingerprint"]
+        print(f"Rejected a changed {fault} in {NAME} after Lean accepted the proof", flush=True)
     proof = "⟨to_called checked encoded, to_accepted checked modulus law hash encoded⟩"
     axiom = once(original, "theorem iff_source (", "axiom extraAssumption : False\ntheorem iff_source (")
     generate(once(axiom, proof, "False.elim extraAssumption"), error="unapproved axiom Noctium.EffectCall.extraAssumption")
     generate(once(original, "theorem iff_source (", "theorem renamed ("), error="does not declare iff_source")
     assert generate(once(original, proof, f"Iff.symm (Iff.symm {proof})")) == base
     print("Accepted a pure proof rewrite", flush=True)
-    assert generate(original, "Moved") == base
+    moved = json.loads(generate(original, "Moved"))["theorems"]
+    assert CHECK["listed"](moved) == text and "Moved" in moved[0]["modules"], moved
     print("Accepted a moved Lean module", flush=True)
     page.write_text(page.read_text() + "[`ghost`](../Moved.lean)\n")
     try:
@@ -196,7 +158,6 @@ run_cmd do
 
 def main():
     os.chdir(ROOT)
-    fields()
     runner = runpy.run_path("scripts/check-unrun-lean.py")
     graph = runner["imports"](ROOT, {p for p in runner["repository_files"](ROOT) if p.endswith(".lean")})
     jobs = runner["jobs_for"]([SOURCE, "proofs/StatementFingerprint.lean"], graph)

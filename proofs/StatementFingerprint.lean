@@ -135,12 +135,17 @@ private def statement (cache : Cache) (name : Name) : MetaM Json := do
   let lines := (Std.TreeMap.toList names).filterMap fun (n, i) =>
     (entries.find? n).map fun item => (i, edges item)
   let ordered := lines.mergeSort fun a b => a.1 ≤ b.1
+  let env ← getEnv
+  let modules := (Std.TreeMap.toList names).filterMap fun (n, _) => do
+    guard (entries.contains n)
+    return env.header.moduleNames[(← env.getModuleIdxFor? n).toNat]!.toString
   let signature := (← withCurrHeartbeats <| PrettyPrinter.ppSignature name).fmt.pretty 100
   return Json.mkObj [
     ("name", toJson name.toString),
     ("statement", toJson (signature.splitOn "\n")),
     ("premises", toJson (← withCurrHeartbeats <| premises 8192 thm.type)),
     ("axioms", toJson (axs.map toString)),
+    ("modules", toJson modules.eraseDups.mergeSort),
     ("fingerprint", toJson (digest (toJson (edges root, ordered)).compress))]
 
 def manifest (names : List String) : MetaM Json := do

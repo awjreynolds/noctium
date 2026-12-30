@@ -12,7 +12,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/either-key-hostile.XXXXXXXX")
 trap 'rm -rf -- "${scratch:?}"' EXIT
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.HelperShipped >&2
+lake build noctium Noctium.Verification.HelperShipped >&2
 emit() {
   lake env lean --run NoctiumMain.lean compile "$1" --target "$profile" \
     --emit ledger --emit witness --output "$scratch/$2" >&2

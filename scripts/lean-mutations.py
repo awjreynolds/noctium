@@ -10,9 +10,20 @@ import helper_mutations
 import impact_mutation_cases
 import zkir_mutation_cases
 import lean_answer
+import lean_mutation_parts as parts
 from lean_mutation_result import classify, library_stop, load_checks, load_library, load_secondary, load_silent
 
-faults = {}
+
+class Catalogue(dict):
+    """The faults by name. A name that exists already is refused, because the first fault would be lost."""
+
+    def __setitem__(self, key, value):
+        if key in self:
+            raise ValueError(f"two planted faults have the name {key}")
+        super().__setitem__(key, value)
+
+
+faults = Catalogue()
 suites = {}
 
 
@@ -23,8 +34,8 @@ def fault(module, old, new, context=None, source=None):
 def group(prefix, module, cases, suite=None):
     for i, case in enumerate(cases, 1):
         key = f"{prefix}{i}"
-        suites[key] = suite or ("MigrationDeclaration" if module == "Migration" else module)
         faults[key] = fault(module, *case)
+        suites[key] = suite or ("MigrationDeclaration" if module == "Migration" else module)
 
 
 def divided(parts):
@@ -386,6 +397,7 @@ proof_checks = {
     "order3": ("theorem entrypoint_effects", "Tactic `rfl` failed: The left-hand side Step.ByteTotal.entrypoint.effects is not definitionally equal"),
 }
 PROOF = "ByteTotalMigration"
+HEADER = "fault | module:line | change | original | detector | proof"
 EXECUTABLES = {"Field", "Zkir", "ImpactVmGroups", "Impact"}
 
 
@@ -420,16 +432,68 @@ def caught(key, detector, evidence):
     return key not in proof_checks or evidence not in ("pass", "-")
 
 
-def run(base, selected, work, original):
-    os.environ["LEAN_PATH"] = str(base)
+def answer_of(key, base, work, original):
+    """Plant one fault in a copy of the library. Return whether its own check stops it, and the row that says so."""
+    module, old, new, context = faults[key]
+    suite = (suites | frontend_suites)[key]
+    line, mutated = mutate(module, old, new, context)
+    change = f"{old!r} -> {new!r}".replace("|", "∣")
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        root = Path(directory).resolve()
+        changed = Path("Noctium", module)
+        tests_of_fault = [Path(f"tests/{suite}.lean")]
+        if original:
+            tests_of_fault.append(Path(original, f"{suite}.lean"))
+        if key in proof_checks:
+            tests_of_fault.append(Path(f"proofs/{PROOF}.lean"))
+        needing = OVERLAY["between"](changed, tests_of_fault)
+        OVERLAY["overlay"](base, root, {changed, *needing})
+        source = root / changed.with_suffix(".lean")
+        source.write_text(mutated)
+        result = lean("-R", root, "-o", root / changed.with_suffix(".olean"), source)
+        if result.returncode:
+            return False, f"{key} invalid {result.stdout + result.stderr}".replace(str(root), "COPY")
+        os.environ["LEAN_PATH"] = os.pathsep.join([str(root), str(base)])
+        try:
+            failed = OVERLAY["rebuild"](needing, lambda needed: lean(
+                "--json", "-o", root / needed.with_suffix(".olean"), needed.with_suffix(".lean")))
+            if failed or key in library:
+                detector = library_stop(key, failed, library)
+                return True, f"{key} | {module}:{line} | {change} | - | {detector} | -"
+            before = check(suite, original, checks[key], secondary[key]) if original else "-"
+            detector = check(suite, expected=checks[key], permitted=secondary[key])
+            evidence = check(PROOF, "proofs", proof_checks[key]) if key in proof_checks else "-"
+        except (ValueError, RuntimeError) as error:
+            return False, f"{key} unexpected failure {error}".replace(str(root), "COPY")
+        finally:
+            os.environ["LEAN_PATH"] = str(base)
+    row = f"{key} | {module}:{line} | {change} | {before} | {detector} | {evidence}"
+    return caught(key, detector, evidence), row
+
+
+def selected_tests(selected):
+    """Return the tests of the faults, and all files that they need compiled modules for."""
     suite_for = suites | frontend_suites
     tests = sorted({suite_for[key] for key in selected})
-    proof = PROOF
-    compare_order = proof_checks.keys() & set(selected)
     needed = [Path(f"tests/{test}.lean") for test in tests]
-    build_dependencies([*needed, Path(f"proofs/{proof}.lean")] if compare_order else needed, base)
+    if proof_checks.keys() & set(selected):
+        needed.append(Path(f"proofs/{PROOF}.lean"))
+    return tests, needed
+
+
+def outcome(key, stopped):
+    if not stopped:
+        return parts.MISSED
+    return parts.NO_EFFECT if key in silent else parts.CAUGHT
+
+
+def run(base, selected, work, original, record=None):
+    os.environ["LEAN_PATH"] = str(base)
+    tests, needed = selected_tests(selected)
+    compare_order = proof_checks.keys() & set(selected)
+    build_dependencies(needed, base)
     if compare_order:
-        require_proof(proof, "control")
+        require_proof(PROOF, "control")
     for test in tests:
         if original and check(test, original) != "pass":
             raise RuntimeError(f"original {test} failed")
@@ -437,92 +501,128 @@ def run(base, selected, work, original):
         print("control", test, result, flush=True)
         if result != "pass":
             raise RuntimeError(result)
-    print("fault | module:line | change | original | detector | proof", flush=True)
+    print(HEADER, flush=True)
     missed = []
     for key in selected:
-        module, old, new, context = faults[key]
-        line, mutated = mutate(module, old, new, context)
-        with tempfile.TemporaryDirectory(dir=work) as directory:
-            root = Path(directory).resolve()
-            changed = Path("Noctium", module)
-            suite = suite_for[key]
-            tests_of_fault = [Path(f"tests/{suite}.lean")]
-            if original:
-                tests_of_fault.append(Path(original, f"{suite}.lean"))
-            if key in compare_order:
-                tests_of_fault.append(Path(f"proofs/{proof}.lean"))
-            needing = OVERLAY["between"](changed, tests_of_fault)
-            OVERLAY["overlay"](base, root, {changed, *needing})
-            source = root / changed.with_suffix(".lean")
-            source.write_text(mutated)
-            result = lean("-R", root, "-o", root / changed.with_suffix(".olean"), source)
-            if result.returncode:
-                print(key, "invalid", result.stdout + result.stderr, flush=True)
-                missed.append(key)
-                continue
-            os.environ["LEAN_PATH"] = os.pathsep.join([str(root), str(base)])
-            failed = OVERLAY["rebuild"](needing, lambda needed: lean(
-                "--json", "-o", root / needed.with_suffix(".olean"), needed.with_suffix(".lean")))
-            change = f"{old!r} -> {new!r}".replace("|", "∣")
-            if failed or key in library:
-                os.environ["LEAN_PATH"] = str(base)
-                try:
-                    detector = library_stop(key, failed, library)
-                except (ValueError, RuntimeError) as error:
-                    print(key, "unexpected library result", error, flush=True)
-                    missed.append(key)
-                    continue
-                print(f"{key} | {module}:{line} | {change} | - | {detector} | -", flush=True)
-                continue
-            try:
-                before = check(suite, original, checks[key], secondary[key]) if original else "-"
-                detector = check(suite, expected=checks[key], permitted=secondary[key])
-                evidence = check(proof, "proofs", proof_checks[key]) if key in compare_order else "-"
-            except (ValueError, RuntimeError) as error:
-                print(key, "unexpected failure", error, flush=True)
-                missed.append(key)
-                break
-            finally:
-                os.environ["LEAN_PATH"] = str(base)
-            print(f"{key} | {module}:{line} | {change} | {before} | {detector} | {evidence}", flush=True)
-            if not caught(key, detector, evidence):
-                missed.append(key)
+        stopped, row = answer_of(key, base, work, original)
+        print(row, flush=True)
+        if record:
+            record.fault(key, outcome(key, stopped), row)
+        if not stopped:
+            missed.append(key)
     for test in tests:
         result = check(test)
         print("restored", test, result, flush=True)
         if result != "pass":
             raise RuntimeError(result)
+        if record:
+            record.suite(test)
     if compare_order:
-        require_proof(proof, "restored")
+        require_proof(PROOF, "restored")
+    if record:
+        record.finish()
+    report_missed(missed)
+
+
+def report_missed(missed):
     if missed:
         raise SystemExit("Uncaught or invalid: " + " ".join(missed))
 
 
-if __name__ == "__main__":
+def selection(names):
+    """Return the faults that the names stand for, in the order of the catalogue."""
+    chosen = set()
+    for name in names:
+        matches = [key for key in faults if key == name or key.rstrip("0123456789") == name]
+        if not matches:
+            raise ValueError(name)
+        chosen.update(matches)
+    return [key for key in faults if key in chosen] if names else list(faults)
+
+
+def join(directory, count, names, selected):
+    """Print the answer that one run gives, or refuse the parts by name."""
+    rows, problems = parts.join(Path(directory), parts.divide(selected, count), names, silent, suites | frontend_suites)
+    print(HEADER)
+    for key in selected:
+        if key in rows:
+            print(rows[key]["answer"])
+    missed = [key for key in selected if key in rows and rows[key]["result"] == parts.MISSED]
+    if problems:
+        print("NOT ONE RUN", *problems, sep="\n")
+        raise SystemExit("The parts are not one run. Uncaught or invalid so far: " + (" ".join(missed) or "none"))
+    print(f"{len(selected)} faults in {count} parts, {len(missed)} not caught")
+    report_missed(missed)
+
+
+def prepare(base, selected):
+    """Compile once what the tests of all parts import."""
+    if base.exists():
+        raise parts.Refused(f"{base} exists already")
+    base.mkdir(parents=True)
+    os.environ["LEAN_PATH"] = str(base)
+    build_dependencies(selected_tests(selected)[1], base)
+    parts.write_library(base)
+
+
+def arguments():
     parser = argparse.ArgumentParser(description="Run from the repository root via heavy.py, one named compiler fault at a time")
     parser.add_argument("--original", help="compare unmodified tests with identical suite layout, assignments and check names")
     parser.add_argument("--field-smoke", action="store_true", help="run only field1 in isolation with a 1 GiB reserve")
     parser.add_argument("--lib", help="matching compiled dependencies, which gain what a test needs and they lack, default build from source in isolation")
+    parser.add_argument("--reserve", type=int, default=MIN_FREE_GIB, metavar="GIB", help="free disk space below which nothing starts")
+    parser.add_argument("--prepare", metavar="DIR", help="compile the library for all parts into a new folder, and stop")
+    parser.add_argument("--part", metavar="I/N", help="run part I of N with a library of --prepare, and write --record")
+    parser.add_argument("--record", metavar="FILE", help="the result of the part, for --join")
+    parser.add_argument("--join", nargs=2, metavar=("N", "DIR"), help="join the records of N parts into the answer of one run")
     parser.add_argument("names", nargs="*", help="fault names or groups, default all")
     args = parser.parse_args()
-    if args.field_smoke:
-        if args.names or args.lib or args.original:
-            parser.error("--field-smoke runs alone")
-        args.names = ["field1"]
-        MIN_FREE_GIB = 1
-    selected = []
-    for name in args.names:
-        matches = [key for key in faults if key == name or key.rstrip("0123456789") == name]
-        if not matches:
-            parser.error(name)
-        selected.extend(matches)
-    for key in selected or faults:
+    ways = [args.field_smoke, args.prepare, args.part, args.join]
+    if sum(map(bool, ways)) > 1 or (any(ways) and args.original):
+        parser.error("--field-smoke, --prepare, --part, --join and --original exclude each other")
+    if args.field_smoke and (args.names or args.lib):
+        parser.error("--field-smoke runs alone")
+    if bool(args.part) != bool(args.record) or (args.part and not args.lib):
+        parser.error("--part needs --lib and --record")
+    return parser, args
+
+
+def main():
+    global MIN_FREE_GIB
+    parser, args = arguments()
+    MIN_FREE_GIB = 1 if args.field_smoke else args.reserve
+    try:
+        selected = selection(["field1"] if args.field_smoke else args.names)
+    except ValueError as error:
+        parser.error(str(error))
+    for key in selected:
         try:
             mutate(*faults[key])
         except ValueError as error:
             parser.error(f"{key}: {error}")
+    try:
+        dispatch(args, selected)
+    except parts.Refused as error:
+        raise SystemExit(f"refused: {error}") from error
+
+
+def dispatch(args, selected):
+    if args.join:
+        count, directory = args.join
+        return join(directory, parts.parse_part(f"1/{count}")[1], args.names, selected)
+    if args.prepare:
+        return prepare(Path(args.prepare).resolve(), selected)
+    record = None
+    if args.part:
+        number, count = parts.parse_part(args.part)
+        selected = parts.divide(selected, count)[number - 1]
+        parts.check_library(Path(args.lib), OVERLAY["library"](selected_tests(selected)[1]))
+        record = parts.Record(Path(args.record), number, count, args.names)
     work = Path("build/experiments")
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as cache:
-        base = Path(args.lib or cache).resolve()
-        run(base, selected or list(faults), work, args.original)
+        run(Path(args.lib or cache).resolve(), selected, work, args.original, record)
+
+
+if __name__ == "__main__":
+    main()
