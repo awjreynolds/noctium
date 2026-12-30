@@ -7440,6 +7440,18 @@
       "step": "R6-e",
       "reason": "This delivery adds or changes the file. The step did not run on it.",
       "digest": "3a865b3a0d58b03b890a2f4be91af0453a20711886d6e2c8e5a4fb286b268eb8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/RuleSites.lean@000000000000",
+      "step": "R6-core",
+      "reason": "D4 adds these files to the compiler. The core review must run again on the joined commit.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/WitnessArguments.lean@000000000000",
+      "step": "R6-core",
+      "reason": "D4 adds these files to the compiler. The core review must run again on the joined commit.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ]
 }
