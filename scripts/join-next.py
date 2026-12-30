@@ -3,7 +3,8 @@
 
 Each side must have read its own pages: its site builds and its page digests fit. Then a page that both
 sides changed in different paragraphs was read in every part. The join is undone, and nothing is guessed,
-when a page was not read, when both sides changed the same paragraph, or when another file conflicts.
+when a page was not read, when both sides changed the same paragraph in two ways, or when another file
+conflicts.
 """
 import argparse
 import difflib
@@ -56,24 +57,27 @@ def unread(root, revision):
 
 
 def touched(old, new):
-    """Return the blocks of the old text that a side changed, and those after which it added text."""
-    found = set()
-    for kind, start, stop, *_ in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
-        if kind == "insert":
-            found.add(("added text after", max(start - 1, 0)))
-        elif kind != "equal":
-            found.update(("changed", index) for index in range(start, stop))
+    """Return each block that a side changed or added text after, with what it did there."""
+    found = {}
+    for kind, start, stop, first, last in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if kind == "equal":
+            continue
+        keys = [("added text after", max(start - 1, 0))] if kind == "insert" else [
+            ("changed", index) for index in range(start, stop)]
+        for key in keys:
+            found.setdefault(key, set()).add((start, stop, tuple(new[first:last])))
     return found
 
 
 def same_blocks(root, base, sides):
-    """Name each paragraph of a page, or of a file that shapes the site, that both sides changed."""
+    """Name each paragraph of a page, or of a file that shapes the site, that the sides changed in two ways."""
     changed = [set(git(root, "diff", "--name-only", "--no-renames", base, side).splitlines()) for side in sides]
     for name in sorted(changed[0] & changed[1] - {LIST, SITE}):
         if name.endswith(".md") or name.startswith(SHOWN):
             old, *new = (re.split(r"\n\s*\n", git(root, "show", f"{side}:{name}", check=False))
                          for side in (base, *sides))
-            for what, index in sorted(touched(old, new[0]) & touched(old, new[1])):
+            ours, theirs = (touched(old, side) for side in new)
+            for what, index in sorted(key for key in ours.keys() & theirs.keys() if ours[key] != theirs[key]):
                 yield f'{name}: both sides {what} "{old[index].strip()[:60]}"'
 
 
