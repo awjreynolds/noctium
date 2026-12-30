@@ -6,6 +6,7 @@ syntax "accept_fits" : tactic
 syntax "accept_lookup" : tactic
 syntax "accept_value" : tactic
 syntax "accept_condition" : tactic
+syntax "accept_guard" : tactic
 syntax "accept_effect" : tactic
 syntax "accept_effects" : tactic
 syntax "accept_parts" : tactic
@@ -31,6 +32,13 @@ macro_rules
     | (simp [*]; first | done | decide)
     | fail "accept_entry needs this assert as a fact in the context")
 
+macro_rules
+  | `(tactic| accept_guard) => `(tactic| first
+    | accept_value
+    | (apply known_as
+       · accept_value
+       · accept_condition))
+
 open Lean Elab Tactic Meta
 
 def goalCall : TacticM Lean.Expr := withMainContext do
@@ -55,7 +63,12 @@ elab_rules : tactic
       | ``Expr.bytes32Literal => `(tactic| exact known_bytes32Literal (by rfl))
       | ``Expr.disclose => `(tactic| (apply known_disclose; accept_value))
       | ``Expr.boolAnd => `(tactic| (apply known_boolAnd <;> accept_value))
-      | ``Expr.uint => `(tactic| (apply known_uint; accept_fits))
+      | ``Expr.uint => `(tactic| (
+        apply known_uint
+        first
+        | exact fits_uint.mpr ⟨by decide, by decide,
+            Nat.lt_of_lt_of_eq (m := Field.modulus) (by decide +kernel) (Eq.symm (by assumption))⟩
+        | accept_fits))
       | ``Expr.native => `(tactic| (apply known_native; accept_fits))
       | ``Expr.ult => `(tactic| (apply known_ult <;> accept_value))
       | ``Expr.letE => `(tactic| (apply known_let <;> accept_value))
@@ -152,16 +165,16 @@ elab_rules : tactic
       | ``Effect.require, false => `(tactic| (
         first
         | (apply runEffectsWithGuardsAndEnv_singleton_inactive_require
-           · accept_value)
-        | (rw [runEffectsWithGuardsAndEnv_singleton_active_require _ _ _ _ _ (by accept_value)]
+           · accept_guard)
+        | (rw [runEffectsWithGuardsAndEnv_singleton_active_require _ _ _ _ _ (by accept_guard)]
            apply accept_require
            · accept_value
            · accept_condition)))
       | ``Effect.writeCell, false => `(tactic| (
         first
         | (apply runEffectsWithGuardsAndEnv_singleton_inactive_writeCell
-           · accept_value)
-        | (rw [runEffectsWithGuardsAndEnv_singleton_active_writeCell _ _ _ _ _ _ _ (by accept_value)]
+           · accept_guard)
+        | (rw [runEffectsWithGuardsAndEnv_singleton_active_writeCell _ _ _ _ _ _ _ (by accept_guard)]
            apply accept_writeCell
            · accept_lookup
            · accept_fits
@@ -169,8 +182,8 @@ elab_rules : tactic
       | ``Effect.writeMap, false => `(tactic| (
         first
         | (apply runEffectsWithGuardsAndEnv_singleton_inactive_writeMap
-           · accept_value)
-        | (rw [runEffectsWithGuardsAndEnv_singleton_active_writeMap _ _ _ _ _ _ _ _ _ (by accept_value)]
+           · accept_guard)
+        | (rw [runEffectsWithGuardsAndEnv_singleton_active_writeMap _ _ _ _ _ _ _ _ _ (by accept_guard)]
            apply accept_writeMap
            · accept_value
            · accept_value
@@ -179,9 +192,9 @@ elab_rules : tactic
       | ``Effect.readMap, false => `(tactic| (
         first
         | (apply runEffectsWithGuardsAndEnv_singleton_inactive_readMap
-           · accept_value
+           · accept_guard
            · rfl)
-        | (rw [runEffectsWithGuardsAndEnv_singleton_active_readMap _ _ _ _ _ _ _ _ _ (by accept_value)]
+        | (rw [runEffectsWithGuardsAndEnv_singleton_active_readMap _ _ _ _ _ _ _ _ _ (by accept_guard)]
            apply accept_readMap
            · accept_value
            · accept_lookup
