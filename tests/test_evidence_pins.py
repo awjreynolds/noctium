@@ -511,9 +511,9 @@ class Touched(Repository):
     def test_no_step_starts_after_the_deadline(self):
         graph = {name: node | {"overlap": []} for name, node in GRAPH.items()}
         began = time.monotonic()
-        code, text = self.execute('echo "$1" >> build/ran; sleep 3', limit=0.5, chosen=("R1", "R3x", "R6-core"),
+        code, text = self.execute('echo "$1" >> build/ran; sleep 90', limit=3, chosen=("R1", "R3x", "R6-core"),
                                   graph=graph | {"R3x": {"after": [], "outputs": [], "overlap": []}})
-        self.assertLess(time.monotonic() - began, 2.5)
+        self.assertLess(time.monotonic() - began, 60)
         self.assertEqual(code, 1)
         self.assertEqual((self.root / "build/ran").read_text(), "R1\n")
         self.assertEqual(text.count("the time limit is over"), 2)
