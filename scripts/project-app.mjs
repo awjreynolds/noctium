@@ -32,8 +32,8 @@ export function projectHost(project, approve, session = openProject({ project, c
       mkdirSync(scratch, { recursive: true })
       const work = mkdtempSync(join(scratch, "project-app-"))
       try {
-        const compiled = await compile(project, work)
-        sameSource(source, createHash("sha256").update(readFileSync(compiled.source)).digest("hex"))
+        const compiled = await compile(project, work, copied =>
+          sameSource(source, createHash("sha256").update(readFileSync(copied)).digest("hex")))
         if (compiled.name !== binding.contract || !compiled.sizes.has(binding.entrypoint))
           throw Error("Rebuild the generated client for this contract and operation.")
         const bundles = assemble(work, compiled)

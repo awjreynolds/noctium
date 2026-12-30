@@ -60,7 +60,11 @@ ACTIONS = {
     "actions/checkout": [
         {"persist-credentials": False, "fetch-depth": 0},
         {"persist-credentials": False},
-        {"persist-credentials": False, "ref": "${{ inputs.commit }}"},
+        {
+            "persist-credentials": False,
+            "ref": "${{ inputs.commit }}",
+            "fetch-depth": "${{ inputs.suite != 'all-tests' && 1 || 0 }}",
+        },
         {"persist-credentials": False},
         {"persist-credentials": False, "ref": "${{ inputs.commit }}", "path": "tested"},
     ],
@@ -160,6 +164,14 @@ class Workflow(unittest.TestCase):
         machines = {suite: checks.parts_of(suite) for suite in checks.SUITES}
         small = max(count for suite, count in machines.items() if suite not in wide)
         self.assertLessEqual(max(machines[suite] for suite in wide) + small, 16)
+
+    def test_all_tests_gets_the_history_that_its_tests_read(self):
+        checkout = next(step["with"] for step in loaded()["jobs"]["part"]["steps"]
+                        if step.get("with", {}).get("ref"))
+        suite, others, own = re.fullmatch(
+            r"\$\{\{ inputs\.suite != '(.*)' && (\d) \|\| (\d) \}\}", checkout["fetch-depth"]).groups()
+        self.assertEqual((suite, others, own), ("all-tests", "1", "0"))
+        self.assertIn(suite, checks.SUITES)
 
     def test_the_script_starts_where_the_workflow_copies_it(self):
         with TemporaryDirectory() as name:
@@ -304,6 +316,24 @@ class PlantedFaults(unittest.TestCase):
         self.assertEqual(sorted(name for name, (script, option) in local.items()
                                 if f"bash {script} {option}".strip() not in commands), [],
                          "add the script of these files to a suite of scripts/long-checks.py")
+
+    def test_all_tests_builds_every_library_module_before_the_tests(self):
+        *before, tests = checks.SUITES["all-tests"]
+        self.assertIn("run-other-tests.py --built", tests)
+        with TemporaryDirectory() as name:
+            asked = Path(name) / "asked"
+            lake = Path(name) / "lake"
+            lake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" >> {shlex.quote(str(asked))}\n")
+            lake.chmod(0o755)
+            path = {"PATH": f"{name}{os.pathsep}{os.environ['PATH']}"}
+            for command in before:
+                if command.startswith("lake ") or "check-unrun-lean.py" in command:
+                    subprocess.run(shlex.split(command), cwd=ROOT, env=os.environ | path, check=True)
+            built = set(asked.read_text().split())
+        library = subprocess.check_output(["git", "ls-files", "Noctium/*.lean"], cwd=ROOT, text=True)
+        modules = {file.removesuffix(".lean").replace("/", ".") for file in library.split()}
+        self.assertGreater(len(modules), 400)
+        self.assertEqual(modules - built, set())
 
     def test_each_machine_checks_its_own_lean_files(self):
         self.assertEqual(checks.parts_of("lean-files"), checks.MACHINES)

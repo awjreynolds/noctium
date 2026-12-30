@@ -47,6 +47,7 @@ IMAGES = (
 )
 FAULTS = "python3 -B scripts/lean-mutations.py --reserve 5"
 FAULT_LIBRARY = "build/experiments/fault-library"
+WHOLE_LIBRARY = "python3 -B scripts/check-unrun-lean.py --library"
 LEAN_FILES = "python3 -B scripts/check-unrun-lean.py --all"
 DIVIDED = {"random-contracts", "planted-faults", "lean-files"}
 RELEASE_CHECK = "python3 -B scripts/proofs/release-trace.py try"
@@ -92,7 +93,8 @@ SUITES = {
         "python3 -B scripts/proofs/test-published-statements.py",
     ],
     "all-tests": [
-        "lake build noctium Noctium.Verification.FirstState",
+        "lake build noctium",
+        WHOLE_LIBRARY,
         JUDGE,
         "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
         "sh examples/CheckIn/build.sh",

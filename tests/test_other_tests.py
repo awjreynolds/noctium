@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import signal
@@ -254,6 +255,47 @@ class OtherTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 found = CHECK["run_built"](self.root, ["tests/test_a.py"], known)
             self.assertEqual((found, text in output.getvalue()), (passed, True), output.getvalue())
+
+    def built(self, root, one, known):
+        self.write(".py", one, 1)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            passed = CHECK["run_built"](root, ["tests/test_a.py"], known)
+        return passed, output.getvalue()
+
+    def test_after_a_build_a_missing_build_is_named_as_a_gap_of_the_preparation(self):
+        for text, lacks in (
+                ("object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist",
+                 "/.lake/build/lib/lean/A.olean' of module A does not exist"),
+                ("No such file or directory: '/a/runtime/target/debug/noctium-replay'", "/a/runtime/target/debug/noctium-replay"),
+                ("spawnSync /a/.lake/build/bin/noctium ENOENT", "spawnSync /a/.lake/build/bin/noctium ENOENT"),
+                ("ENOENT: no such file or directory, open '/a/runtime/target/debug/x'", "open '/a/runtime/target/debug/x"),
+                ("missing bls_midnight_2p12 (393478 bytes), run curl -fL", "missing bls_midnight_2p12 (393478 bytes), run curl")):
+            for known in ({}, {"tests/test_a.py": "old"}):
+                with self.subTest(text=text, known=known):
+                    passed, output = self.built(self.root, f"self.fail({text!r})", known)
+                    self.assertFalse(passed)
+                    self.assertIn("NOT PREPARED tests/test_a.py: the preparation is not complete\n", output)
+                    self.assertRegex(output, rf"(?m)^  .*{re.escape(lacks)}$")
+                    self.assertNotIn("FAIL tests/", output)
+                    self.assertIn("0 wrong, 1 not prepared", output)
+
+    def test_only_a_commit_that_a_shallow_clone_left_out_is_a_gap_of_the_preparation(self):
+        self.write(".py", 1, 1)
+        old = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        reads = "__import__('subprocess').run(['git', 'ls-tree', {!r}], check=True, capture_output=True)"
+        self.write(".py", reads.format(old), 1)
+        shallow = self.root.parent / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", self.root.as_uri(), str(shallow)], check=True)
+        for root, commit, gap in ((shallow, old, True), (shallow, "f" * 40, True), (self.root, "f" * 40, False)):
+            with self.subTest(root=root.name, commit=commit):
+                (root / "tests/test_a.py").write_text(CASE.format(one=reads.format(commit), two=1))
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertFalse(CHECK["run_built"](root, ["tests/test_a.py"], {}))
+                self.assertEqual(f"commit {commit} is not in this shallow clone" in output.getvalue(), gap, output.getvalue())
+                self.assertEqual("FAIL tests/test_a.py" in output.getvalue(), not gap)
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=shallow, text=True).strip()
+        self.assertEqual(CHECK["unprepared"](shallow, f"fatal: path 'gone' does not exist in '{head}'"), [])
+        self.assertEqual(CHECK["unprepared"](shallow, f"AssertionError: '{old}' != '{'e' * 40}'"), [])
 
     def test_an_entry_excuses_only_while_its_step_is_open(self):
         (self.root / "docs/compatibility").mkdir(parents=True)
