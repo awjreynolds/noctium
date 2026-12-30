@@ -11,6 +11,7 @@ import unittest
 
 from record_faults import accepted_changes, places, refuse_every_change
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 TRACE = runpy.run_path(str(ROOT / "scripts/proofs/stop-trace.py"))
 read, repository, build, compare = (

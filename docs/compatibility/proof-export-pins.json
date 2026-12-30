@@ -262,6 +262,7 @@
     "scripts/proofs/private-claim-host-conformance.py",
     "scripts/proofs/private_claim_handoff.py",
     "scripts/proofs/rebuild-sdk-scalar.py",
+    "scripts/proofs/rebuild_stop_state.py",
     "scripts/proofs/replay-bounded-scalars-cost.sh",
     "scripts/proofs/replay-bounded-scalars-finality.py",
     "scripts/proofs/replay-confidential-token-full-bundles.py",

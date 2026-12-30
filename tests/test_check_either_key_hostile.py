@@ -6,6 +6,7 @@ import unittest
 
 from record_faults import refuse_every_change
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-hostile.py"))
 compare, check_record = CHECKER["compare"], CHECKER["check_record"]
