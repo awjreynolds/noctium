@@ -192,6 +192,23 @@ class OtherTests(unittest.TestCase):
                     named = failed.partition("Traceback")[0].partition("TAP version")[0]
                     self.assertEqual((old in named, new in named), (two == 2, judged), output)
 
+    def test_a_new_file_without_its_build_is_not_judged_when_a_job_runs_it(self):
+        self.git("commit", "-qm", "empty", "--allow-empty")
+        lacks = "self.fail(\"object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist\")"
+        job = [("ci:proofs", "python3 -B tests/test_a.py")]
+        for one, jobs, passed, text in (
+                (lacks, job, True, "NOT JUDGED tests/test_a.py: the file is new and needs a build, ci:proofs runs it"),
+                (lacks, [], False, "NO JOB tests/test_a.py: the file is new and needs a build, no job runs it"),
+                (2, job, False, "FAIL tests/test_a.py")):
+            self.write(".py", one, "self.fail('noctium: command not found')")
+            with patch.dict(CHECK["LISTER"], {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root, jobs=jobs: jobs}}):
+                found, output = self.outcome(".py")
+            self.assertEqual((found, text in output), (passed, True), output)
+            self.assertEqual("FAIL tests/test_a.py" in output, not passed, output)
+            self.git("rm", "-q", "tests/test_a.py")
+            self.git("commit", "-qm", "gone")
+            (self.root / "tests").mkdir(exist_ok=True)
+
     def test_only_a_name_that_the_file_spells_out_can_be_new(self):
         self.write(".mjs", 1, 1)
         self.write(".py", 1, 1)
