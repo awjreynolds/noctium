@@ -318,13 +318,83 @@ class Repository(unittest.TestCase):
             return refusal(TRACE["check"], self.root, trace)
 
         self.assertIsNone(answer(run, checked))
-        self.assertIn(f"proofs/EitherKeyView.lean is another file than in commit {run[:9]}",
+        self.assertIn(f"made at {run[:9]}, and proofs/EitherKeyView.lean changed below",
                       answer(run, run))
         self.edit(TRACE["CONTRACT"], "already stopped", "stopped already")
         changed = self.commit()
         self.edit(TRACE["CONTRACT"], "stopped already", "already stopped")
         self.assertIn(f"{TRACE['CONTRACT']} is another file than in commit {changed[:9]}",
                       answer(changed, checked))
+
+
+class SharedDefinitions(unittest.TestCase):
+    """A change below a recorded theorem is refused with every record to renew."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.texts = {"Noctium/Low.lean": "def low := 1\n", "Noctium/Beside.lean": "def beside := 1\n",
+                      "proofs/High.lean": "import Lean\nimport Noctium.Low\n",
+                      **dict.fromkeys(TRACE["IMPORTS"]["SETTINGS"], "1\n"),
+                      **{theorem: "import proofs.High\n" for theorem, _ in TRACE["RESTS"].values()}}
+        for name, text in self.texts.items():
+            self.write(name, text)
+        for words in ("init -q", "add .", "-c user.name=t -c user.email=t@localhost commit -qm state"):
+            subprocess.run(["git", *words.split()], cwd=self.root, check=True)
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, check=True,
+                                capture_output=True, text=True).stdout.strip()
+        self.record(commit)
+
+    def write(self, name, text):
+        (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / name).write_text(text)
+
+    def record(self, commit):
+        for name in TRACE["RESTS"]:
+            self.write(name, json.dumps({"commit": commit}))
+
+    def test_no_record_of_this_checkout_is_stale(self):
+        reasons = [TRACE["stale"](ROOT, record) for record in TRACE["RESTS"]]
+        self.assertFalse(any(reasons), "\n".join(filter(None, reasons)))
+
+    def test_every_file_below_a_theorem_is_seen(self):
+        theorems = {theorem for theorem, _ in TRACE["RESTS"].values()}
+        for record, (theorem, _) in TRACE["RESTS"].items():
+            self.assertIsNone(TRACE["stale"](self.root, record))
+            for name, text in self.texts.items():
+                with self.subTest(record=record, name=name):
+                    self.write(name, text + "-- changed\n")
+                    found = TRACE["stale"](self.root, record)
+                    self.write(name, text)
+                    if name == "Noctium/Beside.lean" or name in theorems - {theorem}:
+                        self.assertIsNone(found)
+                    else:
+                        self.assertIn(f"and {name} changed below {theorem}", found)
+
+    def test_the_reason_names_every_record_and_its_command(self):
+        self.write("Noctium/Low.lean", "def low := 2\n")
+        text = "\n".join(TRACE["stale"](self.root, record) for record in TRACE["RESTS"])
+        for named in ("tests/either-key-vocabulary.txt", *TRACE["RESTS"], TRACE["TRACE"],
+                      "examples/TwoPersonBlind/CLAIM.md",
+                      "replay-either-key.sh --kernel --record", "stop-trace.py write",
+                      "replay-cell-calls.sh --kernel --record"):
+            self.assertIn(named, text)
+
+    def test_a_commit_that_this_clone_does_not_have_is_refused(self):
+        self.record("8" * 40)
+        for record in TRACE["RESTS"]:
+            self.assertIn(f"{record}: git cannot compare with commit {'8' * 40}",
+                          TRACE["stale"](self.root, record))
+
+    def test_the_command_for_the_page_writes_the_commit_of_the_record(self):
+        page = "examples/TwoPersonBlind/CLAIM.md"
+        text = (ROOT / page).read_text()
+        self.write(page, text)
+        self.record("12345678" * 5)
+        _, renewals = TRACE["RESTS"][TRACE["TWO_CODES"]]
+        subprocess.run(["bash", "-c", dict(renewals)[page]], cwd=self.root, check=True)
+        old = read(ROOT / TRACE["TWO_CODES"])["commit"][:9]
+        self.assertEqual((self.root / page).read_text(),
+                         text.replace(f"Noctium commit {old}", "Noctium commit 123456781"))
 
 
 if __name__ == "__main__":
