@@ -34,6 +34,7 @@ LOADS = {
     "runtime/src/proof/tests.rs": (1, "circuit fixtures in unit tests"),
     "runtime/src/witness_execution/tests.rs": (1, "circuit fixtures in unit tests"),
     "runtime/src/assembly/argument_record/tests.rs": (1, "compiled circuits of the grouped call tests"),
+    "runtime/src/assembly/replay/tests.rs": (2, "the import and loader for ordered sibling fixtures from one compiler run"),
     "runtime/src/assembly/tests.rs": (3, "circuit fixtures in unit tests"),
     "runtime/src/bin/noctium-bundle.rs": (2, "only the size, from the bundle it just made"),
     "runtime/src/localnet_store/live_project.rs": (1, "the circuit role of a verified bundle"),
