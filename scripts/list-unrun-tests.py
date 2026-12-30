@@ -2,7 +2,7 @@
 """List the project tool, Python, Node, Swift and Kotlin test files that no workflow job runs.
 
 A file counts as run when a workflow step names it, or when a shell script or npm test script
-that a step reaches names it. Test files that another Python or Node program starts count as
+that a step reaches names it. run-other-tests.py runs the Python and Node files that no step names. Test files that another Python or Node program starts count as
 not run, so read the list as files to check, not as proof that nothing covers them.
 """
 from collections import defaultdict
@@ -15,6 +15,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = runpy.run_path(str(ROOT / "scripts/check-runtime-suites.py"))
+OTHERS = "scripts/run-other-tests.py"
 KINDS = {
     "project": r"^(?:tests/(?:project-[^/]+|installed-paths)\.(?:sh|ts|mjs|py)|scripts/release/check-local\.sh)$",
     "python": r"(?:^|/)test_[^/]+\.py$",
@@ -75,6 +76,8 @@ def named_patterns(texts):
 
 def unrun_files(root=ROOT):
     patterns = named_patterns(reached_texts(root))
+    if OTHERS in SUITES["called_scripts"](root, SUITES["workflow_steps"](root)):
+        patterns.update(runpy.run_path(str(root / OTHERS))["chosen"](root))
     swift = any("swift test" in text for _, text in reached_texts(root))
     files, unrun = tracked_files(root), defaultdict(list)
     for kind, form in KINDS.items():
