@@ -6,19 +6,19 @@ open Noctium (Contract EvalEnv LedgerState)
 open Noctium.Verification.ArtifactBytes (Bytes)
 open Noctium.Verification.NativeRelation (Hash)
 open Noctium.EffectCall (Machine)
-open EitherKeyRules (Bytes32 CodeHash context Run secretTape)
+open EitherKeyRules (Bytes32 CodeHash within Run secretTape)
 
 variable {n : Names} {c : Contract} {H : CodeHash} {A B : Bytes32} {hash : Hash} {bytes : Bytes}
 
 def Constructed (n : Names) (c : Contract) (H : CodeHash) (A B : Bytes32)
     (made : LedgerState) : Prop :=
-  ∃ ctor, c.constructor = some ctor ∧
-    ctor.run (context H) [(n.hashA, A.value), (n.hashB, B.value)] c.state = .ok made
+  ∃ ctor around, c.constructor = some ctor ∧
+    ctor.run (within H around) [(n.hashA, A.value), (n.hashB, B.value)] c.state = .ok made
 
 theorem Constructed.initial {made} (built : Constructed n c H A B made)
     (rules : FirstState n c) : Stores n made (start A B) ∧ Series H A B [] (start A B) := by
-  obtain ⟨ctor, found, ran⟩ := built
-  obtain ⟨reject, accept⟩ := rules ctor found H A B
+  obtain ⟨ctor, around, found, ran⟩ := built
+  obtain ⟨reject, accept⟩ := rules ctor found H around A B
   have apart : A ≠ B := by
     intro same
     obtain ⟨_, err⟩ := reject same
@@ -31,8 +31,8 @@ theorem Constructed.initial {made} (built : Constructed n c H A B made)
 inductive SourceCalls (n : Names) (c : Contract) (H : CodeHash) (A B : Bytes32) :
     List EvalEnv → LedgerState → Prop where
   | initial {made} : Constructed n c H A B made → SourceCalls n c H A B [] made
-  | next {prior before call args outputs after} : SourceCalls n c H A B prior before →
-      call ∈ c.entrypoints → call.run (context H) args before = .ok (outputs, after) →
+  | next {prior before call around args outputs after} : SourceCalls n c H A B prior before →
+      call ∈ c.entrypoints → call.run (within H around) args before = .ok (outputs, after) →
       SourceCalls n c H A B (args :: prior) after
 
 theorem SourceCalls.series {args after} (calls : SourceCalls n c H A B args after)
