@@ -48,6 +48,20 @@ fn only_an_applied_transaction_of_the_same_extrinsic_took_effect() {
 }
 
 #[test]
+fn header_number_reads_hex_and_refuses_invalid_heights() {
+    use super::headers::block_number;
+
+    assert_eq!(block_number(&json!({"number":"0x2a"})), Ok(42));
+    for header in [
+        json!({}),
+        json!({"number":"0x10000000000000000"}),
+        json!({"number":"0xzz"}),
+    ] {
+        assert_eq!(block_number(&header), Err(Error::Response));
+    }
+}
+
+#[test]
 fn a_node_behind_the_replayed_snapshot_is_refused() {
     let known = Some((10, "a".to_owned()));
     refused(check_observed_head(known.clone(), 9, "b"), "Replay");
