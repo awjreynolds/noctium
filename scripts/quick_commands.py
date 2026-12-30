@@ -17,6 +17,7 @@ RUNNER = "scripts/run-python-tests.py"
 SLOW = "takes more than 30 seconds"
 LEFT_OUT = {
     "scripts/job_time.py": "measures a job on GitHub",
+    "tests/test_rehearse_quick.py": SLOW,
     "tests/test_scalar_review.py": SLOW,
     "tests/test_lean_coupling.py": SLOW,
     "tests/test_sdk_host_conformance.py": SLOW,
