@@ -72,7 +72,6 @@ def identity(root, host, path, record, states, manifest, manifest_hash):
         source = None
     else:
         build = record["operation"]["manifestSha256"]
-        # Only the exact retained manifest establishes the circuit/key join.
         entries = {x["role"]: x["sha256"] for x in manifest["entries"]}
         circuit, key = (entries["circuit"], entries["verifierKey"]) if build == manifest_hash else (None, None)
         source = record["source"]["sha256"]
