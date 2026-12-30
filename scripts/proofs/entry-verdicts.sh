@@ -23,7 +23,7 @@ lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallPlan proofs.EffectCallTime \
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallLine \
   examples.openzeppelin.ConfidentialToken >&2
 isolated_lean -D warningAsError=true -o "$scratch/oleans/EntryVerdicts.olean" \
   tests/EntryVerdicts.lean >&2
@@ -38,7 +38,7 @@ judge() {
   mkdir "$work"
   emit "$source_file" "$work/files"
   {
-    echo 'import EntryVerdicts'
+    printf 'import EntryVerdicts '
     if [[ -s $scratch/oleans/${source_file%.lean}.olean ]]; then
       module=${source_file%.lean}
       echo "import ${module//\//.}"
