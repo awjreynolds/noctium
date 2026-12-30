@@ -183,7 +183,7 @@ jobs:
           node --test tests/localnet10-bundle.test.mjs scripts/localnet10/coin-receipt.test.mjs sdk/web/tests/fresh-reply.test.mjs
           npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
           node --test scripts/preview/funding.test.mjs
-      - name: Check which finalized call records the Compact comparisons accept
+      - name: Check finalized calls of the Compact comparisons
         run: node --test tests/compact/support/finalized-call.test.mjs
       - name: Compare the SDK bundle pins with a fresh build
         run: |
