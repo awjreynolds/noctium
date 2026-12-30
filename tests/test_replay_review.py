@@ -279,3 +279,7 @@ exec "{native}" "$@"
                 bad = replay(records)
                 self.assertTrue(REFUSED(bad), bad.stdout)
                 self.assertIn("[WitnessCompletion]", bad.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

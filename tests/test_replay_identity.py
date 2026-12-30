@@ -78,3 +78,7 @@ def tests := [unit "depth" do discard (call (← Deep.deploy) Deep.inspect)]
                     self.assertTrue(REFUSED(result), output)
                     self.assertIn("Deep.inspect: field indices has depth 17, maximum 16", output)
                     self.assertNotIn("PASS unit", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

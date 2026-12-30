@@ -94,3 +94,7 @@ class ReplayWallet(unittest.TestCase):
                 result = shell("noctium test", work)
                 self.assertTrue(REFUSED(result), result.stdout)
                 self.assertIn(f"call 1 Probe.go: {reason}", result.stdout + result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

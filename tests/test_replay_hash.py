@@ -162,3 +162,7 @@ fi
             requests = (work / "requests").read_text().splitlines()
             self.assertGreater(len(requests), 3)
             self.assertEqual(len(requests), len(set(requests)))
+
+
+if __name__ == "__main__":
+    unittest.main()

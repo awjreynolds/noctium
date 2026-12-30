@@ -14,3 +14,7 @@ class DocAttributes(unittest.TestCase):
             diff = f"+++ b/{path}\n@@ -0,0 +1 @@\n+{attr}\n"
             self.assertEqual(list(CHECK["new_docs"](diff, set())), [(path, 1)])
         self.assertEqual(example_hits({path: "#[doc(hidden)]\npub fn example() {}\n"}), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -86,3 +86,7 @@ class ReplayPoints(unittest.TestCase):
                     self.assertTrue(REFUSED(result), result.stdout)
                     site = "deployment 1" if reason == "constructor state" else f"call {index} DirectedDisclosure.Inbox.publish"
                     self.assertIn(f"{site}: {reason}", result.stdout + result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

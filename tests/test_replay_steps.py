@@ -170,3 +170,7 @@ def tests := [unit "closed" do discard (call (← Probe.deploy) (Probe.enter fal
         body = source.split("entry release")[1]
         self.assertLess(body.index('"escrow has no funds"'), body.index('"beneficiary already credited"'))
         self.assertIn("write locked := 0", body)
+
+
+if __name__ == "__main__":
+    unittest.main()
