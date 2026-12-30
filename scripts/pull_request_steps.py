@@ -72,13 +72,11 @@ INSTALLATIONS = (
 )
 COMMANDS = (
     r"python3(\.12)?( -B)?( -m unittest)? (tests|sdk|scripts)/\S+\.py( .*)?",
-    r"python3 -B -m unittest discover -s tests -p \S+",
     r"python3 -m py_compile \./\$file",
     r"uv run --project scripts/code_rules( --locked)? python -B( -m unittest)? tests/\S+\.py",
     r"uv run --project scripts/code_rules scripts/check-code-rules\.py \$@",
     r"node( --test)?( (tests|scripts|sdk)/\S+\.(mjs|ts))+",
     r"npm ci --prefix (scripts/preview|sdk/typescript) --ignore-scripts --no-audit --no-fund",
-    r"ruby scripts/\S+\.rb",
     r"cargo clippy --locked --workspace --all-features --lib --bins",
     r"cargo \+1\.100\.0 check --locked --workspace --all-features --all-targets",
     r"tests/installed-paths\.sh",
