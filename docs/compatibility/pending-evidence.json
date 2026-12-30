@@ -2066,7 +2066,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "6cafb100f6cad5c770c60f4b4613c8cde912a76a22610cc8b119db95ac19dde3"
+      "digest": "f9cea2d89545a662a4b3313ccb3a61eb8f7e81657e9965b788662c83fddd8cec"
     },
     {
       "record": "runtime/src/assembly/output.rs",
