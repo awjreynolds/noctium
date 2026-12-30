@@ -40,6 +40,7 @@ TOKEN_THEOREM = "OpenZeppelinPort.ConfidentialTokenNative.iff_source"
 SCALAR_THEOREM = "Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff"
 AXIOM_LISTS = {
     "Noctium.EffectCall.iff_source": (CALL_LIST, "iff_source"),
+    "Noctium.EffectCall.iff_source_at": ("tests/EffectCallTime.lean", "iff_source_at"),
     "Noctium.EffectCall.iff_source_in": (CALL_LIST, "iff_source_in"),
     "Noctium.HelperCalls.bytes_follow_helper": (CALL_LIST, "HelperCalls.bytes_follow_helper"),
     TOKEN_THEOREM: (TOKEN_SCRIPT, "ConfidentialTokenNative.iff_source"),
@@ -601,7 +602,7 @@ def all_index_errors(root, names):
 
 def axiom_policy_errors(root):
     errors = []
-    for name in (LIBRARY_LIST, CALL_LIST, TOKEN_SCRIPT):
+    for name in sorted({path for path, _ in AXIOM_LISTS.values()}):
         allowed = re.findall(r"unless \[([^\]]+)\]\.contains", (root / name).read_text())
         if not allowed or any(set(re.findall(r"``([\w.]+)", item)) != AXIOMS for item in allowed):
             errors.append(f"{name}: the allowed axioms differ from the pages")
