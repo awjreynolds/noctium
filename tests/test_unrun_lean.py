@@ -396,6 +396,50 @@ class UnrunLeanTests(unittest.TestCase):
                 self.assertIn("proofs/", listed)
                 self.assertEqual({*check.PREPARED, *check.LOCAL} & set(listed.split()), set())
 
+    def records(self, sources, parts=3):
+        for part in range(1, parts + 1):
+            own = check.dealt(sources, part, parts)
+            self.enterContext(mock.patch.object(check, "RESULTS", set(sources)))
+            self.enterContext(mock.patch.object(check, "PEAKS", {name: 100 + len(name) for name in sources}))
+            check.record_part(own, part, parts, self.root / f"{part}.json")
+
+    def test_the_parts_hold_every_lean_file_once(self):
+        sources = [f"tests/F{index:02}.lean" for index in range(20)]
+        for parts in range(1, 21):
+            dealt = [name for part in range(1, parts + 1) for name in check.dealt(sources, part, parts)]
+            self.assertEqual(sorted(dealt), sources)
+        self.records(sources)
+        found, problems = check.joined(sources, 3, self.root)
+        self.assertEqual((sorted(found), problems), (sources, []))
+
+    def test_every_fault_of_a_part_is_named(self):
+        sources = [f"tests/F{index}.lean" for index in range(7)]
+        self.records(sources)
+        good = json.loads((self.root / "2.json").read_text())
+        first = next(iter(good["files"]))
+        for change, reason in (
+            (lambda r: r["files"].pop(first), f"part 2: not checked: {first}"),
+            (lambda r: r["files"][first].update(right=False), f"part 2: wrong: {first}"),
+            (lambda r: r["files"][first].update(right=1), f"part 2: wrong: {first}"),
+            (lambda r: r["files"].update({"tests/F0.lean": good["files"][first]}), "part 2: no file of this part: tests/F0.lean"),
+            (lambda r: r.update(part=1), "part 2: a record of part 1 of 3"),
+            (lambda r: r.update(parts=4), "part 2: a record of part 2 of 4"),
+        ):
+            record = json.loads(json.dumps(good))
+            change(record)
+            (self.root / "2.json").write_text(json.dumps(record))
+            with self.subTest(reason=reason):
+                self.assertEqual(check.joined(sources, 3, self.root)[1], [reason])
+        (self.root / "2.json").unlink()
+        self.assertEqual(check.joined(sources, 3, self.root)[1], ["part 2: no record"])
+
+    def test_the_peak_belongs_to_one_process(self):
+        large = [sys.executable, "-c", "x = bytearray(200 * 2**20); print(len(x))"]
+        code, text, peak = check.measured(large, dict(os.environ))
+        self.assertEqual((code, text), (0, f"{200 * 2**20}\n"))
+        self.assertGreater(peak, 190)
+        self.assertLess(check.measured([sys.executable, "-c", "print(1)"], dict(os.environ))[2], 150)
+
     def test_expected_errors_must_match_one_for_one(self):
         one = "tests/A.lean:1:0: error: first\n  detail\n"
         two = one + "tests/A.lean:3:0: error(lean.unknown): second\n"

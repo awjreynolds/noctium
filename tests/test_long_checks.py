@@ -74,7 +74,8 @@ ACTIONS = {
             "-of-${{ needs.plan.outputs.count }}",
             "path": "${{ runner.temp }}/result/result.json\n"
             "${{ runner.temp }}/result/details.json\n"
-            "${{ runner.temp }}/result/faults.json\n",
+            "${{ runner.temp }}/result/faults.json\n"
+            "${{ runner.temp }}/result/lean-files.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
             "overwrite": True,
@@ -209,9 +210,10 @@ class Workflow(unittest.TestCase):
     def test_the_faults_are_joined_in_the_tested_checkout_also_after_a_failure(self):
         *_, checkout, joiner = loaded()["jobs"]["join"]["steps"]
         for step in (checkout, joiner):
-            self.assertEqual(step["if"], "always() && inputs.suite == 'planted-faults'")
+            suites = re.search(r"^always\(\) && contains\(fromJSON\('(.*)'\), inputs.suite\)$", step["if"])
+            self.assertEqual(json.loads(suites[1]), list(checks.RECORDS))
         self.assertEqual(checkout["with"]["path"], joiner["working-directory"])
-        self.assertIn('../scripts/long-checks.py faults "$RUNNER_TEMP/results"', joiner["run"])
+        self.assertIn('../scripts/long-checks.py records "$SUITE" "$RUNNER_TEMP/results"', joiner["run"])
 
 
 class Split(unittest.TestCase):
@@ -269,6 +271,21 @@ class PlantedFaults(unittest.TestCase):
             numbers.append(args.part)
         self.assertEqual(numbers, [f"{part}/{checks.MACHINES}" for part in range(1, checks.MACHINES + 1)])
 
+    def test_each_machine_checks_its_own_lean_files(self):
+        self.assertEqual(checks.parts_of("lean-files"), checks.MACHINES)
+        for part in range(1, checks.MACHINES + 1):
+            build, run = checks.commands_of("lean-files", part)
+            self.assertEqual(build, "lake build noctium")
+            self.assertTrue(run.endswith(f"--all --jobs 1 --part {part}/{checks.MACHINES} "
+                                         f"--record {checks.RESULT_LINK}/lean-files.json"))
+
+    def test_the_real_joiner_of_the_lean_files_names_the_parts_that_did_not_run(self):
+        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "records", "lean-files", str(self.folder)],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for part in range(1, checks.MACHINES + 1):
+            self.assertIn(f"FAIL part {part}: no record", result.stdout)
+
     def test_a_command_writes_into_the_result_folder_at_once(self):
         os.chdir(self.folder)
         for name in ("first", "second"):
@@ -290,7 +307,7 @@ class PlantedFaults(unittest.TestCase):
             return subprocess.CompletedProcess(command, 7)
 
         with mock.patch.object(checks.subprocess, "run", joiner), mock.patch.object(
-                sys, "argv", ["", "faults", str(self.folder)]):
+                sys, "argv", ["", "records", "planted-faults", str(self.folder)]):
             self.assertEqual(checks.main(), 7)
         self.assertEqual(seen, [{f"{part}.json": f"record {part}" for part in parts}])
 
@@ -301,7 +318,7 @@ class PlantedFaults(unittest.TestCase):
         self.join([1, 2, 5])
 
     def test_the_real_joiner_names_the_parts_that_did_not_run(self):
-        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "faults", str(self.folder)],
+        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "records", "planted-faults", str(self.folder)],
                                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 1)
         for part in range(1, checks.MACHINES + 1):

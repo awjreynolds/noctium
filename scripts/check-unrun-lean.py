@@ -36,7 +36,8 @@ import runpy
 import signal
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
+from threading import Timer
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -160,6 +161,8 @@ OPEN_PROOF = "declaration uses `sorry`"
 TIMEOUT_SECONDS = 600
 TIMED_OUT = 124
 RESULTS: set[str] = set()
+WRONG: set[str] = set()
+PEAKS: dict[str, int] = {}
 
 
 def repository_files(root: Path) -> list[str]:
@@ -309,6 +312,23 @@ def project_library(scratch: Path, source: str) -> Path:
     return scratch / "projects" / Path(source).parent
 
 
+def measured(command: list[str], env: dict[str, str]) -> tuple[int, str, int]:
+    """Run a command. Return its exit code, its output and the peak memory of its process in MiB."""
+    with TemporaryFile("w+") as log:
+        child = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT)
+        timer = Timer(TIMEOUT_SECONDS, child.kill)
+        timer.start()
+        _, status, usage = os.wait4(child.pid, 0)
+        late = not timer.is_alive()
+        timer.cancel()
+        child.returncode = os.waitstatus_to_exitcode(status)
+        peak = usage.ru_maxrss // (1024**2 if sys.platform == "darwin" else 1024)
+        if late and child.returncode == -signal.SIGKILL:
+            return TIMED_OUT, f"no result after {TIMEOUT_SECONDS} seconds", peak
+        log.seek(0)
+        return child.returncode, log.read(), peak
+
+
 def compile_file(
     lean: list[str], module: str, source: str, scratch: Path
 ) -> tuple[int, str, float]:
@@ -320,19 +340,11 @@ def compile_file(
     base = source.removesuffix(path + ".lean") or "."
     command = [*lean, f"--root={base}", "-o", str(output), "-i", str(output.with_suffix(".ilean")),
                source]
+    env = {**os.environ, "LEAN_PATH": str(local) + os.pathsep + os.environ["LEAN_PATH"]}
     started = time.monotonic()
-    try:
-        result = subprocess.run(
-            command,
-            env={**os.environ, "LEAN_PATH": str(local) + os.pathsep + os.environ["LEAN_PATH"]},
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        return TIMED_OUT, f"no result after {TIMEOUT_SECONDS} seconds", time.monotonic() - started
-    return result.returncode, result.stdout, time.monotonic() - started
+    code, text, peak = measured(command, env)
+    PEAKS[source] = max(PEAKS.get(source, 0), peak)
+    return code, text, time.monotonic() - started
 
 
 def jobs_for(sources: list[str], graph: dict[str, dict[str, str]]) -> dict[tuple, set[tuple]]:
@@ -425,6 +437,7 @@ def compile_jobs(
                 RESULTS.add(job[1])
                 if wrong:
                     failures += 1
+                    WRONG.add(job[1])
                     print(f"{job[1]}: {wrong}", file=sys.stderr, flush=True)
                 order.done(job)
     return failures
@@ -486,13 +499,66 @@ def separate_jobs(names: set[str]) -> dict[str, str]:
             for name in names if name in jobs or name.startswith(EXERCISES)}
 
 
+def dealt(sources: list[str], part: int, parts: int) -> list[str]:
+    """Return the files of one part. The parts take the files in turn."""
+    return sources[part - 1 :: parts]
+
+
+def record_part(sources: list[str], part: int, parts: int, path: Path) -> None:
+    """Write the peak memory of each file of a part and whether it gave its expected result."""
+    files = {name: {"peakMiB": PEAKS[name], "right": name not in WRONG} for name in sources if name in RESULTS}
+    path.write_text(json.dumps({"part": part, "parts": parts, "files": files}, indent=1) + "\n")
+
+
+def joined(sources: list[str], parts: int, folder: Path) -> tuple[dict[str, dict], list[str]]:
+    """Return the files of all parts, and every file without exactly one right result in its part."""
+    found, problems = {}, []
+    for part in range(1, parts + 1):
+        path = folder / f"{part}.json"
+        if not path.is_file():
+            problems.append(f"part {part}: no record")
+            continue
+        record = json.loads(path.read_text())
+        if (record["part"], record["parts"]) != (part, parts):
+            problems.append(f"part {part}: a record of part {record['part']} of {record['parts']}")
+            continue
+        own = dealt(sources, part, parts)
+        problems += [f"part {part}: not checked: {name}" for name in own if name not in record["files"]]
+        problems += [f"part {part}: no file of this part: {name}" for name in record["files"] if name not in own]
+        problems += [f"part {part}: wrong: {name}" for name, row in record["files"].items() if row["right"] is not True]
+        found |= record["files"]
+    return found, problems
+
+
+def join(sources: list[str], expected: dict[str, dict], parts: int, folder: Path) -> int:
+    """Print the ten files with the highest peak and the totals. Fail unless every file was right."""
+    found, problems = joined(sources, parts, folder)
+    print("| Peak MiB | Lean file |\n| --- | --- |")
+    for name, row in sorted(found.items(), key=lambda item: -item[1]["peakMiB"])[:10]:
+        print(f"| {row['peakMiB']} | {name} |")
+    print()
+    for problem in problems:
+        print(f"- FAIL {problem}")
+    print(f"{len(found)} of {len(sources)} Lean files checked in {parts} parts, "
+          f"{len(set(expected) & set(found))} expected to fail, {len(problems)} problems")
+    return int(bool(problems))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="*", help="check only these files and what they import")
     parser.add_argument("--jobs", type=int, default=4, help="files to compile at once")
     parser.add_argument("--all", action="store_true", help="include files that scripts run")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
+    parser.add_argument("--part", metavar="P/N", help="check only part P of N parts")
+    parser.add_argument("--record", type=Path, help="write the result of each file of a part")
+    parser.add_argument("--join", nargs=2, metavar=("N", "FOLDER"), help="join the records of N parts")
     args = parser.parse_args()
+    if args.join and (args.part or args.record) or args.record and not args.part:
+        parser.error("--record needs --part, and --join stands alone")
+    part, parts = map(int, args.part.split("/")) if args.part else (1, 1)
+    if not 1 <= part <= parts:
+        parser.error(f"no part {args.part}")
     os.chdir(ROOT)
     files = repository_files(ROOT)
     graph = imports(ROOT, {name for name in files if name.endswith(".lean")})
@@ -501,6 +567,9 @@ def main() -> int:
         raise SystemExit(f"cannot compile these files alone: {refused}")
     selected = every(graph) if args.all else set(unrun(ROOT, graph)) - LOCAL.keys()
     sources = sorted(set(args.files) or selected | set(expected))
+    if args.join:
+        return join(sources, expected, int(args.join[0]), Path(args.join[1]))
+    sources = dealt(sources, part, parts)
     if args.list:
         print("\n".join(sources))
         return 0
@@ -513,6 +582,8 @@ def main() -> int:
     if args.files:
         modules = imported_modules(compiled)
     failures = check(jobs, expected, args.jobs, modules)
+    if args.record:
+        record_part(sources, part, parts, args.record)
     print(
         f"{len(sources)} Lean files checked, {len(set(expected) & set(sources))} expected to fail, "
         f"{failures} wrong, in {time.monotonic() - started:.0f}s"
