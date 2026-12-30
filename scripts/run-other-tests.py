@@ -5,7 +5,8 @@
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
 that fails here and not there is a fault of this change. A file that ends at the limit runs again alone first. The rest is named as RED BEFORE. When a file lacks
-its build on both sides, a test that the base does not have is NOT JUDGED. A file that builds the whole
+its build on both sides, a test that the base does not have is NOT JUDGED, and so is a new file that a workflow job
+runs by name. A file that builds the whole
 library itself is NOT RUN, because the limit is too short for that.
 
 After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
@@ -44,6 +45,7 @@ BUILT_SECONDS = 1500
 KNOWN = "tests/known-red-tests.json"
 OPEN = "docs/compatibility/pending-evidence.json"
 UNFINISHED = "not finished in time"
+NO_JOB = "no job runs it"
 SLOWEST = 10
 BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
 UNBUILT = re.compile(r"/\.lake/build/\S+\W+of module \S+ does not exist|No such file or directory: \S*/\.lake/build/|"
@@ -70,7 +72,7 @@ def other_jobs(root, name):
     """Name the workflow jobs that run a file, for a file that this program cannot judge."""
     jobs = {job for job, text in LISTER["SUITES"]["workflow_steps"](root)
             if any(fnmatch(name, pattern) for pattern in LISTER["named_patterns"]([("", text)]))}
-    return f"{', '.join(sorted(jobs))} runs it" if jobs else "no job runs it"
+    return f"{', '.join(sorted(jobs))} runs it" if jobs else NO_JOB
 
 
 def program(root, name):
@@ -213,8 +215,12 @@ def run(root, names, base):
     unbuilt = {name for name, (_, output) in there.items() if UNBUILT.search(output) and UNBUILT.search(here[name][1])}
     unjudged = {name: not_judged(root, base, name, broken[name]) for name in unbuilt if broken[name]}
     broken |= {name: broken[name] - tests for name, tests in unjudged.items()}
+    added = {name: other_jobs(root, name) for name in red if base and name not in there and UNBUILT.search(here[name][1])}
+    broken |= {name: set() for name, job in added.items() if job != NO_JOB}
     for name in names:
-        if name not in red:
+        if name in added:
+            print(f"{'NOT JUDGED' if not broken[name] else 'NO JOB'} {name}: the file is new and needs a build, {added[name]}")
+        elif name not in red:
             print(f"PASS {name}")
         elif not broken[name]:
             limit = UNFINISHED in here[name][0] | there[name][0]
@@ -228,7 +234,7 @@ def run(root, names, base):
             print(f"FAIL {name}", *sorted(tests), sep="\n  ")
             print(here[name][1][-4000:])
     new = [name for name, tests in broken.items() if tests]
-    print(f"{len(names)} files: {len(names) - len(red)} passed, {len(red) - len(new)} red before, {len(new)} broken here")
+    print(f"{len(names)} files: {len(names) - len(red)} passed, {len(red) - len(new)} red before or not judged, {len(new)} broken here")
     return not new
 
 
