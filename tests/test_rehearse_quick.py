@@ -43,7 +43,7 @@ class Reading(unittest.TestCase):
         reading = reader.read(ROOT, FILES)
         self.assertEqual(reading.unknown, [])
         expected = sum("run" in step for document, _ in all_documents().values() if "pull_request" in document["true"]
-                       for job in document["jobs"].values()
+                       for job in document["jobs"].values() if job.get("if") != "${{ always() }}"
                        if not job.get("if", "").startswith(("github.event_name == 'workflow_d", "github.ref == 'refs/heads/main'"))
                        or "||" in job["if"] for step in job["steps"])
         self.assertEqual(len(reading.steps), expected)
@@ -59,7 +59,7 @@ class Reading(unittest.TestCase):
     def test_the_vocabulary_holds_nothing_that_no_workflow_uses(self):
         reading, text = reader.read(ROOT, FILES), []
         jobs = [job for document, _ in all_documents().values() if "pull_request" in document["true"]
-                for job in document["jobs"].values()]
+                for job in document["jobs"].values() if job.get("if") != "${{ always() }}"]
         for job in jobs:
             text += [job.get("if")] + [step.get("if") for step in job["steps"]]
         self.assertLessEqual(reader.CONDITIONS.keys(), set(text))
@@ -121,6 +121,25 @@ class Reading(unittest.TestCase):
                 (JOB + run + "---\na: b\n", "key '---'")):
             with self.subTest(reason):
                 self.assertIn(reason, "\n".join(self.read(text).unknown))
+
+    def test_the_last_job_requires_every_part(self):
+        [document] = [document for document, _ in all_documents().values() if "quick" in document["jobs"]]
+
+        def unknown(plant):
+            changed = copy.deepcopy(document)
+            plant(changed["jobs"])
+            return [what for what in reader.Reading({"ci.yml": (changed, [])}, []).unknown if "the last one of all parts" in what]
+
+        self.assertEqual(unknown(lambda jobs: None), [])
+        for plant in (lambda jobs: jobs["quick"]["needs"].pop(), lambda jobs: jobs.update({"quick-new": jobs["quick-rules"]}),
+                      lambda jobs: jobs["quick"].pop("if"), lambda jobs: jobs["quick"]["steps"][0].update(run="true"),
+                      lambda jobs: jobs["quick"]["steps"].append({"run": "python3 scripts/a.py"}),
+                      lambda jobs: jobs["quick-rules"].update(needs=["quick-records"])):
+            self.assertTrue(unknown(plant))
+        without = copy.deepcopy(document)
+        del without["jobs"]["quick"]
+        before, after = (reader.Reading({"ci.yml": (item, [])}, []) for item in (document, without))
+        self.assertIn("ci.yml:quick requires every part", reader.dropped(before, after, ROOT))
 
     def test_only_known_commands_are_read(self):
         for line in ("python3 scripts/a.py && false", "pipx install uv==0.15.0", "pipx install uv==0.14.0 --force",

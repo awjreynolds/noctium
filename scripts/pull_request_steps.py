@@ -31,6 +31,10 @@ RUN_KEYS = {"name", "if", "run", "shell", "env", "working-directory"}
 USES_KEYS = {"uses", "with"}
 PERMISSIONS = {"contents": "read"}
 COMPUTER = "ubuntu-24.04"
+LAST_JOB = {
+    "if": "${{ always() }}", "runs-on": COMPUTER,
+    "steps": [{"env": {"RESULTS": "${{ join(needs.*.result, ' ') }}"}, "run": '[ "$RESULTS" = "success success success" ]'}],
+}
 SHELLS = {None: ("-e",), "bash": ("-eo", "pipefail")}
 FOLDERS = {".", "runtime"}
 VARIABLES = {"UV_LOCKED", "RUSTUP_TOOLCHAIN"}
@@ -214,8 +218,11 @@ class Reading:
                 self.note(f"{name}:push", f"the branches {push.get('branches')}")
         if self.starts(name, events["pull_request"] or {}, changed):
             self.started.add(name)
-        for key, job in (document.get("jobs") or {}).items():
-            if self.holds(f"{name}:{key}", job):
+        jobs = document.get("jobs") or {}
+        for key, job in jobs.items():
+            if "needs" in job and CONDITIONS.get(job.get("if"), True):
+                self.last(f"{name}:{key}", job, [part for part in jobs if part != key and CONDITIONS.get(jobs[part].get("if"), True)])
+            elif self.holds(f"{name}:{key}", job):
                 self.job(f"{name}:{key}", job)
 
     def starts(self, name, rule, changed):
@@ -235,6 +242,14 @@ class Reading:
             return any(matches(file, str(form)) for file in changed for form in rule["paths"])
         ignored = rule.get("paths-ignore", ())
         return not changed or any(not any(matches(file, str(form)) for form in ignored) for file in changed)
+
+    def last(self, where, job, parts):
+        """Read a job that runs nothing itself and passes only when every other job succeeded."""
+        rest = {key: value for key, value in job.items() if key not in (*HOSTED_ONLY, "needs")}
+        rest["steps"] = [{key: value for key, value in step.items() if key != "name"} for step in job.get("steps") or ()]
+        if rest != LAST_JOB or job["needs"] != parts:
+            self.note(where, "a job with needs that is not the last one of all parts")
+        self.actions.append(f"{where} requires every part")
 
     def job(self, where, job):
         self.keys(where, job, JOB_KEYS, {"runs-on", "steps"})
