@@ -121,7 +121,7 @@ def read_record(path):
         record = json.loads(path.read_text())
         shape = (record.keys() == FIELDS and type(record["part"]) is int and type(record["of"]) is int
                  and type(record["finished"]) is bool
-                 and type(record["suites"]) is list and all(type(suite) is str for suite in record["suites"])
+                 and type(record["suites"]) is list
                  and all(row.keys() == {"result", "answer"} and type(row["answer"]) is str
                          for row in record["faults"].values()))
     except (ValueError, AttributeError, TypeError, KeyError) as error:

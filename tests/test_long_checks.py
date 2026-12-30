@@ -255,6 +255,7 @@ class PlantedFaults(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "scripts"))
         self.addCleanup(sys.path.remove, str(ROOT / "scripts"))
         faults = runpy.run_path(str(ROOT / "scripts/lean-mutations.py"))
+        self.assertEqual(checks.parts_of("planted-faults"), checks.MACHINES)
         numbers = []
         for part in range(1, checks.MACHINES + 1):
             prepare, run = checks.commands_of("planted-faults", part)
