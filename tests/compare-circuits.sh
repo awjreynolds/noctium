@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/noctium-dev-env.sh
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 scratch=$(mktemp -d)
@@ -36,13 +37,14 @@ lake build +proofs.EffectCallLine >"$scratch/build.out" || {
   exit 1
 }
 compiled() {
-  "$cli" compile "$1" --target "$profile" --emit ledger --emit witness --output "$2" >/dev/null
+  "$cli" compile "$1" --target "$profile" --emit ledger --emit witness \
+    "${@:3}" --output "$2" >/dev/null
 }
 sed 's/write total := amount/write total := account/' "$scratch/Vault.lean" \
   >"$scratch/Changed.lean"
 compiled "$scratch/Vault.lean" "$scratch/fresh"
 compiled "$scratch/Changed.lean" "$scratch/old"
-compiled examples/Escrow/Contract.lean "$scratch/escrow"
+compiled examples/Escrow/Contract.lean "$scratch/escrow" --emit standalone
 cp -R "$scratch/fresh" "$scratch/circuit"
 cp -R "$scratch/fresh" "$scratch/plan"
 changed() {
@@ -93,3 +95,19 @@ Vault.store: $line no. line 10, \`entry store\`: the ledger plan file is not the
 TEXT
 diff "$scratch/expected" "$scratch/set.out"
 echo 'PASS a stale circuit file and a changed ledger plan give no yes'
+
+sed 's/entry store/entry put/' "$scratch/Vault.lean" >"$scratch/Renamed.lean"
+sed '/entry store/,/^  end$/d' "$scratch/Vault.lean" >"$scratch/Shorter.lean"
+other() {
+  {
+    printf 'import proofs.EffectCallLine '
+    cat "$scratch/$1.lean"
+    printf '#compare_circuits "%s"\n' "$scratch/fresh"
+  } >"$scratch/other.lean"
+  refused "$scratch/other.out" "$scratch/other.out" \
+    lake env lean -D Elab.async=false "$scratch/other.lean"
+  grep -Fq "$2" "$scratch/other.out"
+}
+other Renamed 'Vault.put: the compiler wrote store in its place'
+other Shorter 'Vault: the compiler wrote 2 entrypoints'
+echo 'PASS files of another list of entries are refused'
