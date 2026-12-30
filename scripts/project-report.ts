@@ -3,11 +3,11 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
+import { comparedSource, deploymentEvidence, missing } from "./project-deployment.ts"
 import { finalizedRows, parseReplay } from "./project-receipts.mjs"
 import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
 import type { Bundles } from "../sdk/node/project.mjs"
 import { bin, cli, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
-const missing = "missing"
 const notPacked = "not a pack, other files in the directory are unchecked"
 const summary = "Verification report. Recomputed local source, front executable and artifact hashes, theorem dependencies and available tests. This is not an audit or approval. Source proofs cover neither emitted circuits nor ledger execution."
 const warning = "The project's own Lean files and imported packages run during compilation with your user rights. " +
@@ -502,7 +502,8 @@ function packages(imports: Set<string>, local: object, search: string) {
   }
   const workspace = groups.get(manifest.name)
   if (!workspace) fail("missing compiler package")
-  for (const file of ["scripts/ProjectAxioms.lean", "scripts/ProjectImports.lean", "scripts/project-report.ts", "scripts/project-host.ts", "scripts/project-receipts.mjs"])
+  for (const file of ["scripts/ProjectAxioms.lean", "scripts/ProjectImports.lean", "scripts/project-report.ts", "scripts/project-deployment.ts",
+    "scripts/project-host.ts", "scripts/project-receipts.mjs"])
     workspace.files[file] = digest(file)
   return Object.fromEntries([...groups].map(([name, { revision, files }]) => [name, {
     revision, sourcesSha256: createHash("sha256").update(JSON.stringify(files)).digest("hex"),
@@ -605,45 +606,6 @@ function writePack(path: string, files: Files) {
     rmSync(path, { recursive: true, force: true })
     throw error
   }
-}
-
-type Revision = {
-  source: string, bundle: string, transaction: string, block: {height: string, hash: string},
-  authority: {threshold: number, counter: number, committee: string[]}
-}
-
-export function deploymentEvidence(record: {address: string, revisions: Revision[]} | null, source: string, equalSource?: string | null, packing = false) {
-  if (record === null) return { choice: missing }
-  const exact = (value: object, keys: string) => value && Object.keys(value).sort().join(" ") === keys
-  const hash = (value: string) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
-  if (!exact(record, "address revisions") || !hash(record.address) ||
-      !Array.isArray(record.revisions) || !record.revisions.length) fail("invalid deployment record")
-  for (const [index, row] of record.revisions.entries()) {
-    if (!exact(row, "authority block bundle source transaction") || !hash(row.bundle) || !hash(row.source) ||
-        !hash(row.transaction) || !exact(row.block, "hash height") || !hash(row.block.hash) ||
-        typeof row.block.height !== "string" || !/^[1-9][0-9]{0,19}$/.test(row.block.height) ||
-        BigInt(row.block.height) >= 1n << 64n || !exact(row.authority, "committee counter threshold"))
-      fail("invalid deployment revision")
-    const {threshold, counter, committee} = row.authority
-    if (!Number.isSafeInteger(threshold) || threshold < 1 || !Array.isArray(committee) ||
-        threshold > Math.max(1, committee.length) || counter !== index ||
-        new Set(committee).size !== committee.length || committee.some(key => typeof key !== "string" ||
-          !/^(schnorr:|ecdsa:0[23])[0-9a-f]{64}$/.test(key))) fail("invalid deployment authority")
-  }
-  const latest = record.revisions.at(-1)!
-  if (latest.source !== source && equalSource !== source) fail("Deployment source differs. " + (packing ?
-    "Make the pack from the unedited contract, or upgrade first." : "Use deploy --new for a fresh deployment."))
-  const {threshold, counter, committee} = latest.authority
-  return { choice: committee.length ? threshold + " of " + committee.length + " keys at counter " + counter :
-    "locked at counter " + counter, deployment: record, ...(latest.source !== source && { equalSource }) }
-}
-
-type Compare = (bundles: Bundles) => string | null
-
-export async function comparedSource(compare: Compare, build: () => Promise<Bundles>) {
-  const known = compare([])
-  if (known) return known
-  try { return compare(await build()) } catch { return null }
 }
 
 async function equalSource(project: string, work: string) {

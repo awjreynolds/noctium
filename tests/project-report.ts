@@ -434,7 +434,7 @@ function installedPackListing() {
   mkdirSync(join(kit, "libexec"))
   mkdirSync(join(kit, "noctium"))
   cpSync(process.execPath, node)
-  for (const name of ["project-report.ts", "project-host.ts", "project-receipts.mjs"])
+  for (const name of ["project-report.ts", "project-deployment.ts", "project-host.ts", "project-receipts.mjs"])
     cpSync(join("scripts", name), join(kit, "scripts", name))
   cpSync("sdk/node/project.mjs", join(kit, "sdk/node/project.mjs"))
   writeFileSync(join(kit, "SHA256SUMS"), "test manifest")
