@@ -1,5 +1,4 @@
 {
-  "sources": "63a9885a1b132d7f65d44b11fef72b7979703939b9d2bc71fddf7ddf7f1c16a8",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
@@ -176,7 +175,7 @@
     "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
     "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
     "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
-    "docs/guide/first.md": "04aefea62007eb6997a0063b13fb1171b816555029f4f2be1adf5506cc0491e5",
+    "docs/guide/first.md": "bdb159baaaeb5da44db2ee1a031eb8127dc7725eaa28d9b8ad26ba87081f3298",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
@@ -6343,8 +6342,8 @@
     {
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
-      "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "6723c946978b5d7e890bfc6f504f6bef04ab79e8a02ad8023746bd99b00d890f"
+      "reason": "New rules for documented contracts and for one sentence above a function, for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
+      "digest": "e54a725426e5c84b7f66ac2f1521eed7c5c41d26004c24f9c3d1395fdddbed95"
     },
     {
       "record": "docs/development/committed-returns.md",
@@ -6427,8 +6426,8 @@
     {
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
-      "reason": "The replay passed on the joined tree on 29 December. Read the changed script.",
-      "digest": "95c43fb31e35eccd7f04b41d0d366e265b01cb819e24c8227a22cbb4c4d41c0e"
+      "reason": "The script has a new part, 46 cases about field forms and alignments. That part passed on 30 December. Run the whole replay again.",
+      "digest": "5476296d95401f50c93adfd4d260373db73c14bdfc5090139a0ebcfc383c409c"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",

@@ -3,6 +3,7 @@ from collections import Counter
 from pathlib import Path
 import re
 
+from code_rules.hits import valid_statement
 from code_rules.lean import blanked, spans
 from rust_test_inventory import blank_literals
 
@@ -18,21 +19,16 @@ def check(root, base, citation, promise=False):
     if file.endswith(".lean"):
         code = blanked(source, list(spans(source)))
         pattern = r"^(?:private )?(?:partial )?def " + re.escape(name) + r"(?=\s|$)"
-        doc = r"/-- [^\n]+\. -/"
     else:
         code = blank_literals(source)
         pattern = r"^ *(?:pub(?:\(super\))? )?(?:async )?fn " + re.escape(name) + r"(?=\(|<)"
-        doc = r" */// [^\n]+\."
     matches = list(re.finditer(pattern, code, re.M))
     if len(matches) != 1:
         raise ValueError(f"expected one declaration: {citation}, found {len(matches)}")
     if promise:
         line = code.count("\n", 0, matches[0].start())
         lines = source.splitlines()
-        statement = lines[line - 1] if line else ""
-        if not re.fullmatch(doc, statement) or len(statement) > 140 or re.search(
-            r"[.!?]\s+[^-]|\b(?:TODO|FIXME)\b", statement
-        ) or (line > 1 and lines[line - 2].strip().startswith(("/--", "///"))):
+        if not valid_statement(lines, line, file.endswith(".lean")):
             raise ValueError(f"missing one-line promise: {citation}")
         return file, line
 
@@ -121,5 +117,8 @@ def new_docs(diff, allowed, generated=lambda file, old: False, source=None):
     for file, line, text in sorted(added, key=lambda item: item[:2] not in allowed):
         if moves[text] and not generated(file, False):
             moves[text] -= 1
-        elif (file, line) not in allowed:
+        elif (file, line) not in allowed and not (
+            source and not generated(file, False)
+            and valid_statement(source(file, False), line, file.endswith(".lean"))
+        ):
             yield file, line
