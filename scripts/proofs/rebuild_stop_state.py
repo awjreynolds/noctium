@@ -14,11 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 STATE_TAG = b"midnight:contract-state[v9]:"
 KEY_TAG = b"midnight:verifier-key[v8]:"
 RECORD = ROOT / "docs/development/either-key-state-digests.json"
-KEY_SHA = json.loads(RECORD.read_text())["verifier"]["sha256"]
-A = bytes.fromhex("0fcc04ec5f1555c6affe25888d6e5b7aefd4e77f21cf1591e21556ebb08a1b65")
-B = bytes.fromhex("62092b733c74546274a062ad3b6a511408cf3a2a413139098bba59d0ec66de30")
-BEFORE = "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791"
-AFTER = "835d641f0208a6d0fa386208e3439a200cf274c484f072c1cf7138f09b630948"
+KNOWN = json.loads(RECORD.read_text())
+KEY_SHA = KNOWN["verifier"]["sha256"]
+A, B = bytes.fromhex(KNOWN["fingerprintA"]), bytes.fromhex(KNOWN["fingerprintB"])
+BEFORE, AFTER = (KNOWN["reconstruction"]["stop"][name]["expectedSha256"] for name in ("before", "after"))
 
 
 def sha(data):
