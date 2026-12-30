@@ -37,7 +37,8 @@ MEANING = (
     "Code B before code A releases too: the rules name no order.",
     "The node refused each late call because the state had changed after its proof. In run BA this "
     "also hit a right code: its first proof was lost, and a new one was accepted.",
-    "A wrong or used code got no proof from our client. No such call reached the node.")
+    "Our client made no proof with a wrong code or with a code that was already used, so the node "
+    "never saw such a call. It saw only the late calls, which were proved before.")
 OTHER_LEDGER = "The node runs ledger {found}, not the target {target}. The library of the target " \
     "checked the same calls in the client. No node with the target ledger took part."
 UNCHECKED = ("that the run happened", "manifestSha256",

@@ -35,6 +35,12 @@ GENERATOR = (
 )
 RESULT_LINK = "build/experiments/long-checks"
 RELEASE_RECORD = "release-live.json"
+RESULT_FILES = ("result.json", "details.json")
+EVIDENCE = {
+    "planted-faults": "faults.json",
+    "lean-files": "lean-files.json",
+    "release-network": RELEASE_RECORD,
+}
 IMAGES = (
     "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
@@ -43,7 +49,7 @@ FAULTS = "python3 -B scripts/lean-mutations.py --reserve 5"
 FAULT_LIBRARY = "build/experiments/fault-library"
 LEAN_FILES = "python3 -B scripts/check-unrun-lean.py --all"
 DIVIDED = {"random-contracts", "planted-faults", "lean-files"}
-RECORDS = {"planted-faults": ("faults.json", FAULTS), "lean-files": ("lean-files.json", LEAN_FILES)}
+RECORDS = {"planted-faults": FAULTS, "lean-files": LEAN_FILES}
 SUITES = {
     "build": [
         "lake build",
@@ -406,7 +412,7 @@ def artifact(suite, part):
 def read_part(folder):
     """Return both files of a part, or None when one is missing or no JSON object."""
     try:
-        files = [json.loads((folder / name).read_text()) for name in ("result.json", "details.json")]
+        files = [json.loads((folder / name).read_text()) for name in RESULT_FILES]
     except (FileNotFoundError, ValueError):
         return None
     return files if all(isinstance(value, dict) for value in files) else None
@@ -420,9 +426,16 @@ def folders(suite, results):
     parts = range(1, parts_of(suite) + 1)
     single = len(parts) == 1
     places = {part: results if single else results / artifact(suite, part) for part in parts}
-    known = {"result.json", "details.json"} if single else {path.name for path in places.values()}
-    found = {path.name for path in results.iterdir()} if results.is_dir() else set()
-    return places, sorted(found - known)
+    known = {folder / name for folder in places.values() for name in files_of(suite)}
+    known |= set(places.values())
+    found = {path for folder in {results, *places.values()} if folder.is_dir()
+             for path in folder.iterdir()}
+    return places, sorted(str(path.relative_to(results)) for path in found - known)
+
+
+def files_of(suite):
+    """Name every file that a part of this suite uploads."""
+    return [*RESULT_FILES, *filter(None, [EVIDENCE.get(suite)])]
 
 
 def joined(commit, suite, results, outcome):
@@ -437,6 +450,7 @@ def joined(commit, suite, results, outcome):
             problems.append(f"part {part}: no result")
             continue
         wrong = part_problems(*files, commit, suite, part)
+        wrong += [f"no {name}" for name in files_of(suite) if not (folder / name).is_file()]
         problems += [f"part {part}: {reason}" for reason in wrong]
         rows.append((part, *files, wrong))
         if not wrong and suite == "random-contracts":
@@ -469,7 +483,7 @@ def join(args):
 
 def join_records(args):
     """Give the records of all parts to the joiner of the tested commit. It names what is missing."""
-    file, program = RECORDS[args.suite]
+    file, program = EVIDENCE[args.suite], RECORDS[args.suite]
     with TemporaryDirectory() as name:
         for part in range(1, MACHINES + 1):
             record = args.results / artifact(args.suite, part) / file

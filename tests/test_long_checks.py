@@ -427,6 +427,8 @@ class Join(unittest.TestCase):
     def fill(self, suite):
         for part in range(1, checks.parts_of(suite) + 1):
             checks.write(self.folder(suite, part), *part_files(suite, part))
+            if suite in checks.EVIDENCE:
+                (self.folder(suite, part) / checks.EVIDENCE[suite]).write_text("{}")
 
     def problems(self, suite, outcome="success"):
         return checks.joined(COMMIT, suite, self.results, outcome)[1]
@@ -437,6 +439,27 @@ class Join(unittest.TestCase):
                 self.results = Path(name) / "results"
                 self.fill(suite)
                 self.assertEqual(self.problems(suite), [])
+
+    def test_the_evidence_of_each_suite_is_uploaded_required_and_the_only_other_file(self):
+        uploaded = set(re.findall(r"/result/([\w-]+\.json)", WORKFLOW.read_text()))
+        self.assertEqual(uploaded, {*checks.RESULT_FILES, *checks.EVIDENCE.values()})
+        for suite in checks.SUITES:
+            with self.subTest(suite=suite), TemporaryDirectory() as name:
+                self.results = Path(name) / "results"
+                self.fill(suite)
+                last = checks.parts_of(suite)
+                folder = self.folder(suite, last)
+                place = "" if last == 1 else f"{checks.artifact(suite, last)}/"
+                own = checks.EVIDENCE.get(suite)
+                for other in sorted({"other.json", *checks.EVIDENCE.values()} - {own}):
+                    (folder / other).write_text("{}")
+                    self.assertEqual(self.problems(suite), [f"unknown result {place}{other}"])
+                    (folder / other).unlink()
+                if own:
+                    self.assertTrue(checks.commands_of(suite, last)[-1].endswith(
+                        f" {checks.RESULT_LINK}/{own}"))
+                    (folder / own).unlink()
+                    self.assertEqual(self.problems(suite), [f"part {last}: no {own}"])
 
     def test_a_failed_cancelled_or_skipped_matrix_never_passes(self):
         self.fill("build")

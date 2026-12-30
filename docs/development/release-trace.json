@@ -1,0 +1,207 @@
+{
+  "operation": "TwoCodeRelease.approve",
+  "files": {
+    "examples/TwoPersonBlind/Contract.lean": "5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f",
+    "tests/fixtures/whole-call/TwoCodeRelease.approve.impact.json": "793767d30da905ba4ed598687f17567dee062ac5dbd295a46a643a495f2c9efc"
+  },
+  "circuit": {
+    "file": "TwoCodeRelease.approve.zkir",
+    "bytes": 16173,
+    "sha256": "846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1"
+  },
+  "target": {
+    "ledger": "10.1.0.0-rc.2",
+    "zkir": "4.0.0-rc.2"
+  },
+  "commit": "9b3f5d93e024065a83d93e5d5795b95fe5c1a542",
+  "node": {
+    "version": "3.0.0-beta.1",
+    "ledger": "10.1.0.0-rc.0"
+  },
+  "meaning": [
+    "This is a local node, not a public network.",
+    "The run shows that it worked once. It proves nothing about other calls.",
+    "Code B before code A releases too: the rules name no order.",
+    "The node refused each late call because the state had changed after its proof. In run BA this also hit a right code: its first proof was lost, and a new one was accepted.",
+    "Our client made no proof with a wrong code or with a code that was already used, so the node never saw such a call. It saw only the late calls, which were proved before.",
+    "The node runs ledger 10.1.0.0-rc.0, not the target 10.1.0.0-rc.2. The library of the target checked the same calls in the client. No node with the target ledger took part."
+  ],
+  "live": {
+    "commit": "9b3f5d93e024065a83d93e5d5795b95fe5c1a542",
+    "node": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "contractSha256": "5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f",
+    "circuitSha256": "846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1",
+    "circuitBytes": 16173,
+    "planSha256": "793767d30da905ba4ed598687f17567dee062ac5dbd295a46a643a495f2c9efc",
+    "manifestSha256": "c033b8992b2ed2ad58c945e1932015834c9843a0967bf31461eb529085af67c7",
+    "expected": {
+      "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
+      "stateSha256": "3ec17306ba2aa64088db2329081145b070afbc0dc4f4fc91dbfadfb5f4dbccea"
+    },
+    "fingerprints": {
+      "A": "4a2959ca76349cb77bd706dfd04fe0aacd34a77892725b6b64afd3cdd1232830",
+      "B": "24527b2c812ff7e8aaa27b15a32bc9862116aed724c7080b132bc1f2b7bd71d8"
+    },
+    "runs": {
+      "AB": {
+        "address": "60fce5f00c4ffb05288c44d525133fb14dd99a2dc508838506956270ae016b89",
+        "deploy": {
+          "height": 6,
+          "block": "cb2cb8a452fa4ad7b1a0a0da0d72870958054b2db98f3d5d4785804d1249ee2c",
+          "transaction": "d8daad00fac667d600fc0b3f156ef075d64ac94e719b1867cf788f3e638e5cfd",
+          "readAtHeight": 6,
+          "readAtBlock": "cb2cb8a452fa4ad7b1a0a0da0d72870958054b2db98f3d5d4785804d1249ee2c",
+          "stateSha256": "3ec17306ba2aa64088db2329081145b070afbc0dc4f4fc91dbfadfb5f4dbccea",
+          "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
+          "refused": {
+            "approvedA": "TwoCodeRelease: the first state differs from the offline expectation",
+            "approvedB": "TwoCodeRelease: the first state differs from the offline expectation",
+            "fingerprintA": "TwoCodeRelease: the first state differs from the offline expectation",
+            "fingerprintB": "TwoCodeRelease: the first state differs from the offline expectation",
+            "verifierKey": "TwoCodeRelease: the installed verifier key differs from the offline expectation"
+          }
+        },
+        "calls": {
+          "1": {
+            "code": "wrong",
+            "refused": "before the proof"
+          },
+          "2": {
+            "code": "A",
+            "height": 10,
+            "block": "b1a947a9a73fc8d50731c4834e7a2776b449a1ad85e5d37111ad3e6797034c72",
+            "transaction": "ea50d73e8cc653edc7d74cb9049181b37111a494a2e38235e5db22d6e69b1666",
+            "readAtHeight": 10,
+            "readAtBlock": "b1a947a9a73fc8d50731c4834e7a2776b449a1ad85e5d37111ad3e6797034c72",
+            "stateSha256": "9c2076a2374f4b70c52ae6314dc7ef55879465e6c60f6efa0bb9c7736823a83c",
+            "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
+            "rival": {
+              "code": "A",
+              "refused": "by the node, StaleState/ReadMismatch/104",
+              "stateSha256": "9c2076a2374f4b70c52ae6314dc7ef55879465e6c60f6efa0bb9c7736823a83c",
+              "absentFrom": 10,
+              "absentTo": 12
+            }
+          },
+          "3": {
+            "code": "A",
+            "refused": "before the proof"
+          },
+          "4": {
+            "code": "wrong",
+            "refused": "before the proof"
+          },
+          "5": {
+            "code": "B",
+            "height": 16,
+            "block": "512d3d1f392b4e72f2693130f7fec893a684c716e0e87ee3dc6373a1a8c941ba",
+            "transaction": "ed21d02dfbef63514074b2def0b83c3fe691c2e983acc8b6a7ff8fbacb113cae",
+            "readAtHeight": 16,
+            "readAtBlock": "512d3d1f392b4e72f2693130f7fec893a684c716e0e87ee3dc6373a1a8c941ba",
+            "stateSha256": "dc7dfeee929d46d9ab108ba8e14e574a244bfa849259ad72bad9efb0569f0ecf",
+            "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
+            "rival": {
+              "code": "B",
+              "refused": "by the node, StaleState/ReadMismatch/104",
+              "stateSha256": "dc7dfeee929d46d9ab108ba8e14e574a244bfa849259ad72bad9efb0569f0ecf",
+              "absentFrom": 16,
+              "absentTo": 18
+            }
+          },
+          "6": {
+            "code": "A",
+            "refused": "before the proof"
+          },
+          "7": {
+            "code": "B",
+            "refused": "before the proof"
+          },
+          "8": {
+            "code": "wrong",
+            "refused": "before the proof"
+          }
+        }
+      },
+      "BA": {
+        "address": "e7d8029489ee614930a18fa86ddef745e38aaf53a743968a851336cf330d0a12",
+        "deploy": {
+          "height": 22,
+          "block": "ca850f358f74f6895af065ebc2c1b8b130d59666742d3be2409de2e8478ade23",
+          "transaction": "325a7573a023805f53ad97851112547dbe2c978007cb5328a40c49f5caa57695",
+          "readAtHeight": 22,
+          "readAtBlock": "ca850f358f74f6895af065ebc2c1b8b130d59666742d3be2409de2e8478ade23",
+          "stateSha256": "3ec17306ba2aa64088db2329081145b070afbc0dc4f4fc91dbfadfb5f4dbccea",
+          "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
+          "refused": {
+            "approvedA": "TwoCodeRelease: the first state differs from the offline expectation",
+            "approvedB": "TwoCodeRelease: the first state differs from the offline expectation",
+            "fingerprintA": "TwoCodeRelease: the first state differs from the offline expectation",
+            "fingerprintB": "TwoCodeRelease: the first state differs from the offline expectation",
+            "verifierKey": "TwoCodeRelease: the installed verifier key differs from the offline expectation"
+          }
+        },
+        "calls": {
+          "1": {
+            "code": "wrong",
+            "refused": "before the proof"
+          },
+          "2": {
+            "code": "B",
+            "height": 26,
+            "block": "c96396546c43f101152e27d4b91736e4c54d73db8efbe3846b680b74c12c90ad",
+            "transaction": "eaa9aff9c438e906fc78d0d04573eb409f7539752f4d29e3a3898da9218019d2",
+            "readAtHeight": 26,
+            "readAtBlock": "c96396546c43f101152e27d4b91736e4c54d73db8efbe3846b680b74c12c90ad",
+            "stateSha256": "55bd1f79759b306d3f2a2dbe47cc1a5aff3822b6e50a74b2c577bebd9d00894c",
+            "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
+            "rival": {
+              "code": "A",
+              "refused": "by the node, StaleState/ReadMismatch/104",
+              "stateSha256": "55bd1f79759b306d3f2a2dbe47cc1a5aff3822b6e50a74b2c577bebd9d00894c",
+              "absentFrom": 26,
+              "absentTo": 28
+            }
+          },
+          "3": {
+            "code": "B",
+            "refused": "before the proof"
+          },
+          "4": {
+            "code": "wrong",
+            "refused": "before the proof"
+          },
+          "5": {
+            "code": "A",
+            "height": 32,
+            "block": "8c7db99c49172370cfaba6df466d609004ba16a5b25c375168abf7a9887a2d65",
+            "transaction": "29c6ea4b2a1000fd720fd24505f0175b7e3bafd5057d1063ff0e944e333f92de",
+            "readAtHeight": 32,
+            "readAtBlock": "8c7db99c49172370cfaba6df466d609004ba16a5b25c375168abf7a9887a2d65",
+            "stateSha256": "dc7dfeee929d46d9ab108ba8e14e574a244bfa849259ad72bad9efb0569f0ecf",
+            "verifierSha256": "b8a7047bf2c4652c79d1ebff661c0afc38e40772357d6aaf2efb32376a4145b8",
+            "rival": {
+              "code": "A",
+              "refused": "by the node, StaleState/ReadMismatch/104",
+              "stateSha256": "dc7dfeee929d46d9ab108ba8e14e574a244bfa849259ad72bad9efb0569f0ecf",
+              "absentFrom": 32,
+              "absentTo": 34
+            }
+          },
+          "6": {
+            "code": "B",
+            "refused": "before the proof"
+          },
+          "7": {
+            "code": "A",
+            "refused": "before the proof"
+          },
+          "8": {
+            "code": "wrong",
+            "refused": "before the proof"
+          }
+        }
+      }
+    }
+  }
+}
