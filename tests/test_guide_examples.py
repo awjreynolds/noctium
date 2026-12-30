@@ -567,6 +567,24 @@ class ReplayTime(unittest.TestCase):
         output = self.clock_case(sequence.replace("some 100", "some 101"), "shortened to 1 calls", False)
         self.assertIn("PASS compiled circuit replay (1 calls)", output)
 
+    def test_the_replay_judges_the_setup_of_a_sequence(self):
+        def sequence(setup, cutoff=100):
+            return f"""  sequences "claims" (do {setup}) {{
+    seed := 1
+    runs := 1
+    depth := 1
+    calls := [fun _ => Deadline.claim]
+    invariants := [("cutoff", fun s => Deadline.cutoff s == some {cutoff})]
+  }}"""
+
+        refused = "warp 100; Deadline.refuseDeploy 0; Deadline.deploy 100"
+        output = self.clock_case(sequence(refused), "PASS native constructor replay (1 refused)")
+        self.assertIn("PASS compiled circuit replay (1 calls)", output)
+        early = 'warp 99; let s ← refuse (← Deadline.deploy 100) "too early" Deadline.claim; warp 100; return s'
+        self.clock_case(sequence(early), "Deadline.claim compiled replay: 1 accepted, 1 refused by the circuit")
+        output = self.clock_case(sequence(early, 101), "shortened to 1 calls", False)
+        self.assertIn("PASS compiled circuit replay (2 calls)", output)
+
     def test_changed_clock(self):
         contract = """import Noctium
 open scoped Noctium

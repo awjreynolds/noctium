@@ -386,7 +386,7 @@ private def replayCalls (runner artifacts : String) (calls : Array Lean.Json)
     else pure (Lean.Json.mkObj [])
   let count := (calls.filter fun row =>
     (row.getObjVal? "operation").isOk && !(row.getObjVal? "preparationRefusal").isOk).size
-  save (if replay.exitCode == 0 then "pass" else "fail") count checked
+  if replay.exitCode == 0 then save "pass" count checked else save "fail" 0 checked
   if replay.exitCode != 0 then throw (IO.userError (replayFailure replay.stdout.trimAscii.toString ends))
   IO.print replay.stdout
 
@@ -635,9 +635,9 @@ private def shrink (initial : Snapshot contract) (seconds : Option Nat) (config 
     unless changed do break
   return best
 
-private def recordSequence (initial : Snapshot contract) (seconds : Option Nat)
+private def recordSequence (setup : TestState) (initial : Snapshot contract)
     (calls : List (Action contract)) : Check Unit := do
-  modify fun state => { state with seconds }
+  modify fun state => { calls := state.calls ++ setup.calls, seconds := setup.seconds }
   let mut state := initial
   let mut previous : Option Lean.Json := none
   for action in calls do
@@ -654,7 +654,8 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
     Except String (String × Check Unit × Option String × SequenceResult) := do
   unless config.runs > 0 && config.depth > 0 && config.replayRun > 0 &&
       config.replayRun <= config.runs do throw "invalid sequence bounds or replay run"
-  let (initial, { seconds, .. }) ← StateT.run deploy { calls := #[] }
+  let (initial, setup) ← StateT.run deploy { calls := #[] }
+  let seconds := setup.seconds
   let names := config.calls.map fun gen => (gen (mkStdGen config.seed)).request.entry.name
   let labels := config.invariants.map Prod.fst
   unless !names.isEmpty && uniqueNames names && !labels.isEmpty && uniqueNames labels &&
@@ -692,7 +693,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
       let lengths := if index == 0 then s!"1 sequence of length {length}"
         else s!"{index + 1} sequences (first {index} length {config.depth}, last {length})"
       let stats := s!"{lengths}, {accepted} accepted, {refused} refused"
-      return (stats, recordSequence initial seconds short,
+      return (stats, recordSequence setup initial short,
         some s!"invariant {label} failed, shortened to {short.length} calls: {actions}",
         { evidence with failure := some label, shortSequence := short.map (·.request.publicAction) })
     if index + 1 == config.replayRun then selected := calls
@@ -704,7 +705,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
   unless missing.isEmpty do
     let reason := s!"{stats}, never accepted: {String.intercalate ", " missing}"
     return ("", pure (), some reason, { evidence with failure := some reason })
-  return (stats ++ s!", replay run {config.replayRun}", recordSequence initial seconds selected, none, evidence)
+  return (stats ++ s!", replay run {config.replayRun}", recordSequence setup initial selected, none, evidence)
 
 def sequences (name : String) (deploy : Check (Snapshot contract)) (config : SequenceConfig contract) :
     Test :=

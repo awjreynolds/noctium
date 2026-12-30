@@ -158,6 +158,30 @@ end
             self.assertNotIn("219", output)
             self.assertNotIn("PASS compiled circuit replay", output)
 
+            setup = tests.split("def tests")[0] + """def tests : List Test := [
+  sequences "setup" (do refuse (← Registry.deploy) "out of range" (Registry.lookup 219)) {
+    seed := 1
+    runs := 1
+    depth := 1
+    calls := [fun _ => Registry.register 7]
+    invariants := [("always", fun _ => true)]
+  }
+]
+"""
+            (work / "Tests.lean").write_text(setup)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn("PASS sequences setup", output)
+            self.assertRegex(output, r"step 1: call 1 Registry.lookup: .*missing map path key \(source mismatch\)")
+
+            evidence = '#eval Noctium.Testing.run tests "out" "runtime/target/debug/noctium-replay" (some "evidence.json")\n'
+            (work / "Tests.lean").write_text(tests.replace("219))\n", "219)),\n  unit \"after\" do\n    discard (call (← Registry.deploy) (Registry.register 7))\n") + evidence)
+            result = shell("noctium compile Contract.lean --output out && noctium test", work)
+            self.assertTrue(REFUSED(result), result.stdout + result.stderr)
+            summary = json.loads((work / "evidence.json").read_text())
+            self.assertEqual((summary["replay"], summary["calls"]), ("fail", 0))
+
 
 TWO = """import Noctium
 open scoped Noctium

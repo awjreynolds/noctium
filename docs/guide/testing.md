@@ -157,7 +157,7 @@ noctium_contract Deadline where
 end
 ```
 
-Save the following as `Tests.lean` and run `noctium test`. `warp` sets the block time in whole seconds since 1970, like `vm.warp` in Foundry. It holds until the next `warp` and cannot go back. Each test and each property case starts without a time, and a call that compares time then fails. In `sequences`, put `warp` before the deployment. The whole sequence runs at that second.
+Save the following as `Tests.lean` and run `noctium test`. `warp` sets the block time in whole seconds since 1970, like `vm.warp` in Foundry. It holds until the next `warp` and cannot go back. Each test and each property case starts without a time, and a call that compares time then fails. In `sequences`, put `warp` before the deployment. The whole sequence runs at that second. Replay also checks the calls and refused deployments of this setup, once, before the sequence.
 
 ```lean deadline tests
 import Contract
@@ -179,6 +179,6 @@ def tests : List Test := [
 ]
 ```
 
-Expect two passing tests. `Deadline.refuseDeploy` takes the arguments of `Deadline.deploy` and passes when any assertion of the constructor fails. It does not check which one. Break one rule at a time, then deploy with the nearest allowed value, here 1. A wrong type or a value out of range fails the test.
+Expect two passing tests. `Deadline.refuseDeploy` takes the arguments of `Deadline.deploy` and passes when any assertion of the constructor fails. It does not check which one. Break one rule at a time, then deploy with the nearest allowed value, here 1. `discard (Deadline.deploy 1)` checks this success only in Lean. Replay checks a successful deployment together with the first call that follows it. A wrong type or a value out of range fails the test.
 
 [Next, try an owner and a transfer](owner.md)
