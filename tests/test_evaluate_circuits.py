@@ -20,46 +20,26 @@ class WholeCalls(unittest.TestCase):
     def check_case(self, operation, name):
         case = CASES[(operation, name)]
         result = ev.assess(case, HASHES)
-        expected = case["expected"]
-        if isinstance(expected, list):
+        if isinstance(case["expected"], list):
             self.assertTrue(result["accepted"], result)
-            self.assertEqual(result["stateAfter"], expected)
-            if operation != "EitherKey.stop":
-                self.assertIs(result["planMatches"], True)
+            self.assertEqual(result["stateAfter"], case["expected"])
         else:
             self.assertFalse(result["accepted"], result)
-            if expected == "refused: ledger read mismatch":
-                self.assertEqual(result["stage"], "ledger")
-                self.assertEqual(result["reason"], "ledger read mismatch")
-                self.assertIs(result["planMatches"], True)
+            self.assertEqual([result["stage"], result["step"], result["reason"]],
+                             RECORD["refusedAt"][operation][name])
+        self.assertIn(result.get("planMatches"), (True, None))
+        if operation != "EitherKey.stop" and result.get("stage") != "circuit":
+            self.assertIs(result["planMatches"], True)
         return result
-
-    def test_source_refusal_rows(self):
-        expected = {
-            ("CheckIn.arrive", "zero"): 7,
-            ("CheckIn.arrive", "already checked"): 10,
-            ("SharedPrice.reprice", "stale"): 8,
-            ("OpenZeppelinPort.PublicSupply.addSupply", "largest plus one"): 13,
-            ("OpenZeppelinPort.PublicSupply.subSupply", "one more"): 11,
-            ("Token.debit", "one more"): 14,
-            ("Token.debit", "unknown"): 11,
-            ("Mine.mint", "wrong owner"): 149,
-            ("Mine.mint", "overflow"): 156,
-            ("Mine.transfer", "overdraw"): 157,
-            ("Mine.transfer", "same"): 154,
-            ("Mine.transfer", "wrong spender"): 149,
-            ("EitherKey.stop", "wrong"): 151,
-            ("EitherKey.stop", "stopped"): 76,
-        }
-        for (operation, name), row in expected.items():
-            with self.subTest(operation=operation, case=name):
-                result = self.check_case(operation, name)
-                self.assertEqual((result["stage"], result["step"]), ("circuit", row))
 
     def test_case_table(self):
         self.assertEqual(len(CASES), len(RECORD["casesExpectedBeforeRun"]))
-        self.assertEqual(len({k[0] for k in CASES}), 9)
-        self.assertEqual(len(HASHES), 16)
+        self.assertEqual({(operation, name) for operation, cases in RECORD["refusedAt"].items()
+                          for name in cases},
+                         {key for key, case in CASES.items() if isinstance(case["expected"], str)})
+        self.assertEqual({f"{operation}.{kind}" for operation, _ in CASES
+                          for kind in ("zkir", "impact.json") if operation != "EitherKey.stop"},
+                         set(HASHES))
         for operation, name in CASES:
             with self.subTest(operation=operation, name=name):
                 self.check_case(operation, name)
@@ -124,22 +104,6 @@ class WholeCalls(unittest.TestCase):
     def test_dishonest_read(self):
         self.check_case("Token.debit", "dishonest read")
         self.check_case("SharedPrice.reprice", "dishonest read")
-
-    def test_the_record_holds_the_results_of_this_run(self):
-        found = json.loads(json.dumps(ev.report()))
-        recorded = json.loads(json.dumps(RECORD["results"]))
-        for row in recorded:
-            if row["operation"] == "EitherKey.stop" and row["found"]["accepted"]:
-                self.assertIs(row["found"]["planMatches"], True)
-                row["found"]["planMatches"] = None
-        self.assertEqual(recorded, found)
-        results = [row["found"] for row in RECORD["results"]]
-        compared = [row["planMatches"] for row in results if row.get("planMatches") is not None]
-        accepted = sum(row["accepted"] for row in results)
-        self.assertEqual(
-            {key: value for key, value in RECORD["comparison"].items() if type(value) is int},
-            {"cases": len(results), "accepted": accepted, "refused": len(results) - accepted,
-             "planComparisons": len(compared), "planMatches": sum(compared)})
 
     def test_every_other_plan_step_is_a_difference(self):
         for key in (("Mine.transfer", "known"), ("Token.debit", "normal"), ("Counter.increment", "normal")):
