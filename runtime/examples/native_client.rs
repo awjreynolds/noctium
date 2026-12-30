@@ -829,6 +829,12 @@ fn main() {
             ensure!(args.next().is_none(), "unexpected project argument");
             return project::network(Path::new(&project));
         }
+        if path == "--project-source" {
+            let session = args.next().ok_or_else(|| anyhow!("missing session"))?;
+            let project = args.next().ok_or_else(|| anyhow!("missing project"))?;
+            ensure!(args.next().is_none(), "unexpected project argument");
+            return project::source(Path::new(&session), Path::new(&project));
+        }
         if path == "--check-either-key" {
             let work = args
                 .next()

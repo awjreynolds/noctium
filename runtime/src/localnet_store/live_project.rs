@@ -1,10 +1,9 @@
 use super::{
     project_session::{
-        self, Anchor, Authority, Command, Deployment, Network, PreparationFailure, PrivateState,
-        ProjectAdapter, Quote, View,
+        self, Anchor, Authority, Command, Deployment, EqualSource, Network, PreparationFailure,
+        PrivateState, ProjectAdapter, Quote, Recorded, View, recorded_bundle,
     },
     retained_bundles,
-    store::hash,
 };
 use crate::constructor::check_constructor_argument;
 use crate::{
@@ -81,13 +80,6 @@ impl Drop for Request {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct BuiltBundle {
-    bundle: PathBuf,
-    manifest_sha256: String,
-}
-
-#[derive(Deserialize)]
 struct Inputs(#[serde(deserialize_with = "deserialize_unique_config_map")] Fields);
 
 struct Operation {
@@ -137,6 +129,8 @@ pub struct NodeIdentity {
 pub trait ProjectHost {
     fn node(&self) -> Result<NodeIdentity, String>;
     fn approve(&self, quote: &Json) -> bool;
+    /// Bundles of the present Contract.lean, or none when there is no build.
+    fn build(&self) -> Vec<BuiltBundle>;
 }
 
 struct Changes {
@@ -147,6 +141,7 @@ struct Changes {
 struct LiveProject<Host> {
     managed: Option<NodeIdentity>,
     source: Option<String>,
+    equal_source: Option<EqualSource>,
     fields: OnceCell<Fields>,
     changes: OnceCell<Changes>,
     node: Node,
@@ -268,19 +263,6 @@ impl Contract {
             bundles,
             operations,
         })
-    }
-
-    fn source(&self) -> Result<String, String> {
-        let bundle = self
-            .bundles
-            .iter()
-            .next()
-            .ok_or("The contract has no operation.")?
-            .1;
-        let source = bundle.source("Contract.lean");
-        Ok(hash(source.map_err(
-            |_| "The built contract holds no Contract.lean.",
-        )?))
     }
 
     fn reload(&self, sources: &[(String, PathBuf)]) -> Result<ContractBundleSet, Refusal> {
@@ -582,6 +564,9 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
     fn source(&self) -> project_session::Result<String> {
         self.source.clone().ok_or("No built contract.")
     }
+    fn equal_source(&self) -> Option<&EqualSource> {
+        self.equal_source.as_ref()
+    }
     fn retain(&self, session: &Path) -> project_session::Result<()> {
         let prepared = self.prepared.as_ref().ok_or("No built contract.")?;
         retained_bundles::save(session, &prepared.contract.bundles, &prepared.sources)
@@ -627,6 +612,7 @@ fn public_quote(quote: Quote<'_>, changes: Option<&Changes>) -> Json {
         "account": quote.account,
         "address": quote.address,
         "source": quote.source,
+        "equalSource": quote.equal_source,
         "authority": quote.authority,
         "changes": changes.map(|changes| &changes.verifiers),
         "callers": changes.map(|changes| &changes.callers),
@@ -1044,33 +1030,6 @@ fn answer_private_reads(
     }
 }
 
-fn built_contract(built: &[BuiltBundle]) -> Result<(Contract, Vec<(String, PathBuf)>), String> {
-    let mut bundles = Vec::new();
-    let mut directories = BTreeMap::new();
-    for BuiltBundle {
-        bundle,
-        manifest_sha256,
-    } in built
-    {
-        let verified =
-            artifacts::verify(bundle, Some(manifest_sha256)).map_err(|error| error.to_string())?;
-        directories.insert(manifest_sha256.clone(), bundle.clone());
-        bundles.push(verified);
-    }
-    let contract = ContractBundleSet::new(bundles)
-        .map_err(|error| error.to_string())
-        .and_then(Contract::new)?;
-    let sources = contract
-        .bundles
-        .iter()
-        .filter_map(|(name, bundle)| {
-            let manifest = bundle.authenticated_manifest_sha256()?;
-            Some((name.to_owned(), directories.get(manifest)?.clone()))
-        })
-        .collect();
-    Ok((contract, sources))
-}
-
 fn report(view: &View, state: &Fields, managed: bool) -> Json {
     let deployment = &view.deployment;
     let anchor =
@@ -1078,6 +1037,7 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
     json!({
         "address": deployment.address,
         "source": deployment.revisions.last().map(|revision| &revision.source),
+        "equalSource": view.equal_source,
         "authority": deployment.revisions.last().map(|revision| &revision.authority),
         "transaction": deployment.transaction,
         "latestTransaction": view.latest_transaction,
@@ -1137,29 +1097,54 @@ pub async fn run(request: Request, host: impl ProjectHost) -> Result<Json, Strin
     run_on(request, host, connect).await
 }
 
-async fn select(
-    command: &Command,
-    request: &Request,
-) -> Result<(String, Option<Prepared>), String> {
-    let (contract, sources) = match command {
-        Command::Upgrade | Command::Deploy { .. } => built_contract(&request.bundles)?,
-        Command::Call(_) | Command::Preview(_) => match project_session::recorded_bundle(
-            &request.session,
-            matches!(command, Command::Preview(_)),
-        )? {
-            Some(identity) => {
-                let bundles = retained_bundles::load(&request.session, &identity)?;
-                (Contract::new(bundles)?, Vec::new())
+struct Selected {
+    identity: String,
+    prepared: Option<Prepared>,
+    recorded: Option<Recorded>,
+}
+
+impl Selected {
+    fn no_deployment() -> Self {
+        Self {
+            identity: NO_DEPLOYMENT.to_owned(),
+            prepared: None,
+            recorded: None,
+        }
+    }
+}
+
+async fn select(command: &Command, request: &Request) -> Result<Selected, String> {
+    let (contract, sources, recorded) = match command {
+        Command::Upgrade | Command::Deploy { .. } => {
+            let (bundles, sources) = built_bundles(&request.bundles)?;
+            (Contract::new(bundles)?, sources, None)
+        }
+        Command::Call(_) | Command::Preview(_) => {
+            match recorded_bundle(&request.session, matches!(command, Command::Preview(_)))? {
+                Some(recorded) => {
+                    let bundles = retained_bundles::load(&request.session, &recorded.bundle)?;
+                    (Contract::new(bundles)?, Vec::new(), Some(recorded))
+                }
+                None => return Ok(Selected::no_deployment()),
             }
-            None => return Ok((NO_DEPLOYMENT.to_owned(), None)),
-        },
-        Command::Read | Command::Start | Command::Stop | Command::Status => {
-            return Ok((NO_DEPLOYMENT.to_owned(), None));
+        }
+        Command::Read => {
+            return Ok(Selected {
+                recorded: recorded_bundle(&request.session, true).ok().flatten(),
+                ..Selected::no_deployment()
+            });
+        }
+        Command::Start | Command::Stop | Command::Status => {
+            return Ok(Selected::no_deployment());
         }
     };
     let identity = contract.bundles.identity().to_owned();
     let prepared = Prepared::new(contract, command, request, sources).await?;
-    Ok((identity, Some(prepared)))
+    Ok(Selected {
+        identity,
+        prepared: Some(prepared),
+        recorded,
+    })
 }
 
 fn sync_project(
@@ -1191,17 +1176,26 @@ async fn run_on(
         return verify_report(&request, &host, &network, address, owner, connect).await;
     }
     let command = Command::parse(&arguments)?;
-    let (identity, prepared) = select(&command, &request).await?;
+    let Selected {
+        identity,
+        prepared,
+        recorded,
+    } = select(&command, &request).await?;
     let managed = host.node().and_then(|node| node.check(&network));
     let managed = if command == Command::Read {
         managed.ok()
     } else {
         Some(managed.map_err(|reason| format!("Nothing signed or sent. {reason}"))?)
     };
+    let equal_source = recorded.as_ref().and_then(|recorded| {
+        equal_source(recorded, &request.session, &request.project, || {
+            host.build()
+        })
+    });
     let node = connect(&network)?;
     let source = prepared
         .as_ref()
-        .map(|prepared| prepared.contract.source())
+        .map(|prepared| source_digest(&prepared.contract.bundles))
         .transpose()?;
     sync_project(
         &command,
@@ -1213,6 +1207,7 @@ async fn run_on(
     let live = LiveProject {
         managed,
         source,
+        equal_source,
         fields: OnceCell::new(),
         changes: OnceCell::new(),
         node,
@@ -1396,7 +1391,8 @@ async fn verify_report(
     let authority: Authority =
         serde_json::from_str(owner).map_err(|_| "Invalid report authority.")?;
     let authority = authority.native()?;
-    let (contract, sources) = built_contract(&request.bundles)?;
+    let (bundles, sources) = built_bundles(&request.bundles)?;
+    let contract = Contract::new(bundles)?;
     let prepared = Prepared::new(contract, &Command::Upgrade, request, sources).await?;
     let bundles = checked_bundles(&prepared)
         .map_err(|_| "Cannot derive the reported verifier keys. Rebuild the project.")?;
@@ -1413,6 +1409,11 @@ async fn verify_report(
 #[cfg(test)]
 #[path = "live_project_tests.rs"]
 mod tests;
+
+#[path = "built_contract.rs"]
+mod built;
+pub use built::{BuiltBundle, compared_source};
+use built::{built_bundles, equal_source, source_digest};
 
 #[path = "project_preview.rs"]
 mod preview;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::bundles::Fixture;
+use crate::{bundles::Fixture, localnet::store::hash};
 use futures::executor::block_on;
 use std::fs;
 
@@ -176,6 +176,9 @@ impl ProjectHost for Supervisor {
     fn approve(&self, _: &Json) -> bool {
         panic!("asked for approval")
     }
+    fn build(&self) -> Vec<BuiltBundle> {
+        panic!("asked for a build")
+    }
 }
 
 fn identity() -> Json {
@@ -278,6 +281,9 @@ impl ProjectHost for Swapped {
     fn approve(&self, _: &Json) -> bool {
         self.0
     }
+    fn build(&self) -> Vec<BuiltBundle> {
+        Vec::new()
+    }
 }
 
 #[test]
@@ -300,7 +306,7 @@ fn a_contract_names_the_source_inside_its_bundle() {
     let fixture = Fixture::new();
     let built = |folder: &str| {
         let bundles = ContractBundleSet::new(vec![fixture.verified(folder)]).unwrap();
-        Contract::new(bundles).unwrap().source()
+        source_digest(&bundles)
     };
     let mut recipe = fixture.recipe();
     for file in &mut recipe.files {
@@ -701,6 +707,7 @@ fn approval_names_the_bound_address_separately_from_the_transaction() {
             Quote {
                 address: &"a".repeat(64),
                 source: &"c".repeat(64),
+                equal_source: None,
                 account: "dev-genesis",
                 authority: &authority,
                 transaction: &"b".repeat(64),
@@ -768,4 +775,42 @@ fn project_upgrade_refuses_added_removed_or_private_fields() {
                 .into()
         )
     );
+}
+
+struct Built(std::cell::Cell<usize>);
+
+impl ProjectHost for &Built {
+    fn node(&self) -> Result<NodeIdentity, String> {
+        Err("unmanaged".into())
+    }
+    fn approve(&self, _: &Json) -> bool {
+        panic!("asked for approval")
+    }
+    fn build(&self) -> Vec<BuiltBundle> {
+        self.0.set(self.0.get() + 1);
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_read_asks_for_a_build_only_after_an_edit() {
+    let fixture = Fixture::new();
+    fixture.assemble("recorded");
+    let project = fixture.path("");
+    crate::client::tests::project_session::documented_call::save_session(
+        &project,
+        fixture.path("recorded"),
+    );
+    let host = Built(std::cell::Cell::new(0));
+    for builds in 0..2 {
+        let request = json!({
+            "project": project, "session": project.join("journal"), "arguments": ["read"],
+            "bundles": [], "inputs": "", "parameters": "/absent",
+        });
+        let request = serde_json::from_value(request).unwrap();
+        let refused = block_on(run_on(request, &host, |_| Err("connected".into())));
+        assert_eq!(refused.unwrap_err(), "connected");
+        assert_eq!(host.0.get(), builds);
+        fs::write(fixture.path("Contract.lean"), "edited").unwrap();
+    }
 }

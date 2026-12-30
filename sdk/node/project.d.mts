@@ -12,6 +12,7 @@ export interface Authority {
 export interface Quote {
   readonly address: string
   readonly source: string
+  readonly equalSource: string | null
   readonly changes: readonly { operation: string, priorVerifierSha256: string, nextVerifierSha256: string }[] | null
   readonly callers: readonly string[] | null
   readonly account: "dev-genesis"
@@ -26,6 +27,7 @@ export type Scalar = string | boolean | { readonly kind: string, readonly values
 export interface ProjectView<State = Readonly<Record<string, Scalar | readonly (readonly [Scalar, Scalar | null])[]>>> {
   readonly address: string
   readonly source: string
+  readonly equalSource: string | null
   readonly authority: Authority
   readonly transaction: string
   readonly latestTransaction: string
@@ -41,9 +43,16 @@ export interface CallOptions {
   readonly approve: (quote: Quote) => boolean | Promise<boolean>
 }
 
+export type Bundles = readonly { readonly bundle: string, readonly manifestSha256: string }[]
+
+/** `build` compiles the present Contract.lean. The client asks for it only when the source text changed. */
+export interface BuildOptions {
+  readonly build?: () => Promise<Bundles>
+}
+
 export interface DeployOptions extends CallOptions {
   readonly authority: string
-  readonly bundles: readonly { readonly bundle: string, readonly manifestSha256: string }[]
+  readonly bundles: Bundles
   readonly archive?: boolean
 }
 
@@ -51,13 +60,13 @@ export interface Project<State> {
   deploy(options: DeployOptions): Promise<ProjectView<State>>
   upgrade(options: Pick<DeployOptions, "authority" | "bundles" | "approve">): Promise<ProjectView<State>>
   verifyReport(address: string, authority: Authority, bundles: DeployOptions["bundles"]): Promise<Anchor>
-  call(operation: string, options: CallOptions): Promise<ProjectView<State>>
-  preview(operation: string, options?: Pick<CallOptions, "inputs">): Promise<{
+  call(operation: string, options: CallOptions & BuildOptions): Promise<ProjectView<State>>
+  preview(operation: string, options?: Pick<CallOptions, "inputs"> & BuildOptions): Promise<{
     readonly height: string
     readonly tokens: readonly string[]
     readonly changes: Readonly<Record<string, { readonly before: unknown, readonly after: unknown }>>
   }>
-  read(): Promise<ProjectView<State>>
+  read(options?: BuildOptions): Promise<ProjectView<State>>
 }
 
 export const previewLimits: "Not checked: proof, fee, transaction limits and acceptance by the node."
