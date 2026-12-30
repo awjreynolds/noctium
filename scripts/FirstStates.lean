@@ -16,13 +16,19 @@ private def refusal (contract claimed : Name) : CoreM (Option String) := do
   unless assumed.isEmpty do return some s!"it assumes {assumed}"
   return none
 
+private def stores (ctor : Constructor) : _root_.Bool :=
+  !(ctor.parameters.isEmpty && ctor.initializers.isEmpty && ctor.mapInserts.isEmpty &&
+    ctor.counterIncrements.isEmpty && ctor.setInserts.isEmpty && ctor.actions.isEmpty &&
+    ctor.witness.isNone)
+
 private unsafe def constructed (modules : List Name) : CoreM (List String) := do
   let env ← getEnv
   let mut found := []
   for module in modules do
     let some index := env.getModuleIdx? module | throwError "missing module {module}"
     for name in contractRegistry.getModuleEntries env index do
-      if (← Evaluation.evalComplete Contract ``Contract name).constructor.isSome then
+      let contract ← Evaluation.evalComplete Contract ``Contract name
+      if contract.constructor.any stores then
         found := name.toString :: found
   return found.reverse
 

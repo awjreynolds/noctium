@@ -77,45 +77,67 @@ def answering (digest : List Nat) : EvalContext where
 def zeros := List.replicate 32 0
 def ones := List.replicate 32 1
 
+def letters := List.replicate 32 65
+
+theorem hashes_to {env : EvalEnv} (digest : List Nat)
+    (bytes : digest.length = 32 ∧ digest.all (· < 256)) :
+    (Expr.bytes32Literal letters).persistentHash32.eval (answering digest) env = .ok digest := by
+  rw [Expr.eval, known_bytes32Literal (by decide)]
+  obtain ⟨length, small⟩ := bytes
+  simp_all [bind, Except.bind, evaluatePersistentHash, answering, letters]
+  rw [if_neg]
+  · rfl
+  · rintro ⟨byte, inside, large⟩
+    exact absurd (small byte inside) (by omega)
+
 theorem another_ledger_is_refused : ¬FirstState KeptOwner fun (_ : List Nat) => {
     ledger := {cells := [("owner", .bytes 32 zeros)]} } := fun stated => by
   have ran := (stated.2 (answering zeros) rfl ones).1 trivial
-  have held : deploy KeptOwner (answering zeros) ones =
-    .ok {cells := [("owner", .bytes 32 ones)]} := rfl
-  rw [held] at ran
-  exact absurd (Except.ok.inj ran) (by decide +kernel)
+  have held := (kept.2 (answering zeros) rfl ones).1 ⟨rfl, by decide⟩
+  have cells := congrArg LedgerState.cells (Except.ok.inj (held.symm.trans ran))
+  have same : Value.bytes 32 ones = Value.bytes 32 zeros :=
+    (Prod.mk.inj (List.cons.inj cells).1).2
+  injection same with _ same
+  exact absurd same (by decide)
 
 theorem more_than_the_constructor_allows_is_refused :
     ¬FirstState KeptOwner fun (ownerHash : List Nat) => {
       ledger := {cells := [("owner", .bytes 32 ownerHash)]} } := fun stated => by
-  have ran := (stated.2 (answering zeros) rfl []).1 trivial
-  have refused : ∃ reason, deploy KeptOwner (answering zeros) [] = .error reason := ⟨_, rfl⟩
-  obtain ⟨_, refused⟩ := refused
-  rw [refused] at ran
-  cases ran
+  have ran := (stated.2 (answering zeros) rfl ([] : List Nat)).1 trivial
+  obtain ⟨_, refused⟩ := (kept.2 (answering zeros) rfl ([] : List Nat)).2
+    (fun allowed => absurd allowed.1 (by decide))
+  cases refused.symm.trans ran
 
 theorem closed_has_no_first_state (deployment : Arguments (parametersOf ClosedOwner) → Deployment) :
     ¬FirstState ClosedOwner deployment := fun stated => by
-  obtain ⟨given, allowed⟩ := stated.1
-  have ran := (stated.2 (answering zeros) rfl given).1 allowed
-  have refused : ∃ reason, deploy ClosedOwner (answering zeros) given = .error reason := ⟨_, rfl⟩
-  obtain ⟨_, refused⟩ := refused
-  rw [refused] at ran
-  cases ran
+  obtain ⟨arguments, allowed⟩ := stated.1
+  have ran := (stated.2 (answering zeros) rfl arguments).1 allowed
+  obtain ⟨_, _, _, _, writes, _⟩ := (Constructor.run_iff _ _ _ _ _).mp ran
+  obtain ⟨_, owner, _⟩ := bind_ok.mp writes
+  obtain ⟨_, given, _⟩ := bind_ok.mp owner
+  rw [Expr.eval, known_bool] at given
+  cases given
 
-theorem a_state_that_depends_on_the_context_has_no_first_state
+theorem a_calculated_hash_has_no_first_state
     (deployment : Arguments (parametersOf HashedOwner) → Deployment) :
     ¬FirstState HashedOwner deployment := fun stated => by
-  obtain ⟨given, allowed⟩ := stated.1
-  have left := (stated.2 (answering zeros) rfl given).1 allowed
-  have right := (stated.2 (answering ones) rfl given).1 allowed
-  have first : deploy HashedOwner (answering zeros) given =
-    .ok {cells := [("owner", .bytes 32 zeros)]} := rfl
-  have second : deploy HashedOwner (answering ones) given =
-    .ok {cells := [("owner", .bytes 32 ones)]} := rfl
-  rw [first] at left
-  rw [second] at right
-  exact absurd (Except.ok.inj (left.trans right.symm)) (by decide +kernel)
+  obtain ⟨arguments, allowed⟩ := stated.1
+  have left := (stated.2 (answering zeros) rfl arguments).1 allowed
+  have right := (stated.2 (answering ones) rfl arguments).1 allowed
+  have first : deploy HashedOwner (answering zeros) arguments =
+      .ok {cells := [("owner", .bytes 32 zeros)]} :=
+    accept_construction rfl rfl
+      (initializes_cons (hashes_to zeros (by decide)) initializes_nil) rfl
+  have second : deploy HashedOwner (answering ones) arguments =
+      .ok {cells := [("owner", .bytes 32 ones)]} :=
+    accept_construction rfl rfl
+      (initializes_cons (hashes_to ones (by decide)) initializes_nil) rfl
+  have cells := congrArg LedgerState.cells
+    (Except.ok.inj ((first.symm.trans left).trans (second.symm.trans right).symm))
+  have same : Value.bytes 32 zeros = Value.bytes 32 ones :=
+    (Prod.mk.inj (List.cons.inj cells).1).2
+  injection same with _ same
+  exact absurd same (by decide)
 
 theorem promised (assumed : FirstState PromisedOwner fun (ownerHash : List Nat) => {
     ledger := {cells := [("owner", .bytes 32 ownerHash)]} }) :
