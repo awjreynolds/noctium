@@ -234,6 +234,7 @@
     "scripts/proofs/build-sdk-pair-deployments.py",
     "scripts/proofs/check-confidential-token-mint-case.py",
     "scripts/proofs/check-confidential-token-mint.py",
+    "scripts/proofs/check-either-key-hostile.py",
     "scripts/proofs/check-escrow-linked-policy.py",
     "scripts/proofs/check-foundation-opcode-matrix.py",
     "scripts/proofs/check-funded-mint-evidence-join.py",
