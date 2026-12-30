@@ -15,7 +15,10 @@ CLAIM = 'examples/EitherKey/CLAIM.md'
 SOURCE = 'proofs/EitherKeySource.lean'
 RULES = 'proofs/EitherKeyRules.lean'
 TRACE = 'docs/development/stop-trace.json'
-FILES = json.loads((ROOT / TRACE).read_text())['files']
+PLAN = 'scripts/proofs/check-either-key-plan.sh'
+RECORD = json.loads((ROOT / TRACE).read_text())
+FILES = RECORD['files']
+PLAN_DIGEST = RECORD['live']['planSha256']
 SOURCE_LINE = hashlib.sha256((ROOT / SOURCE).read_bytes()).hexdigest() + '  ' + SOURCE
 ONLY = 'EitherKeySourceCheats.only_a_breaks_accepts: [propext, Classical.choice, Quot.sound]'
 REPEAT = 'EitherKeySourceCheats.repeat_breaks_accepts: [propext, Classical.choice, Quot.sound]'
@@ -28,7 +31,8 @@ LINES = (SOURCE_LINE, ONLY, REPEAT, LEAK, CIRCUIT, KERNEL)
 COMPARED = 'COMPARED 3978 bytes with the plan of the typed contract'
 PLAN_THEOREM = 'KERNEL EitherKeyPlan.file_is_the_plan_of_stop: [propext, Classical.choice, Quot.sound]'
 REFUSED = tuple(f'KERNEL REFUSED {fault}' for fault in ('slot', 'code', 'missing', 'order', 'other'))
-PLAN_LINES = (COMPARED, PLAN_THEOREM, *REFUSED)
+EMITTED = f'SHA-256 {PLAN_DIGEST} EitherKey.stop.impact.json'
+PLAN_LINES = (COMPARED, EMITTED, PLAN_THEOREM, *REFUSED)
 
 
 class EmergencyStop(unittest.TestCase):
@@ -40,7 +44,6 @@ class EmergencyStop(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
         self.replay = self.root / 'scripts/proofs/replay-either-key.sh'
-        self.replay.parent.mkdir(parents=True)
         self.plan = self.replay.with_name('check-either-key-plan.sh')
         self.write_plan(PLAN_LINES)
 
@@ -49,6 +52,7 @@ class EmergencyStop(unittest.TestCase):
 
     def write_plan(self, lines, exit_code=0):
         self.plan.write_text("#!/usr/bin/env bash\ncat <<'LOG'\n" + '\n'.join(lines) + f'\nLOG\nexit {exit_code}\n')
+        self.renew(PLAN)
 
     def run_check(self, lines=LINES, kernel=True, exit_code=0, script=None, timeout=60):
         if script is None:
@@ -88,18 +92,28 @@ class EmergencyStop(unittest.TestCase):
         self.write_plan(PLAN_LINES[1:])
         self.expect(self.run_check(), 1, 'plan comparison: did not run')
         self.expect(self.run_check(LINES[:-1], kernel=False), 1, 'plan comparison: did not run')
-        self.write_plan((COMPARED, *REFUSED))
+        self.write_plan((COMPARED, PLAN_THEOREM, *REFUSED))
+        self.expect(self.run_check(), 1, 'plan comparison: did not run')
+        self.write_plan((COMPARED, EMITTED, *REFUSED))
         self.expect(self.run_check(), 1, 'plan theorem: did not run')
         self.plan.unlink()
-        self.expect(self.run_check(), 1, 'FAILED: check-either-key-plan.sh: replay exit 127')
+        self.expect(self.run_check(), 1, "check-either-key-plan.sh'")
 
     def test_refused_plan_part(self):
         self.write_plan(PLAN_LINES[:1], exit_code=1)
         result = self.run_check()
         self.expect(result, 1, 'FAILED: check-either-key-plan.sh: replay exit 1')
         self.assertIn('plan theorem: did not run', result.stdout)
-        self.write_plan((COMPARED, PLAN_THEOREM.replace('Quot.sound', 'sorryAx'), *REFUSED))
+        self.write_plan((COMPARED, EMITTED, PLAN_THEOREM.replace('Quot.sound', 'sorryAx'), *REFUSED))
         self.expect(self.run_check(), 1, 'plan theorem: failed: unapproved axiom')
+
+    def test_another_plan_than_the_one_that_ran_is_refused(self):
+        other = '0' * 64
+        self.write_plan([line.replace(PLAN_DIGEST, other) for line in PLAN_LINES])
+        result = self.run_check()
+        self.expect(result, 1, 'plan comparison: failed: the plan that ran on the local network is '
+                               f'{PLAN_DIGEST}, this one is {other}')
+        self.assertIn('plan theorem: passed', result.stdout)
 
     def test_each_changed_plan_must_be_refused(self):
         for line in REFUSED:

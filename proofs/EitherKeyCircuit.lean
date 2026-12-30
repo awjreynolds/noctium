@@ -67,19 +67,27 @@ theorem Joined.run_has_code (joined : Joined state call bytes) (stops : EveryRun
   obtain ⟨env, _, _, _, _, _, called, _, _, _, streams, _⟩ :=
     Noctium.EffectCall.to_called joined.checked (joined.encoded s) native
   obtain ⟨code, rfl, opens⟩ :=
-    (joined.accepts H s (ledger s) env (ledger_stores s)).mp ⟨_, called⟩
+    (joined.accepts H (context H) s (ledger s) env (ledger_stores s)).mp ⟨_, called⟩
   exact ⟨code, (congrArg (·.privateValues) streams).trans (joined.secret code), opens⟩
 
 theorem Joined.code_has_run (joined : Joined state call bytes) : EveryOpeningCodeRuns bytes := by
   intro H hash s code opens
   obtain ⟨⟨_, _⟩, ran⟩ :=
-    (joined.accepts H s (ledger s) (arguments code) (ledger_stores s)).mpr ⟨code, rfl, opens⟩
+    (joined.accepts H (context H) s (ledger s) (arguments code) (ledger_stores s)).mpr ⟨code, rfl, opens⟩
   obtain ⟨out, _, _, passes, native⟩ := Noctium.EffectCall.run_accepted joined.checked rfl
     (fun {_ _ _} failed => by cases failed) hash (joined.encoded s) ran
   obtain ⟨_, rows, w, found, holds, _, secrets, moved, _⟩ :=
     (Noctium.EffectCall.accepted_emitted joined.checked (joined.encoded s)).mp native
   exact ⟨⟨_, _, _, viewOf rows w⟩, ⟨rows, w, found, holds, rfl, moved, rfl, rfl⟩,
     secrets.symm.trans (passes.1.trans (joined.secret code))⟩
+
+theorem accepts_the_same {contract : Noctium.Contract}
+    (single : contract.entrypoints = [call])
+    (checked : Noctium.EffectCall.check contract.state call bytes = true) :
+    Same contract bytes := by
+  rw [Same, single]
+  exact List.forall_mem_singleton.mpr fun _ hash _ _ _ encoded =>
+    Noctium.EffectCall.iff_source checked rfl (fun {_ _ _} failed => by cases failed) hash encoded
 
 theorem circuit_rules (accepts : SourceAccepts stop) : CircuitRules circuit :=
   let joined : Joined EitherKey.state stop circuit :=
