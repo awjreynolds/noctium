@@ -484,10 +484,12 @@ class Tools(unittest.TestCase):
             slots = Path(tmp)
             holder = subprocess.Popen(
                 [sys.executable, "-c", "import fcntl,sys,time\nh=open(sys.argv[1],'a')\n"
-                 "fcntl.flock(h,2)\nprint(flush=True)\ntime.sleep(1)", str(slots / "slot-0")], stdout=subprocess.PIPE)
+                 "fcntl.flock(h,2)\nprint(flush=True)\ntime.sleep(1)\nopen(sys.argv[2],'w').close()", str(slots / "slot-0"),
+                 str(slots / "ended")], stdout=subprocess.PIPE)
             holder.stdout.readline()
             with self.assertRaisesRegex(RuntimeError, "measured step failed"), overlap.Quiet(slots):
-                self.assertEqual(holder.wait(.3), 0)
+                self.assertTrue((slots / "ended").exists())
+                self.assertEqual(holder.wait(60), 0)
                 self.assertEqual((slots / "QUIET").read_bytes(), (str(Path.cwd().resolve()) + "\n").encode())
                 raise RuntimeError("measured step failed")
             holder.stdout.close()

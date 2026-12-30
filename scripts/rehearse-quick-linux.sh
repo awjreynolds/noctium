@@ -35,5 +35,5 @@ docker run --rm --network none --mount "type=bind,src=$work/source.bundle,dst=/s
     git clone -q /source.bundle /work/source
     git -C /work/source fetch -q /source.bundle refs/remotes/origin/main:refs/remotes/origin/main
     cd /work/source
-    python3 -B scripts/rehearse-quick.py /logs
+    python3 -B scripts/rehearse-quick.py --full /logs
   '

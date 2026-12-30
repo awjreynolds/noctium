@@ -259,9 +259,12 @@ def situation(scenario):
 
 
 def test_files(root):
-    """Return the digest of every file of the test."""
-    paths = [root / "tests/EitherKey/Hostile.lean",
-             *sorted((root / "runtime/examples/hostile_wires").glob("*.rs"))]
+    """Return the digest of every file of the test, and refuse a test without one of its modules."""
+    folder = root / "runtime/examples/hostile_wires"
+    for name in re.findall(r"^mod (\w+);", (folder / "main.rs").read_text(), re.M):
+        if not (folder / f"{name}.rs").is_file():
+            raise SystemExit(f"hostile record: the module {name}.rs of the test is gone")
+    paths = [root / "tests/EitherKey/Hostile.lean", *sorted(folder.glob("*.rs"))]
     return {str(path.relative_to(root)): sha256(path.read_bytes()).hexdigest() for path in paths}
 
 

@@ -28,7 +28,7 @@ A pin that does not fit appears in `docs/compatibility/pending-evidence.json` as
 
 A new digest alone renews nothing. A pin that changed since the base, was added or was removed needs a passed run of its step, or stays open. After the review, commit the digest, run the step with `--touched HEAD --step NAME` or in a refresh, and record it with `python3 -B scripts/pending_evidence.py --renew NAME`. The command requires the log of the pass and the same pins and pinned files as at that commit, and writes `docs/compatibility/pin-runs.json`. Then `--base REV --hold REASON` takes the entry off the list. Without a recorded run the same command keeps the pin open. A table with a malformed digest, a repeated key or a path that never existed cannot be open. A pin that leaves together with its file also needs a run or stays open.
 
-A step is open when the compiler, the runtime, its commands or a program that they start changed since the base. The same list then has the entry `run:STEP`, and the check prints how many records stand behind it. These records keep the word "reviewed" and are still not current: no accepted row can credit one, and a page that links to one carries the notice. `--hold REASON` writes the entry. After a passed run, `--renew STEP` and the same `--hold` command remove it. A changed helper that a program imports, and a change in the common first part of the driver, do not open a step.
+A step is open when the compiler, the runtime, its commands or a program that they start changed since the base. A Cargo example that they name counts as such a program, and so does a program that is gone. A run counts only if its commit has the last change of these inputs. So a record that one branch renews is open again when a merge brings a newer source from another branch, also when no run was recorded. The same list then has the entry `run:STEP`, and the check prints how many records stand behind it. These records keep the word "reviewed" and are still not current: no accepted row can credit one, and a page that links to one carries the notice. `--hold REASON` writes the entry. After a passed run, `--renew STEP` and the same `--hold` command remove it. A changed helper that a program imports, and a change in the common first part of the driver, do not open a step.
 
 A record of the base that is still on disk needs an owner in `scripts/evidence-graph.json` or `scripts/evidence-keep.json`. To remove a record, delete its file too. An accepted row can cite only a record that the list names as reviewed, under exactly that path.
 
@@ -36,11 +36,12 @@ The digest of an open record shows that nobody edited the retained result of a r
 
 ## What a person has to look at
 
-The check finds mistakes. It cannot stop a deliberate change, because it runs inside the pull request that it judges. Look at these four points before a merge:
+The check finds mistakes. It cannot stop a deliberate change, because it runs inside the pull request that it judges. Look at these points before a merge:
 
 - **A receipt.** A changed `pin-runs.json` or `pin-passes` file says that a run passed. The check compares the two files with each other and with the commit. It never sees the log. Ask for the log or repeat the step.
 - **A move to "reviewed".** An entry that leaves the open list, or a new digest under `reviewed`, shows no run. Ask which run and which reader stand behind it.
 - **The check itself.** A pull request can change the workflow, `scripts/required-checks.py` or a program that they start, and is then judged by its own version. Read every such change. The program of the base branch, run on the changed files, would still be started by a workflow of the pull request, so it is no protection alone.
+- **A gate of the SDK.** This check reads which records a gate cites, not their digests. `tests/test_sdk_gate_records.py` compares the digests.
 - **The base.** The program trusts the revision after `--base`. The workflow gives the first parent of the merge. A local result with another base says nothing about the pull request.
 
 ## Local requirements
