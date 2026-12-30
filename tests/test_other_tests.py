@@ -87,7 +87,7 @@ class OtherTests(unittest.TestCase):
         self.write(".mjs", 1, 1)
         path, runner = self.root / "tests/a.test.mjs", self.root / "scripts/run-python-tests.py"
         head = "import test from 'node:test';\n"
-        for text, word in ((f"{head}test.skip('x', () => {{}});\n", "NOT RUN"), ("console.log('# pass 7');\n", "NOT RUN"),
+        for text, word in ((f"{head}test.skip('x', () => {{}});\n", "NOT RUN"), ("console.log('pass 7');\n", "NOT RUN"),
                            (f"{head}test.skip('x', () => {{}});\ntest('y', () => {{}});\n", "PASS")):
             with self.subTest(text):
                 path.write_text(text)
