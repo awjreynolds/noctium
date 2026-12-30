@@ -1,4 +1,5 @@
 import Noctium.Installation
+import Noctium.Target
 
 private def source (body : String) : String :=
   "import Noctium.Frontend\nopen scoped Noctium\n" ++
@@ -11,6 +12,10 @@ private def witness (value : String) : String :=
   "noctium_witness_circuit request where\n  public amount : UInt 8\n" ++
   "  let v := " ++ value ++ "\n  output kept : UInt 8 := amount\nend\n" ++
   "noctium_circuit other where\n  public amount : UInt 8\nend\n"
+
+private def otherChecked : String :=
+  let target := Noctium.TargetProfile.current
+  s!"\nchecked 1 circuit(s), 0 contract(s); target {target.name} ({target.qualification})"
 
 private def cases : List (String × String × String) := [
   ("state", source "read reserv as left",
@@ -32,12 +37,12 @@ private def cases : List (String × String × String) := [
   ("subtract", source "write reserve := sub(reserve, amount)",
     "9:21: error: Unknown function 'sub'.\nhelp: Write a - b."),
   ("equal in a witness", witness "eq(amount, 3)",
-    "5:11: error: no compatible helper overload 'eq'\nhelp: Write a == b."),
+    "5:11: error: no compatible helper overload 'eq'\nhelp: Write a == b." ++ otherChecked),
   ("subtract in a witness", witness "sub(amount, 3)",
-    "5:11: error: no compatible helper overload 'sub'\nhelp: Write a - b."),
+    "5:11: error: no compatible helper overload 'sub'\nhelp: Write a - b." ++ otherChecked),
   ("own function named sub", (witness "sub(amount, 3)").replace "noctium_witness_circuit request"
       "noctium_function sub(x : UInt 8) : UInt 8 where\n  return x\nend\nnoctium_witness_circuit request with sub",
-    "8:11: error: no compatible helper overload 'sub'"),
+    "8:11: error: no compatible helper overload 'sub'" ++ otherChecked),
   ("function", source "assert mystery(amount), \"different\"",
     "9:11: error: Unknown function 'mystery'.")
 ]
@@ -84,7 +89,6 @@ def main (args : List String) : IO Unit := IO.FS.withTempDir fun dir => do
     IO.FS.writeFile path input
     let result ← IO.Process.output {cmd := ".lake/build/bin/noctium", args := #["check", path]}
     let output := result.stdout ++ result.stderr
-    unless result.exitCode == 1 && (output == s!"{path}:{expected}\n" ||
-        output.startsWith s!"{path}:{expected}\nchecked ") do
+    unless result.exitCode == 1 && output == s!"{path}:{expected}\n" do
       throw (IO.userError s!"{name} expected {expected}\nreceived {output}")
     IO.println s!"PASS {name}"

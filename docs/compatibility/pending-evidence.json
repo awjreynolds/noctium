@@ -952,7 +952,7 @@
     {
       "record": "docs/development/confidential-token-mint-policy-candidate.json",
       "step": "R6-f",
-      "reason": "The escrow source differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
+      "reason": "examples/openzeppelin/ConfidentialToken.lean differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
       "digest": "0493635c21cfa466ab8986f2978e2d2a64c3f1aa046df79dd4502b5d3b43245a"
     },
     {
@@ -1000,7 +1000,7 @@
     {
       "record": "docs/development/escrow-linked-policy-candidate.json",
       "step": "R6-c2",
-      "reason": "No completed run of R6-c2 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "examples/EligibilityEscrowComposition.lean differs from the policy candidate. No completed run of R6-c2 on the current compiler and runtime. Retained for comparison only.",
       "digest": "ac5d81f0994bd9e40faee44970e5c2d875080cb7e29d70d0bfdacae1dd653659"
     },
     {
@@ -1384,7 +1384,7 @@
     {
       "record": "docs/development/private-claim-policy-candidate.json",
       "step": "R6-f",
-      "reason": "The escrow source differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
+      "reason": "examples/PrivateClaim.lean differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
       "digest": "431862b527bf67cb7e920643bab85f2481bf65a6f511557369e4152455a3bf65"
     },
     {

@@ -33,7 +33,37 @@ def traced(accepted=True, **fields):
     return {**row, "groups": [["16", "1"], ["145"]], **refused, **fields}
 
 
+def source_state(record, source, recorded, current, pending):
+    """Return why a recorded source may differ from the file, or None when they are equal."""
+    if recorded == current:
+        return None
+    rows = [row for row in pending if row["record"] == record]
+    if len(rows) != 1 or not rows[0]["step"].strip() or source not in rows[0]["reason"]:
+        raise ValueError(f"{record}: {source} changed, and no open step names it")
+    return f"{record}: {source} changed. Open step {rows[0]['step']}: {rows[0]['reason']}"
+
+
 class SourcePins(unittest.TestCase):
+    def test_tracked_sources_are_current_or_a_named_open_step(self):
+        pending = json.loads((ROOT / "docs/compatibility/pending-evidence.json").read_text())["pending"]
+        for name, operation in RUN["OPERATIONS"].items():
+            with self.subTest(operation=name):
+                record, source = FIXTURE["operations"][name]["record"], operation["source"]
+                recorded = json.loads((ROOT / record).read_text())["sourceSha256"][source]
+                current = RUN["sha"]((ROOT / source).read_bytes())
+                if state := source_state(record, source, recorded, current, pending):
+                    print(state)
+
+    def test_a_changed_source_needs_its_own_open_step(self):
+        row = {"record": "policy.json", "step": "R6-f", "reason": "Claim.lean differs. Renew it."}
+        self.assertIsNone(source_state("policy.json", "Claim.lean", "a", "a", []))
+        state = source_state("policy.json", "Claim.lean", "a", "b", [row])
+        self.assertIn("Open step R6-f", state)
+        for pending in ([], [row | {"record": "other.json"}], [row | {"step": " "}],
+                        [row | {"reason": "Token.lean differs."}]):
+            with self.subTest(pending=pending), self.assertRaisesRegex(ValueError, "no open step"):
+                source_state("policy.json", "Claim.lean", "a", "b", pending)
+
     def test_stale_last_source_stops_before_any_replay(self):
         fixture = copy.deepcopy(FIXTURE)
         source = RUN["OPERATIONS"]["claim"]["source"]
