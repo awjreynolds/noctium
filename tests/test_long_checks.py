@@ -19,6 +19,7 @@ WORKFLOW = ROOT / ".github/workflows/long-checks.yml"
 SPEC = importlib.util.spec_from_file_location("long_checks", ROOT / "scripts/long-checks.py")
 checks = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(checks)
+EVERY_PULL_REQUEST = True
 COMMIT = "a" * 40
 INPUTS = {
     "commit": {"type": "string", "required": True},
