@@ -15,7 +15,7 @@ If one of these assumptions is wrong, a proved result can still be false in prac
 
 | You trust | For what | What supports it |
 | --- | --- | --- |
-| Lean's kernel, 4.35.0 | It accepts only valid proofs. | [The theorems](proofs.md) use three axioms: `propext`, `Classical.choice` and `Quot.sound`. A script refuses any other. |
+| Lean's kernel, 4.35.0 | It accepts only valid proofs. | [The theorems](proofs.md) use three axioms: `propext`, `Classical.choice` and `Quot.sound`. A script refuses any other. [A table](proofs.md#what-each-theorem-assumes) names the assumptions of each theorem. |
 | `leanexport` and the second proof checker, `nanoda` | One exports the theorem unchanged, the other checks it correctly. | Used for [EitherKey](../examples/EitherKey/CLAIM.md). Both come with Lean. |
 | Lean's compiler | It runs the Noctium compiler and the checks correctly. | Tests |
 | Elaboration | The typed contract says what the contract text says. | Tests of selected cases |

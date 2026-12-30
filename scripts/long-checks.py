@@ -5,6 +5,7 @@
   long-checks.py run SUITE PART OUT   run one part in the current checkout, write its results
   long-checks.py join COMMIT SUITE RESULTS OUTCOME
                                       fail unless every part ran and passed
+  long-checks.py faults RESULTS       join the planted faults of all parts, in the tested checkout
 
 .github/workflows/long-checks.yml starts it. The guide is docs/development/long-checks.md.
 """
@@ -18,6 +19,7 @@ import re
 import shlex
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import threading
 import time
 import tomllib
@@ -30,6 +32,10 @@ GENERATOR = (
     "python3 -B -c 'import sys; sys.path.insert(0, \"scripts\"); "
     "import random_contracts; random_contracts.build()'"
 )
+RESULT_LINK = "build/experiments/long-checks"
+FAULTS = "python3 -B scripts/lean-mutations.py --reserve 5"
+FAULT_LIBRARY = "build/experiments/fault-library"
+DIVIDED = {"random-contracts", "planted-faults"}
 SUITES = {
     "build": [
         "lake build",
@@ -46,6 +52,12 @@ SUITES = {
     ],
     "random-contracts": ["lake build noctium Noctium:shared", JUDGE, GENERATOR],
     "stop-proof": ["bash scripts/proofs/replay-either-key.sh --kernel"],
+    "published-theorems": [
+        "lake build noctium",
+        "python3 -B scripts/proofs/published-statements.py",
+        "python3 -B scripts/proofs/test-published-statements.py",
+    ],
+    "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],
 }
 COMMIT = re.compile(r"[0-9a-f]{40}")
 RESULT_FIELDS = {"commit", "suite", "part", "parts", "commands", "minutes", "peakMemoryMiB"}
@@ -66,7 +78,7 @@ COUNTS = (
 
 
 def parts_of(suite):
-    return MACHINES if suite == "random-contracts" else 1
+    return MACHINES if suite in DIVIDED else 1
 
 
 def seeds_of(part):
@@ -78,6 +90,9 @@ def seeds_of(part):
 
 def commands_of(suite, part):
     """Return the exact commands of one part."""
+    if suite == "planted-faults":
+        planted = f"{FAULTS} --lib {FAULT_LIBRARY} --part {part}/{MACHINES}"
+        return [*SUITES[suite], f"{planted} --record {RESULT_LINK}/faults.json"]
     if suite != "random-contracts":
         return SUITES[suite]
     first, count = seeds_of(part)
@@ -200,6 +215,15 @@ def write(folder, result, details):
         fresh.replace(folder / name)
 
 
+def link_results(folder):
+    """Let a command write into the result folder, so a part that is stopped keeps what it wrote."""
+    link = Path(RESULT_LINK)
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink():
+        link.unlink()
+    link.symlink_to(folder.resolve(), target_is_directory=True)
+
+
 def run(args):
     """Run the commands of a part in order until one fails, and write after each one."""
     parts = parts_of(args.suite)
@@ -228,6 +252,7 @@ def run(args):
         "failing": None,
     }
     write(args.out, result, details)
+    link_results(args.out)
     Path(SEED_REPORT).unlink(missing_ok=True)
     env, started = environment(), time.monotonic()
     with Peak() as peak:
@@ -389,6 +414,17 @@ def join(args):
     return int(bool(problems))
 
 
+def join_faults(args):
+    """Give the fault records of all parts to the joiner of the tested commit. It names what is missing."""
+    with TemporaryDirectory() as name:
+        for part in range(1, MACHINES + 1):
+            record = args.results / artifact("planted-faults", part) / "faults.json"
+            if record.is_file():
+                (Path(name) / f"{part}.json").write_bytes(record.read_bytes())
+        command = [*shlex.split(FAULTS), "--join", str(MACHINES), name]
+        return subprocess.run([sys.executable, *command[1:]], check=False).returncode
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -409,6 +445,9 @@ def main():
     together.add_argument("results", type=Path)
     together.add_argument("outcome")
     together.set_defaults(action=join)
+    planted = actions.add_parser("faults")
+    planted.add_argument("results", type=Path)
+    planted.set_defaults(action=join_faults)
     args = parser.parse_args()
     return args.action(args)
 

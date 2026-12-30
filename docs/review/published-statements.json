@@ -1,0 +1,224 @@
+{
+  "theorems": [
+    {
+      "statement": [
+        "Noctium.Compile.written_circuits {request : Noctium.Compile.Request}",
+        "  {source : Noctium.Compile.Source} {out : Noctium.Compile.Checked request source}",
+        "  (_ran : Noctium.Compile.compile request source = Except.ok out) :",
+        "  ∃ resolved,",
+        "    Noctium.Compile.resolve source = Except.ok resolved ∧",
+        "      (∀ (target : Noctium.Compile.Target),",
+        "          target ∈ resolved.targets request → ∃ file, file ∈ out.files ∧ target.Owns file) ∧",
+        "        (∀ (file : Noctium.Compile.WrittenFile),",
+        "            file ∈ out.files →",
+        "              file.path.endsWith \".zkir\" = true →",
+        "                ∃ target, target ∈ resolved.targets request ∧ target.Owns file) ∧",
+        "          (List.map (fun x => x.path.toLower) out.files).Nodup"
+      ],
+      "premises": [
+        "Eq",
+        "Membership.mem",
+        "Membership.mem",
+        "Eq"
+      ],
+      "name": "Noctium.Compile.written_circuits",
+      "fingerprint": "cd7a7092dba796e9a5a1c50196cdcde1dc50ebb259e79df346c4bd46d7875b04",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ]
+    },
+    {
+      "statement": [
+        "Noctium.EffectCall.iff_source {ctx : Noctium.EvalContext} {state : Noctium.LedgerState}",
+        "  {xs : List Noctium.EffectCall.Node} {decls : List Noctium.StateDecl} {call : Noctium.Entrypoint}",
+        "  {circuit : Noctium.Verification.ArtifactBytes.Bytes} {out : Noctium.EffectCall.Outcome}",
+        "  (checked : Noctium.EffectCall.check decls call circuit = true)",
+        "  (modulus : ctx.modulus = Noctium.Field.modulus)",
+        "  (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx)",
+        "  (hash : Noctium.Verification.NativeRelation.Hash)",
+        "  (encoded : Noctium.EffectCall.encodeState decls state = some xs) :",
+        "  Noctium.EffectCall.Accepted circuit ctx hash xs state.events out ↔",
+        "    Noctium.EffectCall.Called decls call ctx state out"
+      ],
+      "premises": [
+        "checked : Eq",
+        "modulus : Eq",
+        "law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates",
+        "encoded : Eq"
+      ],
+      "name": "Noctium.EffectCall.iff_source",
+      "fingerprint": "8a39cafd711fd0ded7b53be83fd4fffe1f0ce66b63479fae7d30481bdecc9d67",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ]
+    },
+    {
+      "statement": [
+        "Noctium.EffectCall.iff_source_in {ctx : Noctium.EvalContext} {state : Noctium.LedgerState}",
+        "  {xs : List Noctium.EffectCall.Node} {decls : List Noctium.StateDecl} {call : Noctium.Entrypoint}",
+        "  {circuit : Noctium.Verification.ArtifactBytes.Bytes} {out : Noctium.EffectCall.Outcome}",
+        "  {below : List (Bool × Noctium.EffectCall.Node)}",
+        "  (checked : Noctium.EffectCall.checkIn decls call circuit = true)",
+        "  (modulus : ctx.modulus = Noctium.Field.modulus)",
+        "  (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx)",
+        "  (hash : Noctium.Verification.NativeRelation.Hash) (scene : Noctium.EffectCall.Surrounds ctx below)",
+        "  (encoded : Noctium.EffectCall.encodeState decls state = some xs) :",
+        "  Noctium.EffectCall.AcceptedIn circuit ctx hash below xs state.events out ↔",
+        "    Noctium.EffectCall.Called decls call ctx state out"
+      ],
+      "premises": [
+        "checked : Eq",
+        "modulus : Eq",
+        "law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates",
+        "scene : Noctium.EffectCall.Surrounds",
+        "encoded : Eq"
+      ],
+      "name": "Noctium.EffectCall.iff_source_in",
+      "fingerprint": "e9caa184768170028430de80a0ce683b462bd4260f0deb67b6cd36d62d6693ad",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ]
+    },
+    {
+      "statement": [
+        "Noctium.HelperCalls.bytes_follow_helper {program : Noctium.Helpers.Program} {entryName : String}",
+        "  {built : Noctium.Entrypoint} {depth budget left : Nat} {decls : List Noctium.StateDecl}",
+        "  {circuit : Noctium.Verification.ArtifactBytes.Bytes} {ctx : Noctium.EvalContext}",
+        "  {env : Noctium.EvalEnv} {state : Noctium.LedgerState}",
+        "  {xs ys events : List Noctium.EffectCall.Node}",
+        "  {returned : List Noctium.Verification.NativeRelation.Scalar}",
+        "  (lowered :",
+        "    Noctium.Verification.HelperCertificate.inspect program entryName built depth budget =",
+        "      Except.ok left)",
+        "  (checked : Noctium.EffectCall.check decls built circuit = true)",
+        "  (modulus : ctx.modulus = Noctium.Field.modulus)",
+        "  (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx)",
+        "  (hash : Noctium.Verification.NativeRelation.Hash)",
+        "  (encoded : Noctium.EffectCall.encodeState decls state = some xs)",
+        "  (offered : Noctium.EffectCall.offers built.circuit.inputs env = true) :",
+        "  (∃ streams,",
+        "      Noctium.EffectCall.Passes built env streams ∧",
+        "        Noctium.EffectCall.Accepted circuit ctx hash xs state.events",
+        "          { streams := streams, state := ys, events := events, returned := returned }) ↔",
+        "    ∃ value next,",
+        "      Noctium.Verification.HelperSource.run program entryName ctx.poseidon2 env state =",
+        "          Except.ok (value, next) ∧",
+        "        Noctium.EffectCall.encodeState decls next = some ys ∧",
+        "          events = List.map Noctium.EffectCall.eventNode next.events ∧",
+        "            returned =",
+        "              List.flatMap (fun r => Noctium.EffectCall.valueFields r.snd)",
+        "                (Noctium.Verification.HelperCertificate.named",
+        "                  (Noctium.Verification.HelperCertificate.shape built.returns) value.leaves)"
+      ],
+      "premises": [
+        "lowered : Eq",
+        "checked : Eq",
+        "modulus : Eq",
+        "law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates",
+        "encoded : Eq",
+        "offered : Eq"
+      ],
+      "name": "Noctium.HelperCalls.bytes_follow_helper",
+      "fingerprint": "249e251975493b1c21250648ff772084b06a3111bf0e5d1ea1d853e81c21d8af",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ]
+    },
+    {
+      "statement": [
+        "Noctium.Passes.pruneEntrypoint_run (ctx : Noctium.EvalContext) (env : Noctium.EvalEnv)",
+        "  (state : Noctium.LedgerState) (entry : Noctium.Entrypoint) :",
+        "  Noctium.Entrypoint.run ctx (Noctium.Passes.pruneEntrypoint entry) env state =",
+        "    Noctium.Entrypoint.run ctx entry env state"
+      ],
+      "premises": [],
+      "name": "Noctium.Passes.pruneEntrypoint_run",
+      "fingerprint": "841a50c2d545a6b1a063b7c4c6650830a2b9d4129b3aa2d9074f7c64733285cb",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ]
+    },
+    {
+      "statement": [
+        "Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff {state : List Noctium.StateDecl}",
+        "  {sourceEntry : Noctium.Entrypoint} {bytes : Noctium.Verification.ArtifactBytes.Bytes}",
+        "  (accepted : Noctium.Verification.ShippedCertificate.check state sourceEntry bytes = true) :",
+        "  ∃ call,",
+        "    Noctium.Verification.ScalarCellZkirByteBinding.decodeScalarCallBytes bytes = Except.ok call ∧",
+        "      ∀ (ctx : Noctium.EvalContext) (hash : Noctium.Verification.NativeRelation.Hash),",
+        "        Noctium.Verification.NativeRelation.HashAgreement ctx hash →",
+        "          ∀ (values : Noctium.EvalEnv) (inputs : Noctium.Verification.NativeRelation.Assignment)",
+        "            (initial : Noctium.LedgerState)",
+        "            (slots nextSlots : List Noctium.Verification.NativeState.Slot)",
+        "            (returned : List Noctium.Verification.NativeRelation.Scalar),",
+        "            Noctium.Verification.ScalarNormalization.CanonicalInputs sourceEntry.circuit values",
+        "                inputs →",
+        "              Noctium.Verification.GenericStateEncoding.AdmittedState state initial slots →",
+        "                (Noctium.Verification.ShippedCertificate.Accepted sourceEntry call hash values slots",
+        "                    nextSlots returned ↔",
+        "                  ∃ result next,",
+        "                    Noctium.Entrypoint.run ctx sourceEntry values initial =",
+        "                        Except.ok (result, next) ∧",
+        "                      Noctium.Verification.GenericStateEncoding.encodeState state next =",
+        "                          some nextSlots ∧",
+        "                        returned =",
+        "                          Noctium.Verification.ShippedCertificate.returnedValues sourceEntry result)"
+      ],
+      "premises": [
+        "accepted : Eq",
+        "Noctium.Verification.NativeRelation.HashAgreement",
+        "Noctium.Verification.ScalarNormalization.CanonicalInputs",
+        "Noctium.Verification.GenericStateEncoding.AdmittedState"
+      ],
+      "name": "Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff",
+      "fingerprint": "4f1ba32cb452aad9a5dd4777dd95d5a666e02442b8fc215d400911c64117f5bf",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ]
+    },
+    {
+      "statement": [
+        "OpenZeppelinPort.ConfidentialTokenNative.iff_source {ctx : Noctium.EvalContext}",
+        "  {state : Noctium.LedgerState} {xs : OpenZeppelinPort.ConfidentialTokenMintImpactMachine.Ledger}",
+        "  {call : Noctium.Entrypoint} {circuit impact : Noctium.Verification.ArtifactBytes.Bytes}",
+        "  {streams : Noctium.Verification.NativeRelation.InputStreams}",
+        "  {prior : List OpenZeppelinPort.ConfidentialTokenMintImpactMachine.Cell}",
+        "  {returned : List Noctium.Verification.NativeRelation.Scalar}",
+        "  {last : OpenZeppelinPort.ConfidentialTokenMintImpactMachine.Machine}",
+        "  (checked : OpenZeppelinPort.ConfidentialTokenNative.check call circuit impact = true)",
+        "  (modulus : ctx.modulus = Noctium.Field.modulus)",
+        "  (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx)",
+        "  (hash : Noctium.Verification.NativeRelation.Hash)",
+        "  (encoded : OpenZeppelinPort.ConfidentialTokenNative.encodeState state = some xs) :",
+        "  OpenZeppelinPort.ConfidentialTokenNative.Accepted call circuit impact ctx hash xs streams prior",
+        "      returned last ↔",
+        "    OpenZeppelinPort.ConfidentialTokenNative.Called call ctx state streams prior returned last"
+      ],
+      "premises": [
+        "checked : Eq",
+        "modulus : Eq",
+        "law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates",
+        "encoded : Eq"
+      ],
+      "name": "OpenZeppelinPort.ConfidentialTokenNative.iff_source",
+      "fingerprint": "38bd78b4b7941cbd6f86cd993a876599c2da260e18f3a7c71e315dbc21532816",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ]
+    }
+  ]
+}

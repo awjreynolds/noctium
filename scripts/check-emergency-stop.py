@@ -15,7 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 TRACE = 'docs/development/stop-trace.json'
 CLAIM = 'examples/EitherKey/CLAIM.md'
 SOURCE = 'proofs/EitherKeySource.lean'
-PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak refusal', 'exact circuit', 'circuit theorem')
+PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak refusal', 'exact circuit', 'circuit theorem',
+         'plan comparison', 'plan theorem')
+THEOREMS = ('circuit theorem', 'plan theorem')
+REPLAY, PLAN = 'replay-either-key.sh', 'check-either-key-plan.sh'
+PLAN_THEOREM = 'EitherKeyPlan.file_is_the_plan_of_stop'
+PLAN_FAULTS = ('slot', 'code', 'missing', 'order', 'other')
 AXIOMS = {'propext', 'Classical.choice', 'Quot.sound'}
 
 
@@ -54,8 +59,8 @@ def circuit_bytes(root):
     return b''.join(parts[i] for i in range(len(parts)))
 
 
-def run_replay(root, kernel, timeout):
-    command = ['bash', str(root / 'scripts/proofs/replay-either-key.sh')]
+def run_replay(root, name, kernel, timeout):
+    command = ['bash', str(root / 'scripts/proofs' / name)]
     if kernel:
         command.append('--kernel')
     start = time.monotonic()
@@ -113,6 +118,16 @@ def inspect(root, output, kernel, size):
     return [source_status, only, repeat, leak, circuit, theorem]
 
 
+def inspect_plan(output, kernel):
+    lines = output.splitlines()
+    compared = [line for line in lines if re.fullmatch(r'COMPARED \d+ bytes with the plan of the typed contract', line)]
+    comparison = 'passed' if len(compared) == 1 else 'did not run'
+    theorem = axiom_marker(output, PLAN_THEOREM) if kernel else 'did not run'
+    if theorem == 'passed' and any(lines.count(f'KERNEL REFUSED {fault}') != 1 for fault in PLAN_FAULTS):
+        theorem = 'failed: a changed plan was not refused'
+    return [comparison, theorem]
+
+
 def show(statuses, detail=None):
     for part, status in zip(PARTS, statuses):
         print(f'{part}: {status}')
@@ -140,8 +155,14 @@ def main():
             raise ValueError(f'accepted circuit digest mismatch: expected {expected}, got {actual}')
         print(f'accepted circuit SHA-256: {actual}')
         preflight_part = None
-        code, output, elapsed, rss, timed_out = run_replay(root, args.kernel, args.timeout)
-        statuses = inspect(root, output, args.kernel, len(data))
+        name = REPLAY
+        code, output, elapsed, rss, timed_out = run_replay(root, name, args.kernel, args.timeout)
+        statuses[:6] = inspect(root, output, args.kernel, len(data))
+        if code == 0 and not timed_out:
+            name = PLAN
+            code, output, seconds, rss, timed_out = run_replay(root, name, args.kernel, args.timeout)
+            elapsed += seconds
+            statuses[6:] = inspect_plan(output, args.kernel)
     except (OSError, ValueError, KeyError, TypeError) as error:
         if preflight_part is not None:
             statuses[preflight_part] = f'failed: {error}'
@@ -150,17 +171,19 @@ def main():
     failure = code != 0 or timed_out
     if failure:
         first = next((line.strip() for line in output.splitlines() if re.search(r'error|failed|not found|no such file', line, re.I)), 'no diagnostic in replay output')
-        detail = f'FAILED: replay {"timed out" if timed_out else f"exit {code}"}: {first}'
+        detail = f'FAILED: {name}: replay {"timed out" if timed_out else f"exit {code}"}: {first}'
         show(statuses, detail)
         print(f'wall seconds: {elapsed:.3f}; peak child RSS bytes: {rss}')
         return 1
     show(statuses)
+    for line in output.splitlines():
+        if line.startswith(('SHA-256 ', f'KERNEL {PLAN_THEOREM}: ')):
+            print(line)
     print(f'wall seconds: {elapsed:.3f}; peak child RSS bytes: {rss}; replay exit {code}')
-    if any(status != 'passed' for status in statuses[:5]):
+    failed = {part for part, status in zip(PARTS, statuses) if status != 'passed'}
+    if failed and (args.kernel or not failed <= set(THEOREMS)):
         return 1
-    if not args.kernel:
-        return 2
-    return 0 if statuses[5] == 'passed' else 1
+    return 0 if args.kernel else 2
 
 
 if __name__ == '__main__':

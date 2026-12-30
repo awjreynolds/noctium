@@ -93,7 +93,7 @@ cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine -
 [[ $(wc -l < "$scratch/vm-bounds") -eq 386 ]]
 isolated_lean --run scripts/proofs/CompareEffectMachine.lean "$scratch/vm-bounds"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine -- --forms > "$scratch/vm-forms"
-[[ $(wc -l < "$scratch/vm-forms") -eq 46 ]]
+[[ $(wc -l < "$scratch/vm-forms") -eq 52 ]]
 isolated_lean --run scripts/proofs/CompareEffectMachine.lean "$scratch/vm-forms"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine > "$scratch/vm-cases"
 [[ $(wc -l < "$scratch/vm-cases") -eq 360006 ]]
