@@ -12,7 +12,7 @@ on:
         description: What to run
         type: choice
         required: true
-        options: [build, random-contracts, stop-proof, planted-faults]
+        options: [build, random-contracts, stop-proof, published-theorems, planted-faults]
 
 permissions:
   contents: read
