@@ -40,7 +40,7 @@ export function supported(metadata, readArtifact) {
 
 export function parseReplay(text) {
   return JSON.parse(text, (key, value, context) =>
-    key === "blockTimeSeconds" && typeof value === "number" ? JSON.rawJSON(context.source) : value)
+    (key === "blockTimeSeconds" || key === "seconds") && typeof value === "number" ? JSON.rawJSON(context.source) : value)
 }
 
 export function sequenceConfig(calls, name) {

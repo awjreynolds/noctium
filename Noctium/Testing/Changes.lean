@@ -1,14 +1,18 @@
 import Noctium.Semantics
+import Noctium.Testing.Point
 
-namespace Noctium.Testing.Changes
+namespace Noctium.Testing
 
 private def otherValues : Value → List Value
+  | .jubjubScalar n => [.jubjubScalar 0, .jubjubScalar 1, .jubjubScalar ((n + 1) % Jubjub.scalarOrder)]
+  | .jubjubPoint .. => [.jubjubPoint 0 1, Native.generator]
   | .native n => [n + 1, n + Field.modulus - 1, 0].map fun m => .native (m % Field.modulus)
   | .bool b => [.bool !b]
   | .uint maximum n => ([n + 1, n - 1, 0, maximum].filter (· ≤ maximum)).map (.uint maximum)
   | .bytes size values =>
     let raise := fun i => values.modify i fun b => (b + 1) % 256
-    [.bytes size (raise 0), .bytes size (raise (size - 1))]
+    let chunkStarts := (List.range ((size + 30) / 31)).map (· * 31)
+    (chunkStarts ++ [size - 1]).eraseDups.map fun i => .bytes size (raise i)
   | _ => []
 
 private def raised (amount : Nat) : Value → Value
@@ -71,4 +75,10 @@ def changedStates (state : LedgerState) : List (String × LedgerState) :=
   ((one maps state.maps).map fun (name, maps) => (name, { state with maps })) ++
   ((one (otherTrees 3) state.trees).map fun (name, trees) => (name, { state with trees }))
 
-end Noctium.Testing.Changes
+def changedFields (before start : LedgerState) : String :=
+  let names := fun {α : Type} [BEq α] (xs ys : List (String × α)) =>
+    xs.filterMap fun (name, value) => if ys.lookup name == some value then none else some name
+  let fields := names before.cells start.cells ++ names before.maps start.maps ++ names before.trees start.trees
+  if fields.isEmpty then "state" else String.intercalate ", " fields
+
+end Noctium.Testing

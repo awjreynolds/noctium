@@ -199,7 +199,9 @@ pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execut
         let index = cursor.next_operation;
         let step = cursor.step();
         let step = if cursor.replay && index < cursor.plan.operations.len() {
-            step.context(crate::PreparationOperation::Step(index))?
+            step.context(crate::preparation_refusal::PreparationOperation::Step(
+                index,
+            ))?
         } else {
             step?
         };

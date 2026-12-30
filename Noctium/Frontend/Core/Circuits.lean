@@ -1,5 +1,6 @@
 import Noctium.Frontend.Core.Expressions
 import Noctium.Frontend.ReservedNames
+import Noctium.Frontend.RuleSites
 
 namespace Noctium
 open Lean Elab Command
@@ -292,6 +293,7 @@ end Frontend.Core.Internal
     let mut nominalFieldOutputInfo := []
     let mut traces : List (String × LeafTrace) := []
     let mut outputTraces : List (String × LeafTrace) := []
+    let mut sites : Array RuleLocation := #[]
     let mut constraints : Array (TSyntax `term × TSyntax `term × TSyntax `term) := #[]
     for stmt in stmts do
       match stmt with
@@ -427,7 +429,8 @@ end Frontend.Core.Internal
         nominalFieldEnv := (id.getId.toString, sourceType.nominalField) ::
           nominalFieldEnv.filter (·.1 != id.getId.toString)
         contractRefEnv := bindContractRef contractRefEnv id.getId.toString sourceType.contractRef
-      | `(nlcstmt| assert $value:nlexpr, $_:str) =>
+      | `(nlcstmt| assert $value:nlexpr, $message:str) =>
+        sites := sites.push (← ruleSite constraints.size stmt.raw message)
         let value ← resolveCircuitTupleProjections tupleInputs value
         let check ← checkedValue
           (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
@@ -470,6 +473,7 @@ end Frontend.Core.Internal
     let located ← elaborateSourceChecks name.getId constraints
     elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := [$predicates,*], span := $span }))
     unsafe checkGeneratedCircuit fullName
+    registerRuleSites fullName sites
     registerAssertions fullName none (← sourceAssertions stx)
     modifyEnv fun e => circuitRegistry.addEntry e {
       declName := fullName

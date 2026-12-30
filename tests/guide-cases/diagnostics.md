@@ -345,7 +345,7 @@ Example.lean:6:35: help: Use sub(a, b) in a contract expression instead of a - b
 $ noctium check
 noctium: error: expected a source path
 $ noctium check nope.lean
-noctium: error: cannot read source 'nope.lean'
+noctium: error: cannot read source 'nope.lean': file not found. Choose a readable UTF-8 Lean file.
 $ noctium check examples/BoundedScalars.lean --target nope.json
 noctium: error: cannot read target manifest 'nope.json'
 $ sed s/midnight-ledger-10-zkir-4.0.0-rc.2/other/ profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json > other.json

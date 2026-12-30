@@ -1,4 +1,4 @@
-import Lean
+import Noctium.Installation
 
 private def source (body : String) : String :=
   "import Noctium.Frontend\nopen scoped Noctium\n" ++
@@ -10,7 +10,7 @@ private def cases : List (String × String × String) := [
   ("state", source "read reserv as left",
     "9:9: error: Unknown state 'reserv'.\nhelp: Did you mean 'reserve'?"),
   ("read", source "assert amount <= left, \"too much\"",
-    "9:21: error: unknown Noctium value 'left'\nhelp: Read a cell first, for example 'read reserve as left'."),
+    "9:21: error: unknown Noctium value 'left'\nhelp: Check the spelling and scope of 'left'. To read a cell, write 'read CELL as left'."),
   ("assignment", source "write reserve = amount",
     "9:18: error: Use ':=' for assignment instead of '='."),
   ("assert", source "assert amount > 0\n    assert amount <= 10, \"too much\"",
@@ -25,8 +25,43 @@ private def cases : List (String × String × String) := [
     "9:11: error: Unknown function 'mystery'.")
 ]
 
+private def projectMessages (dir : System.FilePath) : IO Unit := do
+  let install : Noctium.Installation := ⟨dir, "test"⟩
+  let manifest := Lean.Json.mkObj [
+    ("name", .str "Demo"), ("packages", .arr #[Lean.Json.mkObj [
+      ("name", .str "noctium"), ("type", .str "path"), ("dir", .str ".lake/packages/noctium-test")]])]
+  let toolchain := s!"leanprover/lean4:v{Lean.versionString}\n"
+  IO.FS.writeFile (dir / "lakefile.toml") "3567190281"
+  let check := fun (version json expected : String) => do
+    IO.FS.writeFile (dir / "lean-toolchain") version
+    IO.FS.writeFile (dir / "lake-manifest.json") json
+    let result ← try
+        install.check dir
+        pure "unexpected success"
+      catch e => pure e.toString
+    unless result.contains expected && !result.contains "3567190281" do
+      throw (IO.userError s!"expected project check at {expected}")
+  check "3567190281" manifest.compress "lean-toolchain"
+  check toolchain "{" "valid JSON"
+  check toolchain "{}" "lake-manifest.json name"
+  for packages in [Lean.Json.arr #[], .arr #[.null, .null]] do
+    check toolchain (manifest.setObjVal! "packages" packages).compress "one package"
+  for (key, value) in [("name", "noctium"), ("type", "path"), ("dir", ".lake/packages/noctium-test")] do
+    check toolchain (manifest.compress.replace (Lean.toJson value).compress "3567190281") s!"packages[0].{key}"
+  check toolchain manifest.compress "lakefile.toml"
+  IO.println "PASS project files and package fields"
+
 def main (args : List String) : IO Unit := IO.FS.withTempDir fun dir => do
+  if args.isEmpty || args.contains "project" then projectMessages dir
   let path := (dir / "Example.lean").toString
+  if args.isEmpty || args.contains "source" then
+    IO.FS.writeBinFile path ⟨#[255]⟩
+    for (input, expected) in [(path, "invalid UTF-8"), (dir.toString, "regular file"),
+        ((dir / "missing.lean").toString, "file not found")] do
+      let result ← IO.Process.output {cmd := ".lake/build/bin/noctium", args := #["check", input]}
+      unless result.exitCode == 1 && result.stderr.contains expected do
+        throw (IO.userError s!"expected {expected}, received {result.stderr}")
+    IO.println "PASS source file errors"
   for (name, input, expected) in cases do
     unless args.isEmpty || args.contains name do continue
     IO.FS.writeFile path input

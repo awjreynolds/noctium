@@ -53,6 +53,10 @@ pub struct Execution {
 }
 
 impl Execution {
+    pub fn assertion_message(&self) -> Option<&str> {
+        self.failed_assertion.as_ref().map(|d| d.message.as_str())
+    }
+
     #[cfg(any(test, feature = "localnet"))]
     pub(crate) fn failed_assertion_message(self) -> Option<String> {
         self.failed_assertion.map(|diagnostic| diagnostic.message)

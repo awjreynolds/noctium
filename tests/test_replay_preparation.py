@@ -72,6 +72,188 @@ def faults(value):
 
 
 class ReplayPreparation(unittest.TestCase):
+    def test_wallet_positions(self):
+        for payload, outputs in [(True, True), (False, False), (True, False)]:
+            with self.subTest(payload=payload, outputs=outputs), linked_repository("positions-") as work:
+                wire = """private def oneWire : Noctium.Helpers.Wire.Codec := {
+  payload := .structure "Pair"
+  frameBytes := 1
+  composites := {structures := [{id := "Pair", fields := [{name := "x", type := .scalar (.uint 255)}]}]}
+}
+""" if payload else ""
+                (work / "Contract.lean").write_text("import Noctium.Frontend\nopen scoped Noctium\n" + wire +
+                    "noctium_witness_circuit wall" + (" using oneWire" if payload else "") + " where\n" +
+                    ("  public pair : Payload oneWire\n" if payload else "") + """  public x : UInt 8
+  public y : UInt 8
+  assert eq(y, x), "rule A"
+  assert eq(x, 7), "rule B"
+end
+noctium_contract Probe where
+  entry run uses wall where end
+end
+""")
+                if outputs:
+                    contract = work / "Contract.lean"
+                    pair = "  output result.first : UInt 8 := x\n  output result.second : UInt 8 := y\n"
+                    contract.write_text(contract.read_text().replace("end\nnoctium_contract", pair + "end\nnoctium_contract"))
+                extra = " 1" if payload else ""
+                (work / "Tests.lean").write_text(f"""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Probe
+def tests := [unit "wallet positions" do
+  let s ← Probe.deploy
+  discard (refuse s "rule A" (Probe.run 7 4{extra}))
+  discard (refuse s "rule B" (Probe.run 4 4{extra}))
+  discard (call (← Probe.deploy) (Probe.run 7 7{extra}))]
+""")
+                result = shell("noctium test", work)
+                output = result.stdout + result.stderr
+                self.assertIn("PASS unit wallet positions", output)
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("PASS compiled circuit replay (3 calls)", output)
+                self.assertIn("1 accepted, 2 refused by the circuit", output)
+                tests = work / "Tests.lean"
+                tests.write_text(tests.read_text().replace('refuse s "rule A"', 'refuse s "rule B"'))
+                wrong = shell("noctium test", work)
+                self.assertTrue(REFUSED(wrong), wrong.stdout)
+                self.assertIn("expected refusal: rule B, actual: rule A", wrong.stdout + wrong.stderr)
+
+    def wallet_rules(self, rules, outputs, calls):
+        with linked_repository("wallet-rules-") as work:
+            pair = "  output result.first : UInt 8 := x\n  output result.second : UInt 8 := y\n" if outputs else ""
+            (work / "Contract.lean").write_text(f"""import Noctium.Frontend
+open scoped Noctium
+noctium_witness_circuit wall where
+  public choice : Bool
+  public x : UInt 8
+  public y : UInt 8
+{rules}{pair}end
+noctium_contract Probe where
+  entry run uses wall where end
+end
+""")
+            steps = [f'discard (refuse s "{rule}" (Probe.run {values}))' if rule else
+                     f"discard (call (← Probe.deploy) (Probe.run {values}))" for rule, values in calls]
+            (work / "Tests.lean").write_text("""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Probe
+def tests := [unit "wallet rules" do
+  let s ← Probe.deploy
+  """ + "\n  ".join(steps) + "]\n")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            refused = sum(rule is not None for rule, _ in calls)
+            self.assertIn(f"{len(calls) - refused} accepted, {refused} refused by the circuit", output)
+
+    def test_wallet_branches(self):
+        branch = """  if choice then
+    assert eq(x, 1), "rule yes one"
+    assert y < 30, "rule yes two"
+  else
+    assert eq(x, 3), "rule no"
+  end
+"""
+        inside = [("rule yes one", "true 5 2"), ("rule yes two", "true 1 30"), ("rule no", "false 5 2"),
+                  (None, "false 3 7"), (None, "true 1 2")]
+        around = [("rule before", "true 100 2"), ("rule after", "true 1 25"), ("rule after", "false 3 25")]
+        for outputs in [False, True]:
+            with self.subTest(outputs=outputs, around=False):
+                self.wallet_rules(branch, outputs, inside)
+            with self.subTest(outputs=outputs, around=True):
+                rules = '  assert x < 100, "rule before"\n' + branch + '  assert y < 20, "rule after"\n'
+                self.wallet_rules(rules, outputs, inside + around)
+
+    def test_duplicate_summary(self):
+        with linked_repository("summary-") as work:
+            (work / "Contract.lean").write_text(CONTRACT)
+            (work / "Tests.lean").write_text(TESTS.split("    let a ←")[0] + """
+    for i in [:7] do discard (call s (Registry.register i))
+]
+""")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertNotIn("duplicate rule not judged", output)
+
+    def test_wallet_expression_assertion(self):
+        with linked_repository("expression-") as work:
+            suite = ROOT / "tests/ReplayPrivate"
+            (work / "Contract.lean").write_text((suite / "Contract.lean").read_text())
+            tests = (suite / "Tests.lean").read_text().replace("update 1 true", "update 2 true")
+            (work / "Tests.lean").write_text(tests)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn("unexpected refusal: private counter must increase by one", output)
+            self.assertNotIn("Check the declared argument types", output)
+
+    def test_private_diagnostics(self):
+        marker = "3567190281"
+        with linked_repository("witness-") as work:
+            suite = ROOT / "tests/ReplayPrivate"
+            (work / "Contract.lean").write_text((suite / "Contract.lean").read_text())
+            (work / "Tests.lean").write_text((suite / "Tests.lean").read_text() + CAPTURE)
+            result = shell("noctium compile Contract.lean --output out && noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            row = next(json.loads(line[6:])[0] for line in result.stdout.splitlines() if line.startswith("TRACE "))
+            fields = [(role, key) for role in ("inputs", "wallet", "walletAfter") for key in row[role]
+                      if role != "inputs" or key not in ("expected", "commitUpdate")]
+            self.assertEqual(len(fields), 4)
+            for selected in [[item] for item in fields] + [fields]:
+                changed = {**row, **{key: row[key].copy() for key in ("inputs", "wallet", "walletAfter")}}
+                for role, key in selected:
+                    changed[role][key] = marker
+                with self.subTest(selected=selected):
+                    result = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out", "--summary"],
+                                            input=json.dumps([changed]), capture_output=True, text=True)
+                    output = result.stdout + result.stderr
+                    self.assertNotIn(marker, output)
+                    self.assertTrue(REFUSED(result), output)
+                    self.assertIn("call 1 PrivateStateCounter.advance:", output)
+                    self.assertRegex(output, r"\[(WitnessResult|WitnessCompletion|WalletJournal)\]")
+            for role, code in [("wallet", "WalletRead"), ("walletAfter", "WalletJournal")]:
+                result = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out"],
+                                        input=json.dumps([{**row, role: {}}]), capture_output=True, text=True)
+                self.assertTrue(REFUSED(result), result.stdout)
+                self.assertIn(f"[{code}]", result.stdout)
+
+    def test_unguarded_cast(self):
+        with linked_repository("cast-") as work:
+            (work / "Contract.lean").write_text("""import Noctium
+open scoped Noctium
+noctium_circuit payment where
+  public amount : UInt 8
+end
+noctium_contract Window where
+  cell spent : UInt 8
+  entry withdraw uses payment where
+    read spent as used
+    assert add(used, amount) <= 20, "limit"
+    write spent := cast(UInt 8, add(used, amount))
+  end
+end
+""")
+            (work / "Tests.lean").write_text("""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Window
+def tests : List Test := [
+  unit "amounts" do
+    let s ← call (← Window.deploy) (Window.withdraw 1)
+    discard (refuse s "limit" (Window.withdraw 255))
+]
+""")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn("PASS unit amounts", output)
+            self.assertIn("test amounts, step 2: call 2 Window.withdraw: preparation failed: operation", output)
+            self.assertIn("[CastRange] Cast to UInt 8 exceeds 255. Guard the write", output)
+            self.assertNotIn("PASS compiled circuit replay", output)
+
     def test_reserved_messages(self):
         for message in ["missingKey", "emptyList", "counterUnderflow"]:
             with self.subTest(message=message):
@@ -136,6 +318,31 @@ end
             self.assertTrue(REFUSED(result))
             self.assertRegex(result.stdout, r"call 1 Registry.register: preparation failed: operation \d+ popeq: map key already present")
             self.assertTrue(REFUSED(replay(dict(rows[-1], preparationRefusal="missingKey"))))
+
+    def test_shadowed_duplicate(self):
+        with linked_repository("shadowed-") as work:
+            first = '    assert missing(taken[id]), "duplicate"'
+            contract = CONTRACT.replace(first, first + '\n    assert missing(taken[id]), "again"')
+            (work / "Contract.lean").write_text(contract)
+            (work / "Tests.lean").write_text(REGISTER)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertEqual(output.count("Registry.register: duplicate rule not judged for taken (check 2)"), 1, output)
+            self.assertNotIn("not judged for taken (check 1)", output)
+
+    def test_raw_duplicate(self):
+        with linked_repository("raw-") as work:
+            (work / "Contract.lean").write_text(CONTRACT)
+            (work / "Tests.lean").write_text(TESTS.split("    let a ←")[0] + """
+    for _ in [:2] do
+      discard ((Registry.register 7).request.check context s.ledger fun result => result.map fun _ => ())
+]
+""")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertEqual(output.count("register: duplicate rule not judged for taken (check 1)"), 1, output)
 
     def test_prior_assertion_does_not_match_missing_key(self):
         contract = CONTRACT.replace("  public id : UInt 8", "  private id : UInt 8").replace(
@@ -315,7 +522,7 @@ class Artifacts(unittest.TestCase):
         ]:
             with linked_repository("faults-") as work:
                 (work / "Contract.lean").write_text(contract)
-                (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", "withChanges rows"))
+                (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", '← withChanges rows "runtime/target/debug/noctium-replay"'))
                 result = shell("noctium compile Contract.lean --output out && noctium test", work)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 rows = [row for line in result.stdout.splitlines() if line.startswith("TRACE ") for row in json.loads(line[6:])]
@@ -347,6 +554,62 @@ class Artifacts(unittest.TestCase):
                             continue
                         self.assertTrue(REFUSED(bad), bad.stdout)
                         self.assertIn("source mismatch" if isinstance(redirect, tuple) else "FAIL changed starting taken", bad.stdout)
+
+
+class RefusedStarts(unittest.TestCase):
+    def test_limit_before_closed(self):
+        source = """import Noctium
+open scoped Noctium
+noctium_circuit gate where
+  public ok : Bool
+end
+noctium_contract Gate where
+  counter total
+  constructor(n : UInt 16) where
+    increment total by n
+  end
+  entry reduce uses gate where
+    decrement total by 1
+  end
+  entry enter uses gate where
+    counterLessThan total against 10 as free
+    assert free, "full"
+    assert ok, "closed"
+    increment total by 1
+  end
+end
+"""
+        tests = """import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Gate
+def tests := [unit "full even when closed" do
+  discard (call (← Gate.deploy 0) (Gate.enter true))
+  discard (refuse (← Gate.deploy 10) "full" (Gate.enter false))
+  discard (refuse (← Gate.deploy 0) "closed" (Gate.enter false))
+  discard (call (← Gate.deploy 1) (Gate.reduce true))
+  discard (refuse (← Gate.deploy 0) "counterUnderflow" (Gate.reduce true))]
+"""
+        with linked_repository("gate-") as work:
+            contract = work / "Contract.lean"
+            contract.write_text(source)
+            (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", '← withChanges rows "runtime/target/debug/noctium-replay"'))
+            result = shell("noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            trace = next(line[6:] for line in result.stdout.splitlines() if line.startswith("TRACE "))
+            accepted = next(row for row in json.loads(trace) if row.get("operation"))
+            probes = [change for change in accepted["changes"] if change.get("refusalStart")]
+            self.assertEqual([change["refused"] for change in probes], [True, False])
+            self.assertTrue(all(change["inputs"] == accepted["inputs"] for change in probes))
+            for index, fault in enumerate([source.replace('    assert free, "full"', ''), source.replace("against 10", "against 11")]):
+                contract.write_text(fault)
+                changed = shell(f"noctium compile Contract.lean --output changed{index}", work)
+                self.assertEqual(changed.returncode, 0, changed.stdout + changed.stderr)
+                bad = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / f"changed{index}"],
+                                     input=trace, text=True, capture_output=True)
+                self.assertTrue(REFUSED(bad), bad.stdout)
+                self.assertIn("FAIL changed starting total: accepted, but the source refuses it", bad.stdout)
+                self.assertIn("refused starting state not judged", bad.stdout)
 
 
 if __name__ == "__main__":

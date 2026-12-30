@@ -1,3 +1,27 @@
+use num_bigint::BigUint;
+
+#[derive(Debug)]
+pub struct UnsignedUnderflow;
+
+impl std::fmt::Display for UnsignedUnderflow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unsigned subtraction underflow")
+    }
+}
+
+impl std::error::Error for UnsignedUnderflow {}
+
+#[derive(Debug)]
+pub struct CastRange(pub BigUint);
+
+impl std::fmt::Display for CastRange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unsigned value outside declared type")
+    }
+}
+
+impl std::error::Error for CastRange {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PreparationRefusal {
@@ -5,6 +29,7 @@ pub enum PreparationRefusal {
     MissingKey,
     EmptyList,
     CounterUnderflow,
+    WrongCaller,
 }
 
 impl std::fmt::Display for PreparationRefusal {
@@ -14,6 +39,7 @@ impl std::fmt::Display for PreparationRefusal {
             Self::MissingKey => "missing map path key",
             Self::EmptyList => "head of empty List",
             Self::CounterUnderflow => "counter subtraction underflow",
+            Self::WrongCaller => "required contract caller mismatch",
         })
     }
 }

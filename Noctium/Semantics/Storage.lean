@@ -40,7 +40,8 @@ def evalLedgerField (ctx : EvalContext) (env : EvalEnv) :
     pure (Value.pack ty value)
 
 def evaluateRecordKey (ctx : EvalContext) (env : EvalEnv)
-    (values : List LedgerFieldExpr) : Except String Value := do
+    (values : List LedgerFieldExpr)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Value := do
   let fields ← values.mapM fun value => do
     let payload ← match ← evalLedgerField ctx env value with
       | .native n | .uint _ n => pure [n]
@@ -50,7 +51,7 @@ def evaluateRecordKey (ctx : EvalContext) (env : EvalEnv)
       | .opaqueString text => pure (text.toUTF8.data.toList.map UInt8.toNat)
       | .jubjubScalar n => pure [n]
       | .jubjubPoint x y => pure [x, y]
-      | _ => throw "unsupported record Set key field"
+      | _ => throw (report .unsupportedKey)
     pure (value.ty, payload)
   pure (.record fields)
 
@@ -196,10 +197,11 @@ def counterLessThanValue (ctx : EvalContext) (env : EvalEnv) (state : LedgerStat
   let value ← counterValueAt ctx root evaluated
   pure (.bool (value < limit))
 
-def adjustCounter (current amount : Nat) (subtract : Bool) : Except String Nat := do
+def adjustCounter (current amount : Nat) (subtract : Bool)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Nat := do
   let maximum := 2 ^ 64 - 1
   if subtract then
-    if current < amount then throw "Counter subtraction underflow"
+    if current < amount then throw (report .counterUnderflow)
     pure (current - amount)
   else
     if current > maximum - amount then throw "Counter addition overflow"
@@ -212,8 +214,9 @@ def listPayloadAt (root : LedgerValue) (keys : List Value) :
   pure entries
 
 def blockTimeResult (ctx : EvalContext) (env : EvalEnv) (before : Bool)
-    (deadline : Expr (.uint (2 ^ 64 - 1))) : Except String Value := do
-  let some time := ctx.blockTimeSeconds | throw "missing execution block time"
+    (deadline : Expr (.uint (2 ^ 64 - 1)))
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Value := do
+  let some time := ctx.blockTimeSeconds | throw (report .missingTime)
   unless time < 2 ^ 64 do throw "block time exceeds u64"
   let seconds ← deadline.eval ctx env
   unless seconds < 2 ^ 64 do throw "block time deadline exceeds u64"

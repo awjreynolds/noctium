@@ -45,7 +45,17 @@ run_cmd do
 private def entriesOf [Inhabited σ] (ext : SimplePersistentEnvExtension α σ) (env : Environment) : Array α :=
   (Array.range env.header.moduleNames.size).flatMap fun index => ext.getModuleEntries env index
 
-private def ruleSites (env : Environment) (name : Name) (ep : Entrypoint) : Json := Id.run do
+private unsafe def namedRules (env : Environment) (decl : Name) (circuit : Circuit) : CoreM (List Json) := do
+  let rules : List RuleLocation ← match (entriesOf witnessRegistry env).find? (·.declaration == decl) with
+    | none => pure ((((entriesOf ruleSites env).find? (·.1 == decl)).map Prod.snd).getD [])
+    | some info => do
+      let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
+      let .ok compiled := Witness.compile program info.exportName circuit.name info.outputName
+        | throwError "unsupported witness: {circuit.name}"
+      pure (compiled.rules.map fun (i, message, span) => (i, message, span.file, span.line, span.column))
+  return rules.map fun (_, _, file, line, column) => location ⟨file, line, column⟩
+
+private unsafe def entrySites (env : Environment) (name : Name) (ep : Entrypoint) : CoreM Json := do
   let own := moduleCircuitDeclName name ep.circuit.name
   let decl := if (entriesOf circuitRegistry env).any (·.declName == own) then own else ep.circuit.name.toName
   let messages := fun target op =>
@@ -60,7 +70,7 @@ private def ruleSites (env : Environment) (name : Name) (ep : Entrypoint) : Json
     match effect with
     | .require .. | .requireAbsent .. => some (location (ep.effectSpans[i]?.getD ep.span))
     | _ => none
-  return Json.mkObj [("circuit", toJson circuit), ("entry", toJson (messages name (some ep.name))),
+  return Json.mkObj [("circuit", toJson circuit), ("named", toJson (← namedRules env decl ep.circuit)), ("entry", toJson (messages name (some ep.name))),
     ("guards", toJson guards), ("declaration", location ep.circuit.span), ("operation", location ep.span)]
 
 private structure Facts where
@@ -98,9 +108,9 @@ private unsafe def values (facts : Facts) : CoreM Json := do
   for name in entriesOf contractRegistry facts.env do
     let contract ← Evaluation.evalComplete Contract ``Contract name
     if facts.env.getModuleIdxFor? name == facts.env.getModuleIdx? facts.module then
-      operations := operations ++ (contract.entrypoints.map fun ep =>
+      for ep in contract.entrypoints do
         let view := PublicView.operation name ep (some facts.env) (some contract.state)
-        view.report.setObjVal! "sites" (ruleSites facts.env name ep)).toArray
+        operations := operations.push (view.report.setObjVal! "sites" (← entrySites facts.env name ep))
       constructors := constructors.push (name.toString, location contract.span)
     for (subject, r) in facts.registered do
       if subject == name then

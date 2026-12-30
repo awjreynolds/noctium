@@ -187,7 +187,12 @@ pub fn replay_state(plan: &Plan, fields: &BTreeMap<String, Json>) -> Result<Char
     for decl in &plan.state {
         let data = fields.get(&decl.name).context("missing replay field")?;
         let schema = &decl.kind;
-        if let Some(ty) = schema.get("cell") {
+        if schema == &serde_json::json!({"opaqueString": true}) {
+            slots.push(StateValue::Cell(Sp::new(in_field(
+                &decl.name,
+                crate::value::encoding::opaque_string(data),
+            )?)));
+        } else if let Some(ty) = schema.get("cell") {
             validate_storage_scalar_type(&ScalarType::parse(ty.as_str().context("cell type")?)?)?;
             slots.push(StateValue::Cell(Sp::new(in_field(
                 &decl.name,

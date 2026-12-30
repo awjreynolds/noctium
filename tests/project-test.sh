@@ -5,7 +5,8 @@ source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/project-test.XXXXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
+token=
+trap '[ -z "$token" ] || kill "$token" 2>/dev/null || :; rm -rf -- "$scratch"' EXIT
 project="$scratch/price project"
 cp -R examples/SharedPrice "$project"
 report="$scratch/report"
@@ -22,7 +23,22 @@ cp "$project/Tests.lean" "$scratch/legacy"
 printf '\ndef bad := SharedPrice.entrypoints[0]?\n' >>"$scratch/legacy"
 if author_form "$scratch/legacy"; then exit 1; fi
 echo 'PASS example tests reject direct entrypoint indexing'
+for suite in examples/EligibilityEscrow/Tests.lean examples/PrivateClaim/Tests.lean examples/NoctiumPrivateClaim/Tests.lean \
+  examples/AggregateSerialization/Tests.lean examples/DirectedDisclosure/Tests.lean examples/PrivateStateCounter/Tests.lean; do
+  "$cli" test "${suite%/Tests.lean}.lean" | tee "$report"
+  grep -Fq 'PASS compiled circuit replay (' "$report"
+done
+suite=examples/openzeppelin/ShieldedRoleGate/Tests.lean
+refused "$report" "$report" "$cli" test "${suite%/Tests.lean}.lean"
+grep -Fq 'protectedAction: operation merkleTreeCheckRoot' "$report"
+suite=examples/openzeppelin/ConfidentialToken/Tests.lean
+"$cli" test "${suite%/Tests.lean}.lean" >"$scratch/token" 2>&1 &
+token=$!
+PYTHONPATH=tests python3 -B -m unittest -v tests/test_replay_preparation.py tests/test_replay_steps.py \
+  tests/test_replay_hash.py tests/test_replay_arguments.py tests/test_replay_wallet.py tests/test_replay_points.py tests/test_replay_metadata.py tests/test_replay_review.py tests/test_replay_identity.py tests/test_language_guidance.py
 bash tests/owned.sh
+node tests/project-compile.ts
+bash tests/project-selection.sh
 
 expect_failure() {
   refused "$report" "$report" "$cli" test "$project"
@@ -43,7 +59,7 @@ grep -Fq 'PASS state machine retry after stale update' "$report"
 grep -Fq '3 passed, 0 failed' "$report"
 
 sed 's/^]$/  , unit "empty" (pure ())]/' examples/SharedPrice/Tests.lean >"$project/Tests.lean"
-expect_failure 'FAIL unit empty: no typed calls recorded'
+expect_failure 'FAIL unit empty: This test makes no call. Use call or refuse at least once.'
 grep -Fq '3 passed, 1 failed' "$report"
 cp examples/SharedPrice/Tests.lean "$project/Tests.lean"
 
@@ -104,4 +120,8 @@ for suite in tests/ReplayCollections tests/ReplayPrivate; do
   grep -Fq '1 passed, 0 failed' "$report"
   grep -Fq 'PASS compiled circuit replay (3 calls)' "$report"
 done
+python3 -B tests/project-pair.py
+wait "$token" || { cat "$scratch/token"; exit 1; }
+token=
+grep -Fq 'PASS compiled circuit replay (' "$scratch/token"
 printf '%s\n' 'Project tests passed for source execution, contract faults and broken projects.'

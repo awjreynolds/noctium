@@ -67,7 +67,7 @@ LEAN
 modules "import Noctium
 import Noctium.PublicCheck
 import Noctium.Cli
-import Noctium.Testing
+import Noctium.Testing.Pair
 import Noctium.Verification.Payout
 import Noctium.Verification.EntryTactic
 import Noctium.Verification.EntryAcceptTactic" > build/install/library

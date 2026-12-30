@@ -23,26 +23,53 @@ pub(super) struct Change {
     before: Fields,
     after: Fields,
     outputs: Fields,
-    refused: Option<bool>,
+    pub(super) refused: Option<bool>,
     #[serde(default)]
     duplicate: bool,
+    #[serde(default, rename = "refusalStart")]
+    refusal_start: bool,
+    #[serde(default, rename = "invalidPoint")]
+    invalid_point: bool,
+    #[serde(rename = "preparationRefusal")]
+    preparation_refusal: Option<PreparationRefusal>,
+    #[serde(rename = "refusalSite")]
+    refusal_site: Option<RefusalSite>,
 }
 
 impl Change {
-    fn source_call(&self, original: &Call) -> Call {
+    pub(super) fn describe(&self, original: &Call) -> Vec<String> {
+        let state = self.state.iter().map(|field| format!("starting {field}"));
+        state.chain(self.inputs_changed(original)).collect()
+    }
+
+    fn inputs_changed(&self, original: &Call) -> Vec<String> {
+        let names = self.names.iter().cloned();
+        names
+            .filter(|name| self.inputs.get(name) != original.inputs.get(name))
+            .collect()
+    }
+
+    pub(super) fn source_call(&self, original: &Call) -> Call {
         Call {
             operation: original.operation.clone(),
+            contract: original.contract.clone(),
+            scope: original.scope,
             block_time_seconds: original.block_time_seconds,
             inputs: self.inputs.clone(),
             constructor: None,
             wallet: Fields::new(),
+            wallet_calls: vec![],
+            wallet_rule: None,
+            unchecked_wallet: false,
             wallet_after: Fields::new(),
             before: self.before.clone(),
             after: self.after.clone(),
             outputs: self.outputs.clone(),
-            refused: false,
-            preparation_refusal: None,
-            refusal_site: None,
+            invalid_point: self.invalid_point,
+            refused: self.refused == Some(true),
+            any_constraint: self.refused == Some(true),
+            preparation_refusal: self.preparation_refusal,
+            refusal_site: self.refusal_site.clone(),
             changes: None,
         }
     }
@@ -129,6 +156,7 @@ struct Subject<'a> {
     activity: Meter,
     unconstrained: Meter,
     slots: Vec<Slot>,
+    unused: BTreeSet<String>,
 }
 
 const OTHER_CALL: &str = "another call that the source accepts";
@@ -137,6 +165,7 @@ const INACTIVE: &str = "skipped ledger read with no public effect";
 const LEDGER: &str = "accepted by the circuit, refused by the ledger";
 const UNJUDGED: &str = "accepted by the circuit, NOT JUDGED";
 const DUPLICATE_UNJUDGED: &str = "duplicate rule not judged";
+const START_UNJUDGED: &str = "refused starting state not judged";
 const NO_READS: &str = "no statement that the ledger can read";
 const ONE_VALUE: &str = "only one possible value, nothing to change";
 const VALID_ONLY: &str = "tried only with valid values of its type";
@@ -239,6 +268,36 @@ fn as_proved(circuit: &CheckedCircuit) -> IrSource {
     open
 }
 
+const UNCONSUMED: &str = "Transcripts not fully consumed";
+
+pub(super) fn check_transcript_diagnostic() -> Result<()> {
+    let circuit = IrSource {
+        version: Default::default(),
+        inputs: vec![],
+        outputs: vec![],
+        do_communications_commitment: false,
+        instructions: Arc::new(vec![Instruction::Output { vals: vec![] }]),
+        inner_vks: vec![],
+    };
+    let preimage = ProofPreimage {
+        inputs: vec![],
+        private_transcript: vec![],
+        public_transcript_inputs: vec![Fr::from(0u64)],
+        public_transcript_outputs: vec![],
+        inner_proofs: vec![],
+        binding_input: Fr::from(0u64),
+        communications_commitment: None,
+        key_location: transient_crypto::proofs::KeyLocation("check".into()),
+    };
+    ensure!(
+        preimage
+            .check(&circuit)
+            .is_err_and(|error| error.to_string() == UNCONSUMED),
+        "Replay cannot identify unused circuit inputs. Check the installed circuit checker version."
+    );
+    Ok(())
+}
+
 impl Meter {
     fn new(circuit: &IrSource, reveal: Option<Vec<Operand>>) -> Result<Self> {
         let mut circuit = circuit.clone();
@@ -281,7 +340,7 @@ impl Meter {
                     return Ok(Some((fields, revealed)));
                 };
                 let text = error.to_string();
-                if text == "Transcripts not fully consumed" {
+                if text == UNCONSUMED {
                     break;
                 }
                 let Some((index, value)) = computed_field(&text)? else {
@@ -438,6 +497,7 @@ impl<'a> Subject<'a> {
             activity: Meter::new(circuit, Some(guards.clone()))?,
             unconstrained: Meter::new(&open, Some(guards))?,
             slots: slots(plan, circuit)?,
+            unused: wires::unused_reads(&serde_json::to_value(&*circuit.instructions)?),
             open,
         })
     }
@@ -736,12 +796,14 @@ impl Trial<'_> {
             let value = self.call.inputs.get(&input.name).context("input")?;
             let expected = input_fields(subject.plan, &input.name, value)?.len();
             let wires: Vec<_> = subject.owned(&input.name).collect();
+            let chunked =
+                ty.bytes_length().is_some() && wires.iter().all(|slot| slot.tape == Tape::Argument);
             let found: usize = wires.iter().map(|slot| slot.width).sum();
             if found != expected {
                 self.fault(name, NO_WIRE);
             } else if wires::has_one_value(&ty) {
                 self.untried(ONE_VALUE, name, &input.name)?;
-            } else if !self.varied(&input.name) {
+            } else if !self.varied(&input.name, chunked) {
                 self.fault(name, UNVARIED);
             } else if ty != ScalarType::Native && wires.iter().any(|slot| slot.largest.is_none()) {
                 self.untried(VALID_ONLY, name, &input.name)?;
@@ -755,11 +817,14 @@ impl Trial<'_> {
         Ok(())
     }
 
-    fn varied(&self, name: &str) -> bool {
+    fn varied(&self, name: &str, every: bool) -> bool {
         let slots = self.subject.slots.iter().enumerate();
-        slots
-            .filter(|(_, slot)| slot.owner.as_deref() == Some(name))
-            .any(|(index, _)| self.varied.contains(&index))
+        let mut wires = slots.filter(|(_, slot)| slot.owner.as_deref() == Some(name));
+        if every {
+            wires.all(|(index, _)| self.varied.contains(&index))
+        } else {
+            wires.any(|(index, _)| self.varied.contains(&index))
+        }
     }
 
     fn reads(&mut self) -> Result<()> {
@@ -829,6 +894,12 @@ impl Trial<'_> {
                     && self.unchanged(&statement) =>
             {
                 self.keep(INACTIVE, names);
+            }
+            Outcome::Accepted(statement, _)
+                if names.iter().all(|name| self.subject.unused.contains(name))
+                    && self.unchanged(&statement) =>
+            {
+                self.keep(NO_EFFECT, names);
             }
             Outcome::Accepted(..) => {
                 self.fault(names, "accepted with a value that the ledger does not hold");
@@ -934,19 +1005,16 @@ impl Trial<'_> {
 
     fn change(&mut self, change: &Change) -> Result<()> {
         let plan = self.subject.plan;
-        let state = change.state.iter().map(|field| format!("starting {field}"));
-        let inputs = change.names.iter().cloned();
-        let inputs: Vec<_> = inputs
-            .filter(|name| change.inputs.get(name) != self.call.inputs.get(name))
-            .collect();
-        let name: Vec<_> = state.chain(inputs.iter().cloned()).collect();
+        let inputs = change.inputs_changed(self.call);
+        let name = change.describe(self.call);
         ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
         let Some(assignment) = self.with_inputs(change, &inputs)? else {
             return Ok(());
         };
-        let source = self.call.execution(plan, &change.inputs, &state).ok();
+        let mut source = None;
         if change.refused == Some(false) {
+            source = self.call.execution(plan, &change.inputs, &state).ok();
             let call = change.source_call(self.call);
             if let Err(error) = replay(&call, plan, self.circuit) {
                 self.fault(&name, &format!("differs from the source call in {error}"));
@@ -971,7 +1039,9 @@ impl Trial<'_> {
         )?;
         let Some(adapted) = adapted else {
             let tried = (&change.inputs, &change.before);
-            return if change.duplicate {
+            return if change.refusal_start {
+                self.untried(START_UNJUDGED, &name, &tried)
+            } else if change.duplicate {
                 self.untried(DUPLICATE_UNJUDGED, &name, &tried)
             } else {
                 self.untried(NO_READS, &name, &tried)
@@ -995,6 +1065,9 @@ impl Trial<'_> {
     ) {
         let (statement, after) = match outcome {
             Outcome::CircuitRefuses => return,
+            Outcome::LedgerRefuses | Outcome::LedgerUnsupported if change.refusal_start => {
+                return self.keep(START_UNJUDGED, name);
+            }
             Outcome::LedgerRefuses | Outcome::LedgerUnsupported if change.duplicate => {
                 return self.keep(DUPLICATE_UNJUDGED, name);
             }

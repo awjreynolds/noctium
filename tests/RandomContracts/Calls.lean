@@ -27,7 +27,9 @@ def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
   let refusal := match result with
     | .ok _ => none
     | .error reason => some reason
-  return {start, inputs, after, refusal, record := record.json, changes := record.changes ()
+  let changes := (call.trials start).filterMap fun trial => (trial.json
+    (Noctium.Testing.Entrypoint.evaluate operation Noctium.Testing.context trial.inputs trial.start)).toOption
+  return {start, inputs, after, refusal, record := record.json, changes
           outputs := (result.toOption.map (·.1)).getD []}
 
 private def recorded (attempt : Attempt) (name : String) : Json :=
@@ -124,7 +126,8 @@ def Judged.join (left right : Judged) : Judged :=
   ⟨left.accepted ++ right.accepted, left.refused ++ right.refused⟩
 
 def judged (accepted refused : List Attempt) : Judged :=
-  let direct := refused.map (·.json none)
+  let direct := refused.map fun attempt =>
+    (attempt.json none).setObjVal! "anyConstraint" (.bool true)
   match accepted with
   | [] => {refused := direct}
   | first :: rest => ⟨first.json (some (rest ++ refused)) :: rest.map (·.json none), direct⟩

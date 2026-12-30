@@ -56,10 +56,13 @@ COUPLING = {
     "private-reach": "It opens a private name of another module. Use or state a public interface there.",
 }
 RULES = {
+    "rule-count": "Match each assertion to its source position. Equal list lengths do not identify rules.",
+    "runner-prose": "Decide the test outcome from the failure code. Render the message afterward.",
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
     "unchecked-opcode": "Use operandGroup for variable four-bit ledger operands.",
     "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",
     "comment": "Say it in a name, a type, a test or a guide. A gap becomes a failing check.",
+    "doc-attribute": "Use /// for a listed Rust promise.",
     "private-doc": "Use one adjacent sentence for a Lean def or Rust fn.",
     "function-doc": "Write one sentence of at most 140 characters immediately above the function.",
     "excuse": "Repair the gap, or make it a failing check or an issue.",

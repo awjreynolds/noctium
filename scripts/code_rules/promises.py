@@ -84,6 +84,9 @@ def doc_edits(diff, source):
             file, line = paths[added], lines[added]
             lines[added] += 1
             text = row[1:].lstrip()
+            if file and file.endswith(".rs") and re.match(r"^#\s*!?\s*\[\s*doc\s*=", text):
+                yield added, file, line, text
+                continue
             if not file or not text.startswith(("/--", "///", "/**")):
                 continue
             if not text.startswith("///"):

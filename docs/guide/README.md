@@ -47,7 +47,7 @@ Open `Faucet` in your editor. The owner example uses a second project and then r
 2. [Give each account a balance](state.md)
 3. [Choose what becomes public](privacy.md)
 4. [Refuse invalid claims and compile](checks.md)
-5. [Test a sequence](testing.md), then try [An owner and a transfer](owner.md)
+5. [Test a sequence](testing.md), then try [An owner and a transfer](owner.md) or [a vault and a token in one transaction](pairs.md)
 6. [Prove one rule](proof.md)
 7. [Require a second contract](calls.md)
 8. [Deploy on a disposable node](localnet.md)
