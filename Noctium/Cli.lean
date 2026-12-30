@@ -211,6 +211,13 @@ private def explainFirstError (input source output : String) : String := Id.run 
       let site := s!"{input}:{row}:{line.length - token.toString.length}"
       if message.startsWith "unexpected token '='; expected ':='" && token.startsWith "=" then
         return s!"{site}: error: Use ':=' for assignment instead of '='.\n"
+      let prefixText := (line.take column).trimAscii.toString
+      if prefixText.startsWith "when " && prefixText.contains " insert " then
+        if message.startsWith "unexpected token 'emptyMap';" && prefixText.endsWith ":=" then
+          return s!"{site}: error: Guard an empty inner map with 'when condition insertDefault limits[owner]'.\n"
+        if message == "unexpected token ':='; expected 'end'" && prefixText.endsWith "]" &&
+            prefixText.contains "][" then
+          return site ++ ": error: For a nested insert with scalar keys, use 'if condition then { insert limits[owner][spender] := amount } else { }'.\n"
       if let ["unexpected token ", word, "; expected identifier"] := message.splitOn "'" then
         if word != "set" && word.toList.all Char.isAlphanum && token.startsWith word then
           return s!"{site}: error: '{word}' is a reserved word. Choose another name.\n"

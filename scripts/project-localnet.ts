@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process"
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { delimiter, dirname, join, resolve } from "node:path"
 import { lean, library, runnerPath, scratch } from "./project-host.ts"
-import { assemble, client, compile, profile, read, write } from "./project-build.ts"
+import { assemble, client, compile, profile, write } from "./project-build.ts"
 import { disposable, preflight } from "./project-node.mjs"
-import { sequenceConfig, summary } from "./project-receipts.mjs"
+import { parseReplay, sequenceConfig, summary } from "./project-receipts.mjs"
 
 function sequence(project: string, snapshot: string, work: string, artifacts: string, label: string) {
   const path = join(work, "calls.json")
@@ -20,7 +20,7 @@ function sequence(project: string, snapshot: string, work: string, artifacts: st
   IO.FS.writeFile ${JSON.stringify(path)} (Lean.Json.arr (rows.map Noctium.Testing.Record.localnetJson)).compress
 `
   execFileSync(lean, ["-D", "Elab.async=false", "--stdin", tests], { input, env, stdio: ["pipe", "inherit", "inherit"] })
-  const calls = read(path)
+  const calls = parseReplay(readFileSync(path, "utf8"))
   const config = sequenceConfig(calls, label)
   const inputRows = JSON.stringify(calls.map(({ message, ...row }) => row))
   execFileSync(runnerPath, ["replay", artifacts], { input: inputRows, stdio: ["pipe", "inherit", "inherit"] })

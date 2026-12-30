@@ -171,7 +171,8 @@ mod preparation;
 pub use preparation::reads::PreparationRead;
 
 pub use preparation::{
-    Execution, PreparationCursor, PreparationStep, check, prepare, prepare_with_context,
+    Execution, PreparationCursor, PreparationOperation, PreparationRefusal, PreparationStep, check,
+    prepare, prepare_replay, prepare_with_context,
 };
 
 mod wipe;

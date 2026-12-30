@@ -44,7 +44,7 @@ def walk(work, cache):
     (faucet / "Contract.lean").write_text(page("checks")[0][1])
     run("faucet compile", faucet, page("checks")[2][1])
     (faucet / "Tests.lean").write_text(page("testing")[0][1])
-    run("faucet cost", faucet, page("testing")[1][1], "Token.claim rows=", "PASS compiled circuit replay (6 calls)")
+    run("faucet cost", faucet, page("testing")[1][1], "Token.claim rows=", "PASS compiled circuit replay (5 calls)")
     project = work / "Owned"
     review = work / "OwnedReview"
     (_, new), (_, source), (_, suite), (_, check), (_, proof), (_, prove), (_, brief), (_, pack) = page("owner")

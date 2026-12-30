@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createServer } from "node:net"
-import { finalizedRows, receipts, sequenceConfig, summary, supported } from "../scripts/project-receipts.mjs"
+import { finalizedRows, parseReplay, receipts, sequenceConfig, summary, supported } from "../scripts/project-receipts.mjs"
 import { availablePort, checkDisk, checkDocker } from "../scripts/project-node.mjs"
 
 const deploy = { event: "Deploy", height: 4, transactionId: "a", contractAddress: "first", privateCommitted: true }
@@ -27,6 +27,24 @@ const calls = [
   { operation: "send", before: state, after: state, refused: true, message: 'overdraft "limit"\n', wallet, walletAfter: wallet },
   { operation: "send", before: state, after: {}, refused: false, wallet, walletAfter: wallet }
 ]
+const warnings = []
+const warn = console.warn
+console.warn = message => warnings.push(message)
+try {
+  sequenceConfig(calls, "Credit")
+  assert.deepEqual(warnings, [])
+  for (const second of ["9007199254740993", "18446744073709551615"]) {
+    const json = '[{"blockTimeSeconds":' + second + '}]'
+    const rows = parseReplay(json)
+    assert.equal(JSON.stringify(rows), json)
+    const timed = sequenceConfig([calls[0], { ...calls[1], ...rows[0] }], "Credit")
+    assert.equal(Object.hasOwn(timed.calls[1], "blockTimeSeconds"), false)
+    assert.equal(warnings.pop(), "localnet uses the node's block time and ignores warp")
+  }
+} finally {
+  console.warn = warn
+}
+console.log("PASS exact replay seconds and localnet clock warning")
 const config = sequenceConfig(calls, "Credit")
 assert.deepEqual(config.state, { reserve: "100" })
 assert.deepEqual(config.calls[0], { operation: "mint", inputs: {}, before: {}, after: state, refused: false, wallet: {}, walletAfter: wallet })
