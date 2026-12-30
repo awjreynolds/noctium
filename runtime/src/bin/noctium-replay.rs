@@ -540,6 +540,18 @@ impl Call {
         )
     }
 
+    fn wallet_call(&self) -> hosted::WalletCall<'_> {
+        hosted::WalletCall {
+            operation: &self.operation,
+            inputs: &self.inputs,
+            wallet: &self.wallet,
+            wallet_after: &self.wallet_after,
+            requests: &self.wallet_calls,
+            rule: self.wallet_rule.as_deref(),
+            refused: self.refused,
+        }
+    }
+
     fn check_refusal(&self) -> Result<()> {
         ensure!(self.refused, Failure::CircuitRefused);
         ensure!(self.outputs.is_empty(), Failure::RefusedOutputs);
@@ -857,9 +869,20 @@ fn check_wallet(call: &Call, operation: &Operation, address: &str, index: usize)
         );
         return Ok(());
     };
-    host.check(call, index, address).map(drop).map_err(|error| {
-        let failure = error.downcast_ref::<Failure>().copied();
-        let failure = failure.unwrap_or(Failure::WitnessCompletion);
+    let judged = (|| {
+        ensure!(
+            call.wallet_rule.is_none() || call.preparation_refusal.is_none() && !call.invalid_point,
+            "wallet assertion mismatch"
+        );
+        host.check(&call.wallet_call(), index, address)?;
+        if call.wallet_rule.is_some() {
+            call.check_refusal()?;
+        }
+        Ok(())
+    })();
+    judged.map_err(|error: anyhow::Error| {
+        let failure = error.downcast_ref::<hosted::WitnessFailure>().copied();
+        let failure = failure.unwrap_or(hosted::WitnessFailure::WitnessCompletion);
         let step = error.downcast_ref::<hosted::WitnessStep>();
         let step = step.map(|step| format!("{step}: ")).unwrap_or_default();
         anyhow::anyhow!("{step}{failure}")
@@ -881,6 +904,22 @@ fn read_calls() -> Result<Vec<Record>> {
             error.column()
         )
     })
+}
+
+fn print_counts(records: usize, deployed: usize, deployments: usize, before_circuit: usize) {
+    if deployed > 0 {
+        println!("PASS native constructor replay ({deployed} accepted)");
+    }
+    if deployments > 0 {
+        println!("PASS native constructor replay ({deployments} refused)");
+    }
+    println!(
+        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
+        records - deployed - deployments - before_circuit
+    );
+    if before_circuit > 0 {
+        println!("{before_circuit} calls refused before the circuit by ledger rules.");
+    }
 }
 
 fn replay_calls(
@@ -958,19 +997,7 @@ fn replay_calls(
         }
     }
     PHASE.set(("reporting results", 0));
-    if deployed > 0 {
-        println!("PASS native constructor replay ({deployed} accepted)");
-    }
-    if deployments > 0 {
-        println!("PASS native constructor replay ({deployments} refused)");
-    }
-    println!(
-        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
-        calls.len() - deployed - deployments - before_circuit
-    );
-    if before_circuit > 0 {
-        println!("{before_circuit} calls refused before the circuit by ledger rules.");
-    }
+    print_counts(calls.len(), deployed, deployments, before_circuit);
     for name in early.difference(&accepted) {
         println!("{name}: no accepted call, circuit not checked for these refusals.");
     }

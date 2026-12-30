@@ -13,12 +13,6 @@ pub(super) enum Failure {
     WrongOutput,
     DecodeState,
     WrongState,
-    WitnessInput,
-    WitnessRequest,
-    WitnessResult,
-    WalletRead,
-    WitnessCompletion,
-    WalletJournal,
     Usage,
 }
 
@@ -47,12 +41,6 @@ impl Display for Failure {
             }
             DecodeState => "Invalid state after call. Match the declared storage types.",
             WrongState => "Recorded state after call differs. Check the entry writes.",
-            WitnessInput => "Missing witness input. Supply each declared argument.",
-            WitnessRequest => "Witness request failed. Check the order of witness calls.",
-            WitnessResult => "Invalid witness result. Check the declared return type.",
-            WalletRead => "Wallet read failed. Set up the required private state.",
-            WitnessCompletion => "Witness completion failed. Check the witness inputs and steps.",
-            WalletJournal => "Private state differs. Check the wallet writes in this test.",
             Usage => {
                 "Use check-replay DIR, replay DIR [--summary], prove-one DIR or cost DIR [--save FILE | --baseline FILE]."
             }

@@ -1,6 +1,6 @@
 #[path = "hosted/values.rs"]
 mod values;
-use super::{Call, Failure, Fields};
+use super::Fields;
 use anyhow::{Context, Result, ensure};
 use noctium_runtime::{
     control::{InvocationTarget, Session},
@@ -17,6 +17,44 @@ impl std::fmt::Display for WitnessStep {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "witness step {}", self.0)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WitnessFailure {
+    WitnessInput,
+    WitnessRequest,
+    WitnessResult,
+    WalletRead,
+    WitnessCompletion,
+    WalletJournal,
+}
+
+impl std::fmt::Display for WitnessFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            Self::WitnessInput => "Missing witness input. Supply each declared argument.",
+            Self::WitnessRequest => "Witness request failed. Check the order of witness calls.",
+            Self::WitnessResult => "Invalid witness result. Check the declared return type.",
+            Self::WalletRead => "Wallet read failed. Set up the required private state.",
+            Self::WitnessCompletion => {
+                "Witness completion failed. Check the witness inputs and steps."
+            }
+            Self::WalletJournal => "Private state differs. Check the wallet writes in this test.",
+        };
+        write!(f, "[{self:?}] {message}")
+    }
+}
+
+impl std::error::Error for WitnessFailure {}
+
+pub(super) struct WalletCall<'a> {
+    pub operation: &'a str,
+    pub inputs: &'a Fields,
+    pub wallet: &'a Fields,
+    pub wallet_after: &'a Fields,
+    pub requests: &'a [Json],
+    pub rule: Option<&'a str>,
+    pub refused: bool,
 }
 
 pub(super) struct Hosted {
@@ -54,14 +92,14 @@ impl Hosted {
         })
     }
 
-    pub(super) fn check(&self, call: &Call, index: usize, address: &str) -> Result<Json> {
+    pub(super) fn check(&self, call: &WalletCall, index: usize, address: &str) -> Result<Json> {
         let attempt = format!("{index:064x}");
         let registry = values::registry(&self.binding)?;
         let mut inputs = Fields::new();
         for row in rows(&self.binding, "inputBindings")? {
             let key = label(row, "name")?;
-            let value = values::assemble(&registry, row, label(row, "type")?, &call.inputs)
-                .context(Failure::WitnessInput)?;
+            let value = values::assemble(&registry, row, label(row, "type")?, call.inputs)
+                .context(WitnessFailure::WitnessInput)?;
             ensure!(
                 inputs.insert(key.into(), value).is_none(),
                 "duplicate witness input"
@@ -74,36 +112,30 @@ impl Hosted {
             Some(&self.digest),
             Some(InvocationTarget {
                 contract_address: address.to_owned(),
-                entrypoint: call.operation.clone(),
+                entrypoint: call.operation.to_owned(),
             }),
         )?;
         let calls = rows(&self.binding, "calls")?;
-        let mut recorded = call.wallet_calls.iter();
+        let mut recorded = call.requests.iter();
         let mut next = 0;
         loop {
             let status = session
                 .advance()
-                .context(Failure::WitnessRequest)
+                .context(WitnessFailure::WitnessRequest)
                 .context(WitnessStep(next + 1))?;
             if status["status"] == "failed" {
-                let rule = call
-                    .wallet_rule
-                    .as_deref()
-                    .context("unexpected wallet failure")?;
+                let rule = call.rule.context("unexpected wallet failure")?;
                 ensure!(
                     status["error"]["code"] == "execution_rejected"
                         && status["error"]["message"].as_str() == Some(rule)
-                        && recorded.next().is_none()
-                        && call.preparation_refusal.is_none()
-                        && !call.invalid_point,
+                        && recorded.next().is_none(),
                     "wallet assertion mismatch"
                 );
-                call.check_refusal()?;
                 return Ok(json!({}));
             }
             if status["status"] == "completed" {
                 ensure!(
-                    recorded.next().is_none() && call.wallet_rule.is_none(),
+                    recorded.next().is_none() && call.rule.is_none(),
                     "wallet trace mismatch"
                 );
                 break;
@@ -115,13 +147,13 @@ impl Hosted {
             (|| -> Result<()> {
                 let row = calls.get(ordinal).context("missing witness binding")?;
                 let req = &status["request"];
-                ensure!(req["name"] == row["name"], Failure::WitnessRequest);
-                let private = session.private_request().context(Failure::WalletRead)?;
-                let expected = recorded.next().context(Failure::WitnessRequest)?;
+                ensure!(req["name"] == row["name"], WitnessFailure::WitnessRequest);
+                let private = session.private_request().context(WitnessFailure::WalletRead)?;
+                let expected = recorded.next().context(WitnessFailure::WitnessRequest)?;
                 ensure!(
                     expected
                         == &json!({"name":req["name"],"ordinal":ordinal,"arguments":private["arguments"]}),
-                    Failure::WitnessRequest
+                    WitnessFailure::WitnessRequest
                 );
                 let value = if req["operation"] == host::READ {
                     let key = label(&private["arguments"], "key")?;
@@ -129,15 +161,15 @@ impl Hosted {
                         .get(key)
                         .and_then(|write| write.get("value"))
                         .or_else(|| call.wallet.get(key))
-                        .context(Failure::WalletRead)?
+                        .context(WitnessFailure::WalletRead)?
                         .clone()
                 } else {
-                    values::assemble(&registry, row, label(row, "resultType")?, &call.inputs).context(Failure::WitnessResult)?
+                    values::assemble(&registry, row, label(row, "resultType")?, call.inputs).context(WitnessFailure::WitnessResult)?
                 };
                 session.resume_typed(serde_json::from_value(json!({
                     "protocolVersion":2,"requestId":req["requestId"],"attemptId":attempt,"outcome":"value",
                     "operation":req["operation"],"capability":req["capability"],"schema":req["schema"],"value":value
-                }))?).context(Failure::WitnessResult)?;
+                }))?).context(WitnessFailure::WitnessResult)?;
                 Ok(())
             })().context(WitnessStep(ordinal + 1))?;
         }
@@ -145,10 +177,10 @@ impl Hosted {
     }
 }
 
-fn committed(call: &Call, completion: &Json) -> Result<Json> {
+fn committed(call: &WalletCall, completion: &Json) -> Result<Json> {
     ensure!(
         completion["inputs"] == json!(call.inputs),
-        Failure::WitnessCompletion
+        WitnessFailure::WitnessCompletion
     );
     let mut wallet = call.wallet.clone();
     if !call.refused {
@@ -162,6 +194,6 @@ fn committed(call: &Call, completion: &Json) -> Result<Json> {
             );
         }
     }
-    ensure!(wallet == call.wallet_after, Failure::WalletJournal);
+    ensure!(&wallet == call.wallet_after, WitnessFailure::WalletJournal);
     Ok(completion["hostWrites"].clone())
 }

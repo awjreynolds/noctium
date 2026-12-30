@@ -48,6 +48,9 @@ try {
 console.log("PASS exact replay seconds and localnet clock warning")
 const config = sequenceConfig(calls, "Credit")
 assert.deepEqual(config.state, { reserve: "100" })
+const asked = { walletCalls: [{ name: "Wallet.read", ordinal: 0, arguments: {} }], walletRule: "overdraft" }
+const { walletCalls, walletRule } = sequenceConfig([calls[0], { ...calls[1], ...asked, uncheckedWallet: true }, calls[2]], "Credit").calls[1]
+assert.deepEqual({ walletCalls, walletRule }, asked)
 assert.deepEqual(config.calls[0], { operation: "mint", inputs: {}, before: {}, after: state, refused: false, wallet: {}, walletAfter: wallet })
 assert.deepEqual(config.calls[2].wallet, wallet)
 assert.equal(Object.hasOwn(config.calls[1], "message"), false)
