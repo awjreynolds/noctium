@@ -16,6 +16,7 @@ jobs:
           persist-credentials: false
       - run: rustup component add clippy
         working-directory: runtime
+      - run: python3 -B tests/test_clippy_rules.py
       - run: cargo clippy --locked --workspace --all-features --lib --bins
         working-directory: runtime
       - run: cargo +1.100.0 check --locked --workspace --all-features --all-targets

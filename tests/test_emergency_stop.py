@@ -30,7 +30,10 @@ PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak
 LINES = (SOURCE_LINE, ONLY, REPEAT, LEAK, CIRCUIT, KERNEL)
 COMPARED = 'COMPARED 3978 bytes with the plan of the typed contract'
 PLAN_THEOREM = 'KERNEL EitherKeyPlan.file_is_the_plan_of_stop: [propext, Classical.choice, Quot.sound]'
-REFUSED = tuple(f'KERNEL REFUSED {fault}' for fault in ('slot', 'code', 'missing', 'order', 'other'))
+FIELDS = ('schemaVersion', 'contractName', 'entrypoint', 'nativeCircuitFile', 'target', 'targetProfile',
+          'stateLayout', 'state', 'constructor', 'circuit', 'fifteenth')
+REFUSED = tuple(f'KERNEL REFUSED {fault}' for fault in ('slot', 'code', 'missing', 'order', 'other',
+                                                       *(f'field {name}' for name in FIELDS)))
 EMITTED = f'SHA-256 {PLAN_DIGEST} EitherKey.stop.impact.json'
 PLAN_LINES = (COMPARED, EMITTED, PLAN_THEOREM, *REFUSED)
 

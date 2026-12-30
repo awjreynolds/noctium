@@ -1,4 +1,4 @@
-use super::buffers::{chain_input, encoded, entropy, input, output};
+use super::buffers::{RawInput, chain_input, encoded, entropy, input, output};
 use super::registry::{Work, registry, release};
 use super::slots::{Phase, Private, ProofReservation, Session};
 use super::status::{
@@ -131,10 +131,8 @@ fn prepare_witness_session(
     target_context: u64,
     control_session: u64,
     chain_parameters: ledger::structure::LedgerParameters,
-    parameters_bytes: *const u8,
-    parameters_len: usize,
-    coins: *const u8,
-    coins_len: usize,
+    parameters_bytes: RawInput,
+    coins: RawInput,
 ) -> Result<WitnessPreparation, i32> {
     let (directory, target) = registry(|registry| {
         if registry.live_contexts() > MAX_SESSIONS {
@@ -162,8 +160,8 @@ fn prepare_witness_session(
         TrustedParameters::from_bytes(
             unsafe {
                 input(
-                    parameters_bytes,
-                    parameters_len,
+                    parameters_bytes.pointer,
+                    parameters_bytes.length,
                     TrustedParameters::MAX_BYTES,
                 )?
             },
@@ -178,7 +176,7 @@ fn prepare_witness_session(
     let authenticated_target = target
         .authenticated_control_target(target_context, &bundle)
         .map_err(|_| INVALID_ARGUMENT)?;
-    let mut rng = unsafe { entropy(coins, coins_len)? };
+    let mut rng = unsafe { entropy(coins.pointer, coins.length)? };
     let mut inputs = crate::control_ffi::peek_completed_invocation(
         control_session,
         target_context,
@@ -363,10 +361,14 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
             target_context,
             control_session,
             chain_parameters,
-            parameters,
-            parameters_len,
-            coins,
-            coins_len,
+            RawInput {
+                pointer: parameters,
+                length: parameters_len,
+            },
+            RawInput {
+                pointer: coins,
+                length: coins_len,
+            },
         )?;
         let reservation = reserve_witness_session(target_context, &preparation.target)?;
         let completed =
@@ -394,12 +396,9 @@ struct PreparedNativeSession {
 fn prepare_native_session(
     begin: Begin,
     chain_parameters: ledger::structure::LedgerParameters,
-    private_config: *const u8,
-    private_len: usize,
-    parameters_bytes: *const u8,
-    parameters_len: usize,
-    coins: *const u8,
-    coins_len: usize,
+    private_config: RawInput,
+    parameters_bytes: RawInput,
+    coins: RawInput,
 ) -> Result<PreparedNativeSession, i32> {
     let bundle = artifacts::verify(
         &begin.bundle_directory,
@@ -410,8 +409,8 @@ fn prepare_native_session(
         TrustedParameters::from_bytes(
             unsafe {
                 input(
-                    parameters_bytes,
-                    parameters_len,
+                    parameters_bytes.pointer,
+                    parameters_bytes.length,
                     TrustedParameters::MAX_BYTES,
                 )?
             },
@@ -421,11 +420,11 @@ fn prepare_native_session(
         .map_err(|_| INVALID_ARGUMENT)?,
     );
     bundle.check_keys(&*parameters).map_err(bundle_status)?;
-    let mut rng = unsafe { entropy(coins, coins_len)? };
+    let mut rng = unsafe { entropy(coins.pointer, coins.length)? };
     let prepared = Arc::new(
         PreparedProof::from_config(
             &bundle,
-            unsafe { input(private_config, private_len, MAX_BYTES)? },
+            unsafe { input(private_config.pointer, private_config.length, MAX_BYTES)? },
             &chain_parameters,
             begin.ttl,
             &mut rng,
@@ -530,12 +529,18 @@ pub unsafe extern "C" fn noctium_native_begin(
         let preparation = prepare_native_session(
             begin,
             chain_parameters,
-            private_config,
-            private_len,
-            parameters,
-            parameters_len,
-            coins,
-            coins_len,
+            RawInput {
+                pointer: private_config,
+                length: private_len,
+            },
+            RawInput {
+                pointer: parameters,
+                length: parameters_len,
+            },
+            RawInput {
+                pointer: coins,
+                length: coins_len,
+            },
         )?;
         register_native_session(preparation, out_session)
     })

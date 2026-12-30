@@ -98,7 +98,7 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         (
             "manifest",
             &manifest,
-            "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2",
+            "168b590c8f6993ab95e7a379e6338bd15113eaa9d444d197f076ab0f15ae3501",
         ),
         (
             "impact",

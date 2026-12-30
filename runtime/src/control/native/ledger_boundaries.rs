@@ -67,6 +67,14 @@ fn public_source_read_prologue_len(impact_plan: &Json) -> Result<usize> {
     Ok(count)
 }
 
+struct SelectedPlan<'a> {
+    impact_plan: &'a Json,
+    operations: &'a [Json],
+    reads: &'a [Json],
+    source_input_names: BTreeSet<String>,
+    ledger_inputs: &'a [Json],
+}
+
 pub(in crate::control) fn validate_native_ledger_boundaries(
     binding: &Json,
     impact_plan: &Json,
@@ -87,19 +95,18 @@ pub(in crate::control) fn validate_native_ledger_boundaries(
             .ok_or_else(|| anyhow!("invalid native ledger input list"))?,
         None => &[],
     };
+    let selected = SelectedPlan {
+        impact_plan,
+        operations,
+        reads,
+        source_input_names,
+        ledger_inputs,
+    };
     for row in rows
         .as_array()
         .ok_or_else(|| anyhow!("invalid native ledger call list"))?
     {
-        validate_native_ledger_boundary_row(
-            row,
-            binding,
-            impact_plan,
-            operations,
-            reads,
-            &source_input_names,
-            ledger_inputs,
-        )?;
+        validate_native_ledger_boundary_row(row, binding, &selected)?;
     }
     Ok(())
 }
@@ -107,36 +114,26 @@ pub(in crate::control) fn validate_native_ledger_boundaries(
 fn validate_native_ledger_boundary_row(
     row: &Json,
     binding: &Json,
-    impact_plan: &Json,
-    operations: &[Json],
-    reads: &[Json],
-    source_input_names: &BTreeSet<String>,
-    ledger_inputs: &[Json],
+    selected: &SelectedPlan,
 ) -> Result<()> {
     let end = field(row, "operationEnd")?
         .as_u64()
         .and_then(|value| usize::try_from(value).ok())
         .ok_or_else(|| anyhow!("invalid native ledger operation boundary"))?;
     ensure!(
-        end <= operations.len(),
+        end <= selected.operations.len(),
         "native ledger operation boundary exceeds plan"
     );
     let operation = unwrap_guarded_operation(
-        operations
+        selected
+            .operations
             .get(end - 1)
             .ok_or_else(|| anyhow!("native ledger operation boundary is empty"))?,
     );
     match field(row, "read")? {
-        Json::String(read) => validate_native_ledger_read_boundary(
-            row,
-            read,
-            operation,
-            binding,
-            impact_plan,
-            reads,
-            source_input_names,
-            ledger_inputs,
-        ),
+        Json::String(read) => {
+            validate_native_ledger_read_boundary(row, read, operation, binding, selected)
+        }
         Json::Null => {
             ensure!(
                 operation.get("op").and_then(Json::as_str) == Some("insert"),
@@ -153,12 +150,10 @@ fn validate_native_ledger_read_boundary(
     read: &str,
     operation: &Json,
     binding: &Json,
-    impact_plan: &Json,
-    reads: &[Json],
-    source_input_names: &BTreeSet<String>,
-    ledger_inputs: &[Json],
+    selected: &SelectedPlan,
 ) -> Result<()> {
-    let read_matches = reads
+    let read_matches = selected
+        .reads
         .iter()
         .enumerate()
         .filter(|(_, descriptor)| descriptor.get("name").and_then(Json::as_str) == Some(read))
@@ -183,15 +178,16 @@ fn validate_native_ledger_read_boundary(
         operation_reads_ledger_read(operation, signature_result, &result_scalar, read)?;
     let ledger_read_inputs = impact_ledger_read_inputs(read_descriptor)?;
     ensure!(
-        !source_input_names.contains(read)
-            && read_index >= public_source_read_prologue_len(impact_plan)?
+        !selected.source_input_names.contains(read)
+            && read_index >= public_source_read_prologue_len(selected.impact_plan)?
             && read_descriptor.get("components").is_none()
             && read_descriptor.get("schema").is_none()
             && read_descriptor.get("type") == signature.get("resultType")
             && operation_reads_root
-            && ledger_read_inputs
+            && ledger_read_inputs.iter().all(|expected| selected
+                .ledger_inputs
                 .iter()
-                .all(|expected| ledger_inputs.iter().any(|actual| actual == expected)),
+                .any(|actual| actual == expected)),
         "native ledger read does not match its selected typed state read"
     );
     Ok(())
