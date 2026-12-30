@@ -16,10 +16,10 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 | [`zkir/`](zkir/README.md) | Midnight's own ZKIR tools, to check compiler output |
 | [`localnet10/`](localnet10/README.md), `localnet/`, `persistent-local-smoke.sh`, `persistent-local-recovery.py`, `grouped-call-localnet.sh` | A disposable local ledger, and programs that call it |
 | [`preview/`](preview/README.md) | Wallet checks |
-| `release/` | The archive for users |
 | `audit-sentences.txt`, `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
 | `required-checks.py`, `quick_commands.py`, `impact.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
 | `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `reconcile_pending.py`, `proof_*` | Evidence records |
 | `random-contracts.py`, `random_contracts.py`, `random_faults.py`, `check-random-contracts.sh` | [Random contracts](../docs/designs/random-contracts.md), judged by the pinned Midnight code |
-| `project*`, `Project*.lean`, `Brief.json`, `rehearse-*`, `job_time.py` | Parts of the `noctium` command and its trial |
+| `rehearse-quick.py`, `rehearse-quick-linux.sh`, `pull_request_steps.py`, `job_time.py` | The checks of a pull request on your computer, and the clock of its jobs |
+| `project*`, `Project*.lean`, `Brief.json`, `release/` | Parts of the `noctium` command, its trial and the archive for users |
 | `build-site.py`, `noctium-dev-env.sh`, `cargo*`, `compiler_identity.py`, `execution_identity.py`, `run_identity.py`, `midnight_targets.py`, `development_chain.py`, `compact_tools.py`, `proving_parameters.py`, `paused*`, `factory-queue-snapshot.py`, `prune-local-lake-cache.py`, `ledger_workers.py`, `lean-mutations.py`, `frontend_message_cases.py`, `helper_mutations.py`, `lean_mutation_result.py`, `lean_mutation_overlay.py`, `lean_mutation_parts.py`, `impact_mutation_cases.py`, `lean-call-mutations.json`, `zkir_mutation_cases.py`, `lean-mutations.tsv`, `lean-mutation-secondary.tsv`, `lean-mutation-library.tsv`, `lean-mutation-silent.tsv`, `rust_test_inventory.py`, `scalar_source.py`, `started_by.py`, `claim_fixtures.py` | Build, versions and shared code |

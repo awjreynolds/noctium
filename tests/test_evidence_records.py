@@ -117,6 +117,89 @@ class Records(Repository):
                 self.commit()
                 self.assertEqual(self.refusal(), "")
 
+    def test_a_deleted_program_and_a_cargo_example_open_their_step(self):
+        driver = DRIVER.replace("proof emit ;;", "proof emit\n    cargo run --example demo --example many ;;")
+        for name in ("runtime/examples/demo.rs", "runtime/examples/many/part.rs", "runtime/examples/other.rs"):
+            self.write(name, "old")
+        self.write(pins.DRIVER, driver)
+        self.commit()
+        self.base = self.head()
+        self.assertEqual(self.refusal(), "")
+        for name, opens in (("runtime/examples/demo.rs", True), ("runtime/examples/many/part.rs", True),
+                            ("runtime/examples/other.rs", False)):
+            for text in ("new", None):
+                with self.subTest(name=name, text=text):
+                    self.write(name, text) if text else (self.root / name).unlink()
+                    self.assertEqual("run:R1" in self.refusal(), opens)
+                    self.write(name, "old")
+        (self.root / "scripts/proofs/emit.py").unlink()
+        self.write(pins.EMISSIONS, "{}")
+        self.assertIn("run:R1", self.refusal())
+
+    def renewed_on_a_branch(self, run):
+        """Review an open record on one branch, change a source on the other, and join them."""
+        self.write("docs/page.md", "[fixture](../out/fixture.json)\n" + pending_evidence.notice("docs/page.md") + "\n")
+        live = "scripts/record-pins/live.json"
+        row, *others = [{"record": name, "step": step, "reason": "no run", "digest": self.sha(name)}
+                        for name, step in (("out/fixture.json", "R1"), ("docs/page.md", "R1"), (live, "R9b"))]
+        reviewed = {self.REPLAY: self.table["reviewed"][self.REPLAY]}
+        self.inventory(reviewed=reviewed, pending=[*self.table["pending"], row, *others])
+        self.commit()
+        start = self.base = self.head()
+        self.assertEqual(self.refusal(), "")
+        self.git("checkout", "-q", "-b", "source")
+        self.write("Noctium/New.lean", "new")
+        self.commit()
+        source = self.head()
+        self.assertEqual(self.refusal(), "")
+        self.git("checkout", "-q", "-b", "record", start)
+        run(self)
+        self.inventory(reviewed=reviewed | {"out/fixture.json": self.sha("out/fixture.json")},
+                       pending=[*self.table["pending"], *others])
+        self.commit()
+        self.assertEqual(self.refusal(), "")
+        self.git("checkout", "-q", "source")
+        self.git("merge", "-q", "-m", "both", "record")
+        self.base = source
+        return self.refusal()
+
+    def test_a_run_of_one_branch_does_not_count_for_the_source_of_the_other(self):
+        def recorded(case):
+            case.passed("R1")
+            case.quiet(pending_evidence.renew, case.root, "R1")
+        self.assertIn("run:R1: 1 records", self.renewed_on_a_branch(recorded))
+        self.passed("R1")
+        self.quiet(pending_evidence.renew, self.root, "R1")
+        self.assertEqual(self.refusal(), "")
+
+    def test_a_record_renewed_without_a_recorded_run_does_not_count_either(self):
+        self.assertIn("run:R1: 1 records", self.renewed_on_a_branch(lambda case: None))
+
+    def test_a_recorded_run_that_is_too_old_shows_without_a_base(self):
+        self.passed("R1")
+        self.quiet(pending_evidence.renew, self.root, "R1")
+        self.commit()
+        self.write("Noctium/New.lean", "new")
+        self.commit()
+        self.base = None
+        self.assertIn("run:R1: 1 records", self.refusal())
+
+    def test_one_old_record_among_new_ones_is_enough(self):
+        self.write("Noctium/New.lean", "new")
+        self.commit()
+        self.write("docs/late.json", "late")
+        self.commit()
+        found = pins.Pins(self.root)
+        self.assertFalse(pending_evidence.renewed_before(found, "R1", ["docs/late.json"]))
+        self.assertTrue(pending_evidence.renewed_before(found, "R1", ["docs/late.json", "out/fixture.json"]))
+
+    def test_a_reference_link_to_an_open_record_needs_the_notice(self):
+        for text in ("[run][name]\n\n[name]: open.json\n", "[run][name]\n\n  [name]: <open.json> \"title\"\n"):
+            with self.subTest(text=text):
+                self.write("docs/page.md", text)
+                self.inventory(reviewed=self.table["reviewed"] | {"docs/page.md": self.sha("docs/page.md")})
+                self.assertIn("docs/page.md: missing or stale evidence notice", self.refusal())
+
     def disclosed(self):
         """Give the page its notice, as the refusal asks, and return what is still refused."""
         self.write("docs/page.md", "[fixture](../out/fixture.json)\n" + pending_evidence.notice("docs/page.md") + "\n")
@@ -210,6 +293,20 @@ class Records(Repository):
                                                          "digest": self.sha("docs/more.json")}])
         self.commit()
         self.assertEqual(self.refusal(), "pending evidence grew without a source change: ['docs/more.json']")
+        self.base = self.head()
+        self.table["pending"] = []
+        self.write(pins.GRAPH, json.dumps(self.graph | {"R1": self.graph["R1"] | {"outputs": ["out/fixture.json"]}}))
+        for name in ("docs/open.json", "docs/more.json"):
+            (self.root / name).unlink()
+        self.inventory()
+        self.commit()
+        self.base = self.head()
+        self.write("docs/open.json", '{"run": 0}')
+        self.write(pins.GRAPH, json.dumps(self.graph))
+        self.inventory(pending=[{"record": "docs/open.json", "step": "R1", "reason": "first",
+                                 "digest": self.sha("docs/open.json")}])
+        self.assertEqual(self.refusal(), "pending evidence grew without a source change: ['docs/open.json']")
+        self.commit()
         for name in ("runtime/src/new.rs", "sdk/node/src/new.ts"):
             with self.subTest(name=name):
                 self.write(name, "new")
