@@ -2072,7 +2072,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "78a7fcb39b4f14f590e715ee2892f903e40026b67bdf561947367c22f062955f"
+      "digest": "97c3d50bed785cd8891e6bd85d7be6b3f9b02be3fb94d44e58e0fbeb32241baf"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -6433,7 +6433,7 @@
       "record": "docs/review/core-promises.txt",
       "step": "R16-review",
       "reason": "Four functions of the ZKIR lowering moved to the parts of Backend/Zkir. Read the list against the new files.",
-      "digest": "7a1d311db2e594bebd364eff4ad2b8c8b05b2c3e478ff3d0cc3281a45c75b151"
+      "digest": "656bd89d7c7341a30f35b2e803c2058d7b8a227756de6ef2b76367cd5c51dfe9"
     },
     {
       "record": "docs/review/reading-path.md",
