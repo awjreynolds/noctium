@@ -44,7 +44,8 @@ private def explain (assertions : List SourceSpan) (ep : Entrypoint) (state : Li
 
 elab "#compare_public_plans" : command => do
   let env ← getEnv
-  let some root ← IO.getEnv "PUBLIC_PLANS" | throwError "missing plan directory"
+  let root := (← IO.getEnv "PUBLIC_PLANS").getD ""
+  if root.isEmpty then throwError "missing plan directory"
   for name in contractRegistry.getState env do
     unless env.isImportedConst name do
       let contract ← unsafe Evaluation.evalComplete Contract ``Contract name
