@@ -1,6 +1,6 @@
 # Noctium Orchestrator
 
-The maintainer coordinates [PR review](pr-verifier-fixer.md) and keeps [Implementers](implementer.md) supplied with ready issues. Complete the [startup checkup](setup.md#startup-checkup) before starting this role.
+The maintainer coordinates [PR review](pr-verifier-fixer.md) and keeps [Implementers](implementer.md) supplied with ready issues. The [orchestration strategy](orchestration.md) explains the whole process: who does what, where work goes, and what to do when something runs out. Complete the [startup checkup](setup.md#startup-checkup) before starting this role.
 
 ## Goal and loop
 
@@ -23,6 +23,4 @@ Each ready issue is one [delivery](issue-tracker.md#review-and-claim-implementat
 - Label a delivery `critical path` when the current milestone cannot finish before it. It gets the first build, Docker window, review and merge.
 - Never let two deliveries own the same file. When both must change it, write their order on both issues before they start.
 - Refill within the approved scope and limits. Use GitHub assignees for ownership and readiness labels to find candidates. Count an issue only when the [readiness rules](issue-tracker.md#review-and-claim-implementation-issues) are satisfied.
-- Reserve an issue for one worker with an `owner:` label. Keep at least six eligible `owner: dot` issues when the roadmap has them, and none that needs Docker. Dot is the maintainer's ChatGPT agent and works only through GitHub.
-- When a provider's allowance runs out, give the outcome to another worker, who continues from the last commit. An author never reviews their own work.
-- Measure the open steps on the critical path, the hours from finished to merged on `main`, and the milestones shown from end to end. Do not count pull requests, tickets or busy workers.
+- Reserve an issue for one worker with an `owner:` label.
