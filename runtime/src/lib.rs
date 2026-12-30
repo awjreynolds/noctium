@@ -167,8 +167,8 @@ mod environment;
 pub use environment::{environment, input_fields};
 
 mod preparation;
-mod refusal;
-pub use refusal::{PreparationOperation, PreparationRefusal};
+mod preparation_refusal;
+pub use preparation_refusal::{PreparationOperation, PreparationRefusal};
 
 pub use preparation::reads::PreparationRead;
 
