@@ -6,7 +6,7 @@ import Noctium.Verification.EntryAcceptTactic
 namespace TwoPersonBlind
 open CellTrace (code_of fits_code hashed)
 open TwoPersonRules
-open EitherKeyRules (Bytes32 CodeHash context settled bytesCell flagCell secretTape View viewOf Run)
+open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape View viewOf Run)
 open Noctium.Verification
 open Noctium (Constructor Effect Entrypoint EvalContext EvalEnv Expr LedgerState StateDecl Ty Value
   runEffectWithEnv runEffectsWithEnv_singleton runEffectsWithGuardsAndEnv updateAssoc)

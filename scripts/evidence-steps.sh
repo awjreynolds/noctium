@@ -158,8 +158,7 @@ case "$step" in
   R6-a5)
     require_input CLAIM_AUTHORITY CLAIM_AUTHORITY_SHA256 CLAIM_CANDIDATE CLAIM_SOURCE_REPORT
     capture review proof review-private-claim-ledger --authority "$CLAIM_AUTHORITY" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \
-      --bundle "$CLAIM_CANDIDATE" --source-report "$CLAIM_SOURCE_REPORT"
-    cmp "$work/review" "$1" ;;
+      --bundle "$CLAIM_CANDIDATE" --source-report "$CLAIM_SOURCE_REPORT" ;;
   R6-a2)
     bash "$P/replay-private-claim-comparison.sh" build/zkir ;;
   R6-b)
@@ -391,9 +390,16 @@ PY
     printf '%s  %s\n' \
       7dd51aa6d0248da9d07126afaa335aa7df92bffc6d9d72c84c57651f253f8bd4 "$helpers/batch19/claim-ledger.py" \
       62d123a5a818d75b121bff3c804114691f5ab8701b139b82f2be8ed6032312c3 "$helpers/batch19/machine-paths.py" | shasum -a 256 --check
-    measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$P/run-private-claim.py" "$PWD" "$work/run" \
-      --helpers "$helpers/batch19" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \
-      --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP"
+    if [[ -z "${NOCTIUM_RESUME_DEPLOYMENT:-}" ]]; then
+      require_input NOCTIUM_REFRESH_SESSION
+      cp -RL "$CLAIM_CANDIDATE" "$work/candidate"
+      measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$P/run-private-claim.py" "$PWD" "$work/run" \
+        --helpers "$helpers/batch19" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \
+        --authority "$CLAIM_AUTHORITY_DIR" --candidate "$work/candidate" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP"
+    fi
+    python3 -B scripts/review_claim_deployment.py "$work"
+    cmp "$work/../R6-a5.current/review" "$work/review-pins/ledger.json"
+    cp "$work/review-pins/ledger.json" "$D/private-claim-ledger-review-2026-12-18.json"
     cp "$work/run/records/private-claim-current.json" "$work/run/records/private-claim-restored.json" tests/
     cp "$work/run/audit/audit.json" "$work/run/execution/deployment.json" "$work/run/public/native-toolchain.json" "$work/run/public/specification.json" tests/deployment57-public/
     cp "$work/run/material/native-bundle/manifest.json" tests/fixtures/claim-manifests/deployment.json

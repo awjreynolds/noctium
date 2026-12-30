@@ -207,13 +207,15 @@ What carries each sentence:
 | 1. Starts running | Proof about the constructor in the source. The first state on a network is read back, not proved |
 | 1. The fingerprints never change | Proof about the exact circuit file: no successful stop changes them |
 | 2. One action | Proof about the source. The installed operations are read back from the network |
-| 2. Allowed exactly when; either code; no matter who | Proofs about the source and about the circuit file. The sender does not occur in them |
+| 2. Allowed exactly when; either code; no matter who | Proofs about the source, for every sender, and about the circuit file. The rules also say that the file accepts exactly the calls of this source |
 | 3. A successful stop; a second stop | Proofs about the source and about the circuit file |
 | 3. A refused call changes nothing | Proof about the source. The circuit proof speaks only of successful stops |
 | 4. | Proof about the circuit file |
 | 5. | Read back from the network, not proved |
 
 The proofs use our [model of Midnight](../docs/trust.md). They are in [`EitherKeyProof.lean`](../proofs/EitherKeyProof.lean). The formal rule 4 [was changed](../proofs/README.md) after the contract was written. [The network check](../scripts/proofs/replay-either-key-localnet.sh) refuses a deployment that has a maintenance key.
+
+**Stricter rules since 30 December 2026.** The accepted words did not change. A review found wrong contracts that passed the formal rules. Now `Same` says that source and circuit agree on outcomes in the circuit context, the source rules hold for every sender, time and balance, and `FirstState` names the exact cells. [WrongPairs.lean](../tests/EitherKey/WrongPairs.lean) shows three wrong pairs that passed before and fail now. The rules do not say that the two fingerprints differ, or that somebody knows a code for them. That depends on the deployment: [EarlierRules.lean](../tests/EitherKey/EarlierRules.lean) shows both cases.
 
 Codes must be 32 random bytes, because a short code can be guessed from its public fingerprint. Every code with one of the two fingerprints works. A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive. That Midnight's proof hides the code is trust in Midnight. The sender, the time, the fee and failed attempts can be visible.
 

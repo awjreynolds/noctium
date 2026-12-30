@@ -15,7 +15,7 @@ The plan is that two people each hold one code. The contract sees codes, not peo
 7. Nobody can change or replace the installed contract. There is no key for it.
 
 ## What carries each sentence
-"Source" is the contract as written. "Circuit" is the exact file above. "History" is a proof about every series of successful and refused calls, one after another, that starts from the state a successful constructor makes. All three are proofs in our model of Midnight. "Nothing yet" means that we have not checked it.
+"Source" is the contract as written. "Circuit" is the exact file above. "History" is a proof about every series of successful and refused calls, one after another, that starts from the state a successful constructor makes. All three are proofs in our model of Midnight. The proofs about calls use one fixed setting: Midnight's field and a hash, without a sender, a time or balances. The proof about the constructor holds in every setting. "Nothing yet" means that we have not checked it.
 
 | Sentence | Carried by |
 | --- | --- |
@@ -24,12 +24,14 @@ The plan is that two people each hold one code. The contract sees codes, not peo
 | 1. Fingerprints never change | source and circuit: no successful approval changes them, when they differ |
 | 2. Equal fingerprints are refused | source, for the constructor; nothing yet, for what a ledger accepts |
 | 3. One action | source; nothing yet, for what is installed |
-| 3. Allowed exactly when; no matter who | source and circuit, when the fingerprints differ. The sender does not occur in the proofs |
+| 3. Allowed exactly when; no matter who | source and circuit, when the fingerprints differ, in the fixed setting. The contract reads no sender; that every other setting gives the same result is not proved yet ([#2816](https://github.com/awjreynolds/noctium/issues/2816)) |
 | 4. What a successful approval does, and its answer | source and circuit, when the fingerprints differ |
 | 5. Released only after two different codes | history |
 | 6. An approval stays | source, circuit and history |
 | 6. A refused call changes nothing | source only |
 | 7. Nobody can replace it | nothing yet: it depends on an installation without a key |
+
+The formal rules do not themselves tie the circuit file to this contract: they say something about the source and something about the file. A separate theorem does it, `TwoPersonBlind.checked` in [TwoPersonBlindCircuit.lean](../../proofs/TwoPersonBlindCircuit.lean). There Lean's kernel compares our file with this contract, and `TwoPersonBlind.exactCall` follows from it. [#2816](https://github.com/awjreynolds/noctium/issues/2816) puts this into the rules, together with every setting for rule 3.
 
 The circuit proof also says, for one fixed hash function and two different fingerprints: the public reads and writes of a successful approval depend only on the state before it and on which fingerprint is approved.
 

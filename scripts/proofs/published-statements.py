@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
@@ -13,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "proofs/PublishedStatements.lean"
 RECORD = ROOT / "docs/review/published-statements.json"
 PAGE = ROOT / "docs/proofs.md"
+FULL = ROOT / "build/published-definitions.json"
 READER = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
 
 
@@ -95,40 +98,54 @@ def unlisted(rows, root=ROOT):
     return sorted(missing), sorted(names)
 
 
-def differences(path, actual, wanted):
-    if actual == wanted:
+def listed(rows):
+    """Return the text of the list: each theorem without the modules that its definitions stand in."""
+    kept = [{key: value for key, value in row.items() if key != "modules"} for row in rows]
+    return json.dumps({"theorems": kept}, ensure_ascii=False, indent=2) + "\n"
+
+
+def changed_modules(modules, root=ROOT):
+    """Name the Lean files of these modules that changed since the list was written last."""
+    def git(*arguments):
+        return subprocess.run(["git", *arguments], cwd=root, capture_output=True, text=True, check=True).stdout.split()
+
+    written = git("log", "-1", "--format=%H", "--", str(RECORD.relative_to(ROOT)))
+    if not written:
+        return "The list is in no commit yet"
+    files = {module.replace(".", "/") + ".lean" for module in modules}
+    found = sorted(files & {*git("diff", "--name-only", written[0]), *git("ls-files", "--others", "--exclude-standard")})
+    return f"Changed below it since {written[0][:9]}: {', '.join(found) or 'no Lean file, look at the Lean version'}"
+
+
+def differences(actual, rows, below=changed_modules):
+    """Name each theorem that differs from the list, with its text and the files that can be the reason."""
+    if actual == listed(rows):
         return
-    yield f"{path}: published evidence changed\n"
-    if path == RECORD:
-        try:
-            old = {r["name"]: r for r in json.loads(actual)["theorems"]}
-        except (ValueError, KeyError, TypeError):
-            old = {}
-        for row in json.loads(wanted)["theorems"]:
-            name = row["name"]
-            if old.pop(name, None) != row:
-                yield f"changed theorem {name}\n"
-        for name in old:
-            yield f"removed theorem {name}\n"
-    yield from difflib.unified_diff(actual.splitlines(True), wanted.splitlines(True),
-                                    str(path), "Lean output", n=1)
-
-
-def compare(path, wanted):
-    actual = path.read_bytes().decode() if path.exists() else ""
-    changes = list(differences(path, actual, wanted))
-    sys.stderr.writelines(changes)
-    return not changes
+    yield f"{RECORD.name}: published evidence changed\n"
+    try:
+        old = {r["name"]: r for r in json.loads(actual)["theorems"]}
+    except (ValueError, KeyError, TypeError):
+        old = {}
+    for row in rows:
+        if old.pop(row["name"], None) != {key: value for key, value in row.items() if key != "modules"}:
+            yield f"changed theorem {row['name']}. {below(row['modules'])}\n"
+    yield from (f"removed theorem {name}\n" for name in old)
+    yield from difflib.unified_diff(actual.splitlines(True), listed(rows).splitlines(True), RECORD.name, "Lean output", n=1)
 
 
 def verify(generated, write=False):
     rows = json.loads(generated)["theorems"]
-    page = with_table(PAGE.read_text(), rows)
+    text = PAGE.read_text()
+    page = with_table(text, rows)
     if write:
-        RECORD.write_text(generated)
+        RECORD.write_text(listed(rows))
         PAGE.write_text(page)
-    elif not all([compare(RECORD, generated), compare(PAGE, page)]):
-        return 1
+    else:
+        changes = [*differences(RECORD.read_text() if RECORD.exists() else "", rows),
+                   *difflib.unified_diff(text.splitlines(True), page.splitlines(True), PAGE.name, "Lean output", n=1)]
+        sys.stderr.writelines(changes)
+        if changes:
+            return 1
     print(f"Published statements: {len(rows)} theorems and their table checked")
     return 0
 
@@ -144,6 +161,8 @@ def check(write):
         if runner["check_selected"]([SOURCE]):
             return 1
         status = verify(output.read_text(), write)
+        print(f"Every definition with its fingerprint: {FULL.relative_to(ROOT)}")
+        shutil.copy(output, FULL)
     print(f"Published statements including imports: {time.monotonic() - started:.1f}s")
     return status
 

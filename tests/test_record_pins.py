@@ -130,7 +130,7 @@ class RecordPins(unittest.TestCase):
         source = {"runtimeSourceCommit": "c" * 40, "runtimeSourceTree": "d" * 40}
         (run / CLAIM["FILES"]["sourceProvenance"]).write_text(json.dumps(source))
         (run / CLAIM["FILES"]["archiveReport"]).write_text(json.dumps({"archiveSha256": "e" * 64, "archiveBytes": 7}))
-        pins = CLAIM["pins_of_run"](run)
+        pins = CLAIM["pins_of_run"](run, b"ledger")
         self.assertEqual(set(pins), PINS["CLAIM"])
         self.assertEqual(pins["helper"], hashlib.sha256(b"helper").hexdigest())
         self.assertEqual(pins["initialState"], hashlib.sha256(b"\x01\x02").hexdigest())

@@ -7,6 +7,8 @@
 this program. `quick` reads its commands from the jobs quick* of ci.yml. It names each command that
 stays out, with the reason. Without a job it runs all three against origin/next, as before a push.
 A test file joins `links` with the line EVERY_PULL_REQUEST = True and needs no other change.
+It takes Rust from this project's own toolchain when no other is here. Without the code rules the last
+line says so, because then "Changed lines and code rules" can still be red on GitHub.
 Exit status 0: everything passed. 1: a check failed. 2: nothing failed, but a part did not run.
 """
 import argparse
@@ -15,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 
@@ -24,6 +27,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ("scripts/check-markdown-links.py", "scripts/check-reader-pages.py")
 MARK = re.compile(r"^EVERY_PULL_REQUEST = True$", re.M)
 NEAR_MARK = re.compile(r"^\s*EVERY_PULL_REQUEST\b", re.M)
+RULES = "scripts/check-code-rules.py"
+TOOLCHAIN = "scripts/noctium-dev-env.sh"
 WORKERS = 6
 SHOWN = 25
 
@@ -131,6 +136,15 @@ def quick(root, base):
     return work
 
 
+def use_toolchain(root):
+    """Add the variables of this project's toolchain when no Rust is on the path."""
+    if shutil.which("cargo") or not shutil.which("bash") or not (root / TOOLCHAIN).is_file():
+        return
+    done = subprocess.run(["bash", "-c", 'source "$1" >&2 && env -0', "bash", str(root / TOOLCHAIN)],
+                          capture_output=True, text=True, check=False)
+    os.environ.update(line.split("=", 1) for line in done.stdout.split("\0") if "=" in line)
+
+
 JOBS = {"links": links, "pins": pins, "quick": quick}
 
 
@@ -177,7 +191,9 @@ def run(root, jobs, base):
     out = sum(state == "LEFT OUT" for state, _, _ in outcomes)
     if out:
         print(f"{out} commands of ci.yml did not run here. GitHub runs them.")
-    print(f"{' and '.join(jobs)} passed" if left else f"REQUIRED CHECKS GREEN {head}")
+    ruled = not any(label.startswith(f"{RULES}:") for _, label, _ in outcomes)
+    print(f"{' and '.join(jobs)} passed" if left else
+          f"REQUIRED CHECKS GREEN {head}{'' if ruled else ', but the code rules did not run'}")
     return 0
 
 
@@ -188,6 +204,7 @@ def main():
     arguments = parser.parse_args()
     if unknown := set(arguments.jobs) - set(JOBS):
         parser.error(f"unknown job {', '.join(sorted(unknown))}")
+    use_toolchain(ROOT)
     base = arguments.base or (None if arguments.jobs else "origin/next")
     return run(ROOT, arguments.jobs or list(JOBS), base)
 

@@ -3,7 +3,7 @@
 Without an option it runs the short commands, and a slow one when it reads a staged file. With
 nothing staged, every file of the branch counts. It tests what the next commit would hold. `--full` runs
 every step of every pull request job. Only that run can end with "SHORT CHECKS GREEN".
-When a Lean file changed, it also compares the published theorems. No job on GitHub does that.
+When a Lean file changed, it also compares the published theorems. On GitHub only a person can start that.
 SLOW names the commands that took more than ten seconds on 29 December 2026.
 What pull_request_steps.py cannot read is NOT RUN, and then nothing else runs either.
 """

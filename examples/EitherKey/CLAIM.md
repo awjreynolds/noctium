@@ -42,8 +42,11 @@ That our model means what Midnight does. Midnight's hash, proof system, keys, le
 - Codes must be 32 random bytes. A short code can be guessed. A stolen code works. So does any other code with one of the two fingerprints.
 - A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive.
 - The sender, the time, the fee and failed attempts can be visible. A valid call may not get through.
+- The contract does not check the two fingerprints it is given. If they are equal, only one code works. If nobody has a code for them, nobody can stop the contract.
 - Nothing is claimed for another contract or for a public network. It is a demonstration.
 
 ---
 
 Note of 29 December 2026, not part of the accepted text above: The row decoder and row meaning behind the circuit rules were replaced after 612bbf56d. For this exact file Lean proved that the rules before and after are equivalent. The source side was compared by text, not by proof; its rules are proved again on this commit.
+
+Note of 30 December 2026: the sentence about the two fingerprints under 'What is not promised' was added with the maintainer's approval. The rules and the file did not change.

@@ -84,6 +84,13 @@ class ReaderPages(unittest.TestCase):
                 changed = self.refused(name, text[:start] + new + text[end:], check)
                 self.assertRegex("\n".join(changed), message)
 
+    def test_a_test_names_every_guide_page(self):
+        guide = runpy.run_path(str(ROOT / "tests/test_guide_examples.py"))["TokenGuide"]
+        for page in guide.tested_apart:
+            self.assertTrue((ROOT / f"tests/test_{page.replace('-', '_')}_page.py").is_file(), page)
+        self.assertEqual({path.stem for path in (ROOT / "docs/guide").rglob("*.md")},
+                         set(guide.pages) | guide.tested_apart)
+
     def test_the_one_import_for_authors(self):
         def message(name):
             return f"{name}: write 'import Noctium', the one import for authors"

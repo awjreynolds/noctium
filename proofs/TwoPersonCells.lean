@@ -3,7 +3,7 @@ import proofs.CellCall
 
 namespace TwoPersonCells
 open TwoPersonRules
-open EitherKeyRules (Bytes32 CodeHash context settled bytesCell flagCell secretTape View viewOf Run)
+open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape View viewOf Run)
 open Noctium (LedgerState)
 open Noctium.Verification.NativeRelation (scalar bit)
 open Noctium.EffectCall

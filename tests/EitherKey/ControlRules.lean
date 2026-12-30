@@ -41,7 +41,7 @@ theorem guard_value {H : CodeHash} {hash : Hash} {w : Witness}
       [scalar 0, scalar 636449936915013824340599976237034494474330266633071838109793] = _
     decide +kernel
   cases Option.some.inj (text.symm.trans packed)
-  have output := Except.ok.inj ((EitherKeySource.hashes H phrase).symm.trans digested)
+  have output := Except.ok.inj ((EitherKeySource.hashes H (context H) phrase).symm.trans digested)
   obtain ⟨_, small, _, limbs⟩ := split_
   obtain ⟨lo, hi⟩ := digest_limbs small limbs
   rw [← output] at lo hi
@@ -250,7 +250,7 @@ theorem earlier_form_fails : ¬ ViewDependsOnStateAlone control := by
   cases six
 
 theorem rules : Rules EitherKeyControl control :=
-  ⟨EitherKeySourcePairs.control_meets_source_rules, a, b, c, d⟩
+  ⟨EitherKeySourcePairs.control_meets_source_rules, accepts_the_same rfl checked, a, b, c, d⟩
 
 run_cmd do
   for root in [``checked, ``a, ``b, ``c, ``d, ``two_views, ``earlier_form_fails, ``rules] do
