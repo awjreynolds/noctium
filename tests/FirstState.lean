@@ -37,6 +37,16 @@ noctium_contract HashedOwner where
   end
 end
 
+noctium_contract GivenPoint where
+  cell receiver : JubjubPoint
+  constructor(receiverKey : JubjubPoint) where
+    initialize receiver := receiverKey
+  end
+  entry keep uses firstStateInputs where
+    read receiver as held
+  end
+end
+
 noctium_contract PromisedOwner where
   cell owner : Bytes32
   constructor(ownerHash : Bytes32) where
@@ -138,6 +148,17 @@ theorem a_calculated_hash_has_no_first_state
     (Prod.mk.inj (List.cons.inj cells).1).2
   injection same with _ same
   exact absurd same (by decide)
+
+theorem a_given_point_has_no_first_state
+    (deployment : Arguments (parametersOf GivenPoint) → Deployment) :
+    ¬FirstState GivenPoint deployment := fun stated => by
+  obtain ⟨arguments, allowed⟩ := stated.1
+  have ran := (stated.2 (answering zeros) rfl arguments).1 allowed
+  obtain ⟨_, _, _, _, writes, _⟩ := (Constructor.run_iff _ _ _ _ _).mp ran
+  obtain ⟨_, receiver, _⟩ := bind_ok.mp writes
+  obtain ⟨_, given, _⟩ := bind_ok.mp receiver
+  have fits : canonical (answering zeros) .jubjubPoint _ = _root_.Bool.true := (ref_ok given).2
+  simp [canonical, answering, Except.isOk, Except.toBool] at fits
 
 theorem promised (assumed : FirstState PromisedOwner fun (ownerHash : List Nat) => {
     ledger := {cells := [("owner", .bytes 32 ownerHash)]} }) :

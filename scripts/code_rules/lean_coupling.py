@@ -36,7 +36,7 @@ AREAS = {
         *("Noctium.ExpressionNames", "Noctium.GuardedExpression", "Noctium.NativeExpression"),
         *("Noctium.Types", "Noctium.Wire", "Noctium.Limits"),
     ),
-    "Semantics": ("Noctium.Claim", "Noctium.Migration", "Noctium.Passes", "Noctium.Semantics"),
+    "Semantics": ("Noctium.Claim", "Noctium.Migration", "Noctium.Passes", "Noctium.PendingLedger", "Noctium.Semantics"),
     "Helpers": (
         *("Noctium.AddressRole", "Noctium.ComponentDisclosure", "Noctium.Control"),
         *("Noctium.Crypto", "Noctium.Helpers", "Noctium.Midnight", "Noctium.Modules"),

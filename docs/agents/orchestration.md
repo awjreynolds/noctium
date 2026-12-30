@@ -1,6 +1,6 @@
 # Orchestration strategy
 
-This page is for the lead: the person or agent who runs the [Orchestrator](orchestrator.md) role. It explains how all the work fits together.
+This page is for the lead: the person or agent who runs the work for the maintainer. It also tells every agent how to [start a session](#start-a-session). To take one ticket and deliver it, [this page](issue-tracker.md) is enough.
 
 ## Aim
 
@@ -23,7 +23,7 @@ flowchart LR
 
 | Who | Does | Never does |
 | --- | --- | --- |
-| Lead | Chooses and writes the work, orders it, approves and merges within the grant | Approves before the review, or makes a decision that belongs to the maintainer |
+| Lead | Writes and orders the tickets, decides what is `ready`, approves, merges and closes within the grant | Approves before the review, or makes a decision that belongs to the maintainer |
 | Local worker | Proofs, compiler, runtime, Docker, wallets for tests, everything unpublished | Pushes or merges without a grant, edits files that another worker owns |
 | Outside worker, without write access to the repository | Independent checkers, tests and pages in Python, from the public repository | Gets a key, a wallet, unpublished findings or a build in Lean, Rust or Docker |
 | Hosted machines | Long checks of a public commit | Hold a secret, run an AI agent, decide that something may merge |
@@ -35,11 +35,11 @@ These decisions stay with a person: what the rules of a contract mean, publishin
 
 | Step | Check | When it fails |
 | --- | --- | --- |
-| 1. Write the ticket | It meets the [readiness rules](issue-tracker.md#review-and-claim-implementation-issues) and names its files | It does not get `ready` |
+| 1. Write the ticket | It meets the [readiness rules](issue-tracker.md#write-a-ticket) and names its files | It does not get `ready` |
 | 2. Assign it | One confirmed owner, no shared files | The worker takes other work |
 | 3. Do the work | Acceptance and refusal checks pass, and a test catches each planted fault | The worker repairs the code or the test |
-| 4. Freeze one commit | The [handoff list](issue-tracker.md#review-and-merge) is complete, with what did not run | The lead does not start the review |
-| 5. Review it once | Somebody other than the author reads it and tries to break it | It goes back with the input, the output and what would be accepted |
+| 4. Freeze one commit | The [handoff list](issue-tracker.md#hand-off) is complete, with what did not run | The lead does not start the review |
+| 5. Review it once | Somebody other than the author [reads it](issue-tracker.md#review) and tries to break it | It goes back with the input, the output and what would be accepted |
 | 6. Open the pull request into the [base branch](issue-tracker.md#base-branch) | The hosted checks are green on that commit | The author repairs it. The new commit starts again at step 4 |
 | 7. Approve and merge | The lead approves that one commit, and it merges when green | A new commit, a red check or a conflict ends the approval |
 | 8. Bring it to `main` | The same checks on the pull request into `main` | It stays on `next` until it is repaired |
@@ -49,14 +49,14 @@ A new commit after a repair needs a second look at the repair only, not a second
 
 ### One pass of the lead
 
-1. Read waiting reviews and finished work first. Approve, return or merge.
-2. Look at the critical path. Remove what blocks its next step.
-3. Give each free worker the next unblocked ticket. Nobody waits for the slowest.
-4. Read new comments and patches from outside.
-5. Refill the ready tickets.
-6. Send the maintainer only the decisions that are theirs, each with a recommendation.
+Look at the open pull requests every 15 minutes. Do the rest at least once an hour.
 
-The [Orchestrator guide](orchestrator.md#goal-and-loop) says how often.
+1. Read waiting reviews and finished work first. Approve, return or merge.
+2. Look at the critical path. Remove what blocks its next step. Its tickets get the first build, Docker window, review and merge.
+3. Give each free worker the next unblocked ticket. Nobody waits for the slowest.
+4. Read new comments, patches and [assignment requests](issue-tracker.md#request-an-assignment).
+5. Refill the ready tickets within the approved scope. Never let two of them own the same file. When both must change it, write their order on both before they start. Return [expired assignments](issue-tracker.md#expired-assignments).
+6. Send the maintainer only the [decisions](human-decisions.md) that are theirs, each with a recommendation.
 
 ## Where a piece of work goes
 
@@ -70,6 +70,27 @@ Ask in this order:
 Limits for the hosted long checks: started by hand, at most 16 of the 20 free machines together, 90 minutes for each job, standard machines only, no secrets. The other four stay free for pull requests. The machines are free only while the repository is public. More than this needs a new decision by the maintainer.
 
 Keep at least six `ready` tickets with the label `owner: dot` for the outside worker, when the roadmap has them. Keep three written tickets for local workers beyond the work that runs.
+
+## Start a session
+
+Use your own checkout, agent account and GitHub identity. Read [AGENTS.md](../../AGENTS.md) from trusted canonical `main`.
+
+1. Record the objective, repository, executor, login, permissions, limit and stopping conditions that you were given. Say whether you deliver or only monitor. Without a [verified grant](security-review.md#write-authorization) you monitor and write nothing.
+2. Name the agent host and its active hooks. A hook or plugin that nobody approved stays off.
+3. Check your access and your tools. These commands only read; your first write is the claim. The fetch remote must be `awjreynolds/noctium`: `origin` in a direct clone, `upstream` in a fork.
+
+   ```sh
+   gh api --hostname github.com user --jq .login
+   gh repo view awjreynolds/noctium --json nameWithOwner,viewerPermission
+   git remote -v
+   gh issue list -R awjreynolds/noctium --assignee @me
+   git var GIT_AUTHOR_IDENT
+   lake env lean --version
+   ```
+
+4. Report what you can do: claim, comment, push, open a pull request, review, merge. Each one is separate, and what you did not verify is unknown.
+
+Run one coordinating session for each GitHub login, with one branch and worktree for each ticket. Take as many tickets as the host and your limit allow. A ticket counts once against the limit, also when a fix comes back. Free its place only when the worker has stopped, changed nothing and opened no pull request.
 
 ## Trust
 
@@ -100,12 +121,12 @@ The [security review](security-review.md) holds the rules for grants, identity a
 - A pull request said that a check was green while it was red. Now a claim names the commit and the result, and the merge reads the state from GitHub.
 - Too many builds at once used all the memory of the machine. Now one queue with a memory limit starts them.
 - Nobody had started a live script since a rename, and it could not start. Now we start such a script on the frozen commit before the live run.
+- A tool had put a pull request into a GitHub stack, and it could not be merged. Now each one goes straight into its base, and the merge program names such a refusal at once.
 
 ## What works today
 
 State on 30 December 2026. Update this part when something changes.
 
-- **In use:** the shared branch `next`, the ticket and handoff rules, outside patches, the short checks of pull requests, and the older long workflows. Most of these start by hand, and the limits above do not cover them.
-- **In use, but only on the maintainer's machine:** the build queue, the program that receives outside patches, and the program that merges an approved commit. That last one runs, but has not merged anything yet. A lead without them does the same checks by hand.
-- **Being built:** the hosted workflow with the limits above and its cache rule, the program that asks for runs and records their minutes, and planted-fault tests in parts. Until they are merged, long checks run locally or in the older workflows.
+- **In use:** the shared branch `next`, the ticket and handoff rules, outside patches, the short checks of pull requests, and the hosted [long checks](../development/long-checks.md) with the limits above. They use no cache at all. The older long workflows also still run, and the limits above do not cover them.
+- **In use, but only on the maintainer's machine:** the build queue, the program that receives outside patches, and the program that merges an approved commit. A lead without them does the same checks by hand.
 - **Enforced by GitHub:** `main` and `next` take changes only through a pull request, and both need the checks "Relative links and anchors" and "Pinned files and open evidence" to be green. The other checks are not enforced, because they do not run on every change. The lead or the merge program checks those.

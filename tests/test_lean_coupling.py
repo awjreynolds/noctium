@@ -226,7 +226,7 @@ class LeanCoupling(unittest.TestCase):
         owners = {
             "Base": "ArtifactRole AsciiNames EntryPointHash Evaluation Field Foreign Installation Merkle PlanFields RustBinding ScalarPolicy StateLayout Target TypeScriptBinding",
             "IR": "CallContinuations Core Disclosure IR ExpressionNames GuardedExpression NativeExpression Types Wire Limits",
-            "Semantics": "Claim Migration Passes Semantics",
+            "Semantics": "Claim Migration Passes PendingLedger Semantics",
             "Helpers": "AddressRole ComponentDisclosure Control Crypto Helpers Midnight Modules ShieldedBurn",
             "Backend": "Backend Zkir",
             "Witness": "Witness",

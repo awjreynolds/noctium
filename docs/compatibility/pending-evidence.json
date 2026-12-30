@@ -6744,7 +6744,7 @@
       "record": "docs/research/engineering-readiness.md",
       "step": "R16-review",
       "reason": "Its link to Entrypoint follows the divided IR. Read it again.",
-      "digest": "08cfeac4a467ee705c8da13e32507d0d9731ab6eae2bbbdc370895bd2075f04c"
+      "digest": "c4deec62c9ed371074972cdeb2621aa6f2248149b846265ea935652cbcaf520e"
     },
     {
       "record": "docs/research/human-readable-privacy-authoring.md",
