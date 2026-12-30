@@ -6,7 +6,7 @@
     "sha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"
   },
   "files": {
-    "examples/EitherKey/Contract.lean": "7550a410234385af308967f2df9e064bf3cb5e726dbd76ec5487ed56038d94c3",
+    "examples/EitherKey/Contract.lean": "fb2e4926056e3cc5a63c322a2cdccd17beefc87bc15d3eabd19d0ce2d6810f21",
     "proofs/EitherKeyRules.lean": "5c55910d038fcdc131bd7884f23fd9abd77eb15f4dfcec6f09ccce25efb655fa",
     "proofs/EitherKeySource.lean": "80189ea4a1017223d0cab67beacd011a094fd97c94daa11e73c06a292c5b2972",
     "proofs/EitherKeyBytes.lean": "6e7cc6b49c2bfe384f6c5b7ac8cf1dfaaf4b10cf02b398134954516b92809ec6",
@@ -31,10 +31,10 @@
       "propext"
     ],
     "secondChecker": {
-      "commit": "ea6afe86eeb01491e073501091257a76ca1d5f8f",
+      "commit": "c285a4238b1f1330dd13e12c1a077f08e1232f6e",
       "theorem": "EitherKeyProof.rules",
-      "exportSha256": "2668a84bcaead2860769e133349f351658c3d5db18e07e1f5d4379ff5cd3501d",
-      "declarations": 13773,
+      "exportSha256": "301ef6e44f10d0ebd235f29194f85b7935b676ba39a304e7e23471ee2c033239",
+      "declarations": 13796,
       "axioms": "Classical.choice Quot.sound propext"
     }
   },
@@ -77,34 +77,38 @@
     "file": "examples/EitherKey/CLAIM.md",
     "sha256": "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"
   },
-  "commit": "710bd5913aa34cdb43e100f71f5b70b4addb7e31",
+  "commit": "dd425aef646393bb65a9fa98f0018155cd937c75",
   "node": {
     "version": "3.0.0-beta.1",
     "ledger": "10.1.0.0-rc.0"
   },
   "live": {
-    "commit": "710bd5913aa34cdb43e100f71f5b70b4addb7e31",
+    "commit": "dd425aef646393bb65a9fa98f0018155cd937c75",
     "node": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
-    "contractSha256": "7550a410234385af308967f2df9e064bf3cb5e726dbd76ec5487ed56038d94c3",
+    "contractSha256": "fb2e4926056e3cc5a63c322a2cdccd17beefc87bc15d3eabd19d0ce2d6810f21",
     "circuitSha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
     "circuitBytes": 13698,
     "planSha256": "456c3bde5732db88b134a4ae0ccb33d7e3ddf75841513963f8869d3cc637f28a",
-    "manifestSha256": "29534a9dcd7e5b7e6c462927f331f9c3bc34c6478de07613d9f0fca4b2c6d696",
+    "manifestSha256": "c3eebe0b9da41385b27107caa9c651ce3d3b4d4641f8c434221b5656b7cef132",
     "expected": {
       "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91",
-      "stateSha256": "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791"
+      "stateSha256": "a9398193ba0f9f46654e39ff8577a4c440fe4e72ecf4f681bef01b6b5b31e027"
+    },
+    "fingerprints": {
+      "A": "5ebafd46ffb8ac7d5f979cc69d952fdd70840926d951129c9f9a172504d1c623",
+      "B": "782e355f33497f136193f8cfad543cc82a57cdd3b78e73b2cedf08f834802fd1"
     },
     "stops": {
       "A": {
-        "address": "210a037f987a10ba736fcf8424bfa07700803f1de908154496d6e0b7e0b91dcf",
+        "address": "d3445a2bc2d6bfdef4e038499c9b317c8dd0566556b3f2905a70993566c90a27",
         "deploy": {
-          "height": 5,
-          "block": "8ec099f689d139f912b783e3f9960051a761d5a8334b7cfbb4feafaae9528706",
-          "transaction": "41ee2d987ab763917819d8281c6bdfad80ecfb14a08f02e60a7e5fb074f3a619",
-          "readAtHeight": 5,
-          "readAtBlock": "8ec099f689d139f912b783e3f9960051a761d5a8334b7cfbb4feafaae9528706",
-          "stateSha256": "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791",
+          "height": 6,
+          "block": "5b39d3ed5700f106d1fd7e14c22a2580a10276e0bea3e9a9b2e83c038afa7d0f",
+          "transaction": "2a8672eeb2f0d38fb0b31c932aaffce36aaca046e251bcd96850597653692784",
+          "readAtHeight": 6,
+          "readAtBlock": "5b39d3ed5700f106d1fd7e14c22a2580a10276e0bea3e9a9b2e83c038afa7d0f",
+          "stateSha256": "a9398193ba0f9f46654e39ff8577a4c440fe4e72ecf4f681bef01b6b5b31e027",
           "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91",
           "refused": {
             "fingerprintA": "EitherKey: the first state differs from the offline expectation",
@@ -114,25 +118,25 @@
           }
         },
         "stop": {
-          "height": 8,
-          "block": "05d538d39e8813c7a7902ca16c5dac269be9a89f3df7a1f5bf532429d794d2ad",
-          "transaction": "28a54b0100ba9ae13e6533c09c515084af07c9041f779f5dd0604feb8dad3e16",
-          "readAtHeight": 8,
-          "readAtBlock": "05d538d39e8813c7a7902ca16c5dac269be9a89f3df7a1f5bf532429d794d2ad",
-          "stateSha256": "835d641f0208a6d0fa386208e3439a200cf274c484f072c1cf7138f09b630948",
+          "height": 10,
+          "block": "68d17e6adce16127f22d140d736c5b63d6de1da00faef8bb82a5713305a0e667",
+          "transaction": "cb4fac8e2d7f708c5fc006088e4897c9b02228fc47a3b96b5820dc03dbcb9dc4",
+          "readAtHeight": 10,
+          "readAtBlock": "68d17e6adce16127f22d140d736c5b63d6de1da00faef8bb82a5713305a0e667",
+          "stateSha256": "b0d04f22acfb1ac60d8af02f64be46f96283028ee5c15d164175810fe5dae160",
           "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
         },
         "secondStop": "StaleState/ReadMismatch/104"
       },
       "B": {
-        "address": "6bf2cc044214da81160cba20fb3d2d984219e9d2245cbfdb9d291422231442a6",
+        "address": "6043f74d2b56f452e1987048ddac359ec493717d7411909f5f0ba5c69157465b",
         "deploy": {
-          "height": 14,
-          "block": "bba4d2d3a72bfe2e2bfcd9c6049ff14b5bdd4f3349d0bc3c510aeffdec2dc6b3",
-          "transaction": "86d0f2887ebc92ca49a940a8b638ae6cd08cc10c6700513867880582223ab9e9",
-          "readAtHeight": 14,
-          "readAtBlock": "bba4d2d3a72bfe2e2bfcd9c6049ff14b5bdd4f3349d0bc3c510aeffdec2dc6b3",
-          "stateSha256": "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791",
+          "height": 16,
+          "block": "42bdbd5ae6f1c3a62cf71bef91375da3a87044b2a0d3e9f73b7e8c4a4504c152",
+          "transaction": "aef3d3f65a65231019fca9ec87e37d6c840005f62ce1f4a1b9d8d301cfa0c044",
+          "readAtHeight": 16,
+          "readAtBlock": "42bdbd5ae6f1c3a62cf71bef91375da3a87044b2a0d3e9f73b7e8c4a4504c152",
+          "stateSha256": "a9398193ba0f9f46654e39ff8577a4c440fe4e72ecf4f681bef01b6b5b31e027",
           "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91",
           "refused": {
             "fingerprintA": "EitherKey: the first state differs from the offline expectation",
@@ -142,12 +146,12 @@
           }
         },
         "stop": {
-          "height": 17,
-          "block": "988034d9b5f72f26089622c959c49a99db488d90db3cdb9341d18482efe1bc23",
-          "transaction": "c7de4945ba505396f552365ec1d622f20b01978422abda6671c8f8fd4a9d40b0",
-          "readAtHeight": 17,
-          "readAtBlock": "988034d9b5f72f26089622c959c49a99db488d90db3cdb9341d18482efe1bc23",
-          "stateSha256": "835d641f0208a6d0fa386208e3439a200cf274c484f072c1cf7138f09b630948",
+          "height": 20,
+          "block": "2275c5dae3b485f9704aee649d4e1cb48e9023c669f5902d74a075bb53ee8515",
+          "transaction": "2da094d187776260758b0f18a48ab789e5ee5b4f61ff4b2ac4804c74c65560d3",
+          "readAtHeight": 20,
+          "readAtBlock": "2275c5dae3b485f9704aee649d4e1cb48e9023c669f5902d74a075bb53ee8515",
+          "stateSha256": "b0d04f22acfb1ac60d8af02f64be46f96283028ee5c15d164175810fe5dae160",
           "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
         },
         "secondStop": "StaleState/ReadMismatch/104"
