@@ -27,7 +27,7 @@ FILES = (CONTRACT, *(f"proofs/EitherKey{part}.lean" for part in (
     "Proof")))
 ACCEPTED = "examples/EitherKey/CLAIM.md"
 CLAIM = "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
-VERIFIER = rebuild_stop_state.KEY_SHA
+VERIFIER = "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LITERAL = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
 HOSTILES = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-hostile.py"))
