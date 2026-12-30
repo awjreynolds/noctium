@@ -437,7 +437,7 @@ class EvidenceRefresh(unittest.TestCase):
         groups = json.loads(gate["KEEP"].read_bytes())
         graph = json.loads(RUN["GRAPH"].read_bytes())
         owners = gate["assignments"](groups, graph)
-        self.assertEqual(len(owners), 1425)
+        self.assertEqual(len(owners), 1419)
         self.assertEqual(owners["docs/guide/limits.md"], "R16-review")
         with self.assertRaisesRegex(ValueError, "distinct KEEP entries"):
             gate["assignments"]({**groups, "page": [p for p in groups["page"] if p != "docs/guide/limits.md"]}, graph)
@@ -467,7 +467,7 @@ class EvidenceRefresh(unittest.TestCase):
         steps = quick["quick_steps"](ROOT)
         self.assertEqual(len(steps), 20)
         workflow = (ROOT / ".github/workflows/ci.yml").read_text().split("  review-workflow:")[0]
-        self.assertEqual(len(steps), workflow.count("        run:"))
+        self.assertEqual(len(steps), workflow.count("        run:") - workflow.count("scripts/job_time.py end") - 1)
         for step in steps:
             command = quick["offline"](step["run"])
             self.assertNotIn("git fetch", command)

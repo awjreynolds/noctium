@@ -16,10 +16,10 @@ For one record argument, write each field by name: `call target.pay({amount := a
 
 ## Exchange bytes with an application
 
-Compact runtime 0.23.0 [encodes 300 as four bytes](../../tests/compact/application-interface.mjs), `00 00 2c 01`, for a 16-bit unsigned value in format 0.0. A Noctium circuit can write and read such bytes. So can the [TypeScript SDK](../../sdk/typescript/README.md#sign-or-hash-a-contract-value), for booleans, unsigned numbers, field values, fixed byte strings, and records of booleans and numbers. For other types, pass typed values to the circuit or maintain a separate encoder and test both directions. Noctium rejects nonzero padding even where Compact accepts those bytes.
+Compact runtime 0.23.0 [encodes 300 as four bytes](../../tests/compact/application-interface.mjs), `00 00 2c 01`, for a 16-bit unsigned value in format 0.0. A Noctium circuit can write and read such bytes. So can the [TypeScript SDK](../../sdk/typescript/README.md#sign-or-hash-a-contract-value), for booleans, unsigned numbers, field values, fixed byte strings, and records of booleans and numbers. The bytes do not name their type: `true` and the `UInt 8` value 1 give the same bytes. If you sign or hash them, include the type. For other types, pass typed values to the circuit or maintain a separate encoder and test both directions. Noctium rejects nonzero padding even where Compact accepts those bytes.
 
 ## Edit and debug source
 
-Noctium reports the file and line for [failed test assertions](testing.md) with source locations. You do not get Compact’s generated JavaScript source map, source formatter or version updater. Budget time for manual edits when syntax changes.
+Noctium reports the file and line for [failed test assertions](testing.md) with source locations. You do not get Compact’s generated JavaScript source map, source formatter or version updater.
 
-This comparison uses [Compact 0.38.0, language 0.30.0](../compatibility/compact-source-inventory.md), with `--feature-ledger-10`. The linked inventory identifies the grammar, ledger reference and library source. These examples describe available forms. See the [comparison](../compatibility/comparison.md) for proof and network evidence.
+This comparison uses [Compact 0.38.0, language 0.30.0](../compatibility/compact-source-inventory.md), with `--feature-ledger-10`. See the [comparison](../compatibility/comparison.md) for proof and network evidence.

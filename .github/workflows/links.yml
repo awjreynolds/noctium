@@ -21,13 +21,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Check links in tracked Markdown
+          fetch-depth: 0
+      - name: Check the links, the pages and every marked test
         run: |
-          python3 -B tests/test_markdown_links.py
-          python3 -B scripts/check-markdown-links.py
-      - name: Compare the pages for new readers with the sources
-        run: |
-          python3 -B tests/test_reader_pages.py
-          python3 -B tests/test_add_operation.py
-          python3 -B tests/test_language_reference.py
-          python3 -B scripts/check-reader-pages.py
+          [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
+          python3 -B scripts/required-checks.py links "$@"
