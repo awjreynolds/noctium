@@ -1,0 +1,139 @@
+{
+  "upstream": "https://github.com/midnightntwrk/midnight-ledger/tree/e95ea686c5c586be7607af360b24f8e296cf6114",
+  "version": "10.1.0.0-rc.2",
+  "sourceLocations": {
+    "tagged stream, vectors and optional values": "serialize/src/serializable.rs:26-35,47-57,114-135",
+    "SCALE unsigned integers": "serialize/src/util.rs:209-211,227-264",
+    "node hash, raw data length and ordered child hashes": "storage-core/src/arena.rs:71-86",
+    "direct/ref key, 1024-byte threshold": "storage-core/src/storable.rs:130-169; storage-core/src/arena.rs:310-320,458-487",
+    "Kahn LIFO order, deduplication and reversed indices": "storage-core/src/arena.rs:1882-1965,2029-2044,2146-2155",
+    "state cell/array, authority, contract field ordering and charged state": "onchain-state/src/state.rs:107-124,940-980,990-1051,1061-1092,1095-1107",
+    "one operation v4 key, omitted IR": "onchain-state/src/state.rs:1130-1155",
+    "MPT nibble packing, max 255 and node discriminants/annotation/child order": "storage/src/merkle_patricia_trie.rs:516-526,597-620,661-664,1459-1508",
+    "array indices; hashed keys; serialized map key nibbles": "storage/src/storage.rs:251-269,753-760,835-842,1746-1756",
+    "charged-root/reference counts": "storage/src/delta_tracking/mod.rs:51-60,74-88,155-242; storage/src/delta_tracking/rcmap.rs:87-99,148-208,307-313",
+    "FAB flagged integer, value/alignments and normalization": "base-crypto/src/fab/serialize.rs:26-57,100-112,170-180,282-289,311-323,346-352; base-crypto/src/fab/encoding.rs:630-639; base-crypto/src/fab/conversions.rs:91-95",
+    "negative test authority public key and Dust balance": "base-crypto/src/schnorr.rs:66-80,116-126; coin-structure/src/coin.rs:287-291"
+  },
+  "verifier": {
+    "size": 2124,
+    "sha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
+  },
+  "fingerprintA": "0fcc04ec5f1555c6affe25888d6e5b7aefd4e77f21cf1591e21556ebb08a1b65",
+  "fingerprintB": "62092b733c74546274a062ad3b6a511408cf3a2a413139098bba59d0ec66de30",
+  "operation": "stop",
+  "maintenanceAuthority": {
+    "committee": [],
+    "threshold": 1,
+    "counter": 0
+  },
+  "balance": {},
+  "reconstruction": {
+    "known": {
+      "deployment": {
+        "value": 0,
+        "matches": true,
+        "actualSha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a",
+        "expectedSha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a"
+      },
+      "call": {
+        "value": 14,
+        "matches": true,
+        "actualSha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac",
+        "expectedSha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac"
+      },
+      "second-call": {
+        "value": 18,
+        "matches": true,
+        "actualSha256": "635a0e3aa3154f2a7769b366c83ad13ce7be95ac05c3985ce6eb99bdb57cf7a4",
+        "expectedSha256": "635a0e3aa3154f2a7769b366c83ad13ce7be95ac05c3985ce6eb99bdb57cf7a4"
+      }
+    },
+    "stop": {
+      "before": {
+        "stopped": false,
+        "bytes": 2535,
+        "actualSha256": "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791",
+        "expectedSha256": "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791",
+        "matches": true
+      },
+      "after": {
+        "stopped": true,
+        "bytes": 2535,
+        "actualSha256": "835d641f0208a6d0fa386208e3439a200cf274c484f072c1cf7138f09b630948",
+        "expectedSha256": "835d641f0208a6d0fa386208e3439a200cf274c484f072c1cf7138f09b630948",
+        "matches": true
+      }
+    }
+  },
+  "stateShape": {
+    "before": {
+      "chargedPathNibbles": 350,
+      "nodeCount": 22
+    },
+    "after": {
+      "chargedPathNibbles": 350,
+      "nodeCount": 22
+    }
+  },
+  "refusalsAgainstFirstDigest": {
+    "key bit": {
+      "sha256": "4e28b9f8677ad07da9bcc68073517578cc0eb3b8a667f63b28273f90bb8f3c8e",
+      "exit": 1
+    },
+    "fingerprint A": {
+      "sha256": "8377450454bc86fb9bf58293b8c791bd32d64c8ce5e8607fcee8a743c1bc62c6",
+      "exit": 1
+    },
+    "fingerprint B": {
+      "sha256": "0fc5c802e999c74574c0f12715a09e0ee831cfab8e33d7a0f1b121e80fbc50c1",
+      "exit": 1
+    },
+    "swap A and B": {
+      "sha256": "2681ad6d1e79b9b80a8b4c3a664f5f68d63c4852953965f24f8ff2b1f459fd97",
+      "exit": 1
+    },
+    "stopped": {
+      "sha256": "835d641f0208a6d0fa386208e3439a200cf274c484f072c1cf7138f09b630948",
+      "exit": 1
+    },
+    "operation name": {
+      "sha256": "873703e3c15c3c07f694ea096eb58b8011e40353b35ca15dac4e41815017f53f",
+      "exit": 1
+    },
+    "one owner": {
+      "sha256": "ed2a98f258b08217d57ddeb1a102bfe4ba48f5ecb3739b32e142495345010962",
+      "exit": 1
+    },
+    "threshold": {
+      "sha256": "2e834ec82ac943b50c3a630f0f2d866c8a45defc9196e4ca3eedd75b55d3e792",
+      "exit": 1
+    },
+    "second operation": {
+      "sha256": "a0282257bbb9375ce36ab016eaaa49715afc65443d0cb6661656bb98fd8d6a77",
+      "exit": 1
+    },
+    "balance": {
+      "sha256": "1a82102c8184676f0955a2aa402fe3d7112879eb22bfe9c9f9e7dd84c51e37ae",
+      "exit": 1
+    }
+  },
+  "assumptions": [
+    "SHA-256 collision resistance.",
+    "The recorded reference digests are the bytes the node returned.",
+    "The pinned source is the target version. Live node used older rc.0; this comparison is not a running-node equivalence claim.",
+    "Only small directly encoded contract-state roots with no by-reference descendants are supported. Updates are represented by the new charged-root closure; no general gas, garbage-collection budget or state-transition implementation is claimed.",
+    "The verifier key is opaque bytes after its tagged prefix; this does not parse or validate its curve or proof material.",
+    "Scalar witness values 0, 14, and 18 were read from their decoded fixture FAB cells; only the verifier key is copied into reconstructed states. No original DAG nodes are reused."
+  ],
+  "notRun": [
+    "Lean",
+    "Rust",
+    "Docker",
+    "ledger execution",
+    "proof or verifying-key curve validation",
+    "live node",
+    "general large/by-reference charged-state reconstruction",
+    "other snapshot reconstruction"
+  ]
+}
