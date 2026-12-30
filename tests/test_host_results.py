@@ -43,6 +43,9 @@ class HostResults(unittest.TestCase):
                                      host in result.cases and bool(result.checks))
             self.assertNotEqual(bool(result.checks), bool(result.missing), result.title)
 
+    def test_the_page_of_this_checkout_is_the_one_that_the_program_writes(self):
+        self.assertEqual(RESULTS["PAGE"].read_text(), RESULTS["page"](RESULTS["current"]()))
+
     def test_a_host_without_a_run_is_unconfirmed(self):
         self.assertEqual(confirmed(None), set())
         self.assertNotIn("| confirmed", RESULTS["page"](None))

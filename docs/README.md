@@ -36,7 +36,7 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Recover a transaction after a lost reply | [Rust exercise on a local network](guide/localnet.md), [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [historical worker restart run of 20 December](development/big-bang-11-handoff.md#current-local-evidence) |
 | Replace a verifier and lock a contract | [Staged upgrade](development/staged-verifier-upgrade.md), [Node submission and recovery](development/big-bang-12-handoff.md#prepared-maintenance-submission), [Node adapter](../sdk/node/README.md#submit-and-recover-a-staged-maintenance-transaction) |
 | Exchange contract state with Compact | [State layout](development/state-layout.md) |
-| See what the Rust, Node and Chrome hosts did in one run | [The kept numbers of the run](compatibility/host-run.json) |
+| See what the Rust, Node and Chrome hosts did in one run | [Results of the three hosts](compatibility/host-results.md), with [the kept numbers](compatibility/host-run.json) |
 | Embed native execution | [Rust runtime](development/native-rust-runtime.md), [C control header](../runtime/include/noctium_control.h) for Node. Separate C and C++ hosts are paused. |
 | Build an application | [Rust client](development/native-client.md), [TypeScript with WASM](development/web-witness-sdk.md), [paused hosts](development/paused-hosts.md), [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
 | Understand native call composition | [Call claims, intent assembly and proof attachment](development/native-call-claims.md) |

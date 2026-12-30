@@ -30,7 +30,7 @@ This says nothing about another contract or a public network.
 - Some examples have no theorem about everything that a new contract stores. A [check](../scripts/check-first-states.py) names each of them with the reason.
 - The [model of the ledger](trust.md#our-models-of-midnight) lacks gas and the stack limit. No proof says that our model of a circuit row equals Midnight's circuit.
 - The [general privacy rule](../Noctium/Verification.lean) leaves out which data a call reads. Only the emergency stop and the [private claim](development/private-claim-native-privacy-proofs.md) have a proof that includes it. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
-- None of our [220 requirements](compatibility/native-220.md) has accepted evidence for the target. The Rust, Node and Chrome hosts have [one run](compatibility/host-run.json), of the commit that it names.
+- None of our [220 requirements](compatibility/native-220.md) has accepted evidence for the target. The Rust, Node and Chrome hosts have [one run](compatibility/host-results.md), of the commit that it names.
 - The target is a release candidate, not a final version. There is no independent audit.
 
 ## Next
