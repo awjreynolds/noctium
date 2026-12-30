@@ -1,6 +1,6 @@
 import Contract
+import Noctium.Verification.EntryAcceptTactic
 import Noctium.Verification.EntryTactic
-
 namespace Mine.Accounting
 open Noctium Noctium.Verification.Entry Noctium.Verification.Outcomes
 
@@ -412,5 +412,29 @@ theorem ownerKept {ctx : EvalContext} {call : Entrypoint} {inputs outputs : Eval
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cells⟩ :=
       transferRun sound.toStored h
     rw [cells]
+
+private theorem known_literal {ctx : EvalContext} {env : EvalEnv} {maximum n : Nat}
+    (good : canonical ctx (.uint maximum) n = _root_.Bool.true) :
+    (Expr.uint maximum n).eval ctx env = .ok n := by
+  rw [Expr.eval, ite_eq_left good]
+  rfl
+
+theorem firstState {ctx : EvalContext} {ownerHash : Account}
+    (field : ctx.modulus = Field.modulus)
+    (bytes : ownerHash.length = 32 ∧ ∀ byte ∈ ownerHash, byte < 256) :
+    ∃ state, deployment.run ctx [("ownerHash", .bytes 32 ownerHash)] Mine.state = .ok state ∧
+      state.cells.lookup "owner" = some (.bytes 32 ownerHash) ∧ Sound state [] 0 := by
+  have given : Fits ctx key ownerHash :=
+    fits_bytes.mpr ⟨bytes.1, fun byte inside => Nat.le_of_lt_succ (bytes.2 byte inside)⟩
+  have zero : canonical ctx coin 0 = _root_.Bool.true := by
+    change (decide (4294967295 ≤ ScalarPolicy.maxUint) && decide (0 ≤ 4294967295) &&
+      decide (0 < ctx.modulus)) = _root_.Bool.true
+    rw [field]
+    decide
+  apply Exists.intro
+  apply And.intro
+  · exact accept_construction rfl rfl
+      (initializes_cons (known_here given) (initializes_cons (known_literal zero) initializes_nil)) rfl
+  · exact ⟨rfl, ⟨⟨rfl, rfl⟩, List.nodup_nil, rfl⟩⟩
 
 end Mine.Accounting
