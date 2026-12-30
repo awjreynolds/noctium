@@ -12,11 +12,12 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | --- | --- | --- |
 | `build` | 1 | The Lean library, `noctium`, short tests, the [reviewed compiler output](../../scripts/proofs/reviewed-emissions.json), the Rust programs, and `cargo check` over every Rust target |
 | `random-contracts` | 16 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 150 in each part |
-| `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) and [check-either-key-plan.sh](../../scripts/proofs/check-either-key-plan.sh), both with `--kernel`. Together they are the eight parts of [the check of the emergency stop](../guide/emergency-stop.md) |
+| `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) and [check-either-key-plan.sh](../../scripts/proofs/check-either-key-plan.sh), both with `--kernel`. Together they are the eight parts of [the check of the emergency stop](../guide/emergency-stop.md). Then [replay-either-key-hostile.sh](../../scripts/proofs/replay-either-key-hostile.sh) puts false values before its constraints |
+| `call-replays` | 2 | Part 1: [replay-cell-calls.sh](../../scripts/proofs/replay-cell-calls.sh), with the kernel proofs of the two-code release. Part 2: [replay-effect-calls.sh](../../scripts/proofs/replay-effect-calls.sh), the whole-call check. Both with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
 | `all-tests` | 1 | Every Python and Node test file without a step in a pull request, after a build of `noctium`, the replay program and the check-in app. Only the files in [known-red-tests.json](../../tests/known-red-tests.json) may be red |
 | `planted-faults` | 16 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn |
-| `lean-files` | 16 | Every Lean file of the repository, one at a time, with [check-unrun-lean.py](../../scripts/check-unrun-lean.py): files that must compile and files that must fail with their listed errors. Each part also builds every module below `Noctium/`. The kernel proofs of the stop, files that need a script's preparation, and the solutions of the exercises are not in it |
+| `lean-files` | 16 | Every Lean file of the repository, one at a time, with [check-unrun-lean.py](../../scripts/check-unrun-lean.py): files that must compile and files that must fail with their listed errors. Each part also builds every module below `Noctium/`. The files that only `stop-proof` and `call-replays` compile, files that need a script's preparation, and the solutions of the exercises are not in it |
 
 [long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines.
 

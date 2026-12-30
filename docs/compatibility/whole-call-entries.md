@@ -37,7 +37,8 @@ for five of the 14 entries. These proofs are separate from the table:
 | `TwoCodeRelease.approve` | [`checked`](../../proofs/TwoPersonBlindCircuit.lean#L8) | `bash scripts/proofs/replay-cell-calls.sh --kernel` |
 | `Lamp.inspect` | [`checked`](../../proofs/CellLamp.lean#L11) | `python3 scripts/check-unrun-lean.py proofs/CellLamp.lean` |
 
-Hosted CI runs only the one of `Lamp.inspect`. For the other nine entries, only the
+A pull request runs only the one of `Lamp.inspect`. A person starts the other three on a
+hosted machine, with `call-replays` of the [long checks](../development/long-checks.md). For the other nine entries, only the
 compiled Lean program gave the answer.
 
 There is a weaker check. [`checkIn`](../../proofs/EffectCallExact.lean#L67-L83)
