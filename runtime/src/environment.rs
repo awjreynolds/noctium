@@ -1,6 +1,7 @@
 use crate::call_inputs::{call_input_header, validate_circuit_input_byte_scope};
 use crate::expression::evaluate::{evaluate, unbound_reference};
 use crate::expression::{Environment, Expr};
+use crate::ledger_cell::in_field;
 use crate::ledger_schema::key_codec::{BINARY_KEY_CODEC, validate_opaque_bytes_codec};
 use crate::ledger_schema::operations::{
     validate_record_operation_schemas, validate_typed_key_pushes,
@@ -156,8 +157,11 @@ pub(crate) fn parse_input_environment(
         );
         ScalarType::parse(&input.ty)?;
         if let Some(value) = inputs.get(&input.name) {
-            let parsed = plan_input_value(plan, &input.ty, value)
-                .with_context(|| format!("invalid input '{}'", input.name))?;
+            let parsed = in_field(
+                &input.name,
+                plan_input_value(plan, &input.ty, value)
+                    .with_context(|| format!("invalid input '{}'", input.name)),
+            )?;
             env.insert(input.name.clone(), parsed);
         } else {
             ensure!(
@@ -212,9 +216,18 @@ fn evaluate_circuit_outputs(plan: &Plan, env: &mut Environment) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug)]
+pub struct OutputEvaluation;
+
+impl std::fmt::Display for OutputEvaluation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("circuit output evaluation failed")
+    }
+}
+
 pub fn environment(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<Environment> {
     let mut env = parse_input_environment(plan, inputs, false)?;
-    evaluate_circuit_outputs(plan, &mut env)?;
+    evaluate_circuit_outputs(plan, &mut env).context(OutputEvaluation)?;
     Ok(env)
 }
 pub(crate) fn refresh_circuit_outputs(

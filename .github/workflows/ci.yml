@@ -50,7 +50,7 @@ jobs:
           UV_LOCKED: 'true'
         run: |
           pipx install uv==0.14.0
-          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,operation_defaults,source_size,lean_coupling,internal_modules,divided_folders,families}.py
+          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,doc_attributes,operation_defaults,source_size,lean_coupling,internal_modules,divided_folders,families}.py
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             set -- --base 'HEAD^1'
           fi
@@ -68,11 +68,11 @@ jobs:
         run: python3 -B tests/test_script_borrowed_names.py
       - name: Check the compiler identity
         run: python3 -B tests/test_compiler_identity.py
-      - name: Check Lean refusal tests
+      - name: Lean refusals
         run: |
           python3 -B tests/test_refusal_guards.py
           python3 -B scripts/check-refusal-guards.py
-      - name: Check Rust refusal tests
+      - name: Rust refusals
         run: |
           python3 -B tests/test_bare_refusals.py
           python3 -B tests/test_foundation_record_refusals.py
@@ -244,7 +244,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: quick
     runs-on: ubuntu-24.04
-    # The Lean job already used 54 of its 75 minutes, so these checks run beside it.
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -254,7 +253,7 @@ jobs:
         with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
-      - name: Run the build steps of the README
+      - name: Build from the README
         run: |
           set -euo pipefail
           steps=$(sed -n '/^cd noctium$/,/^```$/p' README.md | sed '1d;$d')
@@ -274,15 +273,15 @@ jobs:
           bash tests/shared-contracts.sh
           lake build Noctium.Verification
           lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
-      - name: Check that the export auditor refuses wrong, missing and weakened proofs
+      - name: Refuse wrong, missing and weakened exports
         run: python3 -B scripts/proofs/check-registration.py
-      - name: Replay the two scalar lowering theorems in a fresh kernel
+      - name: Replay scalar lowering in a fresh kernel
         run: python3 -B scripts/proofs/replay-scalar-roles.py
       - name: Check the value reuse and byte packing theorems
         run: bash scripts/proofs/check-reuse-theorems.sh
-      - name: Replay state effect calls and check the composition inventory
+      - name: Replay effects and check compositions
         run: bash scripts/proofs/replay-effect-calls.sh
-      - name: Check the eligibility escrow proofs and the policies they refuse
+      - name: Check escrow proofs and rejected policies
         run: |
           bash scripts/proofs/replay-eligibility-workbench.sh
           bash scripts/proofs/check-eligibility-escrow-authoring.sh
@@ -292,7 +291,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Check the contract author guide examples
+      - name: Check projects and guide
         run: |
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
           bash tests/project-new.sh
@@ -301,11 +300,11 @@ jobs:
           node --test tests/project-session*.test.mjs
           python3 -B tests/project-dishonest.py
           node tests/project-report.ts
+          python3 -B tests/compiler-core/test_documentation.py
+          python3 -B tests/project-report-memory.py
           python3 -B tests/project-review-pack.py
-          python3 -B tests/test_guide_examples.py
-          python3 -B tests/test_site_lemma.py
-          python3 -B tests/test_package_bindings.py
-      - name: Replay the frozen theorem corpus and claim policy record
+          python3 -B scripts/run-python-tests.py tests/test_{guide_examples,guide_ballot,site_lemma,package_bindings}.py
+      - name: Replay frozen theorems and claim policy
         env:
           NOCTIUM_PROOF_JOBS: 2
         run: |
@@ -814,7 +813,7 @@ jobs:
           .lake/build/bin/noctium compile tests/NestedFixedBytesRecordCell.lean \
             --emit ledger --output "$artifacts/nested-fixed-bytes-cell"
           scripts/check-instruction-groups.sh "$artifacts"
-          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --bin noctium-replay
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --bin noctium-replay --bin noctium-assemble
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --example native_client
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --lib -- \
             lean_groups_match_the_pinned_vm_words_and_sizes skipped_fields_are_bounded_and_coalesced_within_each_partition assembly::replay

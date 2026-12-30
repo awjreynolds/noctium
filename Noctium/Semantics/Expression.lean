@@ -214,7 +214,7 @@ private def fabHashFieldPreimage (ctx : EvalContext) (env : EvalEnv)
       else match (atom.drop 6).toNat? with
         | some width => integerBytesLE field width
         | none => [])
-  | _, _ => throw "unsupported mixed FAB field during evaluation"
+  | _, _ => throw (ctx.reportUnsupported .unsupportedField)
 termination_by _ value => sizeOf value
 decreasing_by
   all_goals simp_wf
@@ -286,7 +286,7 @@ private def fabAlignedFieldValues (ctx : EvalContext) (env : EvalEnv)
         let some width := (atom.drop 6).toNat? | throw "mixed FAB curve byte atom is malformed"
         unless field < 2 ^ (8 * width) do throw "mixed FAB curve byte atom is out of range"
     pure fields
-  | _, _ => throw "unsupported mixed FAB field during evaluation"
+  | _, _ => throw (ctx.reportUnsupported .unsupportedField)
 termination_by _ value => sizeOf value
 decreasing_by
   all_goals simp_wf
@@ -335,7 +335,7 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let bytes ← value.eval ctx env
     unless canonical ctx .opaqueBytes bytes do
       throw "invalid opaque byte input"
-    if ctx.compactBinaryKeys && (bytes.length ≥ 2^19 || bytes.getLast? == some 0) then
+    if ctx.compactBinaryKeys && bytes.getLast? == some 0 then
       throw "noncanonical binary key"
     let atom := if ctx.compactBinaryKeys then bytes else encodeOpaqueBytes bytes
     let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress atom
@@ -617,7 +617,7 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let value ← value.eval ctx env
     body.eval ctx ((name, Value.pack source value) :: env)
   | .assertE condition body => do
-    unless (← condition.eval ctx env) do throw "helper assertion failed"
+    unless (← condition.eval ctx env) do throw (ctx.reportUnsupported .expressionAssertion)
     body.eval ctx env
   | .copyValue value | .disclose _ value => value.eval ctx env
   | .eq (ty := ty) a b => do
@@ -772,13 +772,15 @@ theorem Expr.eval_reverseBytes_twice (ctx : EvalContext) (env : EvalEnv)
   simp [Expr.eval]
 
 /-- Check constraints in source order, preserving the first evaluation error. -/
-def runConstraints (ctx : EvalContext) (env : EvalEnv) : List (Expr .bool) → Except String Unit
+def runConstraints (ctx : EvalContext) (env : EvalEnv) (conditions : List (Expr .bool))
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Unit :=
+  match conditions with
   | [] => .ok ()
   | condition :: rest =>
     match condition.eval ctx env with
     | .error message => .error message
-    | .ok false => .error "circuit constraint failed"
-    | .ok true => runConstraints ctx env rest
+    | .ok false => .error (report .constraint)
+    | .ok true => runConstraints ctx env rest report
 
 theorem disclose_evaluation (ctx : EvalContext) (env : EvalEnv) (span : SourceSpan) (value : Expr ty) :
     (Expr.disclose span value).eval ctx env = value.eval ctx env := by

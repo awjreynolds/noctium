@@ -4,6 +4,7 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -42,6 +43,19 @@ class PublishedTable(unittest.TestCase):
     def setUp(self):
         self.page = CHECK["PAGE"].read_text()
         self.rows = json.loads(CHECK["RECORD"].read_text())["theorems"]
+
+    def test_a_copy_of_the_driver_starts_in_another_folder(self):
+        trial = runpy.run_path(str(ROOT / "scripts/proofs/test-published-statements.py"))
+        with tempfile.TemporaryDirectory() as name:
+            work = Path(name)
+            trial["copy_driver"](work)
+            (work / "docs").mkdir()
+            (work / "docs/compiler.md").write_text("")
+            (work / "docs/proofs.md").write_text("[`ready`](../Ready.lean)\n")
+            (work / "Ready.lean").write_text("theorem ready : True := trivial\n")
+            started = subprocess.run([sys.executable, "-B", work / trial["DRIVER"], "--names"],
+                                     cwd=work, capture_output=True, text=True, check=False)
+        self.assertEqual((started.returncode, started.stdout.split()), (0, ["Ready", "ready"]), started.stderr)
 
     def test_the_page_holds_the_table_of_the_list(self):
         self.assertEqual(CHECK["with_table"](self.page, self.rows), self.page)

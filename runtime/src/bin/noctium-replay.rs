@@ -1,21 +1,35 @@
 use anyhow::{Context, Result, bail, ensure};
+use base_crypto::hash::HashOutput;
+use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use noctium_runtime::{
-    CheckedCircuit, CompilerRecord, Plan, check, construct_state, environment, prepare,
-    replay_state, zkir::Instruction,
+    CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
+    check, construct_state, environment, prepare_replay, refusal_reason, replay_state, size_or,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::Path,
 };
 use transient_crypto::proofs::Zkir;
 
+#[path = "noctium-replay/circuit.rs"]
+mod circuit;
+#[path = "noctium-replay/deployment.rs"]
+mod deployment;
 #[path = "noctium-replay/dishonest.rs"]
 mod dishonest;
+#[path = "noctium-replay/failure.rs"]
+mod failure;
+use failure::Failure;
+#[path = "noctium-replay/hash.rs"]
+mod hash;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
+#[path = "noctium-replay/pair.rs"]
+mod pair;
 struct Operation {
     plan: Plan,
     circuit: CheckedCircuit,
@@ -58,10 +72,17 @@ impl hosted::Hosted {
                     .any(|a| a["role"] == "witness" && a["file"] == file),
             "witness inventory"
         );
-        let control: Json = serde_json::from_slice(&fs::read(dir.join(file))?)?;
-        Ok(Some(Self::new(control, name, op, circuit)?))
+        let control: Json = serde_json::from_slice(&read_artifact(dir, file, "witness file")?)
+            .context("witness file: invalid JSON")?;
+        Ok(Some(Self::new(control, name, op, circuit).context(
+            "witness binding does not match the entry or circuit",
+        )?))
     }
 }
+
+#[cfg(test)]
+#[path = "noctium-replay/metadata_tests.rs"]
+mod metadata_tests;
 
 fn replay_limits(plan: &Json) -> BTreeSet<String> {
     let mut limits = BTreeSet::new();
@@ -70,10 +91,23 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     }
     for state in rows(&plan["state"]) {
         let kind = &state["kind"];
-        if kind["cell"].is_string() || kind["map"].is_array() {
+        if kind["cell"].is_string()
+            || kind["map"].is_array()
+            || kind == &serde_json::json!({"opaqueString":true})
+        {
             continue;
         }
         let schema = kind.get("tree").unwrap_or(kind);
+        let mut leaf = schema;
+        let mut depth = 0;
+        while let Some(child) = leaf.get("map").and_then(|parts| parts.get(1)) {
+            depth += 1;
+            leaf = child;
+        }
+        if depth > 16 {
+            let field = state["name"].as_str().unwrap_or("unknown");
+            limits.insert(format!("field {field} has depth {depth}, maximum 16"));
+        }
         let name = schema
             .as_object()
             .and_then(|fields| fields.keys().find(|key| *key != "historic"))
@@ -109,24 +143,45 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
                 | "mapRemove"
                 | "addImmediate"
                 | "subImmediate"
+                | "counterLessThan"
+                | "counterRaiseTo"
+                | "counterLowerTo"
                 | "listLength"
                 | "listHead"
                 | "listPushFront"
                 | "listPopFront"
                 | "listReset"
-                | "counterLessThan"
-                | "counterRaiseTo"
-                | "counterLowerTo"
                 | "emitEvent"
+                | "blockTimeCompare"
         ) {
             limits.insert(format!("operation {op}"));
         }
     }
-    let constructor = &plan["constructor"];
-    for action in rows(&constructor["actions"]) {
+    if rows(&plan["continuations"]).next().is_some() {
+        limits.insert("a typed call does not run yet, a pair test needs claimContractCall".into());
+    }
+    constructor_limits(&plan["constructor"], &mut limits);
+    limits
+}
+
+fn constructor_limits(constructor: &Json, limits: &mut BTreeSet<String>) {
+    for action in constructor["actions"].as_array().into_iter().flatten() {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
-        if kind == "step" && matches!(name, "pushFront" | "insert") {
+        if kind == "step"
+            && matches!(
+                name,
+                "pushFront"
+                    | "insert"
+                    | "require"
+                    | "read"
+                    | "lookup"
+                    | "member"
+                    | "remove"
+                    | "reset"
+                    | "decrement"
+            )
+        {
             continue;
         }
         if !matches!(
@@ -144,13 +199,14 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     if !constructor["witness"].is_null() {
         limits.insert("constructor witness".into());
     }
-    limits
 }
 
 #[test]
 fn replay_accepts_direct_and_guarded_events_but_reports_unknown_steps() {
     let plan = serde_json::json!({"operations":[
         {"op":"emitEvent"},
+        {"op":"blockTimeCompare"},
+        {"op":"guarded","operation":{"op":"blockTimeCompare"}},
         {"op":"guarded","operation":{"op":"emitEvent"}},
         {"op":"guarded","operation":{"op":"unknown"}}
     ]});
@@ -161,10 +217,11 @@ fn replay_accepts_direct_and_guarded_events_but_reports_unknown_steps() {
 }
 
 #[test]
-fn replay_accepts_ordered_scalar_pushes_and_inserts_but_reports_unknown_steps() {
+fn replay_accepts_pushes_inserts_and_assertions_but_reports_unknown_steps() {
     let plan = serde_json::json!({"constructor":{"actions":[
         {"kind":"step","effect":{"op":"pushFront"}},
         {"kind":"step","effect":{"op":"insert"}},
+        {"kind":"step","effect":{"op":"require"}},
         {"kind":"step","effect":{"op":"unknown"}}
     ]}});
     assert_eq!(
@@ -173,132 +230,92 @@ fn replay_accepts_ordered_scalar_pushes_and_inserts_but_reports_unknown_steps() 
     );
 }
 
-#[cfg(test)]
-fn small_circuit(rows: &[Json]) -> CheckedCircuit {
-    let relation = serde_json::json!({
-        "version": noctium_runtime::profile::zkir_version(),
-        "inputs": [], "outputs": [], "do_communications_commitment": false,
-        "instructions": rows
-    });
-    noctium_runtime::load_circuit(relation.to_string().as_bytes()).unwrap()
-}
-
-#[cfg(test)]
-fn small_preimage(private: u64) -> transient_crypto::proofs::ProofPreimage {
-    transient_crypto::proofs::ProofPreimage {
-        inputs: vec![],
-        private_transcript: vec![private.into()],
-        public_transcript_inputs: vec![],
-        public_transcript_outputs: vec![],
-        binding_input: 0.into(),
-        communications_commitment: None,
-        key_location: transient_crypto::proofs::KeyLocation(std::borrow::Cow::Borrowed("small")),
-        inner_proofs: vec![],
-    }
-}
-
-#[test]
-fn a_circuit_that_reads_more_values_than_the_call_has_is_refused() {
-    let circuit = |guard: Json| {
-        small_circuit(&[
-            serde_json::json!({"op":"private_input","type":"Scalar<BLS12-381>","guard":null,"output":"%flag"}),
-            serde_json::json!({"op":"public_input","type":"Scalar<BLS12-381>","guard":guard,"output":"%read"}),
-            serde_json::json!({"op":"output","vals":[]}),
-        ])
-    };
-    let preimage = small_preimage(0);
-    assert!(enough_values(&circuit("%flag".into()), &preimage).is_ok());
-    let refusal = enough_values(&circuit(Json::Null), &preimage).unwrap_err();
-    assert_eq!(
-        refusal.to_string(),
-        "the circuit reads more ledger values than the call has"
-    );
-}
-
-#[test]
-fn only_a_failed_constraint_counts_as_the_refusal_of_a_refused_call() {
-    let input = serde_json::json!({"op":"private_input","type":"Scalar<BLS12-381>","guard":null,"output":"%x"});
-    let end = serde_json::json!({"op":"output","vals":[]});
-    let failing = |row: Json, value: u64| {
-        small_preimage(value)
-            .check(small_circuit(&[input.clone(), row, end.clone()]).as_ir())
-            .unwrap_err()
-    };
-    for (row, value) in [
-        (
-            serde_json::json!({"op":"constrain_bits","val":"%x","bits":8}),
-            256,
-        ),
-        (
-            serde_json::json!({"op":"constrain_eq","a":"%x","b":"0x01"}),
-            2,
-        ),
-        (
-            serde_json::json!({"op":"constrain_to_boolean","val":"%x"}),
-            2,
-        ),
-        (serde_json::json!({"op":"inv","a":"%x","output":"%y"}), 0),
-    ] {
-        let error = failing(row, value);
-        assert!(constraint_failed(&error, true), "{error}");
-        assert!(!constraint_failed(&error, false), "{error}");
-    }
-    let assertion = failing(serde_json::json!({"op":"assert","cond":"%x"}), 0);
-    assert!(constraint_failed(&assertion, true) && constraint_failed(&assertion, false));
-    let statement = failing(
-        serde_json::json!({"op":"impact","guard":"0x01","inputs":["%x"]}),
-        3,
-    );
-    assert!(!constraint_failed(&statement, true), "{statement}");
+fn read_artifact(dir: &Path, file: &str, role: &str) -> Result<Vec<u8>> {
+    fs::read(dir.join(file)).map_err(|error| {
+        let reason = match error.kind() {
+            io::ErrorKind::NotFound => "missing",
+            io::ErrorKind::PermissionDenied => "permission denied",
+            io::ErrorKind::IsADirectory => "expected a file",
+            _ => "read failed",
+        };
+        anyhow::anyhow!("{role}: {reason}")
+    })
 }
 
 fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
-    let bytes = fs::read(dir.join("noctium.json"))?;
-    let metadata: Json = serde_json::from_slice(&bytes)?;
+    let bytes = read_artifact(dir, "noctium.json", "noctium.json")?;
+    let metadata: Json = serde_json::from_slice(&bytes).context("noctium.json: invalid JSON")?;
     let mut inventory = BTreeSet::new();
-    for row in metadata["artifacts"].as_array().context("inventory")? {
+    for row in metadata["artifacts"]
+        .as_array()
+        .context("noctium.json: expected a list of files")?
+    {
         if row["role"] == "ledger" {
             ensure!(
-                inventory.insert(row["file"].as_str().context("file")?),
-                "duplicate artifact"
+                inventory.insert(
+                    row["file"]
+                        .as_str()
+                        .context("noctium.json: ledger file has no name")?
+                ),
+                "noctium.json lists a ledger file twice"
             );
         }
     }
     let mut operations = Operations::new();
-    for contract in metadata["contracts"].as_array().context("contracts")? {
-        let name = contract["name"].as_str().context("contract name")?;
-        for entry in contract["entrypoints"].as_array().context("entrypoints")? {
-            let op = entry["name"].as_str().context("operation")?;
-            let mut read = |key: &str| -> Result<Vec<u8>> {
-                let file = entry[key].as_str().context("artifact name")?;
+    for contract in metadata["contracts"]
+        .as_array()
+        .context("noctium.json: expected a list of contracts")?
+    {
+        let name = contract["name"]
+            .as_str()
+            .context("noctium.json: missing contract name")?;
+        for entry in contract["entrypoints"]
+            .as_array()
+            .context("noctium.json: expected a list of entries")?
+        {
+            let op = entry["name"]
+                .as_str()
+                .context("noctium.json: missing entry name")?;
+            let operation = (|| -> Result<Operation> {
+                let mut read = |key: &str, role: &str| -> Result<Vec<u8>> {
+                    let file = entry[key]
+                        .as_str()
+                        .with_context(|| format!("noctium.json: missing {role} filename"))?;
+                    ensure!(
+                        Path::new(file).file_name() == Some(file.as_ref()),
+                        "noctium.json: use a filename without directories for the {role}"
+                    );
+                    ensure!(
+                        inventory.remove(file),
+                        "{role} file missing or reused in noctium.json"
+                    );
+                    read_artifact(dir, file, role)
+                };
+                let plan = read("nativePlanFile", "plan")?;
+                let identity: Json = serde_json::from_slice(&plan).context("plan: invalid JSON")?;
                 ensure!(
-                    Path::new(file).file_name() == Some(file.as_ref()),
-                    "artifact path"
+                    identity["contractName"] == name
+                        && identity["entrypoint"] == op
+                        && identity["nativeCircuitFile"] == entry["nativeCircuitFile"],
+                    "plan names a different contract, entry or circuit"
                 );
-                ensure!(inventory.remove(file), "missing artifact");
-                Ok(fs::read(dir.join(file))?)
-            };
-            let plan = read("nativePlanFile")?;
-            let identity: Json = serde_json::from_slice(&plan)?;
-            ensure!(
-                identity["contractName"] == name
-                    && identity["entrypoint"] == op
-                    && identity["nativeCircuitFile"] == entry["nativeCircuitFile"],
-                "plan identity"
-            );
-            let circuit = read("nativeCircuitFile")?;
-            let witness = hosted::Hosted::load(dir, &metadata, name, op, &circuit)?;
-            let record = CompilerRecord::from_metadata(&bytes, name, op)?;
-            let (plan, circuit) = record.load(&plan, &circuit)?;
-            let operation = Operation {
-                plan,
-                circuit,
-                circuit_sha256: record.native_circuit_sha256,
-                witness,
-            };
-            for limit in replay_limits(&identity) {
-                limits.insert(format!("{name}.{op}: {limit}"));
-            }
+                let circuit = read("nativeCircuitFile", "circuit")?;
+                let witness = hosted::Hosted::load(dir, &metadata, name, op, &circuit)?;
+                let record = CompilerRecord::from_metadata(&bytes, name, op)
+                    .context("noctium.json: invalid entry record")?;
+                let (plan, circuit) = record.load(&plan, &circuit)?;
+                let operation = Operation {
+                    plan,
+                    circuit,
+                    circuit_sha256: record.native_circuit_sha256,
+                    witness,
+                };
+                for limit in replay_limits(&identity) {
+                    limits.insert(format!("{name}.{op}: {limit}"));
+                }
+                Ok(operation)
+            })()
+            .map_err(|error| anyhow::anyhow!("{name}.{op}: {error}"))?;
             ensure!(
                 operations
                     .insert(format!("{name}.{op}"), operation)
@@ -307,7 +324,10 @@ fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
             );
         }
     }
-    ensure!(inventory.is_empty(), "extra artifact");
+    ensure!(
+        inventory.is_empty(),
+        "noctium.json lists an unused ledger file"
+    );
     ensure!(!operations.is_empty(), "no operations");
     Ok(operations)
 }
@@ -368,21 +388,181 @@ fn cost(ops: &Operations, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct RefusalSite {
+    field: String,
+    number: usize,
+}
+
+fn bare(step: &Instruction) -> &Instruction {
+    match step {
+        Instruction::Guarded { operation, .. } => operation,
+        _ => step,
+    }
+}
+
+fn refusal_slot(steps: &[Instruction], kind: PreparationRefusal) -> Option<u32> {
+    use Instruction::*;
+    let (last, prefix) = steps.split_last()?;
+    let prior = |distance| prefix.get(prefix.len().checked_sub(distance)?).map(bare);
+    match (kind, bare(last)) {
+        (
+            PreparationRefusal::DuplicateKey,
+            Popeq {
+                expression: noctium_runtime::Expr::Bool { value: false },
+                ..
+            },
+        ) if matches!(prior(1), Some(Member)) => match prior(3)? {
+            Index {
+                slot, key: None, ..
+            } => Some(*slot),
+            _ => None,
+        },
+        (PreparationRefusal::MissingKey, Popeq { .. }) => match prior(1)? {
+            Index {
+                slot, key: Some(_), ..
+            } => Some(*slot),
+            _ => None,
+        },
+        (PreparationRefusal::EmptyList, ListHead { slot, .. }) => Some(*slot),
+        (PreparationRefusal::CounterUnderflow, SubImmediate { .. }) => match prior(1)? {
+            IndexPath { slot, .. } => Some(*slot),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn refusal_site(
+    plan: &Plan,
+    step: &PreparationOperation,
+    kind: PreparationRefusal,
+) -> Option<RefusalSite> {
+    let PreparationOperation::Step(index) = *step else {
+        return None;
+    };
+    if kind == PreparationRefusal::WrongCaller {
+        let steps = plan.operations[..=index].iter();
+        let callers = steps.filter(|step| operation_name(step) == "requireContractCaller");
+        return Some(RefusalSite {
+            field: "caller".into(),
+            number: callers.count(),
+        });
+    }
+    let slot = refusal_slot(&plan.operations[..=index], kind)?;
+    let number = (0..=index)
+        .filter(|i| refusal_slot(&plan.operations[..=(*i)], kind).is_some())
+        .count();
+    Some(RefusalSite {
+        field: plan.state.get(slot as usize)?.name.clone(),
+        number,
+    })
+}
+
+#[derive(Clone, Copy, Default)]
+struct Scope {
+    address: [u8; 32],
+    caller: Option<ContractAddress>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
+    #[serde(skip)]
+    scope: Scope,
+    #[serde(rename = "blockTimeSeconds")]
+    block_time_seconds: Option<u64>,
     operation: String,
+    contract: Option<String>,
     inputs: Fields,
     constructor: Option<Fields>,
     #[serde(default)]
     wallet: Fields,
+    #[serde(default, rename = "walletCalls")]
+    wallet_calls: Vec<Json>,
+    #[serde(rename = "walletRule")]
+    wallet_rule: Option<String>,
+    #[serde(default, rename = "uncheckedWallet")]
+    unchecked_wallet: bool,
     #[serde(default, rename = "walletAfter")]
     wallet_after: Fields,
     before: Fields,
     after: Fields,
     outputs: Fields,
+    #[serde(default, rename = "invalidPoint")]
+    invalid_point: bool,
     refused: bool,
+    #[serde(default, rename = "anyConstraint")]
+    any_constraint: bool,
+    #[serde(rename = "preparationRefusal")]
+    preparation_refusal: Option<PreparationRefusal>,
+    #[serde(rename = "refusalSite")]
+    refusal_site: Option<RefusalSite>,
     changes: Option<Vec<dishonest::Change>>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Record {
+    Call(Box<Call>),
+    Deployment(deployment::Deployment),
+}
+
+impl Call {
+    fn context(
+        &self,
+        state: onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+    ) -> onchain_runtime::context::QueryContext<noctium_runtime::Db> {
+        let mut context = onchain_runtime::context::QueryContext::new(
+            state,
+            ContractAddress(HashOutput(self.scope.address)),
+        );
+        context.call_context.caller = self.scope.caller.map(PublicAddress::Contract);
+        if let Some(seconds) = self.block_time_seconds {
+            context.call_context.tblock = base_crypto::time::Timestamp::from_secs(seconds);
+        }
+        context
+    }
+
+    fn execution(
+        &self,
+        plan: &Plan,
+        inputs: &Fields,
+        state: &onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+    ) -> Result<noctium_runtime::Execution> {
+        prepare_replay(
+            plan,
+            inputs,
+            self.context(state.clone()),
+            offline_parameters(),
+            self.block_time_seconds.is_some(),
+        )
+    }
+
+    fn wallet_call(&self) -> hosted::WalletCall<'_> {
+        hosted::WalletCall {
+            operation: &self.operation,
+            inputs: &self.inputs,
+            wallet: &self.wallet,
+            wallet_after: &self.wallet_after,
+            requests: &self.wallet_calls,
+            rule: self.wallet_rule.as_deref(),
+            refused: self.refused,
+        }
+    }
+
+    fn check_refusal(&self) -> Result<()> {
+        ensure!(self.refused, Failure::CircuitRefused);
+        ensure!(self.outputs.is_empty(), Failure::RefusedOutputs);
+        ensure!(self.before == self.after, "state after refusal");
+        ensure!(
+            self.wallet == self.wallet_after,
+            "private state after refusal"
+        );
+        ensure!(self.changes.is_none(), "changes after refusal");
+        Ok(())
+    }
 }
 
 fn offline_parameters() -> &'static ledger::structure::LedgerParameters {
@@ -421,46 +601,135 @@ fn prove_one(execution: &noctium_runtime::Execution, circuit: &CheckedCircuit) -
     Ok(())
 }
 
-fn enough_values(
-    circuit: &CheckedCircuit,
-    preimage: &transient_crypto::proofs::ProofPreimage,
-) -> Result<()> {
-    let (mut public, mut private) = (0, 0);
-    for instruction in circuit.instructions.iter() {
-        match instruction {
-            Instruction::PublicInput {
-                guard: None, val_t, ..
-            } => public += val_t.encoded_len(),
-            Instruction::PrivateInput {
-                guard: None, val_t, ..
-            } => private += val_t.encoded_len(),
-            _ => (),
-        }
+fn operation_name(step: &Instruction) -> &'static str {
+    use Instruction::*;
+    match step {
+        Guarded { operation, .. } => operation_name(operation),
+        Dup => "dup",
+        Index { .. } => "index",
+        Push { .. } => "push",
+        Popeq { .. } => "popeq",
+        Insert { .. } => "insert",
+        New => "new",
+        Member => "member",
+        IndexPath { .. } => "indexPath",
+        PushFields { .. } => "pushFields",
+        PopeqFields { .. } => "popeqFields",
+        MapSize { .. } => "mapSize",
+        MapIsEmpty { .. } => "mapIsEmpty",
+        MapRemove { .. } => "mapRemove",
+        AddImmediate { .. } => "addImmediate",
+        SubImmediate { .. } => "subImmediate",
+        CounterLessThan { .. } => "counterLessThan",
+        CounterRaiseTo { .. } => "counterRaiseTo",
+        CounterLowerTo { .. } => "counterLowerTo",
+        ListLength { .. } => "listLength",
+        ListHead { .. } => "listHead",
+        ListPushFront { .. } => "listPushFront",
+        ListPopFront { .. } => "listPopFront",
+        ListReset { .. } => "listReset",
+        EmitEvent { .. } => "emitEvent",
+        BlockTimeCompare { .. } => "blockTimeCompare",
+        ReadContractAddress { .. } => "readContractAddress",
+        RequireContractCaller { .. } => "requireContractCaller",
+        ClaimContractCall { .. } => "claimContractCall",
+        _ => "unsupported",
     }
-    ensure!(
-        public <= preimage.public_transcript_outputs.len(),
-        "the circuit reads more ledger values than the call has"
-    );
-    ensure!(
-        private <= preimage.private_transcript.len(),
-        "the circuit reads more private values than the call has"
-    );
-    Ok(())
 }
 
-fn constraint_failed(error: &anyhow::Error, refused: bool) -> bool {
-    error.chain().map(ToString::to_string).any(|text| {
-        text == "Failed direct assertion"
-            || refused
-                && [
-                    "Bit bound failed",
-                    "Equality constraint failed",
-                    "cannot invert zero",
-                    "Expected boolean, found",
-                ]
-                .iter()
-                .any(|constraint| text.starts_with(constraint))
-    })
+fn input_failure(error: &anyhow::Error) -> anyhow::Error {
+    let failure = if error.is::<noctium_runtime::OutputEvaluation>() {
+        Failure::Returns
+    } else {
+        Failure::Inputs
+    };
+    anyhow::anyhow!(size_or(error, &failure.to_string()))
+}
+
+fn refused_early(
+    call: &Call,
+    plan: &Plan,
+    error: &anyhow::Error,
+    inputs: Option<&anyhow::Error>,
+) -> Result<()> {
+    if call.invalid_point || call.wallet_rule.is_some() {
+        let expected = |e: &anyhow::Error| {
+            if call.invalid_point {
+                hash::point::invalid_coordinates(e)
+            } else {
+                e.root_cause().to_string() == "helper assertion failed"
+            }
+        };
+        ensure!(
+            expected(error) && inputs.is_none_or(expected),
+            "unexpected preparation refusal"
+        );
+        call.check_refusal()?;
+        return Ok(());
+    }
+    if let Some(error) = inputs {
+        bail!(input_failure(error));
+    }
+    let reason = error.downcast_ref::<PreparationRefusal>().copied();
+    let site = reason.and_then(|kind| refusal_site(plan, error.downcast_ref()?, kind));
+    if call.refused
+        && reason.is_some()
+        && reason == call.preparation_refusal
+        && site.is_some()
+        && site == call.refusal_site
+    {
+        call.check_refusal()?;
+        return Ok(());
+    }
+    let operation = match error.downcast_ref::<PreparationOperation>() {
+        Some(step @ PreparationOperation::Step(index)) => {
+            format!("{step} {}", operation_name(&plan.operations[*index]))
+        }
+        Some(stage) => stage.to_string(),
+        None => PreparationOperation::Finalization.to_string(),
+    };
+    if let Some(reason) = reason {
+        if call.refused && call.preparation_refusal.is_none() {
+            let help = match reason {
+                PreparationRefusal::MissingKey => {
+                    "Guard the read with `when known` after checking membership."
+                }
+                PreparationRefusal::DuplicateKey => {
+                    "Check membership and guard the insert with `when boolNot(known)`."
+                }
+                PreparationRefusal::EmptyList => "Guard the head read with a nonempty list check.",
+                PreparationRefusal::CounterUnderflow => {
+                    "Guard the decrement with a sufficient balance check."
+                }
+                PreparationRefusal::WrongCaller => "Check the caller before the other rules.",
+            };
+            bail!(
+                "preparation failed: {operation}: {reason} (source mismatch). The source stopped at an earlier assertion. {help}"
+            );
+        }
+        bail!("preparation failed: {operation}: {reason} (source mismatch)");
+    }
+    if let Some(range) = error.downcast_ref::<noctium_runtime::CastRange>() {
+        bail!(
+            "preparation failed: {operation}: {}",
+            failure::cast_range(range)
+        );
+    }
+    if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
+        bail!(
+            "preparation failed: {operation}: unsigned subtraction underflow. Guard the write with `{}`.",
+            guard.0
+        );
+    }
+    if error.is::<noctium_runtime::UnsignedUnderflow>() {
+        bail!(
+            "preparation failed: {operation}: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`."
+        );
+    }
+    if let Some(size) = error.downcast_ref::<noctium_runtime::OversizedCell>() {
+        bail!("preparation failed: {operation}: {size}");
+    }
+    bail!("preparation failed: {operation}. Check the arguments and starting state for this step.");
 }
 
 fn replay(
@@ -473,116 +742,252 @@ fn replay(
         let deployed = construct_state(plan, args).context("constructor arguments")?;
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
-    let env = environment(plan, &call.inputs).context("inputs")?;
-    let execution = prepare(
-        plan,
-        &call.inputs,
-        &before,
-        offline_parameters(),
-        Default::default(),
-    )
-    .map_err(|error| {
-        if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
-            anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard the write with `{}`.", guard.0)
-        } else if error.chain().any(|e| e.to_string() == "unsigned subtraction underflow") {
-            anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`.")
-        } else {
-            error.context("preparation")
+    let env = environment(plan, &call.inputs);
+    let execution = match call.execution(plan, &call.inputs, &before) {
+        Ok(execution) => {
+            ensure!(!call.invalid_point, "expected invalid point");
+            execution
         }
-    })?;
-    enough_values(circuit, &execution.preimage)?;
-    if let Err(error) = execution.preimage.check(circuit.as_ir()) {
-        ensure!(constraint_failed(&error, call.refused), "preimage");
-        ensure!(call.refused, "refusal");
-        ensure!(call.outputs.is_empty(), "outputs");
-        ensure!(call.before == call.after, "state after refusal");
+        Err(error) => {
+            refused_early(call, plan, &error, env.as_ref().err())?;
+            return Ok(None);
+        }
+    };
+    ensure!(
+        call.preparation_refusal.is_none() && call.refusal_site.is_none(),
+        "source preparation refusal mismatch. The source stops before the circuit, but the compiled plan continues. Rebuild and report a repeated mismatch."
+    );
+    let env = env.map_err(|error| input_failure(&error))?;
+    if circuit::refuses(circuit, &execution.preimage, call.any_constraint)? {
+        call.check_refusal()
+            .map_err(|error| match execution.assertion_site() {
+                Some((file, line, column)) => anyhow::anyhow!("{error} at {file}:{line}:{column}"),
+                None => error,
+            })?;
         return Ok(None);
     }
-    check(&execution, circuit).context("preimage")?;
-    ensure!(!call.refused, "refusal");
+    check(&execution, circuit).context(Failure::ExecutionCheck)?;
+    ensure!(!call.refused, Failure::CircuitAccepted);
     let mut outputs = execution.returns_json();
     for output in &plan.circuit.outputs {
         outputs.insert(
             output.name.clone(),
-            env.get(&output.name).context("outputs")?.public_json(),
+            env.get(&output.name)
+                .context(Failure::MissingOutput)?
+                .public_json(),
         );
     }
-    ensure!(outputs == call.outputs, "outputs");
-    let after = replay_state(plan, &call.after).context("state after call")?;
+    ensure!(outputs == call.outputs, Failure::WrongOutput);
+    let after = replay_state(plan, &call.after).context(Failure::DecodeState)?;
     ensure!(
         execution.after.state.get_ref() == after.get_ref(),
-        "state after call"
+        Failure::WrongState
     );
     Ok(Some(execution))
 }
 
+thread_local! {
+    static PHASE: Cell<(&'static str, usize)> = const { Cell::new(("argument parsing", 0)) };
+}
+
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["test-hash"] || args == ["test-point"] {
+        return hash::run(args == ["test-point"]);
+    }
     let [command, dir, rest @ ..] = args.as_slice() else {
-        bail!("expected artifact directory")
+        bail!(Failure::Usage)
     };
+    let prove = command == "prove-one";
+    let summary = rest == ["--summary"];
+    ensure!(
+        match command.as_str() {
+            "cost" =>
+                rest.is_empty()
+                    || matches!(rest, [flag, _] if flag == "--save" || flag == "--baseline"),
+            "check-replay" | "check-tests" | "replay-pairs" | "prove-one" => rest.is_empty(),
+            "replay" => rest.is_empty() || summary,
+            _ => false,
+        },
+        Failure::Usage
+    );
     let mut limits = BTreeSet::new();
-    let ops = operations(Path::new(dir), &mut limits)
-        .context("malformed artifact or plan/circuit mismatch")?;
+    PHASE.set(("loading build files", 0));
+    let ops = operations(Path::new(dir), &mut limits).map_err(|error| {
+        anyhow::anyhow!(
+            "Build files: {error}. Recompile into a new directory and use files from one build."
+        )
+    })?;
     if command == "cost" {
+        PHASE.set(("cost comparison", 0));
         return cost(&ops, rest);
+    }
+    let pair_only: BTreeSet<_> = limits
+        .iter()
+        .filter(|limit| pair::only_in_pairs(limit))
+        .filter_map(|limit| limit.split_once(": "))
+        .map(|(name, _)| name.to_string())
+        .collect();
+    if ["replay", "check-tests", "replay-pairs"].contains(&command.as_str()) {
+        limits.retain(|limit| !pair::only_in_pairs(limit));
     }
     ensure!(
         limits.is_empty(),
         "unsupported native replay: {}",
         limits.into_iter().collect::<Vec<_>>().join(", ")
     );
-    if command == "check-replay" && rest.is_empty() {
-        return Ok(());
+    dishonest::check_transcript_diagnostic()?;
+    match command.as_str() {
+        "check-replay" | "check-tests" => Ok(()),
+        "replay-pairs" => pair::run(&ops),
+        _ => replay_calls(&ops, &pair_only, prove, summary),
     }
-    let prove = command == "prove-one" && rest.is_empty();
-    let summary = rest == ["--summary"];
-    ensure!(
-        prove || (command == "replay" && (rest.is_empty() || summary)),
-        "expected replay, prove-one or cost"
+}
+
+fn owner(name: &str) -> Option<&str> {
+    name.rsplit_once('.').map(|(contract, _)| contract)
+}
+
+fn find_operation<'a>(ops: &'a Operations, call: &Call) -> Result<(&'a String, &'a Operation)> {
+    let mut matches = ops.iter().filter(|(name, op)| {
+        let contract = call.contract.as_deref();
+        op.plan.entrypoint == call.operation && contract.is_none_or(|c| owner(name) == Some(c))
+    });
+    let found = matches.next().context("unknown operation")?;
+    ensure!(matches.next().is_none(), "ambiguous operation");
+    Ok(found)
+}
+
+fn check_wallet(call: &Call, operation: &Operation, address: &str, index: usize) -> Result<()> {
+    let Some(host) = &operation.witness else {
+        ensure!(
+            call.wallet == call.wallet_after
+                && call.wallet_calls.is_empty()
+                && call.wallet_rule.is_none()
+                && !call.unchecked_wallet,
+            "unexpected private state change"
+        );
+        return Ok(());
+    };
+    let judged = (|| {
+        ensure!(
+            call.wallet_rule.is_none() || call.preparation_refusal.is_none() && !call.invalid_point,
+            "wallet assertion mismatch"
+        );
+        host.check(&call.wallet_call(), index, address)?;
+        if call.wallet_rule.is_some() {
+            call.check_refusal()?;
+        }
+        Ok(())
+    })();
+    judged.map_err(|error: anyhow::Error| {
+        let failure = error.downcast_ref::<hosted::WitnessFailure>().copied();
+        let failure = failure.unwrap_or(hosted::WitnessFailure::WitnessCompletion);
+        let step = error.downcast_ref::<hosted::WitnessStep>();
+        let step = step.map(|step| format!("{step}: ")).unwrap_or_default();
+        anyhow::anyhow!("{step}{failure}")
+    })
+}
+
+fn read_calls() -> Result<Vec<Record>> {
+    serde_json::from_reader(io::stdin().lock()).map_err(|error| {
+        use serde_json::error::Category::*;
+        let issue = match error.classify() {
+            Syntax => "invalid JSON",
+            Data => "wrong call fields or types",
+            Eof => "incomplete JSON",
+            Io => "read failed",
+        };
+        anyhow::anyhow!(
+            "Replay input at line {}, column {}: {issue}. Send a JSON array of calls.",
+            error.line(),
+            error.column()
+        )
+    })
+}
+
+fn print_counts(records: usize, deployed: usize, deployments: usize, before_circuit: usize) {
+    if deployed > 0 {
+        println!("PASS native constructor replay ({deployed} accepted)");
+    }
+    if deployments > 0 {
+        println!("PASS native constructor replay ({deployments} refused)");
+    }
+    println!(
+        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
+        records - deployed - deployments - before_circuit
     );
-    let calls: Vec<Call> =
-        serde_json::from_reader(io::stdin().lock()).context("invalid replay input")?;
+    if before_circuit > 0 {
+        println!("{before_circuit} calls refused before the circuit by ledger rules.");
+    }
+}
+
+fn replay_calls(
+    ops: &Operations,
+    pair_only: &BTreeSet<String>,
+    prove: bool,
+    summary: bool,
+) -> Result<()> {
+    PHASE.set(("reading test calls", 0));
+    let calls = read_calls()?;
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
-    for (index, call) in calls.iter().enumerate() {
-        let mut matches = ops
-            .iter()
-            .filter(|(_, op)| op.plan.entrypoint == call.operation);
-        let Some((name, operation)) = matches.next() else {
-            bail!("call {} unknown operation", index + 1)
+    let mut deployed = 0;
+    let mut deployments = 0;
+    let mut early = BTreeSet::new();
+    let mut accepted = BTreeSet::new();
+    let mut before_circuit = 0;
+    for (index, record) in calls.iter().enumerate() {
+        PHASE.set(("replay", index + 1));
+        let call = match record {
+            Record::Call(call) => call,
+            Record::Deployment(row) => {
+                ensure!(!prove, "cannot prove a deployment");
+                let checked = row.check(ops, index + 1);
+                if checked.map_err(|error| anyhow::anyhow!(refusal_reason(&error)))? {
+                    deployed += 1;
+                } else {
+                    deployments += 1;
+                }
+                continue;
+            }
         };
+        let index = index - deployed;
+        PHASE.set(("replay", index + 1));
+        let (name, operation) = find_operation(ops, call)
+            .map_err(|error| anyhow::anyhow!("call {} {error}", index + 1))?;
         ensure!(
-            matches.next().is_none(),
-            "call {} ambiguous operation",
+            !pair_only.contains(name),
+            "call {} {name} runs only in a pair, use callPair or refusePair",
             index + 1
         );
         let Operation {
             plan,
             circuit,
             circuit_sha256,
-            witness,
+            ..
         } = operation;
-        if let Some(host) = witness {
-            host.check(call, index + 1, &"0".repeat(64))
-                .with_context(|| format!("call {} {name}: private state", index + 1))?;
-        } else {
-            ensure!(
-                call.wallet == call.wallet_after,
-                "unexpected private state change"
-            );
-        }
-        let execution = replay(call, plan, circuit)
+        check_wallet(call, operation, &"0".repeat(64), index + 1)
             .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
+        let execution = replay(call, plan, circuit).map_err(|error| {
+            anyhow::anyhow!("call {} {name}: {}", index + 1, refusal_reason(&error))
+        })?;
         if prove {
             ensure!(call.changes.is_none(), "prove-one takes no changes");
+            PHASE.set(("proof", index + 1));
             prove_one(&execution.context("cannot prove a refused call")?, circuit)?;
             println!(
                 "PASS offline proof {name} k={} verified, changed commitment rejected, circuit sha256={circuit_sha256}",
                 circuit.k()
             );
             return Ok(());
+        }
+        if call.preparation_refusal.is_some() {
+            early.insert(name);
+            before_circuit += 1;
+        } else if !call.refused {
+            accepted.insert(name);
         }
         if let Some(changes) = &call.changes {
             let tally = tallies.entry(name.clone()).or_default();
@@ -591,12 +996,22 @@ fn run() -> Result<()> {
             }
         }
     }
-    println!(
-        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
-        calls.len()
-    );
-    if !tallies.is_empty() || summary || calls.iter().all(|call| call.refused) {
-        dishonest::report(ops.keys(), &tallies)?;
+    PHASE.set(("reporting results", 0));
+    print_counts(calls.len(), deployed, deployments, before_circuit);
+    for name in early.difference(&accepted) {
+        println!("{name}: no accepted call, circuit not checked for these refusals.");
+    }
+    if !tallies.is_empty()
+        || summary
+        || calls
+            .iter()
+            .all(|row| !matches!(row, Record::Call(call) if !call.refused))
+    {
+        for name in pair_only {
+            println!("{name}: runs only in a pair, not checked here");
+        }
+        let alone = ops.keys().filter(|name| !pair_only.contains(*name));
+        dishonest::report(alone, &tallies)?;
         if summary {
             eprintln!("{}", serde_json::to_string(&tallies)?);
         }
@@ -605,7 +1020,17 @@ fn run() -> Result<()> {
 }
 
 fn main() {
-    std::panic::set_hook(Box::new(|_| println!("native project check failed")));
+    std::panic::set_hook(Box::new(|_| {
+        let (phase, index) = PHASE.get();
+        let site = if index == 0 {
+            String::new()
+        } else {
+            format!(" at call {index}")
+        };
+        println!(
+            "Runner stopped during {phase}{site}. Save the test and report the phase and runner version."
+        );
+    }));
     if let Err(error) = run() {
         println!("{error}");
         std::process::exit(1);

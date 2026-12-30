@@ -419,15 +419,14 @@ def render(counts=None):
 
 
 def digests(files):
+    """Return one digest for each published file. A page and its Markdown version share one."""
     record = {}
     for name, content in files.items():
-        if name == "assets/search.js":
+        if name == "assets/search.js" or name.endswith(".md.txt"):
             continue
         if name.endswith(".html"):
-            shell = re.findall(r'<pre class="sh"><code>(.*?)</code></pre>', content, re.S)
-            if shell:
-                record[name + ".sh"] = fingerprint(json.dumps(shell))
-            content = re.sub(r"\?v=\w+", "", content)
+            markdown_version = files.get(f"{name.removesuffix('.html')}.md.txt", "")
+            content = re.sub(r"\?v=\w+", "", content) + markdown_version
         record[name] = fingerprint(content)
     return record
 
@@ -446,12 +445,9 @@ def unread(name, digest):
     """Say what to do about a file that differs from its reviewed digest."""
     page = PAGES.get(name.split("/")[0])
     source = page[2] if page else "its source"
-    if name.endswith(".sh"):
-        problem, work = f"untested command change on {name.removesuffix('.sh')}", f"Run the commands of {source}"
-    else:
-        problem = f"claim without reviewed row on {name}" if name.endswith(".html") else f"unreviewed file: {name}"
-        work = f"Read the change of {source}"
-    return f'{problem}. {work}, then write "{name}": "{digest}" in site/reviewed.json'
+    problem = f"claim without reviewed row on {name}" if name.endswith(".html") else f"unreviewed file: {name}"
+    return (f'{problem}. Read the change of {source} and run its changed commands, '
+            f'then write "{name}": "{digest}" in site/reviewed.json')
 
 
 def fingerprint(content):

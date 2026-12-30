@@ -26,13 +26,19 @@ pub const MAX_PRIVATE_BYTES: usize = 65_536;
 const MAX_LEGACY_REQUESTS: usize = 257;
 const MAX_TYPED_REQUESTS: usize = 1_201;
 const MAX_RECOVERY_BYTES: usize = 1_200_000;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     Descriptor,
     Denied,
     State,
     Response,
     Limit,
+    Oversized(crate::OversizedCell),
+}
+impl Error {
+    fn value(name: &str, error: &anyhow::Error) -> Self {
+        crate::OversizedCell::within(name, error).map_or(Self::Response, Self::Oversized)
+    }
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -42,6 +48,7 @@ impl std::fmt::Display for Error {
             Self::State => "invalid host lifecycle state",
             Self::Response => "invalid host response",
             Self::Limit => "host limit exceeded",
+            Self::Oversized(refusal) => return refusal.fmt(f),
         })
     }
 }
@@ -864,7 +871,7 @@ impl Runtime {
         )?;
         registry
             .validate(&signature.result_type, value)
-            .map_err(|_| Error::Response)?;
+            .map_err(|error| Error::value(input, &error))?;
         if signature.operation == READ {
             let key = signature.private_key.as_ref().ok_or(Error::Descriptor)?;
             if let Some(write) = self.writes.get(key) {
@@ -894,7 +901,7 @@ impl Runtime {
         )?;
         registry
             .validate(&stage.ty, &stage.value)
-            .map_err(|_| Error::Response)?;
+            .map_err(|error| Error::value(&stage.key, &error))?;
         require(
             self.writes.contains_key(&stage.key) || self.writes.len() < self.context.limits.writes,
             Error::Limit,
@@ -964,7 +971,8 @@ impl Runtime {
                 && schema == Some(descriptor.result_schema.as_str()),
             Error::Response,
         )?;
-        input_value(&descriptor.result_schema, value).map_err(|_| Error::Response)?;
+        input_value(&descriptor.result_schema, value)
+            .map_err(|error| Error::value(input, &error))?;
         self.pending = None;
         Ok(())
     }
@@ -976,7 +984,7 @@ impl Runtime {
         )?;
         self.grant(&stage.capability, STAGE, Some(&stage.key))?;
         self.grant(&self.context.commit_capability, CAS, Some(&stage.key))?;
-        input_value(&stage.ty, &stage.value).map_err(|_| Error::Response)?;
+        input_value(&stage.ty, &stage.value).map_err(|error| Error::value(&stage.key, &error))?;
         require(
             self.writes.contains_key(&stage.key) || self.writes.len() < self.context.limits.writes,
             Error::Limit,

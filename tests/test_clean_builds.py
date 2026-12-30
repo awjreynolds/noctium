@@ -27,7 +27,6 @@ KNOWN = {
     "scripts/proofs/replay-confidential-token-mint-case.py",
     "scripts/proofs/replay-confidential-token-mint.sh",
     "scripts/proofs/replay-confidential-token-transfer.sh",
-    "scripts/proofs/replay-effect-calls.sh",
     "scripts/proofs/replay-eligibility-escrow-artifact.sh",
     "scripts/proofs/replay-eligibility-escrow-composition.sh",
     "scripts/proofs/replay-eligibility-workbench.sh",

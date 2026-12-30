@@ -172,7 +172,7 @@ fn check_identity(
     operations: &AuthenticatedOperations,
     authority: &ContractMaintenanceAuthority,
 ) -> Check<()> {
-    if state.operations.size() as usize != operations.operations.len()
+    if state.operations.size() != operations.operations.len()
         || operations.operations.iter().any(|(name, op)| {
             state
                 .operations
@@ -320,7 +320,7 @@ fn replacements(
     let mut expected = state.clone();
     let mut updates = Vec::new();
     let mut inserts = Vec::new();
-    if next.iter().count() != state.operations.size() as usize {
+    if next.iter().count() != state.operations.size() {
         return Err("Adding or removing operations requires deploy --new.");
     }
     for (name, bundle) in next.iter() {
@@ -352,6 +352,14 @@ fn replacements(
 #[cfg(all(test, feature = "localnet"))]
 #[path = "project_target_tests.rs"]
 mod tests;
+
+#[cfg(feature = "localnet")]
+impl PreparedProof {
+    pub(crate) fn public_transition(&self) -> Option<(&[u8], &[u8])> {
+        let binding = self.contract_binding.as_ref()?;
+        Some((binding.current_state_bytes()?, binding.expected_state()))
+    }
+}
 
 #[cfg(all(test, feature = "localnet"))]
 mod upgrade_tests {

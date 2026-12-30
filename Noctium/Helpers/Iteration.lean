@@ -330,9 +330,15 @@ private def preflightAnonymousBody (limits : Limits) (program : Program) (scope 
   discard (Noctium.Helpers.syntacticPreflight limits
     {program with declarations := program.declarations ++ [probe]})
 
+private def namedCaptures (captures : List (String × ResultType))
+    (names : List (String × NominalUIntType)) :=
+  captures.filterMap fun (key, _) => (names.lookup key).map (key, ·)
+
 private def materializeOperator (limits : Limits) (program : Program) (scope : Nat)
     (env : Environment) (span : SourceSpan) (operator : Operator)
-    (actualTypes : List (Option ResultType)) (expectedResult : Option ResultType := none) :
+    (actualTypes : List (Option ResultType)) (expectedResult : Option ResultType := none)
+    (uintCaptures : List (String × NominalUIntType) := [])
+    (uintResult : Option NominalUIntType := none) :
     Except Diagnostic MaterializedOperator := do
   discard (Noctium.Helpers.syntacticPreflight limits program)
   discard (inferType limits program scope env span .unit)
@@ -384,6 +390,8 @@ private def materializeOperator (limits : Limits) (program : Program) (scope : N
       (parameterEnv.map fun (name, type) => (name, type.getD .unit))
     let declaration : Declaration := {
       id, name, parameters := declParams, compositeParameters := compositeParams,
+      nominalUIntParameters := namedCaptures captures uintCaptures
+      nominalUIntResult := uintResult
       result := returnType, body, span}
     let (program, name) ← if parameterEnv.all (·.2.isSome) then do
         let program ← addCheckedDeclaration limits program declaration
@@ -401,10 +409,13 @@ private def actualArgumentTypes (limits : Limits) (program : Program) (scope : N
   arguments.mapM (inferType limits program scope env span)
 
 def applyWithLimits (limits : Limits) (program : Program) (scope : Nat)
-    (env : Environment) (span : SourceSpan) (operator : Operator) (arguments : List Term) :
+    (env : Environment) (span : SourceSpan) (operator : Operator) (arguments : List Term)
+    (uintCaptures : List (String × NominalUIntType) := [])
+    (uintResult : Option NominalUIntType := none) :
     Except Diagnostic (Program × Term) := do
   let argumentTypes ← actualArgumentTypes limits program scope env span arguments
   let compiled ← materializeOperator limits program scope env span operator (argumentTypes.map some)
+    none uintCaptures uintResult
   let some name := compiled.name | failAt span "unresolved operator cannot be called"
   let callArguments := compiled.captures.map fun capture => Term.ref capture.1
   let term := Term.call name (callArguments ++ arguments)
@@ -622,13 +633,15 @@ private def stageSequenceJoins (used : List String)
 
 private def makeWrapper (limits : Limits) (program : Program) (scope : Nat)
     (span : SourceSpan) (used : List String) (parameters : List (String × ResultType))
-    (result : ResultType) (body : List Statement) : Except Diagnostic (Program × String) := do
+    (result : ResultType) (body : List Statement)
+    (nominalUIntParameters : List (String × NominalUIntType)) : Except Diagnostic (Program × String) := do
   if parameters.length > limits.maxParameters then
     failAt span "helper resource limit exceeded: wrapper parameters"
   let (name, id) ← generatedIdentity limits program scope used
   let (scalarParameters, compositeParameters) := declarationParameters parameters
   let declaration : Declaration := {
-    id, name, parameters := scalarParameters, compositeParameters, result, body, span}
+    id, name, parameters := scalarParameters, compositeParameters, result, body, span,
+    nominalUIntParameters}
   let program ← addCheckedDeclaration limits program declaration
   pure (program, name)
 
@@ -656,7 +669,8 @@ evaluates once before the wrapper body starts. `expectedElement` supplies a
 result context when an empty tuple callback still has an unknown return type. -/
 def mapWithLimits (limits : Limits) (program : Program) (scope : Nat)
     (env : Environment) (span : SourceSpan) (sequences : List Term) (operator : Operator)
-    (expectedElement : Option ResultType := none) :
+    (expectedElement : Option ResultType := none)
+    (uintCaptures : List (String × NominalUIntType) := []) :
     Except Diagnostic (Program × Term) := do
   discard (Noctium.Helpers.syntacticPreflight limits program)
   discard (inferType limits program scope env span .unit)
@@ -670,7 +684,7 @@ def mapWithLimits (limits : Limits) (program : Program) (scope : Nat)
   unless typedSequences.all (fun item => item.length == length) do
     failAt span "map sequence lengths must match"
   let compiled ← materializeOperator limits program scope env span operator
-    (typedSequences.map (·.elementType)) expectedElement
+    (typedSequences.map (·.elementType)) expectedElement uintCaptures
   if let .composite (.scalar _) := compiled.result then
     failAt span "map cannot flatten a composite scalar wrapper"
   let outputElementType := mapElementType compiled.result
@@ -719,7 +733,7 @@ def mapWithLimits (limits : Limits) (program : Program) (scope : Nat)
     .return (some (.composite vectorType leaves))]
   let (compiledProgram, wrapperName) ← makeWrapper limits compiled.program scope span
     (appendMany [used, sequenceNames, resultNames]) wrapperParameters
-    (.composite vectorType) wrapperBody
+    (.composite vectorType) wrapperBody (namedCaptures compiled.captures uintCaptures)
   checkedWrapperCall limits compiledProgram scope env span wrapperName
     (sequences ++ compiled.captures.map fun capture => Term.ref capture.1)
 
@@ -728,7 +742,7 @@ accumulator parameter and result share one exact type. The initial expression
 runs before the sequence expressions. -/
 def foldWithLimits (limits : Limits) (program : Program) (scope : Nat)
     (env : Environment) (span : SourceSpan) (initial : Term) (sequences : List Term)
-    (operator : Operator) :
+    (operator : Operator) (uintCaptures : List (String × NominalUIntType) := []) :
     Except Diagnostic (Program × Term) := do
   discard (Noctium.Helpers.syntacticPreflight limits program)
   discard (inferType limits program scope env span .unit)
@@ -747,7 +761,7 @@ def foldWithLimits (limits : Limits) (program : Program) (scope : Nat)
       .anonymous ({parameter with type := parameter.type.or (some result)} :: rest) (some result) body
     | other => other
   let compiled ← materializeOperator limits program scope env span operator
-    (some initialType :: typedSequences.map (·.elementType))
+    (some initialType :: typedSequences.map (·.elementType)) none uintCaptures
   let some (some accumulatorType) := compiled.parameters.head?
     | failAt span "fold operator must accept an accumulator parameter"
   unless subtype initialType accumulatorType do
@@ -785,7 +799,7 @@ def foldWithLimits (limits : Limits) (program : Program) (scope : Nat)
   body := body ++ [.return (some (.ref accumulatorNames[length]!))]
   let (compiledProgram, wrapperName) ← makeWrapper limits compiled.program scope span
     (appendMany [used, [initialName], sequenceNames, accumulatorNames]) wrapperParameters
-    accumulatorType body
+    accumulatorType body (namedCaptures compiled.captures uintCaptures)
   checkedWrapperCall limits compiledProgram scope env span wrapperName
     (initial :: sequences ++ compiled.captures.map fun capture => Term.ref capture.1)
 

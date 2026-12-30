@@ -1,5 +1,5 @@
 import examples.EitherKey.Contract
-import proofs.EffectCallExact
+import proofs.SlotTrace
 import proofs.EitherKeyBytes
 
 namespace EitherKeyKernel
@@ -9,28 +9,23 @@ open Noctium.EffectCall (check impactRow returnRow unsharedRows)
 open OpenZeppelinPort.ConfidentialTokenNative (inputNames)
 open Noctium.Zkir (Constraint)
 
+def writeWire := "%v76"
+
+def constantWrite : Constraint :=
+  .select (.immediate one) (.immediate one) (.immediate zero) writeWire
+
 def stop : Noctium.Entrypoint := EitherKey.entrypoints[0]'(by decide)
+
+def plan := (SlotTrace.cellReads EitherKey.state stop).toOption.getD []
+
+theorem every_read_planned : SlotTrace.cellReads EitherKey.state stop = .ok plan := by
+  require_cell_reads
 
 theorem checked : check EitherKey.state stop EitherKeyBytes.circuit = true := by decide +kernel
 
-def always (codes : List Nat) (wires : List String := []) : Operand × List Operand :=
-  (.immediate one, codes.map (fun n => .immediate (scalar n)) ++ wires.map .reference)
+def impacts := SlotTrace.readImpacts plan ++ SlotTrace.writeImpacts 2 1 [writeWire]
 
-def impacts : List (Operand × List Operand) := [
-  always [0x30], always [0x50, 1, 1, 0],
-  always [0x0c, 1, 32] ["%input__noctium_bytes_a_0", "%input__noctium_bytes_a_1"],
-  always [0x30], always [0x50, 1, 1, 1],
-  always [0x0c, 1, 32] ["%input__noctium_bytes_b_0", "%input__noctium_bytes_b_1"],
-  always [0x30], always [0x50, 1, 1, 2],
-  always [0x0c, 1, 1] ["%input_already"],
-  always [0x10, 1, 1, 1, 2], always [0x11, 1, 1, 1] ["%v76"], always [0x91]]
-
-def reads : List (Option String × String) :=
-  ["%input__noctium_bytes_a_0", "%input__noctium_bytes_a_1", "%input__noctium_bytes_b_0",
-    "%input__noctium_bytes_b_1", "%input_already"].map (none, ·)
-
-def constantWrite : Constraint :=
-  .select (.immediate one) (.immediate one) (.immediate zero) "%v76"
+def reads := SlotTrace.publicReadNames plan
 
 theorem decoded : (match unsharedRows EitherKeyBytes.circuit with
     | .ok rows => decide (rows.filterMap impactRow = impacts ∧ inputNames .public rows = reads ∧

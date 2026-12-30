@@ -111,6 +111,9 @@ def outputs (ctx : EvalContext) (w : Witness) : Constraint → List (String × L
     [(lo, .native (scalar (low (w.digest bytes)))),
      (hi, .native (scalar (high (w.digest bytes))))]
   | .encode k dst => [(dst, .native (scalar (w.exponent k).val))]
+  | .poseidon domain a b dst =>
+    [(dst, .native (scalar ((ctx.poseidon2 (domain.read w.native).val (a.read w.native).val
+      (b.read w.native).val).toOption.getD 0)))]
   | _ => []
 
 def Defines (ctx : EvalContext) (w : Witness) (step : Constraint) : Prop :=
@@ -162,6 +165,7 @@ theorem defines_of_holds (h : Holds ctx hash w step) : Defines ctx w step := by
       | exact (digest_limbs h.2.1 rfl).1
       | exact (digest_limbs h.2.1 rfl).2
   case h_18 => rw [← h, scalar_val]
+  case h_19 => exact (scalar_val _).symm
 
 /-- Rows that accept every operand. Their constraint is only the defining equation of the
 output, and the pinned VM tests nothing else. -/
@@ -315,6 +319,7 @@ def operands : Constraint → List String
   | .select c a b _ => names [c, a, b]
   | .intoCoordinates p .. => [p]
   | .mulGenerator k _ | .encode k _ | .bytesIntoNatives k .. => [k]
+  | .poseidon domain a b _ => names [domain, a, b]
   | .persistentHash _ inputs _ => names inputs
   | _ => []
 
@@ -323,7 +328,7 @@ def outNames : Constraint → List String
   | .add _ _ dst | .mul _ _ dst | .testEq _ _ dst | .neg _ dst | .select _ _ _ dst
   | .lessThan _ _ _ dst | .fromCoordinates _ _ dst | .scalarFromNative _ dst
   | .mulGenerator _ dst | .pointMul _ _ dst | .pointAdd _ _ dst | .persistentHash _ _ dst
-  | .encode _ dst => [dst]
+  | .poseidon _ _ _ dst | .encode _ dst => [dst]
   | .intoCoordinates _ x y | .bytesIntoNatives _ x y => [x, y]
   | _ => []
 

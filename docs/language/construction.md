@@ -9,7 +9,7 @@ A constructor runs once. Declare parameters in parentheses. Use initialize for a
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
 | [`constructor() where end`](../../tests/LedgerLoops.lean#L12) | Define deployment actions. Only one constructor per contract. | No | <!-- nlstate nlstateConstructor(_)Where_End -->
-| [`constructor() where end`](../../tests/LedgerLoops.lean#L12) | Missing constructor end. Close the block before the next declaration. | Refused | <!-- nlstate unclosedConstructor -->
+| [`constructor() where end`](../../tests/LedgerLoops.lean#L12) | Reject `constructor() where`. The link shows the correction. | Refused | <!-- nlstate unclosedConstructor -->
 | [`constructor from sharedSetup entry "setup"`](../../tests/InitializationScopes.lean#L92) | Use a helper entry for deployment. Its name must resolve. | No | <!-- nlstate nlstateConstructorFrom_Entry_ -->
 | [`enabled : Bool`](../../tests/LanguageExamples.lean#L64) | Name a deployment argument. Each name must be fresh. | No | <!-- nlconstructorparam nlconstructorparam_:_ -->
 | [`source : Bytes 3 as [firstByte, _, lastByte]`](../../tests/ConstructorBytePattern.lean#L12) | Unpack positions and skip underscores. Arity must match. | No | <!-- nlconstructorparam nlconstructorparam_:_As[__] -->
@@ -53,8 +53,8 @@ A constructor runs once. Declare parameters in parentheses. Use initialize for a
 | --- | --- | --- |
 | [`read saved as delta`](../../tests/ConstructorLoops.lean#L16) | Read during deployment. Missing map entries fail. | No | <!-- nlconstructorinit nlconstructorinitRead_As_ -->
 | [`member members[delta] as gone`](../../tests/ConstructorLoops.lean#L26) | Test membership during deployment. The key must fit. | No | <!-- nlconstructorinit nlconstructorinitMember_As_ -->
-| [`assert found, "missing member"`](../../tests/ConstructorLoops.lean#L24) | Function-style assertion fails. Use assert followed by a test and message. | Refused | <!-- nlconstructorinit constructorCallWithMessage -->
-| [`assert found, "missing member"`](../../tests/ConstructorLoops.lean#L24) | Check a deployment condition. False rejects deployment. | No | <!-- nlconstructorinit nlconstructorinitAssert_,_ -->
+| [`assert found, "missing member"`](../../tests/ConstructorLoops.lean#L24) | Reject `assert(found, "missing member")`. The link shows the correction. | Refused | <!-- nlconstructorinit constructorCallWithMessage -->
+| [`assert found, "missing member"`](../../tests/ConstructorLoops.lean#L24) | False rejects deployment. Use `refuseDeploy` in `noctium test` to check a rejected deployment. | No | <!-- nlconstructorinit nlconstructorinitAssert_,_ -->
 | [`remove slots[7]`](../../tests/ConstructorLoops.lean#L35) | Remove an initial key. The key must fit. | No | <!-- nlconstructorinit nlconstructorinitRemove_ -->
 | [`reset total`](../../tests/ConstructorLoops.lean#L21) | Reset a stored value during deployment. The slot must exist. | No | <!-- nlconstructorinit nlconstructorinitReset_ -->
 | [`decrement total by 1`](../../tests/ConstructorLoops.lean#L18) | Subtract from a deployment counter. Underflow fails. | No | <!-- nlconstructorinit nlconstructorinitDecrement_By_ -->

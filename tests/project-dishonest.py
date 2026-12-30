@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 from pathlib import Path
+from shlex import quote
 import shutil
 import runpy
 import subprocess
@@ -32,7 +33,13 @@ def capture(suite, work):
     assert built.returncode == 0, built.stdout
     recorder = work / "recorder"
     calls = work / "calls.json"
-    recorder.write_text(f'#!/bin/sh\nif [ "$1" = replay ]; then cat > "{calls}"; fi\n')
+    recorder.write_text(f'''#!/bin/sh
+if [ "$1" = replay ]; then
+  tee {quote(str(calls))} | {quote(str(HOST))} "$@"
+else
+  exec {quote(str(HOST))} "$@"
+fi
+''')
     recorder.chmod(0o755)
     path = run("lake", "env", "printenv", "LEAN_PATH").stdout.strip()
     tests = (ROOT / suite / "Tests.lean").read_text()
@@ -41,10 +48,10 @@ def capture(suite, work):
     result = run("lake", "env", "env", f"LEAN_PATH={work}:{path}", "lean", "--stdin",
                  input=f"{tests}\n{runner}\n")
     assert result.returncode == 0, result.stdout + result.stderr
-    accepted = [call for call in json.loads(calls.read_text()) if not call["refused"]]
+    accepted = [call for call in json.loads(calls.read_text()) if "operation" in call and not call["refused"]]
     for call in accepted:
-        call.pop("wallet", None)
-        call.pop("walletAfter", None)
+        for field in ("wallet", "walletAfter", "walletCalls", "uncheckedWallet"):
+            call.pop(field, None)
     metadata = json.loads((bundle / "noctium.json").read_text())
     metadata.pop("hostWitnessPlans", None)
     (bundle / "noctium.json").write_text(json.dumps(metadata))
@@ -127,8 +134,8 @@ def owned(directory):
     work.mkdir()
     bundle, calls = capture("examples/Owned", work)
     calls = json.loads(calls)
-    [call] = [call for call in calls if call["operation"] == "transfer" and len(call["before"]["balances"]) == 2]
-    [mint] = [call for call in calls if call["operation"] == "mint" and len(call["before"]["balances"]) == 1]
+    call = next(row for row in calls if row["operation"] == "transfer" and len(row["before"]["balances"]) == 2)
+    mint = next(row for row in calls if row["operation"] == "mint" and len(row["before"]["balances"]) == 1)
     once, twice = summary(bundle, [call]), summary(bundle, [call, call])
     assert (twice["tried"], twice["refused"], twice["notRefused"]) == (once["tried"], once["refused"], once["notRefused"])
     assert twice["trials"] == 2 * once["trials"] > 2 * once["tried"], (once, twice)
@@ -139,6 +146,13 @@ def owned(directory):
     metadata = json.loads((bundle / "noctium.json").read_text())
     [entry] = [entry for entry in metadata["contracts"][0]["entrypoints"] if entry["name"] == "transfer"]
     circuit = json.loads((bundle / entry["nativeCircuitFile"]).read_text())
+    renamed = json.dumps(circuit).replace('"%input_amount"', '"%input_unmapped"')
+    assert json.loads(renamed) != circuit
+    record(bundle, metadata, entry, json.loads(renamed))
+    code, report = replay(bundle, json.dumps([call]))
+    assert code == 1 and "FAIL changed amount: no wire of the circuit carries it" in report, report
+    assert "accepted, but the source refuses it" not in report, report
+    print("PASS an unmapped input is a fault and gets no verdict")
     [shown] = [step["output"] for step in circuit["instructions"]
                if step["op"] == "cond_select" and step["bit"] == "%input_listed" and step["a"] == "0x01"]
     [popped] = [step for step in circuit["instructions"] if step["op"] == "impact" and shown in step["inputs"]]
@@ -202,6 +216,11 @@ def arguments(directory):
         _, faults, _ = planted(bundle, json.dumps([fewer]), lambda circuit: None)
         expected = [] if name in single else [f"FAIL changed {name}: no trial gave its wires another valid value"]
         assert faults == expected, (name, faults)
+    middle = [change for change in call["changes"]
+              if change["inputs"]["memo"]["values"][31] == call["inputs"]["memo"]["values"][31]]
+    assert len(middle) < len(call["changes"])
+    _, faults, _ = planted(bundle, json.dumps([dict(call, changes=middle)]), lambda circuit: None)
+    assert faults == ["FAIL changed memo: no trial gave its wires another valid value"], faults
     print("PASS a private value that no trial changes is a fault")
 
 

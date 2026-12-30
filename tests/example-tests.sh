@@ -22,3 +22,10 @@ grep -Fq 'PASS unit invalid ticket for either booking' "$booking"
 grep -Fq 'shortened to 2 calls: bookAlice(confirm=true) -> bookBob(confirm=true)' "$booking"
 grep -Fq 'PASS compiled circuit replay (2 calls)' "$booking"
 grep -Fq '2 passed, 1 failed' "$booking"
+
+python3 -B scripts/run-python-tests.py tests/test_replay_preparation.py tests/test_replay_identity.py \
+  tests/test_replay_metadata.py tests/test_replay_points.py &
+first=$!
+python3 -B scripts/run-python-tests.py tests/test_replay_arguments.py tests/test_replay_hash.py \
+  tests/test_replay_review.py tests/test_replay_steps.py tests/test_replay_wallet.py
+wait "$first"

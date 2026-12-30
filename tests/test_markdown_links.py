@@ -12,7 +12,7 @@ check = runpy.run_path(str(SCRIPT))["check"]
 def broken(source, *files, **pages):
     """Check docs/page.md beside the named files and pages."""
     texts = {"docs/page.md": source} | {f"docs/{name}.md": text for name, text in pages.items()}
-    return check(texts, set(texts) | set(files))
+    return check(texts, set(texts) | set(files), lambda name: 3)
 
 
 class MarkdownLinks(unittest.TestCase):
@@ -63,6 +63,18 @@ Build the `Noctium.Old` module.
                 "docs/page.md:5: missing file: none.txt",
             ],
         )
+
+    def test_a_line_number_lies_inside_its_file(self):
+        def found(anchor):
+            page = {"docs/page.md": f"[a](../a.lean#{anchor})"}
+            return check(page, {"docs/page.md", "a.lean"}, lambda name: 3)
+
+        for anchor in ("L1", "L3", "L1-L3", "L2C5-L3C1", "name"):
+            with self.subTest(anchor):
+                self.assertEqual(found(anchor), [])
+        for anchor in ("L0", "L4", "L970", "L2-L4", "L3C1-L4C2"):
+            with self.subTest(anchor):
+                self.assertEqual(found(anchor), [f"docs/page.md:1: a.lean has 3 lines: ../a.lean#{anchor}"])
 
     def test_letter_case_must_match(self):
         self.assertEqual(

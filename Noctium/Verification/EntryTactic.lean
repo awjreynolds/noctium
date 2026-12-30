@@ -518,7 +518,7 @@ def openEntry (source : Ident) : TacticM Unit := withMainContext do
   let type ← instantiateMVars (← inferType (← Term.elabTerm source none))
   let some (_, left, right) := type.eq? |
     throwError notACall
-  unless left.isAppOfArity ``Entrypoint.run 4 && right.isAppOf ``Except.ok do
+  unless left.isAppOfArity ``Entrypoint.run 5 && right.isAppOf ``Except.ok do
     throwError notACall
   let context : Opening := ⟨← IO.mkRef {}, ← IO.mkRef {}, "the call", "store"⟩
   let entry := left.getArg! 1

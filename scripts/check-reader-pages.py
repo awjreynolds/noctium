@@ -96,7 +96,7 @@ STATED = (
      r"\n  assurance:\n    name: .*\n    if: github\.event_name == 'workflow_dispatch'\n", True),
     (TRUST, BY_HAND, NATIVE_PROOFS, r"\non:\n  workflow_dispatch:\n\n", True),
 )
-LONG_PAGES = {"docs", "examples"}
+LONG_PAGES = {"docs", "examples", "scripts"}
 PARTS = "## What is in this directory\n"
 AUTHOR_SOURCES = (
     "docs/guide/*.md",

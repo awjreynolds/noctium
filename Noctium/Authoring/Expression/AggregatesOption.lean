@@ -132,7 +132,7 @@ def lowerPresent (context : LowerContext) (site source : Source) : ExprM Lowered
     | .scalar type => !type.isBytes
     | _ => Bool.false
   if direct then
-    let term := Helpers.Term.composite type [.bool Bool.true, value.term]
+    let term := Helpers.Term.composite type [.bool Bool.true, value.rawUIntTerm value.term]
     return {mergeLowered (.composite type) term [value] with nominalUIntFields}
   let (before, terms) ← stageValues context site [value]
   let some staged := terms.head? | throwErrorAt site "some payload staging failed"
@@ -205,7 +205,10 @@ def lowerEither (context : LowerContext) (site tagSource leftSource rightSource 
   let selected := fun (yes no : List Helpers.Term) =>
     (yes.zip no).map fun (yes, no) => Helpers.Term.select tagTerm yes no
   let leaves := tagTerm :: selected leftLeaves zerosLeft ++ selected zerosRight rightLeaves
-  pure {mergeLowered (.composite type) (.composite type leaves) [tag, left, right] with before}
+  pure {mergeLowered (.composite type) (.composite type leaves) [tag, left, right] with
+    before
+    nominalUIntFields := prefixNominalUIntFields "left" (loweredNominalUIntFields left) ++
+      prefixNominalUIntFields "right" (loweredNominalUIntFields right)}
 
 def lowerDefaultPayload (name : Ident) : ExprM Lowered := do
   let (codec, _) ← selectedCodec name
@@ -217,7 +220,7 @@ def lowerDefaultScalar (target : TSyntax `nltype) : ExprM Lowered := do
     if name.getId == `Unit then return {type := .unit, term := .unit}
   let source ← liftM (readSourceScalarType target)
   pure {
-    type := .scalar source.type, term := ← zeroScalarTerm target source.type
+    type := .scalar source.type, term := namedUIntTerm source.nominalUInt (← zeroScalarTerm target source.type)
     nominalUInt := source.nominalUInt, nominalField := source.nominalFieldName}
 
 end Noctium.Authoring.Internal

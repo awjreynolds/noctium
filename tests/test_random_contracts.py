@@ -17,7 +17,7 @@ SPEC = importlib.util.spec_from_file_location("command", ROOT / "scripts/random-
 command = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(command)
 TEXT = "text: accepted, the text means a refusal"
-WRONG_OUTPUT = "call 1 Subject.e0: outputs"
+WRONG_OUTPUT = "call 1 Subject.e0: [WrongOutput] Recorded outputs differ."
 
 
 def contract(name="r1", **changed):
@@ -52,7 +52,7 @@ def verdict(results, known=None, least=None):
 class FailureKinds(unittest.TestCase):
     def test_same_kind_with_other_numbers_and_entries(self):
         self.assertEqual(
-            random.kind_of(WRONG_OUTPUT), random.kind_of("call 12 Subject.e1: outputs")
+            random.kind_of(WRONG_OUTPUT), random.kind_of("call 12 Subject.e1: [WrongOutput] Recorded outputs differ.")
         )
         self.assertNotEqual(
             random.kind_of(WRONG_OUTPUT), random.kind_of("call 1 Subject.e0: refusal")
@@ -202,7 +202,7 @@ class Judge(unittest.TestCase):
 
     def test_refusal_in_the_host_agrees_and_acceptance_differs(self):
         good = self.answers()
-        for stop in ("preparation failed: underflow.", "inputs", "private state"):
+        for stop in ("preparation failed: underflow.", "[Inputs] Invalid", "witness step 2: [WalletRead] No"):
             result = self.judged([good, self.answers(f"call 1 Subject.e0: {stop}")], 1, 1)
             self.assertEqual((result["replay"], result["direct"]["host"]), ([], 1))
             self.assertEqual(result["atCircuit"], {"e0": 1})
@@ -213,7 +213,7 @@ class Judge(unittest.TestCase):
         self.assertEqual(result["atCircuit"], {"e0": 2})
 
     def test_a_host_stop_of_an_accepted_call_differs(self):
-        result = self.judged([self.answers("call 1 Subject.e0: inputs")], 1, 0)
+        result = self.judged([self.answers("call 1 Subject.e0: [Inputs] Invalid arguments.")], 1, 0)
         self.assertEqual(len(result["replay"]), 1)
 
     def test_refused_calls_alone_are_replayed(self):
@@ -253,7 +253,7 @@ class Judge(unittest.TestCase):
         self.assertEqual(self.found(replay=[WRONG_OUTPUT]), 1)
         self.assertEqual(self.found(replay=[WRONG_OUTPUT], stopped=["exit code 101"]), 1)
         self.assertIsNone(self.found(stopped=["exit code 101"]))
-        self.assertIsNone(self.found(replay=["call 1 Subject.e0: private state"]))
+        self.assertIsNone(self.found(replay=["call 1 Subject.e0: [WalletJournal] Private state differs."]))
 
 
 class FirstFailure(unittest.TestCase):

@@ -24,9 +24,9 @@ pub(crate) fn read_state_value(
         Sp::new(root_field(context.state.get_ref(), plan.state.len(), slot as usize)?.clone());
     for (depth, key) in keys.iter().enumerate() {
         cell = match &*cell {
-            StateValue::Map(map) => map
-                .get(key)
-                .ok_or_else(|| anyhow!("missing map path key"))?,
+            StateValue::Map(map) => map.get(key).ok_or_else(|| {
+                anyhow!(crate::preparation_refusal::PreparationRefusal::MissingKey)
+            })?,
             StateValue::Array(parts)
                 if depth == 0 && parts.len() == 2 && numbered_key(plan, slot)?.is_some() =>
             {

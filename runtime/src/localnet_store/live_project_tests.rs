@@ -1,5 +1,5 @@
 use super::*;
-use crate::bundles::Fixture;
+use crate::{bundles::Fixture, localnet::store::hash};
 use futures::executor::block_on;
 use std::fs;
 
@@ -176,6 +176,9 @@ impl ProjectHost for Supervisor {
     fn approve(&self, _: &Json) -> bool {
         panic!("asked for approval")
     }
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        panic!("asked for a build")
+    }
 }
 
 fn identity() -> Json {
@@ -221,7 +224,7 @@ fn commands_are_refused_before_a_connection() {
         r#"{"networks":{"public":{}}}"#,
     )
     .unwrap();
-    for command in ["read", "call"] {
+    for command in ["read", "call", "preview"] {
         let arguments = &[command, "mint"][..if command == "read" { 1 } else { 2 }];
         let refused = attempt(&project, arguments, managed());
         assert_eq!(refused, ("Only local is enabled.".into(), 0));
@@ -278,6 +281,9 @@ impl ProjectHost for Swapped {
     fn approve(&self, _: &Json) -> bool {
         self.0
     }
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        Some(Vec::new())
+    }
 }
 
 #[test]
@@ -300,7 +306,7 @@ fn a_contract_names_the_source_inside_its_bundle() {
     let fixture = Fixture::new();
     let built = |folder: &str| {
         let bundles = ContractBundleSet::new(vec![fixture.verified(folder)]).unwrap();
-        Contract::new(bundles).unwrap().source()
+        source_digest(&bundles)
     };
     let mut recipe = fixture.recipe();
     for file in &mut recipe.files {
@@ -423,6 +429,273 @@ fn a_write_waits_through_old_blocks_until_a_fresh_one() {
 }
 
 #[test]
+fn an_input_above_a_ledger_cell_is_refused_with_its_size() {
+    let expected = BTreeMap::from([("note".to_owned(), "OpaqueString".to_owned())]);
+    let given = |length: usize| {
+        let text = json!({"kind":"opaqueString", "value":"a".repeat(length)});
+        serde_json::from_value(json!({ "note": text })).unwrap()
+    };
+    check_inputs(&given(32_764), &expected).unwrap();
+    assert_eq!(
+        check_inputs(&given(32_765), &expected).unwrap_err(),
+        "Input note has 32765 bytes, the limit is 32764 bytes."
+    );
+}
+
+fn assemble_titled(fixture: &Fixture) {
+    let state = json!([{"name":"title","kind":{"cell":"OpaqueString"}}]);
+    let constructor = json!({
+        "parameters":[{"name":"title","type":"OpaqueString"}],
+        "initializers":[{"state":"title","type":"OpaqueString",
+            "value":{"kind":"opaqueStringParameter","name":"title"}}]
+    });
+    let mut plan = fixture.json("entry.impact.json");
+    plan["state"] = state.clone();
+    plan["constructor"] = constructor.clone();
+    fs::write(fixture.path("entry.impact.json"), plan.to_string()).unwrap();
+    let mut metadata = fixture.json("noctium.json");
+    metadata["contracts"][0]["state"] = state;
+    metadata["contracts"][0]["constructor"] = constructor;
+    fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
+    fixture.record("call", "entry.impact.json", "entry.zkir");
+    fixture.assemble("built");
+}
+
+#[test]
+fn the_console_and_the_deployment_read_the_same_title() {
+    let fixture = Fixture::new();
+    assemble_titled(&fixture);
+    let arguments = BTreeMap::from([("title".to_owned(), "OpaqueString".to_owned())]);
+    let cells = [("noctium/wallet/note".to_owned(), "OpaqueString".to_owned())];
+    let console = |title: Json, note: Json| {
+        let given: Fields =
+            serde_json::from_value(json!({"title":title, "wallet_note":note})).unwrap();
+        check_deploy_inputs(&given, &arguments, &cells)
+    };
+    let deploy = |title: Json| {
+        let state = json!({"state":{"title":title}}).to_string();
+        let mut rng = StdRng::from_seed([7; 32]);
+        WitnessContractTarget::from_state_config(
+            ContractBundleSet::new(vec![fixture.verified("built")]).unwrap(),
+            state.as_bytes(),
+            2_000_000_000,
+            &mut rng,
+        )
+        .map(|_| ())
+    };
+    let note = |length: usize| json!({"kind":"opaqueString", "value":"q".repeat(length)});
+    let refusal = "has 32765 bytes, the limit is 32764 bytes";
+    for title in ["abc".to_owned(), "q".repeat(32_764)] {
+        console(json!(title), note(1)).unwrap();
+        deploy(json!(title)).unwrap();
+    }
+    let long = json!("q".repeat(32_765));
+    assert_eq!(
+        console(long.clone(), note(1)),
+        Err(format!("Input title {refusal}."))
+    );
+    assert_eq!(
+        deploy(long).unwrap_err().to_string(),
+        format!("noctium_proof_OversizedPrivateInput: title {refusal}")
+    );
+    assert_eq!(
+        console(note(3), note(1)),
+        Err("Input title is not a OpaqueString value.".into())
+    );
+    assert_eq!(
+        deploy(note(3)).unwrap_err(),
+        ProofError::InvalidPrivateInput
+    );
+    assert_eq!(
+        console(json!("abc"), note(32_765)),
+        Err(format!("Input wallet_note {refusal}."))
+    );
+}
+
+#[test]
+fn preview_rejects_missing_deployment_unknown_operation_and_wrong_inputs() {
+    let fixture = Fixture::new();
+    assert_eq!(
+        attempt(
+            &fixture.path(""),
+            &["preview", "call"],
+            Err("unmanaged".into())
+        ),
+        ("No deployment.".into(), 0)
+    );
+    fixture.assemble("built");
+    let refused = |name: &str, inputs: &str| {
+        let contract =
+            Contract::new(ContractBundleSet::new(vec![fixture.verified("built")]).unwrap())
+                .unwrap();
+        let command = Command::parse(&["preview", name]).unwrap();
+        let request: Request = serde_json::from_value(json!({
+            "project": fixture.path(""), "session": fixture.path("session"),
+            "arguments": ["preview", name], "inputs": inputs, "bundles": [], "parameters": "/absent",
+        })).unwrap();
+        block_on(Prepared::new(contract, &command, &request, vec![]))
+            .err()
+            .unwrap()
+    };
+    let inputs = r#"{"secret":"8716203"}"#;
+    assert_eq!(
+        refused("missing", inputs),
+        "Unknown operation missing. This contract has call."
+    );
+    assert_eq!(refused("call", inputs), "Unknown input secret.");
+    assert_eq!(
+        refused("call", "8716203"),
+        "Inputs must be one JSON object with unique names."
+    );
+}
+
+#[test]
+fn preview_reports_only_changed_public_fields_or_the_assertion() {
+    use super::preview::public_changes;
+    let fields = |value| {
+        BTreeMap::from([
+            ("supply".into(), json!(value)),
+            ("cap".into(), json!("100")),
+        ])
+    };
+    assert_eq!(
+        public_changes(32, fields("0"), fields("7")),
+        json!({"height":"32","changes":{"supply":{"before":"0","after":"7"}}})
+    );
+    assert_eq!(
+        public_changes(32, fields("7"), fields("7")),
+        json!({"height":"32","changes":{}})
+    );
+    assert_eq!(
+        preview_refusal(32, Refusal::Assertion("mint exceeds cap".into())),
+        "finalized height 32: mint exceeds cap"
+    );
+    assert_eq!(
+        preview_refusal(32, Refusal::Internal),
+        "finalized height 32: Preparation refused."
+    );
+}
+
+#[test]
+fn preview_self_mint_changes_only_the_token_balance() {
+    use super::preview::{balance_changes, project_coins};
+    use base_crypto::hash::HashOutput;
+    use coin_structure::{
+        coin::{PublicAddress, TokenType},
+        contract::ContractAddress,
+    };
+    use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, Effects};
+    let address = ContractAddress(HashOutput([2; 32]));
+    let domain = HashOutput([1; 32]);
+    let color = address.custom_unshielded_token_type(domain);
+    let token = TokenType::Unshielded(color);
+    let self_claim = ClaimedUnshieldedSpendsKey(token, PublicAddress::Contract(address));
+    let mint = Effects::<crate::Db> {
+        unshielded_mints: [(domain, 17)].into_iter().collect(),
+        unshielded_inputs: [(token, 17)].into_iter().collect(),
+        claimed_unshielded_spends: [(self_claim, 17)].into_iter().collect(),
+        ..Default::default()
+    };
+    let before = State::default();
+    let mut after = before.clone();
+    after.balance = after.balance.insert(token, 17);
+    let mut lines = project_coins(crate::CallCoins {
+        address,
+        actions: &[],
+        guaranteed: Some(&mint),
+        fallible: None,
+    })
+    .ok()
+    .unwrap();
+    balance_changes(&before, &after, &mut lines);
+    let name = format!("unshielded token {}", hex::encode(color.0.0));
+    assert_eq!(
+        lines,
+        [
+            format!("Guaranteed mint: 17 of {name}"),
+            format!("Guaranteed payment to contract: 17 of {name}"),
+            format!("Guaranteed spend claim: 17 of {name} to this contract"),
+            format!("Contract balance for {name}: 0 -> 17"),
+        ]
+    );
+}
+
+#[test]
+fn project_coins_require_external_funding_only_for_uncovered_effects() {
+    use super::preview::project_coins;
+    use base_crypto::hash::HashOutput;
+    use coin_structure::{
+        coin::{Commitment, Nullifier, PublicAddress, TokenType},
+        contract::ContractAddress,
+    };
+    use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, Effects};
+    let address = ContractAddress(HashOutput([2; 32]));
+    let domain = HashOutput([1; 32]);
+    let token = TokenType::Unshielded(address.custom_unshielded_token_type(domain));
+    let check = |guaranteed, fallible| {
+        project_coins(crate::CallCoins {
+            address,
+            actions: &[],
+            guaranteed,
+            fallible,
+        })
+    };
+    let empty = Effects::<crate::Db>::default();
+    let mut credit = empty.clone();
+    credit.unshielded_inputs = [(token, 17)].into_iter().collect();
+    let mut debit = empty.clone();
+    debit.unshielded_outputs = [(token, 17)].into_iter().collect();
+    let mut balanced = credit.clone();
+    balanced.unshielded_outputs = debit.unshielded_outputs.clone();
+    for effects in [&empty, &debit, &balanced] {
+        assert!(check(Some(effects), None).is_ok());
+    }
+    let mut unsupported = [empty.clone(), empty.clone(), empty.clone(), empty.clone()];
+    unsupported[0].claimed_nullifiers = [Nullifier(domain)].into_iter().collect();
+    unsupported[1].claimed_shielded_receives = [Commitment(domain)].into_iter().collect();
+    unsupported[2].claimed_shielded_spends = [Commitment(domain)].into_iter().collect();
+    unsupported[3].claimed_unshielded_spends = [(
+        ClaimedUnshieldedSpendsKey(token, PublicAddress::Contract(Default::default())),
+        17,
+    )]
+    .into_iter()
+    .collect();
+    for effects in unsupported.iter().chain([&credit]) {
+        for result in [
+            check(Some(effects), Some(&debit)),
+            check(Some(&debit), Some(effects)),
+        ] {
+            let Err(reason) = result else {
+                panic!("missing coin refusal")
+            };
+            assert!(reason.contains("cannot supply"));
+        }
+    }
+}
+
+#[test]
+fn preview_waits_for_current_time_without_attaching_a_seed() {
+    for command in [
+        Command::Preview("mint".into()),
+        Command::Call("mint".into()),
+    ] {
+        let mut attached = false;
+        let result = sync_project(
+            &command,
+            true,
+            |_| {
+                attached = true;
+                Ok(())
+            },
+            || Err("old block".into()),
+            || Ok(()),
+        );
+        assert_eq!(result, Err("old block".into()));
+        assert_eq!(attached, matches!(command, Command::Call(_)));
+    }
+}
+
+#[test]
 fn approval_names_the_bound_address_separately_from_the_transaction() {
     let authority = project_session::Authority {
         threshold: 1,
@@ -434,6 +707,7 @@ fn approval_names_the_bound_address_separately_from_the_transaction() {
             Quote {
                 address: &"a".repeat(64),
                 source: &"c".repeat(64),
+                equal_source: None,
                 account: "dev-genesis",
                 authority: &authority,
                 transaction: &"b".repeat(64),
@@ -501,4 +775,71 @@ fn project_upgrade_refuses_added_removed_or_private_fields() {
                 .into()
         )
     );
+}
+
+struct Built(std::cell::Cell<usize>);
+
+impl ProjectHost for &Built {
+    fn node(&self) -> Result<NodeIdentity, String> {
+        serde_json::from_value(identity()).map_err(|error| error.to_string())
+    }
+    fn approve(&self, _: &Json) -> bool {
+        panic!("asked for approval")
+    }
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        self.0.set(self.0.get() + 1);
+        None
+    }
+}
+
+fn recorded_project() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.assemble("recorded");
+    crate::client::tests::project_session::documented_call::save_session(
+        &fixture.path(""),
+        fixture.path("recorded"),
+    );
+    fixture
+}
+
+fn refused(fixture: &Fixture, host: &Built, arguments: &[&str]) -> String {
+    let project = fixture.path("");
+    let request = json!({
+        "project": project, "session": project.join("journal"), "arguments": arguments,
+        "bundles": [], "inputs": "", "parameters": "/absent",
+    });
+    let request = serde_json::from_value(request).unwrap();
+    block_on(run_on(request, host, |_| Err("connected".into()))).unwrap_err()
+}
+
+#[test]
+fn a_read_asks_for_a_build_only_after_an_edit() {
+    let fixture = recorded_project();
+    let host = Built(std::cell::Cell::new(0));
+    for builds in 0..2 {
+        assert_eq!(refused(&fixture, &host, &["read"]), "connected");
+        assert_eq!(host.0.get(), builds);
+        fs::write(fixture.path("Contract.lean"), "edited").unwrap();
+    }
+}
+
+#[test]
+fn a_renamed_operation_is_explained_by_the_earlier_text() {
+    let fixture = recorded_project();
+    let host = Built(std::cell::Cell::new(0));
+    for command in ["call", "preview"] {
+        assert_eq!(
+            refused(&fixture, &host, &[command, "enter"]),
+            "Unknown operation enter. This contract has call."
+        );
+    }
+    fs::write(fixture.path("Contract.lean"), "renamed").unwrap();
+    for command in ["call", "preview"] {
+        assert_eq!(
+            refused(&fixture, &host, &[command, "enter"]),
+            "The deployed contract is of an earlier text of Contract.lean. It has no operation \
+             enter. It has call."
+        );
+    }
+    assert_eq!(host.0.get(), 0);
 }

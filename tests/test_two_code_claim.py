@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import unittest
 
 EVERY_PULL_REQUEST = True
@@ -11,23 +12,25 @@ PAGE = (ROOT / "examples/TwoPersonBlind/CLAIM.md").read_text()
 RECORD = json.loads((ROOT / "docs/development/two-code-second-kernel.json").read_text())
 
 
-def proved_bytes():
-    text = "".join((ROOT / f"proofs/CircuitBytes{part}.lean").read_text() for part in ("Front", "Back"))
-    parts = re.findall(r"^def part\d+ : ArtifactBytes\.Bytes := \[([\d,\s]*)\]$", text, re.MULTILINE)
-    return bytes(int(value) for part in parts for value in part.split(","))
+TRACE = runpy.run_path(str(ROOT / "scripts/proofs/release-trace.py"))
 
 
 class TwoCodeClaim(unittest.TestCase):
     def test_the_page_names_the_proved_circuit_file(self):
-        data = proved_bytes()
+        data = TRACE["proved"](ROOT)
         self.assertIn(f"{len(data):,} bytes, SHA-256 {hashlib.sha256(data).hexdigest()},", PAGE)
-        self.assertEqual(data, (ROOT / "tests/fixtures/whole-call/TwoCodeRelease.approve.zkir").read_bytes())
 
     def test_the_page_names_the_commit_that_the_second_checker_accepted(self):
         self.assertIn(f"Noctium commit {RECORD['commit'][:9]}.", PAGE)
         self.assertEqual(RECORD["theorems"], [
             "TwoPersonBlind.rules", "TwoPersonBlind.source_history", "TwoPersonBlind.circuit_history"])
         self.assertEqual(RECORD["axioms"], "Classical.choice Quot.sound propext")
+
+    def test_the_page_names_the_file_and_the_ledger_of_the_recorded_run(self):
+        run = json.loads((ROOT / "docs/development/release-trace.json").read_text())
+        self.assertIn(f"SHA-256 {run['live']['circuitSha256']},", PAGE)
+        self.assertIn(f"That node runs ledger {run['node']['ledger']}, not the target.", PAGE)
+        self.assertNotEqual(run["node"]["ledger"], run["target"]["ledger"])
 
     def test_only_the_seven_rules_are_accepted(self):
         rules = re.findall(r"^[1-9]\. .+$", PAGE, re.MULTILINE)

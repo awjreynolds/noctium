@@ -123,7 +123,7 @@ impl Authority {
 
     pub(super) fn owner() -> base_crypto::schnorr::SigningKey {
         use rand::SeedableRng;
-        base_crypto::schnorr::SigningKey::sample(&mut rand::rngs::StdRng::seed_from_u64(191))
+        base_crypto::schnorr::SigningKey::sample(rand::rngs::StdRng::seed_from_u64(191))
     }
 
     pub(super) fn successor(&self) -> Result<Self> {
@@ -188,6 +188,7 @@ pub enum Command {
     Deploy { authority: Authority, new: bool },
     Upgrade,
     Call(String),
+    Preview(String),
     Read,
 }
 
@@ -213,9 +214,10 @@ impl Command {
                 "Use upgrade --authority 1 dev-owner. Handovers and locking require a new deployment.",
             ),
             ["read"] => Ok(Self::Read),
+            ["preview", op] if valid_operation(op) => Ok(Self::Preview((*op).into())),
             ["call", op] if valid_operation(op) => Ok(Self::Call((*op).into())),
             _ => Err(
-                "Expected node start|stop|status, deploy [--new] --authority ..., call <operation> or read.",
+                "Expected node start|stop|status, deploy [--new] --authority ..., preview <operation>, call <operation> or read.",
             ),
         }
     }

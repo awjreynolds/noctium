@@ -2,7 +2,7 @@
 
 Suppose two faucets share one list of account numbers. A separate registry records each number once. Every faucet must require a matching registration.
 
-Read the registry first. Use `assert missing(...)` for a single absence check. Use `member ... as claimed` when you want a named Boolean. Both treat an existing zero balance as present.
+Read the registry first. Use `assert missing(...)` for a single absence check. A stored zero counts as present.
 
 Then follow account 7 through the faucet. `Bytes32` stores the registry address as 32 bytes. `claimContractCall` requires a matching call there. `callCommitment` binds the method to its arguments and results. Here `[account]` supplies 7 and `[]` expects no return values. Use a new secret number for each pair of calls so both refer to the same commitment. This number is the opening. `Native` means a number in Midnight’s arithmetic field.
 
@@ -44,8 +44,7 @@ noctium_contract Token where
     read reserve as left
     assert amount > 0, "empty claim"
     assert amount <= left, "reserve too low"
-    member balances[account] as claimed
-    assert eq(claimed, false), "already claimed"
+    assert missing(balances[account]), "already claimed"
     read registry as target
     claimContractCall(target,
       disclose(callCommitment(Registry, "register", opening, [account], [])))
@@ -61,7 +60,7 @@ noctium check Registered.lean
 
 Expect two circuits and two contracts. At deployment the faucet takes the registry’s 32-byte address. `sealed` prevents later changes.
 
-This command checks the source only. `Tests.lean` still imports the single faucet. No paired transaction runs here. Both looking up the number and storing the number reveal the key. Each needs its own disclosure.
+This command checks the source only. `Tests.lean` still imports the single faucet. No paired transaction runs here. See how to [test both calls](pairs.md). Both looking up the number and storing the number reveal the key. Each needs its own disclosure.
 
 The app must include both calls in one transaction. The claim requires a match at the stored address. No code here sends the other call. Anyone who calls the registry alone might block another user. A real registry needs an authorization rule.
 

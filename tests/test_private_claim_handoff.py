@@ -688,8 +688,8 @@ class HandoffTest(unittest.TestCase):
         chain = replay.CHAIN
         for value, count, message in [
             (None, 60, "no genesis after 60 attempts"),
-            ("0x" + "ab" * 32, 1, "unexpected genesis"),
-            ("private sentinel", 1, "unexpected genesis"),
+            ("0x" + "ab" * 32, 1, f"received 0x{'ab' * 32}, expected 0x{chain.GENESIS}"),
+            ("private sentinel", 1, f"received no block hash, expected 0x{chain.GENESIS}"),
         ]:
             with (
                 self.subTest(value=value),

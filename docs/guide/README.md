@@ -12,7 +12,7 @@ The compiler targets ledger version 10.1.0.0-rc.2. The proof circuit format (ZKI
 
 ## Install on an Apple silicon Mac
 
-The tools are built for macOS 13.5 or later. We have not tested this minimum.
+The commands in this section use the installed tools. The tools are built for macOS 13.5 or later. We have not tested this minimum.
 
 No release has been published, so there is no signed archive to download. The source is public. The [local build](../../scripts/release/local-install.md) makes the folder `noctium-macos-arm64` that this guide uses. That page lists the tools you need. By default the build stops below 60 GiB of free disk space. To compile a contract without this folder, follow [Build it](../../README.md#build-it). To test one from a source checkout, follow the [example guide](../../examples/README.md#build-and-test-a-project).
 
@@ -47,10 +47,20 @@ Open `Faucet` in your editor. The owner example uses a second project and then r
 2. [Give each account a balance](state.md)
 3. [Choose what becomes public](privacy.md)
 4. [Refuse invalid claims and compile](checks.md)
-5. [Test a sequence](testing.md), then try [An owner and a transfer](owner.md)
+5. [Test a sequence](testing.md), then try [An owner and a transfer](owner.md) and [a two-voter ballot](ballot.md). For two contracts, see [a vault and a token in one transaction](pairs.md)
 6. [Prove one rule](proof.md)
 7. [Require a second contract](calls.md)
 8. [Deploy on a disposable node](localnet.md)
 9. [Hand over for review](audit.md)
 
 Keep the [cheat sheet](cheat-sheet.md) or [Compact comparison](from-compact.md) nearby. Before choosing a contract design, check [what you cannot do yet](limits.md).
+
+## Run from a source checkout
+
+After [building the tools](../../examples/README.md#build-and-test-a-project), stay in the checkout root, beside `profiles/`. Try the [ballot](ballot.md). Replace `examples/Ballot` with your project path for your own work.
+
+1. Check the source with `.lake/build/bin/noctium check examples/Ballot/Contract.lean`.
+2. See what a successful call reveals with `.lake/build/bin/noctium check examples/Ballot/Contract.lean --public`.
+3. Run the tests with `.lake/build/bin/noctium test examples/Ballot`.
+
+If you see “cannot read target manifest” inside the project folder, return to the checkout root. The source build looks for the default profile relative to your working directory.

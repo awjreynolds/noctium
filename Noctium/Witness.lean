@@ -91,16 +91,19 @@ private def inputBindings (program : Program) (plan : Json) (entry : Export) : E
   pure (toJson bindings)
 
 structure Prepared where
+  sourceChecks : List Helpers.SourceCheck := []
   circuit : Circuit
   plan : Json
   binding : Json
   calls : List Helpers.WitnessCallBinding := []
+  rules : List (Nat × String × SourceSpan) := []
 
 structure Compiled where
   circuit : Circuit
   plan : Json
   binding : Json
   calls : List Helpers.WitnessCallBinding := []
+  rules : List (Nat × String × SourceSpan) := []
 
 private def boundedNativePlan (plan binding : Json) : Except Diagnostic Json := do
   let text := binding.compress ++ "\n"
@@ -113,7 +116,7 @@ private def boundedNativePlan (plan binding : Json) : Except Diagnostic Json := 
 protected def bind (prepared : Prepared) (relation : Json) : Except Diagnostic Compiled := do
   let binding ← setField prepared.binding "nativeRelation" relation
   let plan ← boundedNativePlan prepared.plan binding
-  pure {circuit := prepared.circuit, plan, binding, calls := prepared.calls}
+  pure {circuit := prepared.circuit, plan, binding, calls := prepared.calls, rules := prepared.rules}
 
 def nameCircuit (compiled : Compiled) (name : String) : Except Diagnostic Compiled := do
   let binding ← setField compiled.binding "circuitName" (toJson name)
@@ -164,7 +167,8 @@ def prepareWithLimits (limits : Helpers.Limits) (program : Program) (entryName :
     if circuit.inputs.any (·.name == outputName) then
       fail entry.span "witness output name collides with an input"
     circuit := {circuit with outputs := [{output with name := outputName}]}
-  describeHosted program entry entryName plan circuit lowered.calls circuit.outputs
+  let prepared ← describeHosted program entry entryName plan circuit lowered.calls circuit.outputs
+  return {prepared with sourceChecks := lowered.sourceChecks, rules := lowered.rules}
 
 def prepare (program : Program) (entryName : String) (circuitName : String := "")
     (outputName : String := "") : Except Diagnostic Prepared :=

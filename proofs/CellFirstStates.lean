@@ -1,3 +1,4 @@
+import examples.Ballot.Contract
 import examples.CellProof.Contract
 import examples.TwoPersonBlind.Contract
 import Noctium.Verification.EntryAcceptTactic
@@ -78,5 +79,62 @@ theorem two_codes : FirstState TwoCodeRelease fun (hashes : List Nat × List Nat
     exact stores field first second apart
   · rintro ctx field ⟨a, b⟩ ledger ran
     exact allows field ran
+
+theorem both_hold {ctor : Constructor} {ctx : Noctium.EvalContext} {env : Noctium.EvalEnv}
+    {fields : List Noctium.StateDecl} {state after : LedgerState} {first second : Noctium.Expr .bool}
+    {one two : Bool}
+    (only : ctor.actions = [.step (.require first) none, .step (.require second) none])
+    (maps : ctor.mapInserts = []) (counters : ctor.counterIncrements = [])
+    (sets : ctor.setInserts = []) (known : first.eval ctx env = .ok one)
+    (known' : second.eval ctx env = .ok two)
+    (ran : ctor.runActions ctx env fields state = .ok after) : one = true ∧ two = true := by
+  have step {test : Noctium.Expr .bool} {good : Bool} (value : test.eval ctx env = .ok good) :
+      Noctium.runEffectsWithGuardsAndEnv ctx [.require test] [none] env state =
+        if good then .ok (env, state) else .error "state transition guard failed" := by
+    rw [show Noctium.runEffectsWithGuardsAndEnv ctx [.require test] [none] env state =
+      Noctium.runEffectsWithEnv ctx [.require test] env state from rfl,
+      Noctium.runEffectsWithEnv_singleton]
+    cases good <;> simp [Noctium.runEffectWithEnv, value] <;> rfl
+  unfold Constructor.runActions at ran
+  simp only [only, maps, counters, sets] at ran
+  cases one <;> cases two <;>
+    simp [step known, step known', Bind.bind, Except.bind, Pure.pure, Except.pure] at ran ⊢
+
+theorem ballot : FirstState Ballot fun ((root, cutoff) : List Nat × Nat) => {
+    allowed := Bytes32 root ∧ 1700000000 < cutoff ∧ cutoff < 100000000000
+    ledger := {
+      cells := [("yesCount", .uint 255 0), ("counted", .bool false),
+        ("cutoff", .uint 18446744073709551615 cutoff), ("root", .bytes 32 root)]
+      maps := [("votes", [])]} } := by
+  refine .of_success ⟨((List.replicate 32 0 : List Nat), (1893456000 : Nat)), ⟨by simp, by simp⟩, by decide, by decide⟩
+    ?_ ?_
+  · rintro ctx field ⟨(root : List Nat), (cutoff : Nat)⟩ ⟨bytes, late, early⟩
+    have fitsRoot := fits (ctx := ctx) bytes
+    have fitsCutoff : Fits ctx (.uint 18446744073709551615) cutoff := by
+      refine fits_uint.mpr ?_
+      rw [field]
+      refine ⟨by decide, by omega, Nat.lt_trans early ?_⟩
+      decide +kernel
+    have low : decide (cutoff > 1700000000) = true := by simpa using late
+    have high : decide (cutoff < 100000000000) = true := by simpa using early
+    change (Ballot.constructor.get rfl).run ctx
+      [("rootHash", .bytes 32 root), ("second", .uint 18446744073709551615 cutoff)] Ballot.state = _
+    accept_constructor
+  · rintro ctx field ⟨(root : List Nat), (cutoff : Nat)⟩ ledger ran
+    change (Ballot.constructor.get rfl).run ctx
+      [("rootHash", .bytes 32 root), ("second", .uint 18446744073709551615 cutoff)] Ballot.state = _
+      at ran
+    obtain ⟨_, _, _, _, writes, acted⟩ := (Constructor.run_iff _ _ _ _ _).mp ran
+    obtain ⟨_, one, writes⟩ := bind_ok.mp writes
+    obtain ⟨_, two, _⟩ := bind_ok.mp writes
+    obtain ⟨_, givenRoot, _⟩ := bind_ok.mp one
+    obtain ⟨_, givenCutoff, _⟩ := bind_ok.mp two
+    have ⟨foundRoot, fitsRoot⟩ := ref_ok givenRoot
+    have ⟨foundCutoff, fitsCutoff⟩ := ref_ok givenCutoff
+    cases Option.some.inj foundRoot
+    cases Option.some.inj foundCutoff
+    have ⟨late, early⟩ := both_hold (one := decide (1700000000 < cutoff))
+      (two := decide (cutoff < 100000000000)) rfl rfl rfl rfl (by accept_value) (by accept_value) acted
+    exact ⟨of_fits fitsRoot, of_decide_eq_true late, of_decide_eq_true early⟩
 
 end CellFirstStates

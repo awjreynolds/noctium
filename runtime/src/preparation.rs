@@ -7,7 +7,7 @@ use crate::CheckedCircuit;
 use crate::call_inputs::validate_call_input_header_json;
 use crate::plan::Plan;
 use crate::primitives::Db;
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use coin_structure::contract::ContractAddress;
 pub(crate) use cursor::driver::finish_preparation;
 pub use cursor::{Execution, PreparationCursor, PreparationStep};
@@ -16,6 +16,19 @@ use onchain_runtime::context::QueryContext;
 use onchain_runtime::state::ChargedState;
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
+
+pub fn prepare_replay(
+    plan: &Plan,
+    inputs: &BTreeMap<String, Json>,
+    context: QueryContext<Db>,
+    params: &LedgerParameters,
+    has_block_time: bool,
+) -> Result<Execution> {
+    let mut cursor = PreparationCursor::from_context(plan, inputs, context, params, has_block_time)
+        .context(crate::PreparationOperation::Setup)?;
+    cursor.replay = true;
+    finish_preparation(cursor)
+}
 
 pub fn prepare(
     plan: &Plan,
@@ -46,6 +59,27 @@ pub fn prepare_with_context(
     )?)
 }
 
+fn direct_assertion(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .any(|cause| cause.to_string() == "Failed direct assertion")
+}
+
+impl Execution {
+    pub fn circuit_refused(&self, circuit: &CheckedCircuit) -> Result<bool> {
+        match self.preimage.check(circuit.as_ir()) {
+            Ok(_) => Ok(false),
+            Err(error) if direct_assertion(&error) => Ok(true),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn assertion_site(&self) -> Option<(&str, u64, u64)> {
+        let span = &self.failed_assertion.as_ref()?.span;
+        Some((&span.file, span.line, span.column))
+    }
+}
+
 /// Check one execution against one circuit and return its activity schedule.
 ///
 /// This does not show that the circuit belongs to the execution's plan. A host obtains
@@ -67,9 +101,7 @@ pub fn check(execution: &Execution, circuit: &CheckedCircuit) -> Result<Vec<Opti
     );
     let active = execution.preimage.check(circuit.as_ir()).map_err(|error| {
         let reason = "native circuit assertion or preimage check failed";
-        if error
-            .chain()
-            .any(|cause| cause.to_string() == "Failed direct assertion")
+        if direct_assertion(&error)
             && let Some(diagnostic) = &execution.failed_assertion
         {
             return anyhow!(diagnostic.describe()).context(reason);

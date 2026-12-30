@@ -3,7 +3,8 @@
 
 A target must be a tracked file or directory, with the same letter case. An
 anchor on a Markdown page must match a heading as GitHub names it, or an HTML
-id. External links, vendored pages and line anchors on source files are skipped.
+id. A line number on a source file must lie inside that file. External links are
+skipped.
 """
 
 import html
@@ -24,6 +25,7 @@ INLINE = re.compile(
 REFERENCE = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]+)", re.MULTILINE)
 ATTRIBUTE = re.compile(r"<[a-zA-Z][^>]*?\s(?:href|src)\s*=\s*[\"']([^\"']+)[\"']")
 IDENTIFIER = re.compile(r"<[a-zA-Z][^>]*?\s(?:id|name)\s*=\s*[\"']([^\"']+)[\"']")
+LINES = re.compile(r"L(\d+)(?:C\d+)?(?:-L(\d+)(?:C\d+)?)?")
 EXTERNAL = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:|//")
 
 
@@ -95,8 +97,13 @@ def lean_references(page: str, text: str):
             yield number, str(Path(page).parent / name)
 
 
-def check(pages: dict[str, str], tracked: set[str]) -> list[str]:
-    """Report missing Lean modules, link targets and anchors by page and line."""
+def length(name: str) -> int:
+    """Count the lines of a tracked file."""
+    return len((ROOT / name).read_text(errors="replace").splitlines())
+
+
+def check(pages: dict[str, str], tracked: set[str], length=length) -> list[str]:
+    """Report missing Lean modules, link targets, anchors and line numbers by page and line."""
     directories = {"."} | {str(parent) for name in tracked for parent in Path(name).parents}
     named: dict[str, set[str]] = {}
     broken = []
@@ -118,6 +125,10 @@ def check(pages: dict[str, str], tracked: set[str]) -> list[str]:
                     named[name] = anchors(pages[name])
                 if anchor not in named[name]:
                     broken.append(f"{page}:{line}: missing anchor: {target}")
+            elif (place := LINES.fullmatch(anchor)) and name in tracked:
+                last = length(name)
+                if not all(1 <= int(number) <= last for number in place.groups() if number):
+                    broken.append(f"{page}:{line}: {name} has {last} lines: {target}")
     return broken
 
 

@@ -14,7 +14,7 @@ test("only deployment chooses replacement authority", () => {
   }
   const result = spawnSync(process.execPath, ["scripts/project-report.ts","authority","--help"], {encoding:"utf8"})
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /expected localnet, report, node, deploy, upgrade, call or read/)
+  assert.match(result.stderr, /expected localnet, report, node, deploy, upgrade, preview, call or read/)
 })
 
 test("an upgrade names a changed interface, and always says that it compares no rules", async () => {
@@ -50,7 +50,7 @@ test("replacement carries current balances and still checks operation identity",
 })
 
 test("audit reports a public revision without copying journal contents", async () => {
-  const { deploymentEvidence } = await import("../scripts/project-report.ts")
+  const { deploymentEvidence } = await import("../scripts/project-deployment.ts")
   const pin = "a".repeat(64)
   const revision = {source:pin, bundle:pin, authority:{threshold:1,committee:[],counter:0},
     transaction:pin, block:{height:"21",hash:pin}}
@@ -60,6 +60,25 @@ test("audit reports a public revision without copying journal contents", async (
   assert.throws(() => deploymentEvidence(deployment,"b".repeat(64)), /Deployment source differs/)
   assert.throws(() => deploymentEvidence({...deployment,revisions:[]},pin), /invalid deployment record/)
   assert.equal(deploymentEvidence(null,pin).choice,"missing")
+  const text = "b".repeat(64)
+  assert.equal(deploymentEvidence(deployment,text,text).equalSource,text)
+  assert.equal(Object.hasOwn(deploymentEvidence(deployment,pin,null),"equalSource"),false)
+  for (const other of [null, undefined, pin, "c".repeat(64)])
+    assert.throws(() => deploymentEvidence(deployment,text,other), /^Error: Deployment source differs\. Use deploy --new/)
+  assert.throws(() => deploymentEvidence(deployment,text,null,true),
+    /^Error: Deployment source differs\. Make the pack from the unedited contract, or upgrade first\.$/)
+})
+
+test("a report builds only for a text that the session does not know", async () => {
+  const { comparedSource } = await import("../scripts/project-deployment.ts")
+  const seen = []
+  const compare = answers => bundles => { seen.push(bundles); return answers.shift() }
+  const build = async () => ["built"]
+  assert.equal(await comparedSource(compare(["known"]), async () => { throw Error("built") }), "known")
+  assert.equal(await comparedSource(compare([null, "equal"]), build), "equal")
+  assert.equal(await comparedSource(compare([null, null]), build), null)
+  assert.equal(await comparedSource(compare([null, "never"]), async () => { throw Error("failed") }), null)
+  assert.deepEqual(seen, [[], [], ["built"], [], ["built"], []])
 })
 
 function* faults(value, path = "record") {
@@ -86,7 +105,8 @@ function* faults(value, path = "record") {
 }
 
 test("each public record field and list entry is checked or changes the report", async () => {
-  const { deploymentEvidence, difference } = await import("../scripts/project-report.ts")
+  const { deploymentEvidence } = await import("../scripts/project-deployment.ts")
+  const { difference } = await import("../scripts/project-report.ts")
   const pin = "b".repeat(64)
   const revisions = [0,1].map(counter => ({source:pin, bundle:pin, transaction:String(counter).repeat(64),
     block:{height:String(21 + counter),hash:pin},authority:{threshold:2,counter,committee:[
@@ -198,15 +218,87 @@ test("the SDK answers an identity question from its supervisor", async () => {
   } finally { rmSync(folder, { recursive: true }) }
 })
 
+test("the SDK builds only when the client asks, and a failed build gives no bundle", async () => {
+  const { folder, open } = scriptedClient("await next();if(process.env.ASK)say({build:true});" +
+    "say(process.env.ASK?{refusal:await next()}:{view:{}})")
+  const options = { approve: () => true }
+  let builds = 0
+  const build = async () => { builds += 1; return [{ bundle: "/built", manifestSha256: "a" }] }
+  try {
+    await open().call("mint", { ...options, build })
+    assert.equal(builds, 0)
+    process.env.ASK = "1"
+    for (const run of [() => open().call("mint", { ...options, build }), () => open().preview("mint", { build }),
+      () => open().read({ build })])
+      await assert.rejects(run(), /^Error: {"bundles":\[{"bundle":"\/built","manifestSha256":"a"}\]}$/)
+    assert.equal(builds, 3)
+    await assert.rejects(open().call("mint", options), /^Error: {"bundles":\[\]}$/)
+    const failure = Error("unknown name")
+    await assert.rejects(open().call("mint", { ...options, build: async () => { throw failure } }),
+      error => error.message === '{"bundles":[],"failed":true}' && error.cause === failure)
+    await assert.rejects(open().call("mint", { ...options, build: "yes" }), /^TypeError: build must be a function$/)
+  } finally { delete process.env.ASK; rmSync(folder, { recursive: true }) }
+})
+
+test("a comparison says in one line why it builds, and names a failed build", async t => {
+  const { buildForComparison } = await import("../scripts/project-session.ts")
+  const said = []
+  t.mock.method(console, "error", line => said.push(line))
+  const reason = "Contract.lean changed since the deployment. Comparing its build with the deployed contract."
+  assert.deepEqual(await buildForComparison(async () => ["bundle"]), ["bundle"])
+  assert.deepEqual(said, [reason])
+  await assert.rejects(buildForComparison(async () => { throw Error("unknown name") }), /^Error: unknown name$/)
+  assert.deepEqual(said, [reason, reason, "unknown name"])
+})
+
 for (const [name, body, expected] of [
   ["nonzero exit", "say({view:{}});process.exitCode=1", /stopped without a result/],
   ["signal", "say({view:{}});process.kill(process.pid,'SIGTERM')", /stopped without a result/],
   ["native refusal", "say({refusal:'declined'});process.exitCode=1", /^Error: declined$/],
-  ...["view", "refusal"].flatMap(first => ["quote", "identify", "view", "refusal"].map(next =>
+  ...["view", "refusal"].flatMap(first => ["quote", "identify", "build", "view", "refusal"].map(next =>
     [first + " then " + next, "say({" + first + ":'first'});say({" + next + ":'second'})", /after a terminal reply/])),
 ]) test("project client terminal response, " + name, async () => {
   const { folder, open } = scriptedClient("await next();" + body)
   try { await assert.rejects(open().read(), expected) } finally { rmSync(folder, { recursive: true }) }
+})
+
+test("preview prints only the height and public changes and never approves a call", async () => {
+  const { previewText } = await import("../scripts/project-session.ts")
+  const markers = ["8716201", "8716202", "8716203", "8716204"]
+  const preview = {
+    height: "32", tokens: [], inputs: { secret: markers[0] }, wallet: { nonce: markers[1] },
+    staged: { nonce: markers[2] }, changes: { supply: { before: "0", after: "7", witness: markers[3] } },
+  }
+  const output = previewText(preview)
+  for (const marker of markers) assert.ok(!output.includes(marker))
+  assert.equal(output, 'finalized height 32\nsupply "0" -> "7"')
+  assert.equal(previewText({ height: "32", changes: {}, tokens: [] }), "finalized height 32\nNo public changes.")
+  const project = openProject({ project: process.cwd(), client: "/absent/client", parameters: "/" })
+  await assert.rejects(project.call("mint", preview), /^TypeError: approve must be a function$/)
+  await assert.rejects(project.call("mint", { approve: preview }), /^TypeError: approve must be a function$/)
+})
+
+test("preview needs exactly one operation and takes no approval flags", () => {
+  for (const words of [[], ["mint", "--yes"], ["mint", "8716201"]]) {
+    const result = spawnSync(process.execPath, ["scripts/project-report.ts", "preview", ...words], { encoding: "utf8" })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /noctium preview <operation>/)
+    assert.doesNotMatch(result.stdout + result.stderr, /8716201/)
+  }
+})
+
+test("a self mint with no field changes prints its mint, claim and balance", async () => {
+  const { previewText } = await import("../scripts/project-session.ts")
+  const tokens = ["Guaranteed mint: 17 of unshielded token abc", "Guaranteed spend claim: 17 of unshielded token abc to this contract",
+    "Contract balance for unshielded token abc: 0 -> 17"]
+  assert.equal(previewText({ height: "33", changes: {}, tokens }), ["finalized height 33", ...tokens].join("\n"))
+})
+
+test("preview names unchecked steps in the CLI and SDK declarations", async () => {
+  const { previewLimits } = await import("../sdk/node/project.mjs")
+  assert.equal(previewLimits, "Not checked: proof, fee, transaction limits and acceptance by the node.")
+  assert.ok(source("sdk/node/project.d.mts").includes(previewLimits))
+  assert.match(source("scripts/project-session.ts"), /console.log\(previewLimits\)/)
 })
 
 test("upgrade requires one explicit development owner and never forwards deployment options", async () => {

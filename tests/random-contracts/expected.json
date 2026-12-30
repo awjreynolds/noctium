@@ -1,14 +1,14 @@
 {
- "seeds": 100,
+ "seeds": 200,
  "known": {
   "r12": [
    "487c5c613a6527ab"
   ],
-  "r17": [
-   "be9fa6190bff25f3"
+  "r15": [
+   "c14af711d7c62378"
   ],
-  "r27": [
-   "30403ff716108de6"
+  "r25": [
+   "be9fa6190bff25f3"
   ],
   "r30": [
    "be9fa6190bff25f3"
@@ -16,8 +16,8 @@
   "r32": [
    "be9fa6190bff25f3"
   ],
-  "r69": [
-   "42e9c349283394c4"
+  "r35": [
+   "30403ff716108de6"
   ],
   "r78": [
    "42e9c349283394c4"
@@ -27,15 +27,39 @@
   ],
   "r92": [
    "be9fa6190bff25f3"
+  ],
+  "r108": [
+   "9283ade23340b901"
+  ],
+  "r123": [
+   "9283ade23340b901"
+  ],
+  "r124": [
+   "be9fa6190bff25f3"
+  ],
+  "r136": [
+   "c14af711d7c62378"
+  ],
+  "r164": [
+   "487c5c613a6527ab"
+  ],
+  "r180": [
+   "487c5c613a6527ab"
+  ],
+  "r191": [
+   "be9fa6190bff25f3"
+  ],
+  "r193": [
+   "487c5c613a6527ab"
   ]
  },
  "atLeast": {
-  "compiled": 98,
-  "acceptedCalls": 290,
-  "refusedCalls": 250,
-  "decidedByText": 3000,
-  "changesRefused": 19000,
-  "formsReached": 130,
+  "compiled": 190,
+  "acceptedCalls": 500,
+  "refusedCalls": 500,
+  "decidedByText": 6000,
+  "changesRefused": 30000,
+  "formsReached": 140,
   "instructionsReached": 30
  }
 }

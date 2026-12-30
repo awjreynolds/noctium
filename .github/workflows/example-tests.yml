@@ -9,8 +9,22 @@ on:
       - tests/refused.sh
       - tests/crash-reports.txt
       - Noctium/Testing.lean
+      - Noctium/Testing/*.lean
+      - tests/test_replay_*.py
       - runtime/src/bin/noctium-replay.rs
-      - runtime/src/bin/noctium-replay/*.rs
+      - runtime/src/bin/noctium-replay/**
+      - runtime/src/assembly/replay.rs
+      - examples/CheckIn/Contract.lean
+      - examples/CheckIn/app.ts
+      - examples/CheckIn/build.sh
+      - examples/Escrow/Contract.lean
+      - tests/check-in-documented.test.mjs
+      - tests/constructor-message.test.mjs
+      - scripts/project-app.mjs
+      - scripts/project-session.ts
+      - sdk/node/project.mjs
+      - sdk/typescript/src/binding.ts
+      - Noctium/Backend/StateJson.lean
       - .github/workflows/example-tests.yml
 
 permissions:
@@ -23,7 +37,7 @@ concurrency:
 jobs:
   examples:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -31,3 +45,12 @@ jobs:
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - run: tests/example-tests.sh
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check a changed comment and a changed constructor message with the compiler
+        run: |
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          sh examples/CheckIn/build.sh
+          node --test tests/check-in-documented.test.mjs tests/constructor-message.test.mjs

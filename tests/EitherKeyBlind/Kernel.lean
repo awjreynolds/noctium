@@ -4,27 +4,23 @@ import tests.EitherKeyBlind.Bytes
 
 namespace BlindKernel
 
-open EitherKeyKernel (always constantWrite)
+open EitherKeyKernel (constantWrite writeWire)
 open Noctium.Verification.NativeRelation (Operand one)
 open Noctium.EffectCall (check impactRow returnRow unsharedRows)
 open OpenZeppelinPort.ConfidentialTokenNative (inputNames)
 
 def stop : Noctium.Entrypoint := EmergencyStop.entrypoints[0]'(by decide)
 
+def plan := (SlotTrace.cellReads EmergencyStop.state stop).toOption.getD []
+
+theorem every_read_planned : SlotTrace.cellReads EmergencyStop.state stop = .ok plan := by
+  require_cell_reads
+
 theorem checked : check EmergencyStop.state stop BlindBytes.circuit = true := by decide +kernel
 
-def impacts : List (Operand × List Operand) := [
-  always [0x30], always [0x50, 1, 1, 2],
-  always [0x0c, 1, 1] ["%input_halted"],
-  always [0x30], always [0x50, 1, 1, 0],
-  always [0x0c, 1, 32] ["%input__noctium_bytes_first_0", "%input__noctium_bytes_first_1"],
-  always [0x30], always [0x50, 1, 1, 1],
-  always [0x0c, 1, 32] ["%input__noctium_bytes_second_0", "%input__noctium_bytes_second_1"],
-  always [0x10, 1, 1, 1, 2], always [0x11, 1, 1, 1] ["%v76"], always [0x91]]
+def impacts := SlotTrace.readImpacts plan ++ SlotTrace.writeImpacts 2 1 [writeWire]
 
-def reads : List (Option String × String) :=
-  ["%input_halted", "%input__noctium_bytes_first_0", "%input__noctium_bytes_first_1",
-    "%input__noctium_bytes_second_0", "%input__noctium_bytes_second_1"].map (none, ·)
+def reads := SlotTrace.publicReadNames plan
 
 theorem decoded : (match unsharedRows BlindBytes.circuit with
     | .ok rows => decide (rows.filterMap impactRow = impacts ∧ inputNames .public rows = reads ∧

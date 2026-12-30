@@ -200,16 +200,7 @@ def Internal.inferPartialTerm (fuel : Nat) (program : Program) (scope : Nat)
       let signature ← witnessSignature program name span
       let arguments ← arguments.mapM (fun value => inferPartialTerm fuel program scope env span value nominals)
       unless arguments.length == signature.parameters.length do fail span "typed witness argument arity mismatch"
-      let useNominals := nominals.isSome && (!program.nominalUIntCells.isEmpty ||
-        !program.nominalFieldCells.isEmpty ||
-        !program.nominalUIntMaps.isEmpty ||
-        !program.nominalFieldMapKeys.isEmpty ||
-        !program.nominalFieldMapValues.isEmpty ||
-        program.witnesses.any (fun signature =>
-          signature.resultNominalField.isSome || signature.parameters.any (·.sourceNominalField.isSome)) ||
-        program.declarations.any (fun decl =>
-          !decl.nominalUIntParameters.isEmpty || decl.nominalUIntResult.isSome ||
-          !decl.nominalFieldParameters.isEmpty || decl.nominalFieldResult.isSome))
+      let useNominals := nominals.isSome
       for (argument, parameter) in arguments.zip signature.parameters do
         unless partialSubtype argument.ty parameter.type do fail span "typed witness argument type mismatch"
         let expected ← if useNominals then signatureNominalUInt span parameter.sourceNominal parameter.type

@@ -1,3 +1,4 @@
+use crate::ledger_cell::in_field;
 use crate::ledger_schema::key_codec::{stored_opaque_bytes, validate_opaque_bytes_codec};
 use crate::ledger_schema::paths::{ledger_key_type, validate_ledger_key_value};
 use crate::ledger_schema::record_values::{aligned_record_value, validate_record_values};
@@ -186,15 +187,23 @@ pub fn replay_state(plan: &Plan, fields: &BTreeMap<String, Json>) -> Result<Char
     for decl in &plan.state {
         let data = fields.get(&decl.name).context("missing replay field")?;
         let schema = &decl.kind;
-        if let Some(ty) = schema.get("cell") {
+        if schema == &serde_json::json!({"opaqueString": true}) {
+            slots.push(StateValue::Cell(Sp::new(in_field(
+                &decl.name,
+                crate::value::encoding::opaque_string(data),
+            )?)));
+        } else if let Some(ty) = schema.get("cell") {
             validate_storage_scalar_type(&ScalarType::parse(ty.as_str().context("cell type")?)?)?;
-            slots.push(StateValue::Cell(Sp::new(scalar(ty, data)?)));
+            slots.push(StateValue::Cell(Sp::new(in_field(
+                &decl.name,
+                scalar(ty, data),
+            )?)));
         } else if let Some(root) = schema.get("tree") {
             validate_tree_schema(root, 0, true)?;
-            slots.push(tree(root, data, 0)?);
+            slots.push(in_field(&decl.name, tree(root, data, 0))?);
         } else {
             ensure!(schema.get("map").is_some(), "unsupported replay state");
-            slots.push(tree(schema, data, 0)?);
+            slots.push(in_field(&decl.name, tree(schema, data, 0))?);
         }
     }
     ensure!(

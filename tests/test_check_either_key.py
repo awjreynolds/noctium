@@ -2,6 +2,7 @@ import copy
 from hashlib import sha256
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -92,6 +93,25 @@ class CompareLiteral(unittest.TestCase):
 
     def test_accepts_the_literal_of_the_file(self):
         WRITER["compare"](WRITER["literal"](self.data), self.data)
+
+    def test_counter_literal_tracks_every_emitted_byte(self):
+        held = (ROOT / "tests/SlotTrace/Bytes.lean").read_bytes()
+        parts = re.findall(rb"ArtifactBytes.Bytes := \[([0-9,\s]+)\]", held)
+        data = bytes(int(n) for part in parts for n in part.split(b","))
+        render = WRITER["counter_literal"]
+        self.assertEqual(render(data), held)
+        for i, byte in enumerate(data):
+            for replacement in (bytes([byte ^ 1]), b"", bytes([byte, byte])):
+                self.assertNotEqual(render(data[:i] + replacement + data[i + 1:]), held)
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "counter.zkir"
+            command = [sys.executable, WRITER["__file__"], str(file), "--check", "--counter"]
+            file.write_bytes(data)
+            subprocess.run(command, capture_output=True, check=True)
+            file.write_bytes(data + b" ")
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("counter literal differs", result.stderr)
 
     def test_blind_checker_rejects_one_whitespace_change(self):
         folder = ROOT / "tests/EitherKeyBlind"
@@ -195,6 +215,10 @@ class ReplaySchedule(unittest.TestCase):
 echo "+ $1 ${*:2}" >> "$ROOT/log"
 sleep 0.02
 echo "- $1 ${*:2}" >> "$ROOT/log"
+if [[ ${EITHER_KEY_PRINT:-} == 1 && $* == *tests/EitherKeyRules.lean ]]; then
+  echo "the vocabulary"
+  exit
+fi
 [[ -z ${EITHER_KEY_PRINT:-} && ( -z ${FAIL:-} || "$*" != *"$FAIL"* ) ]]
 """
 
@@ -248,6 +272,8 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
             result, log = self.replay(*options)
             text = "\n".join(what for sign, _, what in log if sign == "+")
             self.assertIn("/Blind/EmergencyStop.stop.zkir --check --blind", text)
+            self.assertIn("/Parcel/ParcelTally.unloadPair.zkir --check --counter", text)
+            self.assertIn("tests/SlotTrace/Contract.lean", text)
             for part in ("Contract", "BytesFront", "BytesBack", "Bytes", "Source"):
                 self.assertIn(f"tests/EitherKeyBlind/{part}.lean", text)
             if runs:
@@ -258,6 +284,21 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
                          "check-either-key-second-kernel.py"]:
                 self.assertEqual(name in text, runs, name)
             self.assertEqual("NOT RUN: the kernel proofs" in result.stderr, not runs)
+
+    def test_only_the_record_option_renews_the_vocabulary_and_the_export(self):
+        vocabulary = self.root / "tests/either-key-vocabulary.txt"
+        vocabulary.parent.mkdir()
+        for options in ((), ("--kernel",), ("--kernel", "--record")):
+            vocabulary.write_text("old\n")
+            result, log = self.replay(*options)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            renews = "--record" in options
+            self.assertEqual(vocabulary.read_text(), "the vocabulary\n" if renews else "old\n")
+            calls = [what for sign, _, what in log if sign == "+" and "second-kernel.py" in what]
+            self.assertEqual([call.endswith(".py --record") for call in calls], [renews] * len(calls))
+        result = subprocess.run(["bash", str(self.root / self.REPLAY), "--record"],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
 
     def test_the_parameters_are_fetched_first_and_only_into_the_own_folder(self):
         fetch = f"-B scripts/proving_parameters.py --fetch {self.root}/build/verified-params"
@@ -271,7 +312,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
         workers = [what for sign, _, what in log if sign == "+"]
         names = {word for what in workers for word in what.split()
                  if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
-        self.assertEqual(len(names), 38)
+        self.assertEqual(len(names), 39)
         for name in sorted(names | {"closure", "cargo"}):
             with self.subTest(name=name):
                 result, _ = self.replay("--kernel", FAIL=name)

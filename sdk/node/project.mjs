@@ -6,6 +6,8 @@ import { isAbsolute, join } from "node:path"
 import { createInterface } from "node:readline"
 import { pathToFileURL } from "node:url"
 
+export const previewLimits = "Not checked: proof, fee, transaction limits and acceptance by the node."
+
 export function sessionDirectory(project) {
   const id = createHash("sha256").update(realpathSync(project)).update("\0local").digest("hex")
   return join(homedir(), ".noctium", "projects", id)
@@ -21,7 +23,7 @@ function inputText(inputs) {
 function message(line) {
   const row = JSON.parse(line)
   const [kind, ...others] = Object.keys(row)
-  if (others.length || !["quote", "identify", "view", "refusal"].includes(kind)) throw Error("Unknown message from the project client.")
+  if (others.length || !["quote", "identify", "build", "view", "refusal"].includes(kind)) throw Error("Unknown message from the project client.")
   return [kind, row[kind]]
 }
 
@@ -43,8 +45,13 @@ async function identified(identify) {
   try { return { identity: await identify() } } catch (error) { return { unmanaged: error.message } }
 }
 
-async function talk(child, request, approve, identify) {
-  let outcome
+async function built(build) {
+  if (build === undefined) return { bundles: [] }
+  try { return { bundles: await build() } } catch (failure) { return { bundles: [], failed: true, failure } }
+}
+
+async function talk(child, request, { approve, identify, build }) {
+  let outcome, failure
   const answer = value => child.stdin.write(JSON.stringify(value) + "\n")
   answer(request)
   try {
@@ -53,23 +60,27 @@ async function talk(child, request, approve, identify) {
       const [kind, value] = message(line)
       if (kind === "quote") answer({ approved: await approve(Object.freeze(value)) === true })
       else if (kind === "identify") answer(await identified(identify))
-      else outcome = { kind, value }
+      else if (kind === "build") {
+        const { failure: reason, ...answered } = await built(build)
+        failure = reason
+        answer(answered)
+      } else outcome = { kind, value }
     }
   } finally { child.stdin.end() }
-  return outcome
+  return outcome && { ...outcome, failure }
 }
 
-async function exchange(client, request, approve, identify) {
+async function exchange(client, request, answers) {
   const child = spawn(client, ["--project"], { stdio: ["pipe", "pipe", "inherit"] })
   const ended = new Promise((resolve, reject) => child.once("error", reject).once("exit", resolve))
   let unsent
   child.stdin.on("error", error => { unsent = error })
-  const [conversation, end] = await Promise.allSettled([talk(child, request, approve, identify), ended])
+  const [conversation, end] = await Promise.allSettled([talk(child, request, answers), ended])
   if (end.status === "rejected") throw end.reason
   if (conversation.status === "rejected") throw conversation.reason
   const outcome = conversation.value
   if (outcome?.kind === "view" && end.value === 0) return outcome.value
-  if (outcome?.kind === "refusal") throw Error(outcome.value, { cause: unsent })
+  if (outcome?.kind === "refusal") throw Error(outcome.value, { cause: unsent ?? outcome.failure })
   throw Error("The project client stopped without a result. Run read to settle the original transaction.",
     { cause: unsent })
 }
@@ -80,10 +91,11 @@ export function openProject({ project, client, parameters, installation }, ident
   if (installation !== undefined && !isAbsolute(installation)) throw TypeError("Expected an absolute installation path")
   const root = realpathSync(project)
   const session = sessionDirectory(root)
-  function run(args, { bundles = [], inputs, approve } = {}) {
-    if (args[0] !== "read" && typeof approve !== "function") throw TypeError("approve must be a function")
+  function run(args, { bundles = [], inputs, approve, build } = {}) {
+    if (!["read", "preview"].includes(args[0]) && typeof approve !== "function") throw TypeError("approve must be a function")
+    if (build !== undefined && typeof build !== "function") throw TypeError("build must be a function")
     const request = { project: root, session, arguments: args, bundles, inputs: inputText(inputs), parameters }
-    return exchange(client, request, approve, identify)
+    return exchange(client, request, { approve, identify, build })
   }
   return Object.freeze({
     deploy: async ({ authority, archive = false, ...options }) => {
@@ -98,6 +110,7 @@ export function openProject({ project, client, parameters, installation }, ident
     verifyReport: async (address, authority, bundles) =>
       run(["verify-report", address, JSON.stringify(authority)], { bundles, approve: () => false }),
     call: async (operation, options) => run(["call", operation], options),
-    read: async () => run(["read"]),
+    preview: async (operation, { inputs, build } = {}) => run(["preview", operation], { inputs, build }),
+    read: async ({ build } = {}) => run(["read"], { build }),
   })
 }

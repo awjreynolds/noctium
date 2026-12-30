@@ -6,7 +6,7 @@ No file here imports `proofs/`, `tests/` or `examples/`. `Cli.lean` and one file
 
 | Stage | Files |
 | --- | --- |
-| Start | `Cli.lean`, `Installation.lean`, `Testing.lean` |
+| Start | `Cli.lean`, `Installation.lean`, `Testing.lean`, [`Testing/`](Testing/README.md) |
 | 1. Elaborate: syntax | `Frontend.lean`, `Frontend/`, `Authoring.lean`, `Authoring/`, `Modules.lean`, [`Modules/`](Modules/README.md) |
 | 1. Elaborate: helpers and library | `Helpers.lean`, `Helpers/`, `CallContinuations.lean`, `Claim.lean`, `Crypto/`, `Midnight/`, `ShieldedBurn.lean` |
 | Typed contract | `IR.lean`, [`IR/`](IR/README.md), `Limits.lean`, `Core.lean`, `Types/`, `ScalarPolicy.lean`, `Foreign.lean`, `Field.lean`, `Merkle.lean`, `ExpressionNames.lean`, `GuardedExpression.lean`, `NativeExpression.lean` |
@@ -17,6 +17,7 @@ No file here imports `proofs/`, `tests/` or `examples/`. `Cli.lean` and one file
 | The rows of a circuit file: types, reader and meaning | `Zkir/` |
 | 7 and 8. Choose, print and accept files | `Compile.lean`, `Compile/`, `ArtifactRole.lean`, `PlanFields.lean`, `Wire.lean`, `StateLayout.lean`, `EntryPointHash.lean` |
 | Commands: evaluate the source, write the accepted files | `Compiler.lean` |
+| List public observations and their private inputs | `PublicCheck.lean`, `PublicView.lean` |
 | Private values for the host | `Witness.lean`, `Witness/`, `Control.lean` |
 | Client code | `RustBinding.lean`, `TypeScriptBinding.lean` |
 | Moving to a new contract version | `Migration.lean` |

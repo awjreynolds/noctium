@@ -1,4 +1,4 @@
-import proofs.EffectCallExact
+import proofs.EffectCallPlan
 
 namespace Noctium.EntryVerdicts
 
@@ -64,18 +64,6 @@ def oneField : Ty → Flag
 
 def fullRange (maximum : Nat) : Flag := maximum + 1 = 2 ^ Nat.log2 (maximum + 1)
 
-def literalBool {ty : Ty} : Expr ty → Option Flag
-  | .bool value => some value
-  | .disclose _ value => literalBool value
-  | _ => none
-
-def widened {ty : Ty} (maximum : Nat) : Expr ty → Flag
-  | .uint .. => Bool.false
-  | .disclose _ value => widened maximum value
-  | _ => match ty with
-    | .uint source => Nat.log2 source < Nat.log2 maximum && !fullRange maximum
-    | _ => Bool.false
-
 def refusedForm {ty : Ty} : Expr ty → Option String
   | .native n => if n < Field.modulus then none else some "native of an oversized literal"
   | .bool _ | .ref _ | .disclose .. | .letE .. | .assertE .. => none
@@ -83,12 +71,10 @@ def refusedForm {ty : Ty} : Expr ty → Option String
   | .bytes32Literal _ | .persistentHash32 _ | .persistentHashNative _ => none
   | .bytesField (length := length) _ _ =>
     if length = 32 then none else some s!"bytesField of {typeName (.bytes length)}"
-  | .cast (source := source) target value =>
+  | .cast (source := source) target _ =>
     if oneField source && oneField target && target != .bool && source != .bool then
       match target with
-      | .uint maximum => if widened maximum value then
-          some s!"cast that widens to {typeName target}, no full bit range"
-        else limited "cast" maximum
+      | .uint maximum => limited "cast" maximum
       | _ => none
     else some s!"cast from {typeName source} to {typeName target}"
   | .jubjubScalarFromNative _ | .jubjubScalarToNative _ | .jubjubMulGenerator _
@@ -101,7 +87,7 @@ def refusedForm {ty : Ty} : Expr ty → Option String
     if es.length = 2 then none else some s!"persistentHashNativeVector of {es.length} values"
   | .toBytes32 (source := source) _ =>
     if source = .native then none else some s!"toBytes32 of {typeName source}"
-  | .add .. | .boolXor .. | .boolOr .. | .boolAnd .. | .ult .. => none
+  | .poseidon2 .. | .add .. | .boolXor .. | .boolOr .. | .boolAnd .. | .ult .. => none
   | .uadd (m := m) (n := n) _ _ => limited "uadd" (m + n)
   | .usub (m := m) (n := n) _ _ =>
     if m + 1 = 2 ^ Nat.log2 (m + 1) ∧ m + 1 + n ≤ Field.modulus then none
@@ -183,21 +169,13 @@ def reasons (decls : List StateDecl) (call : Entrypoint) (bytes : ArtifactBytes.
       | .uint maximum => if place = "return" || fullRange maximum then none
         else some s!"{place} has type {typeName ty}, no full bit range"
       | _ => none
-  let bits := match circuitRows bytes with
-    | .ok steps => ((compileParts steps decls call).map Parts.bits).getD []
-    | .error _ => []
-  let unaccounted (e : Sigma Expr) := (literalBool e.2).any fun value =>
-    !bits.contains (.immediate (bit value))
   let effects := (conditional call).flatMap fun (effect, condition) =>
     let (name, operands) := describe effect
     let operands := match effect with
       | .emitEvent kind _ => if kind.payloadSize = 0 then [] else operands
       | _ => operands
-    let literals := match effect with
-      | .require _ => []
-      | _ => if operands.any unaccounted then ["effect with a literal Bool operand"] else []
     ((refusedEffect effect).map fun detail => s!"effect {detail}{name}").toList ++
-      types "read" (boundTypes effect) ++ literals ++
+      types "read" (boundTypes effect) ++
       expressions ((condition.map (⟨.bool, ·⟩)).toList ++ operands)
   let sizes := if (checkSizes call).isOk then [] else ["cell or event over a ledger limit"]
   let fields := if decls.length ≤ Backend.Impact.rootSegmentLength then []
@@ -243,6 +221,49 @@ def judge (contract : String) (bytes : ArtifactBytes.Bytes) (decls : List StateD
   return .mkObj [("contract", contract), ("entry", call.name), ("check", accepted),
     ("reasons", toJson refused), ("stopsAt", toJson at_)]
 
+private def changes (row : Json) : List Json := Id.run do
+  let .obj fields := row | return []
+  let mut copies := [Json.obj (fields.insert "extra" .null)]
+  for (key, value) in fields.toList do
+    let put := fun replacement => Json.obj (fields.insert key replacement)
+    let replacement := if key == "b" && fields.get? "bit" == some (.str "0x01") then
+      "%undefined_alternative" else "0x7f"
+    copies := Json.obj (fields.erase key) :: put (.str replacement) :: copies
+    if let .arr args := value then
+      copies := put (.arr (args.push (.str "0x7f"))) :: copies
+      for i in [:args.size] do
+        copies := put (.arr (args.eraseIdx! i)) :: put (.arr (args.set! i (.str "0x7f"))) :: copies
+  return copies
+
+private def probe (name : String) (contract : Contract) (call : Entrypoint)
+    (bytes impact : ArtifactBytes.Bytes) : IO Unit := do
+  let .obj file ← IO.ofExcept (ArtifactBytes.parseWithLimit circuitLimit bytes)
+    | throw (IO.userError "expected a circuit object")
+  let rows ← IO.ofExcept (Backend.Native.arrayField (.obj file) "instructions")
+  let mut count := 0
+  for i in [:rows.size] do
+    let row := rows[i]!
+    let op ← IO.ofExcept (row.getObjValAs? String "op")
+    let bit := (row.getObjValAs? String "bit").toOption.getD ""
+    let literal := op == "cond_select" && bit.startsWith "0x" &&
+      (row.getObjVal? "a").toOption == some (.str "0x01") &&
+      (row.getObjVal? "b").toOption == some (.str "0x00")
+    unless op == "transient_hash" || literal do continue
+    if literal && bit == "0x01" then
+      let unused := row.setObjVal! "b" (.str "0x7f")
+      let equivalent := Json.obj (file.insert "instructions" (.arr (rows.set! i unused)))
+      unless check contract.state call equivalent.compress.toUTF8.data.toList do
+        throw (IO.userError s!"{name}.{call.name} row {i}: bit 1 always selects a, so changing b must pass")
+    for copy in changes row do
+      let changed := Json.obj (file.insert "instructions" (.arr (rows.set! i copy)))
+      if check contract.state call changed.compress.toUTF8.data.toList then
+        throw (IO.userError s!"{name}.{call.name} accepted changed row {i}: {copy.compress}")
+      count := count + 1
+  if count > 0 then
+    unless checkPlan name.toName contract.constructor contract.state call bytes impact do
+      throw (IO.userError s!"{name}.{call.name} failed the plan check")
+    IO.println s!"{name}.{call.name}: plan accepted, {count} changed rows refused"
+
 syntax (name := entryVerdicts) "#entry_verdicts " str str : command
 
 open Elab Command in
@@ -264,6 +285,10 @@ unsafe def elabEntryVerdicts : CommandElab := fun stx => liftTermElabM do
         throwError "{name}.{call.name}: the compiler wrote {listedName} in its place"
       let file ← IO.ofExcept (item.getObjValAs? String "nativeCircuitFile")
       let bytes := (← IO.FS.readBinFile s!"{directory}/{file}").data.toList
+      if check contract.state call bytes then
+        let plan ← IO.ofExcept (item.getObjValAs? String "nativePlanFile")
+        let impact := (← IO.FS.readBinFile s!"{directory}/{plan}").data.toList
+        probe name contract call bytes impact
       lines := lines.push (← judge name bytes contract.state call).compress
   IO.FS.writeFile target (String.join (lines.toList.map (· ++ "\n")))
 

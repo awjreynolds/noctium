@@ -46,8 +46,8 @@ private theorem find (r : Request) (vars : Bindings) (name : String) (x : ByteEx
 def passesAll (r : Request) (checks : List Check) : _root_.Bool :=
   checks.all fun (l, u) => l.value r == u.value r
 
-def outcome (r : Request) (s : Summary) : Except String Nat :=
-  if passesAll r s.1 then .ok (s.2.value r).val else .error "helper assertion failed"
+def outcome (ctx : EvalContext) (r : Request) (s : Summary) : Except String Nat :=
+  if passesAll r s.1 then .ok (s.2.value r).val else .error (ctx.reportUnsupported .expressionAssertion)
 
 private theorem append (r : Request) (a b : List Check) :
     passesAll r (a ++ b) = (passesAll r a && passesAll r b) := by
@@ -56,7 +56,7 @@ private theorem append (r : Request) (a b : List Check) :
 theorem normalize_sound (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     (r : Request) (vars : Bindings) (e : Expr (.uint 255)) (s : Summary)
     (matched : normalize vars e = some s) :
-    e.eval ctx (materialize r vars) = outcome r s := by
+    e.eval ctx (materialize r vars) = outcome ctx r s := by
   induction vars, e using normalize.induct generalizing s with
   | case1 vars name =>
     simp only [normalize, Bind.bind, Option.bind_eq_some_iff, Pure.pure, Option.some.injEq] at matched
@@ -268,7 +268,7 @@ theorem checked_execution (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
   split at matched
   next s e span source constraints outputs =>
     have norm := normalize_sound ctx modulus r initial e _ (of_decide_eq_true matched)
-    change e.eval ctx r.env = outcome r (checks s.1, s.2) at norm
+    change e.eval ctx r.env = outcome ctx r (checks s.1, s.2) at norm
     rw [constraints, outputs] at ran
     simp only [runConstraints, List.mapM_cons, List.mapM_nil, norm, outcome, checks_exact,
       Pure.pure, Except.pure, Bind.bind, Except.bind] at ran

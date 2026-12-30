@@ -423,3 +423,43 @@ fn initial_state_checks_schema_before_decoding_opaque_inputs() {
         "invalid opaque byte object"
     );
 }
+
+fn compressed(length: usize) -> AlignedValue {
+    AlignedValue {
+        value: FabValue(vec![ValueAtom(vec![7; length])]),
+        alignment: Alignment::singleton(AlignmentAtom::Compress),
+    }
+}
+
+#[test]
+fn a_page_lists_only_keys_that_a_lookup_accepts() {
+    let pair = json!({"composite":{"id":"Pair","fields":[
+        {"name":"left","type":"OpaqueString"},{"name":"right","type":"OpaqueString"}]}});
+    let joined = |left, right| AlignedValue::concat([compressed(left), compressed(right)].iter());
+    for (schema, longest, too_long) in [
+        (json!("OpaqueBytes"), compressed(32_763), compressed(32_764)),
+        (
+            json!("OpaqueString"),
+            compressed(32_764),
+            compressed(32_765),
+        ),
+        (pair, joined(16_380, 16_378), joined(16_380, 16_379)),
+    ] {
+        let schema = collection_schema(&json!({ "set": schema }))
+            .unwrap()
+            .unwrap();
+        let CollectionSchema::Set { key } = &schema else {
+            panic!("expected a Set")
+        };
+        let page = |stored: AlignedValue| {
+            let map = [(stored, StateValue::Null)].into_iter().collect();
+            collection_page(&StateValue::Map(map), &schema, 0, 1)
+        };
+        let listed = page(longest.clone()).unwrap();
+        assert_eq!(
+            collection_map_key(key, &listed["entries"][0]).unwrap(),
+            longest
+        );
+        assert_eq!(page(too_long).unwrap_err(), INVALID_ARGUMENT);
+    }
+}

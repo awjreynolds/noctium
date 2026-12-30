@@ -379,7 +379,7 @@ impl WitnessContractTarget {
             deployment_ttl,
             rng,
         )
-        .map_err(|_| Error::InvalidPrivateInput)?;
+        .map_err(Error::private_input)?;
         let ready_state = deployment.ready_state().map_err(|_| Error::InvalidIntent)?;
         if let Some((names, key)) = staging {
             let installed: std::collections::BTreeSet<_> = names.iter().cloned().collect();
@@ -590,7 +590,7 @@ impl WitnessContractTarget {
             None,
             rng,
         )
-        .map_err(|_| Error::InvalidPrivateInput)?;
+        .map_err(Error::private_input)?;
         let mut prepared = PreparedProof::freeze(material, call, chain_parameters)?;
         prepared.contract_binding = Some(ContractStateBinding::test_call(
             self.contract_address().into(),
@@ -881,7 +881,7 @@ impl WitnessTarget {
             ttl,
             rng,
         )
-        .map_err(|_| Error::InvalidPrivateInput)?;
+        .map_err(Error::private_input)?;
         let target = Self {
             manifest,
             contract,
@@ -984,7 +984,7 @@ fn preparation_cursor(
     let mut context = onchain_runtime::context::QueryContext::new(state.data.clone(), address);
     context.call_context.balance = state.balance.clone();
     crate::PreparationCursor::from_context(&plan, inputs, context, chain_parameters, false)
-        .map_err(|_| Error::InvalidPrivateInput)
+        .map_err(Error::private_input)
 }
 
 /// Local application data. Never attach clear return values to the public intent.

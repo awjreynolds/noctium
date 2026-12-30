@@ -95,7 +95,8 @@ impl Operation<'_> {
             &values,
             list_element_schema_at_path(self.plan, *slot, keys.len())?,
         )?;
-        let head = head.ok_or_else(|| anyhow!("head of empty List"))?;
+        let head =
+            head.ok_or_else(|| anyhow!(crate::preparation_refusal::PreparationRefusal::EmptyList))?;
         if let Some(ty) = scalar_type {
             ensure!(
                 expressions.len() == 1,

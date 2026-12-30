@@ -1,7 +1,8 @@
 """Read the Python commands of the jobs `quick*` from ci.yml, for a computer with Git and Python only.
 
 ci.yml is the one place where a step lives. LEFT_OUT names the files that stay out, NEEDS the tool
-without which a file stays out, and PART the test class that runs without that tool.
+without which a file stays out, PART the test class that runs without that tool, and PICKED the quick
+tests of a file that no quick job runs.
 """
 import glob
 from pathlib import Path
@@ -15,6 +16,8 @@ CONTROL = re.compile(r"#.*|fi|else|done|esac|if .*; then|for \w+ in .*(; do)?|wh
 WHITESPACE = "git diff --check HEAD^1 HEAD"
 RUNNER = "scripts/run-python-tests.py"
 SLOW = "takes more than 30 seconds"
+PACKAGES = "sdk/typescript/node_modules"
+NPM = "needs the npm packages of sdk/typescript"
 LEFT_OUT = {
     "scripts/job_time.py": "measures a job on GitHub",
     "scripts/run-other-tests.py": "takes some minutes",
@@ -25,11 +28,14 @@ LEFT_OUT = {
     "tests/test_sdk_host_conformance.py": SLOW,
     "tests/test_evidence_overlap.py": SLOW,
     "tests/test_check_either_key.py": SLOW,
-    "sdk/typescript/test/check-bundle-pins.py": "needs the npm packages of sdk/typescript",
-    "tests/test_host_recovery_record.py": "needs the npm packages of sdk/typescript",
+    "sdk/typescript/test/check-bundle-pins.py": NPM,
+    "tests/test_host_recovery_record.py": NPM,
 }
 NEEDS = {
     "scripts/check-code-rules.py": "cargo",
+    "sdk/typescript/test/check-bundle-pins.py": "node",
+    "tests/test_host_recovery_record.py": "node",
+    "tests/test_unrun_lean.py": "lean",
     "tests/test_cargo_target.py": "cargo",
     "tests/test_zkir_bootstrap_cache.py": "node",
     "tests/test_native_tool.py": "node",
@@ -53,6 +59,12 @@ NEEDS = {
     "tests/test_runtime_suites.py": "cargo",
 }
 PART = {"tests/test_replay_native_220.py": "CommittedArtifacts"}
+PICKED = {
+    "tests/test_unrun_lean.py": (
+        "UnrunLeanTests.test_all_selects_named_files_but_not_prepared_ones",
+        "UnrunLeanTests.test_every_lean_file_of_this_repository_is_compiled",
+    ),
+}
 
 
 def job_lines(text):
@@ -86,8 +98,8 @@ def expanded(word, root):
 
 
 def read(root, base):
-    """Return the commands to run, one for each test file, and every other shell line of the jobs."""
-    found, other = [], []
+    """Return the picked tests and the commands of the jobs, and every other shell line of the jobs."""
+    found, other = [(file, *tests) for file, tests in PICKED.items()], []
     for line in job_lines((root / WORKFLOW).read_text()):
         given = re.sub(r"^python3 (?!-B )", "python3 -B ", line).replace('"$@"', f"--base {base}" if base else "")
         listed = re.fullmatch(LISTS, given)
@@ -109,10 +121,11 @@ def file_of(command):
     return next(word for word in command if word.endswith(".py") and word != RUNNER)
 
 
-def choose(command):
+def choose(command, packages=False):
     """Return the command to run here, or None, and what stays out with the reason."""
     file = file_of(command)
-    if why := LEFT_OUT.get(file):
+    why = LEFT_OUT.get(file)
+    if why and not (why == NPM and packages):
         return None, f"{file}: {why}"
     needed = [tool for tool in ("uv" if command[0] == "uv" else None, NEEDS.get(file)) if tool]
     tool = next((tool for tool in needed if shutil.which(tool) is None), None)

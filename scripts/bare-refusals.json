@@ -56,7 +56,7 @@
   "reason": "The policy check is a branch in the funded ledger adapter, not a refusal assertion."
  },
  "runtime/src/localnet_store.rs": {
-  "count": 2,
+  "count": 1,
   "reason": "Production lock and write branches handle filesystem failures."
  },
  "runtime/src/native_client/driver.rs": {

@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 kernel=0
+record=()
 if [[ ${1:-} == --kernel ]]; then
   kernel=1
   shift
+  if [[ ${1:-} == --record ]]; then
+    record=(--record)
+    shift
+  fi
 fi
 if [[ $# != 0 ]]; then
-  echo "usage: $0 [--kernel]" >&2
+  echo "usage: $0 [--kernel [--record]]" >&2
   exit 2
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -58,12 +63,15 @@ check() { isolated_lean -D warningAsError=true "$1"; }
 four_at_a_time emit examples/openzeppelin/ConfidentialToken.lean examples/EitherKey/Contract.lean \
   tests/EitherKey/Leak.lean tests/EitherKey/Control.lean
 emit tests/EitherKeyBlind/Contract.lean Blind
+emit tests/SlotTrace/Contract.lean Parcel
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/ConfidentialToken"
 # shellcheck source=scripts/proofs/mint-source-closure.sh
 source scripts/proofs/mint-source-closure.sh --proof-only proofs.EitherKeyBytes \
-  proofs.EitherKeySource proofs.EffectCallDecides proofs.EffectCallFlat >&2
+  proofs.EitherKeySource proofs.EffectCallDecides proofs.EffectCallFlat proofs.SlotTrace >&2
 python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Contract/EitherKey.stop.zkir" --check
 python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Blind/EmergencyStop.stop.zkir" --check --blind
+python3 -B scripts/proofs/write-either-key-bytes.py \
+  "$scratch/Parcel/ParcelTally.unloadPair.zkir" --check --counter
 four_at_a_time module tests/EitherKeyBlind/Contract.lean tests/EitherKeyBlind/BytesFront.lean \
   tests/EitherKeyBlind/BytesBack.lean
 module tests/EitherKeyBlind/Bytes.lean
@@ -75,6 +83,10 @@ module tests/EitherKey/Literals.lean
 export EITHER_KEY_FIELDS="$scratch/fields.json" EITHER_KEY_BOTH="$scratch/both.zkir"
 module tests/EitherKey/SourcePairs.lean
 module tests/EitherKey/EarlierRules.lean
+if [[ ${#record[@]} != 0 ]]; then
+  EITHER_KEY_PRINT=1 check tests/EitherKeyRules.lean >"$scratch/vocabulary.txt"
+  cp "$scratch/vocabulary.txt" tests/either-key-vocabulary.txt
+fi
 four_at_a_time check tests/EitherKeyRules.lean tests/EitherKey/SourceRule.lean \
   tests/EitherKey/SourceCheats.lean tests/EitherKey/Fields.lean
 if [[ $kernel == 1 ]]; then
@@ -83,7 +95,7 @@ if [[ $kernel == 1 ]]; then
   four_at_a_time module proofs/EitherKeyCircuit.lean proofs/EitherKeyReader.lean
   module proofs/EitherKeyProof.lean
   LEAN_PATH="$scratch/oleans:$base_lean_path" \
-    python3 -B scripts/proofs/check-either-key-second-kernel.py
+    python3 -B scripts/proofs/check-either-key-second-kernel.py "${record[@]+"${record[@]}"}"
   module tests/EitherKeyBlind/Kernel.lean
   module tests/EitherKeyBlind/View.lean
   check tests/EitherKeyBlind/Proof.lean

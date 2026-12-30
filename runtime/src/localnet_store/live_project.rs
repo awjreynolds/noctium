@@ -1,11 +1,11 @@
 use super::{
     project_session::{
-        self, Anchor, Authority, Command, Deployment, Network, PreparationFailure, PrivateState,
-        ProjectAdapter, Quote, View,
+        self, Anchor, Authority, Command, Deployment, EqualSource, Network, PreparationFailure,
+        PrivateState, ProjectAdapter, Quote, Recorded, View, recorded_bundle,
     },
     retained_bundles,
-    store::hash,
 };
+use crate::constructor::check_constructor_argument;
 use crate::{
     Plan, ScalarType,
     artifacts::{self, ContractBundleSet, Role},
@@ -28,10 +28,10 @@ use crate::{
     private_config::deserialize_unique_config_map,
     proof::{
         ContractOperationTarget, CurrentStateContext, Error as ProofError, LocalProver,
-        ProvedIntent, TrustedParameters, WitnessContractTarget,
+        PreparedProof, ProvedIntent, TrustedParameters, WitnessContractTarget,
     },
     value::input_value,
-    witness_execution::WitnessExecution,
+    witness_execution::{WitnessExecution, WitnessProof},
 };
 use rand::{SeedableRng, rngs::StdRng};
 #[cfg(all(test, unix))]
@@ -77,13 +77,6 @@ impl Drop for Request {
     fn drop(&mut self) {
         self.inputs.zeroize();
     }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct BuiltBundle {
-    bundle: PathBuf,
-    manifest_sha256: String,
 }
 
 #[derive(Deserialize)]
@@ -136,6 +129,8 @@ pub struct NodeIdentity {
 pub trait ProjectHost {
     fn node(&self) -> Result<NodeIdentity, String>;
     fn approve(&self, quote: &Json) -> bool;
+    /// Bundles of the present Contract.lean, empty without a build and none after a failed one.
+    fn build(&self) -> Option<Vec<BuiltBundle>>;
 }
 
 struct Changes {
@@ -146,6 +141,7 @@ struct Changes {
 struct LiveProject<Host> {
     managed: Option<NodeIdentity>,
     source: Option<String>,
+    equal_source: Option<EqualSource>,
     fields: OnceCell<Fields>,
     changes: OnceCell<Changes>,
     node: Node,
@@ -158,6 +154,7 @@ struct LiveProject<Host> {
 
 enum Refusal {
     Assertion(String),
+    Coins(String),
     Internal,
 }
 
@@ -268,19 +265,6 @@ impl Contract {
         })
     }
 
-    fn source(&self) -> Result<String, String> {
-        let bundle = self
-            .bundles
-            .iter()
-            .next()
-            .ok_or("The contract has no operation.")?
-            .1;
-        let source = bundle.source("Contract.lean");
-        Ok(hash(source.map_err(
-            |_| "The built contract holds no Contract.lean.",
-        )?))
-    }
-
     fn reload(&self, sources: &[(String, PathBuf)]) -> Result<ContractBundleSet, Refusal> {
         let mut bundles = Vec::new();
         for (name, directory) in sources {
@@ -380,20 +364,60 @@ fn parse_inputs(text: &str) -> Result<Private<Fields>, String> {
         .map_err(|_| "Inputs must be one JSON object with unique names.".into())
 }
 
-fn check_inputs(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(), String> {
+fn check_names(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(), String> {
     if let Some(name) = expected.keys().find(|name| !given.contains_key(*name)) {
         return Err(format!("Missing input {name}."));
     }
     if let Some(name) = given.keys().find(|name| !expected.contains_key(*name)) {
         return Err(format!("Unknown input {name}."));
     }
+    Ok(())
+}
+
+fn check_values(
+    given: &Fields,
+    expected: &BTreeMap<String, String>,
+    check: fn(&str, &Json) -> anyhow::Result<()>,
+) -> Result<(), String> {
     for (name, ty) in expected {
         if ScalarType::parse(ty).is_ok() {
-            input_value(ty, &given[name])
-                .map_err(|_| format!("Input {name} is not a {ty} value."))?;
+            check(ty, &given[name]).map_err(|error| {
+                crate::OversizedCell::within(name, &error).map_or_else(
+                    || format!("Input {name} is not a {ty} value."),
+                    |oversized| format!("Input {oversized}."),
+                )
+            })?;
         }
     }
     Ok(())
+}
+
+fn check_inputs(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(), String> {
+    check_names(given, expected)?;
+    check_values(given, expected, |ty, value| {
+        input_value(ty, value).map(|_| ())
+    })
+}
+
+fn check_deploy_inputs(
+    given: &Fields,
+    arguments: &BTreeMap<String, String>,
+    cells: &[(String, String)],
+) -> Result<(), String> {
+    let mut expected = arguments.clone();
+    let mut private = BTreeMap::new();
+    for (key, ty) in cells {
+        let name = private_name(key);
+        if expected.insert(name.clone(), ty.clone()).is_some() {
+            return Err(format!("Input name {name} has two meanings."));
+        }
+        private.insert(name, ty.clone());
+    }
+    check_names(given, &expected)?;
+    check_values(given, arguments, check_constructor_argument)?;
+    check_values(given, &private, |ty, value| {
+        input_value(ty, value).map(|_| ())
+    })
 }
 
 impl Prepared {
@@ -406,7 +430,7 @@ impl Prepared {
         let mut inputs = parse_inputs(&request.inputs)?;
         let mut initial = Vec::new();
         let needed: Vec<u8> = match command {
-            Command::Call(name) => {
+            Command::Call(name) | Command::Preview(name) => {
                 check_inputs(&inputs, &contract.call_inputs(name)?)?;
                 vec![contract.operation(name)?.k]
             }
@@ -415,15 +439,8 @@ impl Prepared {
                 contract.operations.values().map(|op| op.k).collect()
             }
             Command::Deploy { .. } => {
-                let mut expected = contract.constructor_inputs()?;
-                let cells = contract.private_cells()?;
-                for (key, ty) in &cells {
-                    if expected.insert(private_name(key), ty.clone()).is_some() {
-                        let name = private_name(key);
-                        return Err(format!("Input name {name} has two meanings."));
-                    }
-                }
-                check_inputs(&inputs, &expected)?;
+                let cells: Vec<_> = contract.private_cells()?.into_iter().collect();
+                check_deploy_inputs(&inputs, &contract.constructor_inputs()?, &cells)?;
                 for (key, ty) in cells {
                     let value = inputs.remove(&private_name(&key)).unwrap_or_default();
                     initial.push((key, ty, value));
@@ -547,6 +564,9 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
     fn source(&self) -> project_session::Result<String> {
         self.source.clone().ok_or("No built contract.")
     }
+    fn equal_source(&self) -> Option<&EqualSource> {
+        self.equal_source.as_ref()
+    }
     fn retain(&self, session: &Path) -> project_session::Result<()> {
         let prepared = self.prepared.as_ref().ok_or("No built contract.")?;
         retained_bundles::save(session, &prepared.contract.bundles, &prepared.sources)
@@ -572,7 +592,7 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
             _ => Err(Refusal::Internal),
         };
         result.map_err(|refusal| match refusal {
-            Refusal::Assertion(message) => {
+            Refusal::Assertion(message) | Refusal::Coins(message) => {
                 PreparationFailure::Assertion(self.assertion.get_or_init(|| message))
             }
             Refusal::Internal => PreparationFailure::Internal,
@@ -592,6 +612,7 @@ fn public_quote(quote: Quote<'_>, changes: Option<&Changes>) -> Json {
         "account": quote.account,
         "address": quote.address,
         "source": quote.source,
+        "equalSource": quote.equal_source,
         "authority": quote.authority,
         "changes": changes.map(|changes| &changes.verifiers),
         "callers": changes.map(|changes| &changes.callers),
@@ -676,7 +697,51 @@ impl<Host> LiveProject<Host> {
         journal: &PrivateState<'_>,
     ) -> Result<(SubmissionAttempt, host::Runtime), Refusal> {
         let snapshot = self.node.sync().map_err(internal)?;
-        let ttl = Self::expires(&snapshot);
+        let (attempt, frozen, _) = self
+            .prepare_call(prepared, name, deployment, journal, &snapshot)
+            .await?;
+        let parameters = prepared
+            .proving
+            .circuit(prepared.contract.operation(name).map_err(internal)?.k)?;
+        let (proved, runtime) = frozen.prove(parameters).await?;
+        let bound = self
+            .bind(TransactionSource::Call(&proved), &prepared.proving)
+            .await?;
+        finish(bound, &attempt, runtime)
+    }
+
+    async fn preview(
+        &self,
+        name: &str,
+        deployment: &Deployment,
+        journal: &PrivateState<'_>,
+    ) -> Result<Json, String> {
+        let prepared = self.prepared.as_ref().ok_or("No deployment.")?;
+        let snapshot = self.node.sync().map_err(node_message)?;
+        let height = snapshot.height;
+        let (_, frozen, tokens) = self
+            .prepare_call(prepared, name, deployment, journal, &snapshot)
+            .await
+            .map_err(|error| preview_refusal(height, error))?;
+        let (before, after) = frozen
+            .prepared()
+            .and_then(PreparedProof::public_transition)
+            .ok_or("Missing public transition.")?;
+        let before = decode_state(before)?;
+        let after = decode_state(after)?;
+        let (_, operation) = prepared.contract.first()?;
+        preview::report(&operation.plan, height, &before, &after, tokens)
+    }
+
+    async fn prepare_call(
+        &self,
+        prepared: &Prepared,
+        name: &str,
+        deployment: &Deployment,
+        journal: &PrivateState<'_>,
+        snapshot: &Snapshot,
+    ) -> Result<(String, Frozen, Vec<String>), Refusal> {
+        let ttl = Self::expires(snapshot);
         let mut rng = StdRng::from_entropy();
         let bundles = retained_bundles::load(&self.session, prepared.contract.bundles.identity())
             .map_err(internal)?;
@@ -699,35 +764,38 @@ impl<Host> LiveProject<Host> {
             &mut rng,
         )
         .map_err(refusal)?;
-        let current = committed_state(&target, &latest, &deployment.latest, &snapshot)?;
+        let current = committed_state(&target, &latest, &deployment.latest, snapshot)?;
         let operation = prepared.contract.operation(name).map_err(internal)?;
         let parameters = prepared.proving.circuit(operation.k)?;
         let call = Call {
             target: target.operation(name, parameters, ttl).map_err(internal)?,
             parameters,
-            snapshot: &snapshot,
+            snapshot,
             current: Some(current),
             attempt: attempt_id(),
             namespace: namespace(&deployment.address),
         };
         let attempt = call.attempt.clone();
-        let (proved, runtime) = match &operation.control {
-            Some(control) => self.hosted(call, prepared, control, journal).await?,
-            None => call.direct(&prepared.inputs, journal).await?,
+        let frozen = match &operation.control {
+            Some(control) => self.hosted(call, prepared, control, journal)?,
+            None => call.direct(&prepared.inputs, journal)?,
         };
-        let bound = self
-            .bind(TransactionSource::Call(&proved), &prepared.proving)
-            .await?;
-        finish(bound, &attempt, runtime)
+        let coins = frozen
+            .prepared()
+            .ok_or(Refusal::Internal)?
+            .coins()
+            .map_err(internal)?;
+        let tokens = preview::project_coins(coins).map_err(Refusal::Coins)?;
+        Ok((attempt, frozen, tokens))
     }
 
-    async fn hosted(
+    fn hosted(
         &self,
         mut call: Call<'_>,
         prepared: &Prepared,
         control: &Json,
         journal: &PrivateState<'_>,
-    ) -> Result<(ProvedIntent, host::Runtime), Refusal> {
+    ) -> Result<Frozen, Refusal> {
         let base = journal.revision(&call.namespace).map_err(internal)?;
         let context = Context::for_control_plan(control, &call.namespace, &base, &call.attempt)
             .map_err(internal)?;
@@ -741,23 +809,17 @@ impl<Host> LiveProject<Host> {
         )
         .map_err(internal)?;
         answer_private_reads(&mut execution, &call, journal)?;
-        let mut proof = self
-            .node
-            .prepare_contract_witness_proof(&mut execution, &mut StdRng::from_entropy())
+        let proof = execution
+            .prepare_contract_proof_with_snapshot(
+                call.snapshot,
+                &policy(&self.network),
+                &mut StdRng::from_entropy(),
+            )
             .map_err(|_| match execution.refused_assertion(call.snapshot) {
                 Some(message) => Refusal::Assertion(message),
                 None => Refusal::Internal,
             })?;
-        proof
-            .prove(
-                &LocalProver::new(StdRng::from_entropy()),
-                call.parameters,
-                MAX_PROOF_RESPONSE,
-                futures::future::pending(),
-            )
-            .await
-            .and_then(crate::witness_execution::WitnessProvedCall::into_session_parts)
-            .map_err(internal)
+        Ok(Frozen::Hosted(Box::new(proof)))
     }
 
     async fn bind(
@@ -798,11 +860,7 @@ struct Call<'a> {
 }
 
 impl Call<'_> {
-    async fn direct(
-        mut self,
-        inputs: &Fields,
-        journal: &PrivateState<'_>,
-    ) -> Result<(ProvedIntent, host::Runtime), Refusal> {
+    fn direct(mut self, inputs: &Fields, journal: &PrivateState<'_>) -> Result<Frozen, Refusal> {
         let current = self.current.as_ref().ok_or(Refusal::Internal)?;
         crate::proof::ensure_current_state_matches_verified_snapshot(
             &self.target,
@@ -826,15 +884,6 @@ impl Call<'_> {
                     .and_then(|state| self.target.refused_assertion(state, inputs, self.snapshot))
                     .map_or(Refusal::Internal, Refusal::Assertion)
             })?;
-        let proved = prepared
-            .prove(
-                &LocalProver::new(StdRng::from_entropy()),
-                self.parameters,
-                MAX_PROOF_RESPONSE,
-                futures::future::pending(),
-            )
-            .await
-            .map_err(internal)?;
         let base = journal.revision(&self.namespace).map_err(internal)?;
         let runtime = host::Runtime::new(
             Context::for_initial_writes(&self.namespace, &base, &self.attempt),
@@ -843,8 +892,62 @@ impl Call<'_> {
             self.target.operation().into(),
         )
         .map_err(internal)?;
-        Ok((proved, runtime))
+        Ok(Frozen::Direct(Box::new((prepared, runtime))))
     }
+}
+
+enum Frozen {
+    Hosted(Box<WitnessProof>),
+    Direct(Box<(PreparedProof, host::Runtime)>),
+}
+
+impl Frozen {
+    fn prepared(&self) -> Option<&PreparedProof> {
+        match self {
+            Self::Hosted(proof) => proof.prepared_call(),
+            Self::Direct(pair) => Some(&pair.0),
+        }
+    }
+
+    async fn prove(
+        self,
+        parameters: &TrustedParameters,
+    ) -> Result<(ProvedIntent, host::Runtime), Refusal> {
+        let prover = LocalProver::new(StdRng::from_entropy());
+        match self {
+            Self::Hosted(mut proof) => proof
+                .prove(
+                    &prover,
+                    parameters,
+                    MAX_PROOF_RESPONSE,
+                    futures::future::pending(),
+                )
+                .await
+                .and_then(crate::witness_execution::WitnessProvedCall::into_session_parts)
+                .map_err(internal),
+            Self::Direct(pair) => {
+                let (proof, runtime) = *pair;
+                let proved = proof
+                    .prove(
+                        &prover,
+                        parameters,
+                        MAX_PROOF_RESPONSE,
+                        futures::future::pending(),
+                    )
+                    .await
+                    .map_err(internal)?;
+                Ok((proved, runtime))
+            }
+        }
+    }
+}
+
+fn preview_refusal(height: u64, error: Refusal) -> String {
+    let reason = match error {
+        Refusal::Assertion(message) | Refusal::Coins(message) => message,
+        Refusal::Internal => "Preparation refused.".into(),
+    };
+    format!("finalized height {height}: {reason}")
 }
 
 fn finish(
@@ -927,33 +1030,6 @@ fn answer_private_reads(
     }
 }
 
-fn built_contract(built: &[BuiltBundle]) -> Result<(Contract, Vec<(String, PathBuf)>), String> {
-    let mut bundles = Vec::new();
-    let mut directories = BTreeMap::new();
-    for BuiltBundle {
-        bundle,
-        manifest_sha256,
-    } in built
-    {
-        let verified =
-            artifacts::verify(bundle, Some(manifest_sha256)).map_err(|error| error.to_string())?;
-        directories.insert(manifest_sha256.clone(), bundle.clone());
-        bundles.push(verified);
-    }
-    let contract = ContractBundleSet::new(bundles)
-        .map_err(|error| error.to_string())
-        .and_then(Contract::new)?;
-    let sources = contract
-        .bundles
-        .iter()
-        .filter_map(|(name, bundle)| {
-            let manifest = bundle.authenticated_manifest_sha256()?;
-            Some((name.to_owned(), directories.get(manifest)?.clone()))
-        })
-        .collect();
-    Ok((contract, sources))
-}
-
 fn report(view: &View, state: &Fields, managed: bool) -> Json {
     let deployment = &view.deployment;
     let anchor =
@@ -961,6 +1037,7 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
     json!({
         "address": deployment.address,
         "source": deployment.revisions.last().map(|revision| &revision.source),
+        "equalSource": view.equal_source,
         "authority": deployment.revisions.last().map(|revision| &revision.authority),
         "transaction": deployment.transaction,
         "latestTransaction": view.latest_transaction,
@@ -972,10 +1049,15 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
     })
 }
 
+type State = onchain_runtime::state::ContractState<crate::Db>;
+
+fn decode_state(mut bytes: &[u8]) -> Result<State, String> {
+    serialize::tagged_deserialize(&mut bytes).map_err(|_| "Cannot read the state.".into())
+}
+
 fn public_fields(contract: &Contract, bytes: &[u8]) -> Result<Fields, String> {
     let (_, operation) = contract.first()?;
-    let state: onchain_runtime::state::ContractState<crate::Db> =
-        serialize::tagged_deserialize(&mut &*bytes).map_err(|_| "Cannot read the state.")?;
+    let state = decode_state(bytes)?;
     crate::ledger_fields(&operation.plan, &state.data).map_err(|error| error.to_string())
 }
 
@@ -1015,26 +1097,74 @@ pub async fn run(request: Request, host: impl ProjectHost) -> Result<Json, Strin
     run_on(request, host, connect).await
 }
 
-async fn select(
-    command: &Command,
-    request: &Request,
-) -> Result<(String, Option<Prepared>), String> {
-    let (contract, sources) = match command {
-        Command::Upgrade | Command::Deploy { .. } => built_contract(&request.bundles)?,
-        Command::Call(_) => match project_session::recorded_bundle(&request.session)? {
-            Some(identity) => {
-                let bundles = retained_bundles::load(&request.session, &identity)?;
-                (Contract::new(bundles)?, Vec::new())
+struct Selected {
+    identity: String,
+    prepared: Option<Prepared>,
+    recorded: Option<Recorded>,
+}
+
+impl Selected {
+    fn no_deployment() -> Self {
+        Self {
+            identity: NO_DEPLOYMENT.to_owned(),
+            prepared: None,
+            recorded: None,
+        }
+    }
+}
+
+async fn select(command: &Command, request: &Request) -> Result<Selected, String> {
+    let (contract, sources, recorded) = match command {
+        Command::Upgrade | Command::Deploy { .. } => {
+            let (bundles, sources) = built_bundles(&request.bundles)?;
+            (Contract::new(bundles)?, sources, None)
+        }
+        Command::Call(operation) | Command::Preview(operation) => {
+            match recorded_bundle(&request.session, matches!(command, Command::Preview(_)))? {
+                Some(recorded) => {
+                    let bundles = retained_bundles::load(&request.session, &recorded.bundle)?;
+                    let contract = Contract::new(bundles)?;
+                    check_present(&contract.bundles, operation, &recorded, &request.project)?;
+                    (contract, Vec::new(), Some(recorded))
+                }
+                None => return Ok(Selected::no_deployment()),
             }
-            None => return Ok((NO_DEPLOYMENT.to_owned(), None)),
-        },
-        Command::Read | Command::Start | Command::Stop | Command::Status => {
-            return Ok((NO_DEPLOYMENT.to_owned(), None));
+        }
+        Command::Read => {
+            return Ok(Selected {
+                recorded: recorded_bundle(&request.session, true).ok().flatten(),
+                ..Selected::no_deployment()
+            });
+        }
+        Command::Start | Command::Stop | Command::Status => {
+            return Ok(Selected::no_deployment());
         }
     };
     let identity = contract.bundles.identity().to_owned();
     let prepared = Prepared::new(contract, command, request, sources).await?;
-    Ok((identity, Some(prepared)))
+    Ok(Selected {
+        identity,
+        prepared: Some(prepared),
+        recorded,
+    })
+}
+
+fn sync_project(
+    command: &Command,
+    prepared: bool,
+    attach: impl FnOnce(&[u8; 32]) -> Result<(), String>,
+    wait: impl FnOnce() -> Result<(), String>,
+    sync: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if !prepared {
+        return sync();
+    }
+    if !matches!(command, Command::Preview(_)) {
+        let mut seed = [0; 32];
+        seed[31] = 1;
+        attach(&seed)?;
+    }
+    wait()
 }
 
 async fn run_on(
@@ -1048,29 +1178,37 @@ async fn run_on(
         return verify_report(&request, &host, &network, address, owner, connect).await;
     }
     let command = Command::parse(&arguments)?;
-    let (identity, prepared) = select(&command, &request).await?;
+    let Selected {
+        identity,
+        prepared,
+        recorded,
+    } = select(&command, &request).await?;
     let managed = host.node().and_then(|node| node.check(&network));
     let managed = if command == Command::Read {
         managed.ok()
     } else {
         Some(managed.map_err(|reason| format!("Nothing signed or sent. {reason}"))?)
     };
+    let (session, project) = (&request.session, &request.project);
+    let equal_source = present_source(&command, recorded.as_ref(), session, project, || {
+        host.build()
+    })?;
     let node = connect(&network)?;
     let source = prepared
         .as_ref()
-        .map(|prepared| prepared.contract.source())
+        .map(|prepared| source_digest(&prepared.contract.bundles))
         .transpose()?;
-    if prepared.is_some() {
-        let mut seed = [0; 32];
-        seed[31] = 1;
-        node.attach_dust_seed(&seed).map_err(node_message)?;
-        wait_for_current_block(&node)?;
-    } else {
-        node.sync().map_err(node_message)?;
-    }
+    sync_project(
+        &command,
+        prepared.is_some(),
+        |seed| node.attach_dust_seed(seed).map_err(node_message),
+        || wait_for_current_block(&node),
+        || node.sync().map(|_| ()).map_err(node_message),
+    )?;
     let live = LiveProject {
         managed,
         source,
+        equal_source,
         fields: OnceCell::new(),
         changes: OnceCell::new(),
         node,
@@ -1080,6 +1218,17 @@ async fn run_on(
         assertion: OnceCell::new(),
         host,
     };
+    if let Command::Preview(operation) = command {
+        return project_session::preview(
+            &request.project,
+            &request.session,
+            &identity,
+            &operation,
+            &live,
+            async |deployment, journal| live.preview(&operation, deployment, &journal).await,
+        )
+        .await?;
+    }
     let view = project_session::run(
         &request.project,
         &request.session,
@@ -1112,27 +1261,11 @@ fn compatible(prior: &Contract, next: &Contract) -> Result<Vec<String>, String> 
             .bundles
             .operation(name)
             .ok_or("Missing operation. Rebuild the project.")?;
-        let invalid = |_| "Missing compiled plan. Rebuild the project.";
-        for role in [Role::Plan, Role::Metadata] {
-            upgrade::compare_declarations(
-                old.file(role).map_err(invalid)?,
-                new.file(role).map_err(invalid)?,
-            )?;
-        }
-        callers.extend(upgrade::caller_changes(
+        callers.extend(upgrade::compare_operation(
             name,
-            &upgrade::Interface {
-                plan: old.file(Role::Plan).map_err(invalid)?,
-                control: prior.operation(name)?.control.as_ref(),
-            },
-            &upgrade::Interface {
-                plan: new.file(Role::Plan).map_err(invalid)?,
-                control: next.operation(name)?.control.as_ref(),
-            },
+            (old, prior.operation(name)?.control.as_ref()),
+            (new, next.operation(name)?.control.as_ref()),
         )?);
-        if old.file(Role::Profile).map_err(invalid)? != new.file(Role::Profile).map_err(invalid)? {
-            return Err("Target profile changed. Restore the target or use deploy --new.".into());
-        }
     }
     if prior.private_cells()? != next.private_cells()? {
         return Err(
@@ -1243,7 +1376,8 @@ async fn verify_report(
     let authority: Authority =
         serde_json::from_str(owner).map_err(|_| "Invalid report authority.")?;
     let authority = authority.native()?;
-    let (contract, sources) = built_contract(&request.bundles)?;
+    let (bundles, sources) = built_bundles(&request.bundles)?;
+    let contract = Contract::new(bundles)?;
     let prepared = Prepared::new(contract, &Command::Upgrade, request, sources).await?;
     let bundles = checked_bundles(&prepared)
         .map_err(|_| "Cannot derive the reported verifier keys. Rebuild the project.")?;
@@ -1260,6 +1394,14 @@ async fn verify_report(
 #[cfg(test)]
 #[path = "live_project_tests.rs"]
 mod tests;
+
+#[path = "built_contract.rs"]
+mod built;
+pub use built::{BuiltBundle, compared_source};
+use built::{built_bundles, check_present, present_source, source_digest};
+
+#[path = "project_preview.rs"]
+mod preview;
 
 #[path = "project_upgrade.rs"]
 mod upgrade;

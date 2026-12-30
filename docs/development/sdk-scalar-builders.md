@@ -6,16 +6,17 @@
 independently configured builders to reproduce the release artifacts and audit
 reports byte for byte. For `TypedWitness.ScalarWitness.claim` the builders are a
 macOS ARM64 machine and a GitHub-hosted Ubuntu x86-64 runner. The
-[comparison tool](../../scripts/proofs/compare-sdk-scalar-builders.py) joins one
-record from each.
+comparison joined one record from each.
 
 The [release manifest](release-manifest.md) covers this operation with the claim, the
 escrow pair, the constructor and the counter. The release manifest describes the Ledger 9 commit it names and was not rebuilt for this change.
 
 ## Result on 23 December 2026
 
-> **New evidence is needed.** Both builders ran the Ledger 9 target with ZKIR 3.2.1.
-> No two builders have been compared on Ledger 10 and ZKIR 4.0.0-rc.2 yet.
+> **Ledger 9 only.** Both builders ran the Ledger 9 target with ZKIR 3.2.1.
+> No two builders have been compared on Ledger 10 and ZKIR 4.0.0-rc.2. Step R10 of the
+> [evidence graph](../../scripts/evidence-graph.json) records the decision not to run that
+> comparison. The tool that made it was removed. It is in the history at `fd984afe`.
 
 Both builders built `fd984afe`. All four inputs and all 11 outputs are equal,
 including the prover key, the verifier key and both proof reports. The hosted
@@ -33,41 +34,7 @@ independent second builder that the issue also asks for. See
 The earlier [BoundedScalars comparison](bounded-scalars-cold-proof-replay.md)
 matched 15 fields at `a2756805`. Both of its builders ran on one physical host.
 
-## Produce both records
-
-Both builders must use the same commit. Push the branch, then dispatch the
-workflow on it.
-
-```sh
-gh workflow run sdk-linux-qualification.yml --ref "$branch" -f policy=sdk-development-v1
-```
-
-After the run succeeds, confirm its revision and download the record into a new
-directory. Treat the file as data.
-
-```sh
-gh run view "$run" --json headSha,conclusion,attempt
-gh run download "$run" --name scalar-builder-linux --dir build/experiments/scalar-linux
-```
-
-On macOS, check out the same commit with no modified tracked files. Pass the
-[official ZKIR 4.0.0-rc.2 build](../../scripts/zkir/bootstrap-native.mjs) and the K9
-parameters. The command archives `HEAD`, builds the compiler with an empty Lake
-cache, emits the fixtures, rechecks the four proof roles and generates both keys.
-
-```sh
-python3 -B scripts/proofs/compare-sdk-scalar-builders.py build \
-  --zkir "$zkir" --srs "$srs" > build/experiments/scalar-builder-macos.json
-python3 -B scripts/proofs/compare-sdk-scalar-builders.py compare \
-  build/experiments/scalar-builder-macos.json \
-  build/experiments/scalar-linux/scalar-builder-linux.json
-```
-
-Retain both records with the comparison output. Check the hosted record's
-`runId`, `attempt` and commit against `gh run view`. The tool does not contact
-GitHub.
-
-## What the comparison checks
+## What the comparison checked
 
 A record holds SHA-256 digests of four inputs, and the size and digest of 11
 outputs. The outputs are the circuit, Impact plan, compiler manifest, witness
@@ -78,14 +45,12 @@ commit and tree, Lean and ZKIR builds, operating system and run.
 
 Recording hashes files on the builder and consults no output pins. The comparison
 first requires equal inputs and outputs. It then checks the shared values against
-the reviewed pins. It refuses the following.
+the reviewed pins. It refused the following.
 
 - A missing, extra or duplicate field, including one absent from both records.
 - Two macOS records, two hosted records, or one native ZKIR binary used twice.
 - Different commits or trees, or a tree outside the named commit.
 - A different Lean revision, ZKIR revision, Rust version or ZKIR lockfile.
-
-Run the offline checks with `python3 -B tests/test_sdk_scalar_builders.py`.
 
 ## Key generation randomness
 

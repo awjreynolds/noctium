@@ -89,4 +89,34 @@ noctium_witness_circuit rangeExample where
   end
 end
 
+/-- Checks one size. -/
+noctium_circuit documentedInputs where
+  /-- Everyone sees the size. -/
+  public size : UInt 8
+end
+
+/-- Keeps no state. -/
+noctium_contract DocumentedPing where
+  /-- Anyone may call. -/
+  entry ping uses documentedInputs where
+  end
+end
+
+noctium_contract DocumentedLimit where
+  /-- The largest accepted size. -/
+  cell limit : UInt 8
+  constructor(
+      /-- The deployer chooses the limit. -/
+      start : UInt 8) where
+    /-- A limit of zero would refuse every call. -/
+    assert start > 0, "zero limit"
+    initialize limit := start
+  end
+  entry check uses documentedInputs where
+    read limit as most
+    /-- Keeps large sizes out. -/
+    assert size <= most, "too large"
+  end
+end
+
 end LanguageExamples

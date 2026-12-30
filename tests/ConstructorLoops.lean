@@ -78,7 +78,7 @@ end
 
 /--
 @ +5:15...44
-error: unsupported Noctium expression
+error: use ite(condition, yes, no) here instead of if condition then yes else no
 -/
 #guard_msgs (positions := true) in
 noctium_contract WordConditional where

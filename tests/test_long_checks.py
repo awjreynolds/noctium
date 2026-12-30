@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import runpy
 import shlex
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -27,10 +28,14 @@ INPUTS = {
     "commit": {"type": "string", "required": True},
     "suite": {"type": "choice", "required": True, "options": list(checks.SUITES)},
 }
+GROUP = (
+    "${{ contains(fromJSON('[\"random-contracts\", \"planted-faults\", \"lean-files\"]'), inputs.suite)"
+    " && 'long-checks' || 'long-checks-small' }}"
+)
 SETTINGS = {
     "permissions": {"contents": "read"},
     "cache-mode": "none",
-    "concurrency": {"group": "long-checks", "cancel-in-progress": False, "queue": "max"},
+    "concurrency": {"group": GROUP, "cancel-in-progress": False, "queue": "max"},
     "defaults": {"run": {"shell": "bash"}},
 }
 JOBS = {
@@ -55,7 +60,11 @@ ACTIONS = {
     "actions/checkout": [
         {"persist-credentials": False, "fetch-depth": 0},
         {"persist-credentials": False},
-        {"persist-credentials": False, "ref": "${{ inputs.commit }}"},
+        {
+            "persist-credentials": False,
+            "ref": "${{ inputs.commit }}",
+            "fetch-depth": "${{ inputs.suite != 'all-tests' && 1 || 0 }}",
+        },
         {"persist-credentials": False},
         {"persist-credentials": False, "ref": "${{ inputs.commit }}", "path": "tested"},
     ],
@@ -74,7 +83,9 @@ ACTIONS = {
             "-of-${{ needs.plan.outputs.count }}",
             "path": "${{ runner.temp }}/result/result.json\n"
             "${{ runner.temp }}/result/details.json\n"
-            "${{ runner.temp }}/result/faults.json\n",
+            "${{ runner.temp }}/result/faults.json\n"
+            "${{ runner.temp }}/result/lean-files.json\n"
+            "${{ runner.temp }}/result/release-live.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
             "overwrite": True,
@@ -148,7 +159,26 @@ def unchecked(path):
 class Workflow(unittest.TestCase):
     def test_the_workflow_stays_inside_what_was_approved(self):
         self.assertEqual(workflow_problems(loaded()), [])
-        self.assertLessEqual(checks.MACHINES, 16)
+        wide = set(json.loads(re.search(r"fromJSON\('(.*?)'\)", GROUP)[1]))
+        self.assertEqual(wide, checks.DIVIDED)
+        machines = {suite: checks.parts_of(suite) for suite in checks.SUITES}
+        small = max(count for suite, count in machines.items() if suite not in wide)
+        self.assertLessEqual(max(machines[suite] for suite in wide) + small, 16)
+
+    def test_all_tests_gets_the_history_that_its_tests_read(self):
+        checkout = next(step["with"] for step in loaded()["jobs"]["part"]["steps"]
+                        if step.get("with", {}).get("ref"))
+        suite, others, own = re.fullmatch(
+            r"\$\{\{ inputs\.suite != '(.*)' && (\d) \|\| (\d) \}\}", checkout["fetch-depth"]).groups()
+        self.assertEqual((suite, others, own), ("all-tests", "1", "0"))
+        self.assertIn(suite, checks.SUITES)
+
+    def test_the_script_starts_where_the_workflow_copies_it(self):
+        with TemporaryDirectory() as name:
+            alone = shutil.copy(ROOT / "scripts/long-checks.py", name)
+            started = subprocess.run([sys.executable, "-B", alone, "--help"], cwd=name,
+                                     capture_output=True, text=True, check=False)
+        self.assertEqual(started.returncode, 0, started.stderr)
 
     def test_every_removed_or_changed_setting_is_refused(self):
         workflow, tried = loaded(), 0
@@ -189,6 +219,15 @@ class Workflow(unittest.TestCase):
         self.assertEqual([line for line in lines if not PINNED.match(line)], [])
         self.assertIsNone(PINNED.match("      - uses: actions/checkout@v7"))
 
+    def test_the_network_run_takes_the_pinned_images_first_and_keeps_its_record(self):
+        pins = json.loads(subprocess.check_output(
+            [sys.executable, "-B", ROOT / "scripts/project_pins.py"], text=True))
+        commands = checks.SUITES["release-network"]
+        self.assertEqual(commands[0], "bash scripts/proofs/pull-localnet-images.sh "
+                                      f"{pins['node']} {pins['relay']}")
+        self.assertIn(f"/result/{checks.RELEASE_RECORD}\n", WORKFLOW.read_text())
+        self.assertTrue(commands[-1].endswith(f"{checks.RESULT_LINK}/{checks.RELEASE_RECORD}"))
+
     def test_the_workflow_names_no_secret(self):
         text = WORKFLOW.read_text()
         for word in ("secrets", "github.token", "GITHUB_TOKEN", "actions/cache"):
@@ -209,9 +248,10 @@ class Workflow(unittest.TestCase):
     def test_the_faults_are_joined_in_the_tested_checkout_also_after_a_failure(self):
         *_, checkout, joiner = loaded()["jobs"]["join"]["steps"]
         for step in (checkout, joiner):
-            self.assertEqual(step["if"], "always() && inputs.suite == 'planted-faults'")
+            suites = re.search(r"^always\(\) && contains\(fromJSON\('(.*)'\), inputs.suite\)$", step["if"])
+            self.assertEqual(json.loads(suites[1]), list(checks.RECORDS))
         self.assertEqual(checkout["with"]["path"], joiner["working-directory"])
-        self.assertIn('../scripts/long-checks.py faults "$RUNNER_TEMP/results"', joiner["run"])
+        self.assertIn('../scripts/long-checks.py records "$SUITE" "$RUNNER_TEMP/results"', joiner["run"])
 
 
 class Split(unittest.TestCase):
@@ -269,6 +309,50 @@ class PlantedFaults(unittest.TestCase):
             numbers.append(args.part)
         self.assertEqual(numbers, [f"{part}/{checks.MACHINES}" for part in range(1, checks.MACHINES + 1)])
 
+    def test_a_suite_runs_the_script_of_every_lean_file_that_no_other_workflow_compiles(self):
+        local = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))["LOCAL"]
+        commands = {command for suite in checks.SUITES for part in range(1, checks.parts_of(suite) + 1)
+                    for command in checks.commands_of(suite, part)}
+        self.assertEqual(sorted(name for name, (script, option) in local.items()
+                                if f"bash {script} {option}".strip() not in commands), [],
+                         "add the script of these files to a suite of scripts/long-checks.py")
+
+    def test_all_tests_builds_every_library_module_before_the_tests(self):
+        *before, tests = checks.SUITES["all-tests"]
+        self.assertIn("run-other-tests.py --built", tests)
+        with TemporaryDirectory() as name:
+            asked = Path(name) / "asked"
+            lake = Path(name) / "lake"
+            lake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" >> {shlex.quote(str(asked))}\n")
+            lake.chmod(0o755)
+            path = {"PATH": f"{name}{os.pathsep}{os.environ['PATH']}"}
+            for command in before:
+                if command.startswith("lake ") or "check-unrun-lean.py" in command:
+                    subprocess.run(shlex.split(command), cwd=ROOT, env=os.environ | path, check=True)
+            built = set(asked.read_text().split())
+        library = subprocess.check_output(["git", "ls-files", "Noctium/*.lean"], cwd=ROOT, text=True)
+        modules = {file.removesuffix(".lean").replace("/", ".") for file in library.split()}
+        self.assertGreater(len(modules), 400)
+        self.assertEqual(modules - built, set())
+
+    def test_each_machine_checks_its_own_lean_files(self):
+        self.assertEqual(checks.parts_of("lean-files"), checks.MACHINES)
+        for part in range(1, checks.MACHINES + 1):
+            build, run = checks.commands_of("lean-files", part)
+            self.assertEqual(build, "lake build noctium")
+            self.assertTrue(run.endswith(f"--all --jobs 1 --part {part}/{checks.MACHINES} "
+                                         f"--record {checks.RESULT_LINK}/lean-files.json"))
+
+    def test_the_real_joiner_of_the_lean_files_names_the_parts_that_did_not_run(self):
+        folders = [folder for folder in os.environ["PATH"].split(os.pathsep)
+                   if not Path(folder, "lean").exists()]
+        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "records", "lean-files", str(self.folder)],
+                                capture_output=True, text=True, check=False,
+                                env={**os.environ, "PATH": os.pathsep.join(folders)})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for part in range(1, checks.MACHINES + 1):
+            self.assertIn(f"FAIL part {part}: no record", result.stdout, result.stderr)
+
     def test_a_command_writes_into_the_result_folder_at_once(self):
         os.chdir(self.folder)
         for name in ("first", "second"):
@@ -285,12 +369,12 @@ class PlantedFaults(unittest.TestCase):
         seen = []
 
         def joiner(command, check):
-            self.assertEqual(command[1:-1], ["-B", "scripts/lean-mutations.py", "--reserve", "5", "--join", "16"])
+            self.assertEqual(command[1:-1], ["-B", "scripts/lean-mutations.py", "--reserve", "5", "--join", str(checks.MACHINES)])
             seen.append({path.name: path.read_text() for path in Path(command[-1]).iterdir()})
             return subprocess.CompletedProcess(command, 7)
 
         with mock.patch.object(checks.subprocess, "run", joiner), mock.patch.object(
-                sys, "argv", ["", "faults", str(self.folder)]):
+                sys, "argv", ["", "records", "planted-faults", str(self.folder)]):
             self.assertEqual(checks.main(), 7)
         self.assertEqual(seen, [{f"{part}.json": f"record {part}" for part in parts}])
 
@@ -301,7 +385,7 @@ class PlantedFaults(unittest.TestCase):
         self.join([1, 2, 5])
 
     def test_the_real_joiner_names_the_parts_that_did_not_run(self):
-        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "faults", str(self.folder)],
+        result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "records", "planted-faults", str(self.folder)],
                                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 1)
         for part in range(1, checks.MACHINES + 1):
@@ -381,6 +465,9 @@ class Join(unittest.TestCase):
     def fill(self, suite):
         for part in range(1, checks.parts_of(suite) + 1):
             checks.write(self.folder(suite, part), *part_files(suite, part))
+            if suite in checks.EVIDENCE:
+                (self.folder(suite, part) / checks.EVIDENCE[suite]).write_text(
+                    json.dumps({"commit": COMMIT, "part": part}))
 
     def problems(self, suite, outcome="success"):
         return checks.joined(COMMIT, suite, self.results, outcome)[1]
@@ -391,6 +478,49 @@ class Join(unittest.TestCase):
                 self.results = Path(name) / "results"
                 self.fill(suite)
                 self.assertEqual(self.problems(suite), [])
+
+    def test_the_evidence_of_each_suite_is_uploaded_required_and_the_only_other_file(self):
+        uploaded = set(re.findall(r"/result/([\w-]+\.json)", WORKFLOW.read_text()))
+        self.assertEqual(uploaded, {*checks.RESULT_FILES, *checks.EVIDENCE.values()})
+        for suite in checks.SUITES:
+            with self.subTest(suite=suite), TemporaryDirectory() as name:
+                self.results = Path(name) / "results"
+                self.fill(suite)
+                last = checks.parts_of(suite)
+                folder = self.folder(suite, last)
+                place = "" if last == 1 else f"{checks.artifact(suite, last)}/"
+                own = checks.EVIDENCE.get(suite)
+                for other in sorted({"other.json", *checks.EVIDENCE.values()} - {own}):
+                    (folder / other).write_text("{}")
+                    self.assertEqual(self.problems(suite), [f"unknown result {place}{other}"])
+                    (folder / other).unlink()
+                if own:
+                    for text, reason in (("", "is no JSON"), ("{}", "is empty"), ("[1]", "is empty")):
+                        (folder / own).write_text(text)
+                        self.assertEqual(self.problems(suite), [f"part {last}: {own} {reason}"])
+                    self.assertTrue(checks.commands_of(suite, last)[-1].endswith(
+                        f" {checks.RESULT_LINK}/{own}"))
+                    (folder / own).unlink()
+                    self.assertEqual(self.problems(suite), [f"part {last}: no {own}"])
+
+    def test_the_record_of_another_commit_is_refused(self):
+        self.fill("release-network")
+        for text in ('{"commit": "foreign"}', json.dumps({"commit": "b" * 40}), '{"node": 1}'):
+            (self.results / checks.RELEASE_RECORD).write_text(text)
+            self.assertEqual(self.problems("release-network"),
+                             [f"part 1: {checks.RELEASE_RECORD} is the record of another commit"])
+
+    def test_the_record_of_the_release_is_read_by_the_check_of_the_tested_commit(self):
+        live = json.loads((ROOT / "docs/development/release-trace.json").read_text())["live"]
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        self.results.mkdir()
+        for changed, status in ((live | {"commit": head}, 0), (live | {"commit": "b" * 40}, 1),
+                                (live | {"commit": head, "circuitBytes": 1}, 1), ({}, 1)):
+            (self.results / checks.RELEASE_RECORD).write_text(json.dumps(changed))
+            result = subprocess.run(
+                [sys.executable, "-B", "scripts/long-checks.py", "records", "release-network",
+                 str(self.results)], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, status, result.stderr)
 
     def test_a_failed_cancelled_or_skipped_matrix_never_passes(self):
         self.fill("build")
@@ -412,7 +542,7 @@ class Join(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertEqual(self.problems("random-contracts"), [
                     f"part {part}: no result",
-                    f"150 seeds did not pass, the first is {checks.seeds_of(part)[0]}"])
+                    f"{checks.seeds_of(part)[1]} seeds did not pass, the first is {checks.seeds_of(part)[0]}"])
             moved.rename(folder)
 
     def test_a_part_of_another_suite_is_unknown(self):

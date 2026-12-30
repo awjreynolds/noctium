@@ -7,5 +7,5 @@
 - `home.html`, `layout.html`, `404.html`: the frame.
 - `assets/`, `github.svg`: style, fonts and pictures.
 - `FirstProof.lean`: the proof on the home page.
-- `reviewed.json`: the digest of each reviewed page. A digest cannot show that a person read the page. Change it only after you read the built page.
+- `reviewed.json`: the digest of each reviewed page. It covers the Markdown version too. A digest cannot show that a person read the page. Change it only after you read the built page. When another branch changed the same pages, `python3 -B scripts/join-next.py` joins `next` and writes the digests again. It refuses a page that one side did not read, and a paragraph that both sides changed.
 - `native-counts.json` records the reviewed counts of accepted, open and paused rows.

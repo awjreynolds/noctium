@@ -1,8 +1,9 @@
 pub(crate) mod encoding;
 pub(crate) mod unsigned;
 
+use crate::ledger_cell::fit_opaque_bytes;
 use crate::primitives::canonical_field;
-use crate::scalars::{MAX_OPAQUE_BYTES_LENGTH, binary_key_atom, opaque_string_atom};
+use crate::scalars::{check_binary_key, check_opaque_string};
 use crate::{ScalarType, canonical_unsigned, foreign, jubjub, scalars};
 use anyhow::{Result, anyhow, bail, ensure};
 use num_bigint::BigUint;
@@ -126,10 +127,7 @@ fn input_opaque_bytes(json: &Json) -> Result<Value> {
         .get("values")
         .and_then(Json::as_array)
         .ok_or_else(|| anyhow!("expected opaque byte array"))?;
-    ensure!(
-        values.len() <= scalars::MAX_OPAQUE_BYTES_LENGTH,
-        "opaque byte value exceeds native limit"
-    );
+    fit_opaque_bytes(values.len())?;
     let bytes = values
         .iter()
         .map(|value| {
@@ -139,9 +137,7 @@ fn input_opaque_bytes(json: &Json) -> Result<Value> {
                 .ok_or_else(|| anyhow!("expected canonical opaque byte integer"))
         })
         .collect::<Result<Vec<_>>>()?;
-    let value = Value::OpaqueBytes(bytes);
-    value.validate()?;
-    Ok(value)
+    Ok(Value::OpaqueBytes(bytes))
 }
 
 fn input_opaque_string(json: &Json) -> Result<Value> {
@@ -156,13 +152,8 @@ fn input_opaque_string(json: &Json) -> Result<Value> {
         .get("value")
         .and_then(Json::as_str)
         .ok_or_else(|| anyhow!("expected opaque UTF-8 string value"))?;
-    ensure!(
-        text.len() <= scalars::MAX_OPAQUE_STRING_LENGTH,
-        "opaque string exceeds byte limit"
-    );
-    let value = Value::OpaqueString(text.to_owned());
-    value.validate()?;
-    Ok(value)
+    check_opaque_string(text)?;
+    Ok(Value::OpaqueString(text.to_owned()))
 }
 
 fn input_jubjub_point(json: &Json) -> Result<Value> {
@@ -315,16 +306,13 @@ impl Value {
             ensure!(number <= maximum, "unsigned value outside declared type");
         }
         if let Self::BinaryKey(bytes) = self {
-            binary_key_atom(bytes)?;
+            check_binary_key(bytes)?;
         }
         if let Self::OpaqueBytes(bytes) = self {
-            ensure!(
-                bytes.len() <= MAX_OPAQUE_BYTES_LENGTH,
-                "opaque byte value exceeds native limit"
-            );
+            fit_opaque_bytes(bytes.len())?;
         }
         if let Self::OpaqueString(text) = self {
-            let _ = opaque_string_atom(text)?;
+            check_opaque_string(text)?;
         }
         Ok(())
     }
@@ -366,10 +354,16 @@ impl Value {
         let result = match target {
             ScalarType::Native => Self::Native(canonical_field(&number.to_str_radix(10))?),
             ScalarType::Bool => Self::Bool(number != BigUint::from(0u8)),
-            ScalarType::UInt(maximum) => Self::UInt {
-                number,
-                maximum: maximum.clone(),
-            },
+            ScalarType::UInt(maximum) => {
+                ensure!(
+                    number <= *maximum,
+                    crate::preparation_refusal::CastRange(maximum.clone())
+                );
+                Self::UInt {
+                    number,
+                    maximum: maximum.clone(),
+                }
+            }
             ScalarType::Bytes32
             | ScalarType::Bytes(_)
             | ScalarType::OpaqueBytes

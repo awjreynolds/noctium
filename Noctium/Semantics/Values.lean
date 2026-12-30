@@ -31,9 +31,7 @@ inductive Value where
   | record (fields : List (Ty × List Nat))
   deriving Repr, BEq, DecidableEq
 
-/-- Logical OpaqueBytes payloads retain the 1 MiB budget. Their nonempty
-Compress atom adds one terminator byte. Fixed-width bytes have another limit. -/
-def maxOpaqueBytesLength : Nat := maxOpaqueStringBytes
+def maxOpaqueBytesLength : Nat := maxOpaqueStringBytes - 1
 
 /-- Logical OpaqueBytes are distinct from the canonical FAB atom. The marker
 preserves trailing zero bytes and makes every nonempty atom end in nonzero. -/
@@ -146,6 +144,31 @@ structure ForeignOracle where
   pointFromBytes : Foreign.Curve → List Nat → Except String Foreign.Point :=
     fun _ _ => .error "qualified foreign point-decoding oracle is unavailable"
 
+inductive EvaluationIssue where
+  | guardFailed | constraint | expressionAssertion | duplicateKey | emptyList | counterUnderflow
+  | missingTime | claim | address | unsupportedKey | unsupportedField
+  | missingKey (name : String) | missingMap (name : String)
+  | mapType (name : String) | mapValue (name : String) | missingInput (name : String)
+  deriving BEq, Lean.ToJson, Lean.FromJson
+
+def EvaluationIssue.message : EvaluationIssue → String
+  | .unsupportedKey => "unsupported record Set key field"
+  | .unsupportedField => "unsupported mixed FAB field during evaluation"
+  | .guardFailed => "state transition guard failed"
+  | .constraint => "circuit constraint failed"
+  | .expressionAssertion => "helper assertion failed"
+  | .duplicateKey => "state map key already present"
+  | .emptyList => "cannot read the head of an empty List"
+  | .counterUnderflow => "Counter subtraction underflow"
+  | .missingTime => "missing execution block time"
+  | .claim => "reference evaluator does not execute cross-contract claims"
+  | .address => "missing execution contract address"
+  | .missingKey name => s!"missing map key in '{name}'"
+  | .missingMap name => s!"missing state map '{name}'"
+  | .mapType name => s!"state map value type mismatch '{name}'"
+  | .mapValue name => s!"noncanonical state map value '{name}'"
+  | .missingInput name => s!"missing input '{name}'"
+
 inductive CallerAddress where
   | contract (address : List Nat)
   | user (address : List Nat)
@@ -191,6 +214,7 @@ structure EvalContext where
   shieldedBalances : List (List Nat × Nat) := []
   /-- Block timestamp in seconds from the native ledger transcript. -/
   blockTimeSeconds : Option Nat := none
+  reportUnsupported : EvaluationIssue → String := EvaluationIssue.message
 
 def sameValue : (ty : Ty) → ty.Denote → ty.Denote → Bool
   | .native, a, b => a == b
@@ -241,8 +265,9 @@ def defaultBindings (destinations : List (String × Ty)) : Except String EvalEnv
   destinations.mapM fun (destination, ty) => do
     pure (destination, ← defaultValue ty)
 
-def contractAddressValue (ctx : EvalContext) : Except String Value := do
-  let some address := ctx.ownContractAddress | throw "missing execution contract address"
+def contractAddressValue (ctx : EvalContext)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Value := do
+  let some address := ctx.ownContractAddress | throw (report .address)
   unless address.length == 32 && address.all (· < 256) do
     throw "invalid execution contract address"
   pure (.bytes 32 address)

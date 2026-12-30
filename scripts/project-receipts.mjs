@@ -38,16 +38,24 @@ export function supported(metadata, readArtifact) {
   return { name, operations }
 }
 
+export function parseReplay(text) {
+  return JSON.parse(text, (key, value, context) =>
+    (key === "blockTimeSeconds" || key === "seconds") && typeof value === "number" ? JSON.rawJSON(context.source) : value)
+}
+
 export function sequenceConfig(calls, name) {
+  if (calls.some(row => Object.hasOwn(row, "blockTimeSeconds")))
+    console.warn("localnet uses the node's block time and ignores warp")
   if (!calls.length || !Object.hasOwn(calls[0], "constructor") || calls.slice(1).some(c => Object.hasOwn(c, "constructor")))
     throw Error("localnet " + name + ": end Tests.lean with one sequence starting from deploy")
   if (!calls.some(c => !c.refused)) throw Error("localnet " + name + ": expected at least one accepted call")
-  const steps = calls.map(({ operation, inputs, before, after, refused, message, wallet = {}, walletAfter = {} }, i) => {
+  const steps = calls.map(({ operation, inputs, before, after, refused, message, wallet = {}, walletAfter = {}, walletCalls, walletRule }, i) => {
     if (i && (!isDeepStrictEqual(calls[i - 1].after, before) || !isDeepStrictEqual(calls[i - 1].walletAfter ?? {}, wallet)))
       throw Error("localnet " + name + ": discontinuous state before call " + (i + 1))
     if (refused && (typeof message !== "string" || !isDeepStrictEqual(before, after) || !isDeepStrictEqual(wallet, walletAfter)))
       throw Error("localnet " + name + ": invalid refusal at call " + (i + 1))
-    return { operation, inputs, before, after, refused, wallet, walletAfter }
+    return { operation, inputs, before, after, refused, wallet, walletAfter,
+      ...(walletCalls && { walletCalls }), ...(walletRule !== undefined && { walletRule }) }
   })
   return { state: calls[0].constructor, calls: steps }
 }

@@ -161,7 +161,7 @@ def contract : Gen (String × List Promise) := do
   let functions := functions.toList
   let fields ← (List.range (1 + (← below 4))).mapM field
   let entries := List.range (1 + (← below 2))
-  let kinds ← if functions.isEmpty then namedTypes else pure []
+  let kinds ← namedTypes
   let argumentSets ← entries.mapM fun index =>
     arguments s!"Inputs{index}" (functions.map (·.1)) kinds
   let procedures ← if ← oneIn 4 then some <$> procedureText fields else pure none

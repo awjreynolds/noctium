@@ -1,4 +1,4 @@
-import proofs.ConfidentialTokenNativeLocate
+import proofs.ConfidentialTokenNativeRanges
 
 /-! `locate_sound` covers both directions with one statement. The hypothesis is that
 the functional rows are computed, and either every row accepts or the source
@@ -326,77 +326,6 @@ private abbrev Sound (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : Li
 
 variable {fuel : Nat}
 
-private theorem comparisons_mem {a : Operand} {limit width : Nat} {step : Constraint}
-    (mem : step ∈ comparisons steps a limit width) : step ∈ steps ∧
-      ∃ d, step = (.assert (.reference d)) ∧
-        Constraint.lessThan a (.immediate (scalar limit)) width d ∈ steps := by
-  obtain ⟨s, inside, found⟩ := List.mem_filterMap.mp mem
-  obtain ⟨d, _, found⟩ := List.exists_of_findSome?_eq_some found
-  dsimp only at found
-  split at found <;> cases found
-  rename_i both
-  exact ⟨both.2, d, rfl, both.1 ▸ inside⟩
-
-/-- The rows of a maximum hold exactly when the operand stays within it. -/
-private theorem limit_rows (defined : ∀ step ∈ steps, Defines ctx w step) {maximum : Nat}
-    {a : Operand} {rows : List Constraint} (found : limitRows steps maximum a = some rows)
-    (small : maximum ≤ ScalarPolicy.maxUint) :
-    (∀ step ∈ rows, step ∈ steps) ∧
-      ((∀ step ∈ rows, Holds ctx hash w step) ↔ (a.read w.native).val ≤ maximum) := by
-  obtain ⟨_, range, found⟩ := bind_some found
-  have range : Constraint.bits a (Nat.log2 maximum + 1) ∈ steps := by simpa [guard] using range
-  split at found
-  · rename_i power
-    cases found
-    refine ⟨by simpa using range, ?_⟩
-    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-    change (a.read w.native).val < _ ↔ _
-    rw [← power]
-    exact Nat.lt_succ_iff
-  · obtain ⟨_, room, found⟩ := bind_some found
-    obtain ⟨_, some_, found⟩ := bind_some found
-    cases found
-    have room : maximum + 1 < 2 ^ (Nat.log2 maximum + 1) := by simpa [guard] using room
-    have some_ : comparisons steps a (maximum + 1) (Nat.log2 maximum + 1) ≠ [] := by
-      simpa [guard] using some_
-    refine ⟨List.forall_mem_cons.mpr ⟨range, fun _ mem => (comparisons_mem mem).1⟩, ?_⟩
-    have fits : maximum + 1 < Field.modulus :=
-      Nat.lt_of_le_of_lt (Nat.succ_le_succ small) (by decide)
-    have bound : ((Operand.immediate (scalar (maximum + 1))).read w.native).val = maximum + 1 :=
-      scalar_no_wrap _ fits
-    have compared : (a.read w.native).val < 2 ^ (Nat.log2 maximum + 1) →
-        ∀ step ∈ comparisons steps a (maximum + 1) (Nat.log2 maximum + 1),
-          (Holds ctx hash w step ↔ (a.read w.native).val < maximum + 1) := by
-      intro within step mem
-      obtain ⟨_, d, rfl, at_⟩ := comparisons_mem mem
-      have fixed := defined _ at_ _ (List.mem_cons_self ..)
-      simp only [Has, bound] at fixed
-      change w.native d ≠ zero ↔ _
-      rw [fixed within room]
-      by_cases below : (a.read w.native).val < maximum + 1
-      · simp only [below, iff_true]
-        decide
-      · simp only [below, iff_false]
-        decide
-    rw [List.forall_mem_cons]
-    change (a.read w.native).val < _ ∧ _ ↔ _
-    constructor
-    · rintro ⟨within, all⟩
-      obtain ⟨step, mem⟩ := List.exists_mem_of_ne_nil _ some_
-      exact Nat.le_of_lt_succ ((compared within step mem).mp (all step mem))
-    · intro le
-      have within : (a.read w.native).val < 2 ^ (Nat.log2 maximum + 1) := by omega
-      exact ⟨within, fun step mem => (compared within step mem).mpr (Nat.lt_succ_of_le le)⟩
-
-/-- Rows found for a maximum that already holds are accepted, and missing rows add nothing. -/
-private theorem limit_known (defined : ∀ step ∈ steps, Defines ctx w step) {maximum : Nat}
-    {a : Operand} (small : maximum ≤ ScalarPolicy.maxUint)
-    (within : (a.read w.native).val ≤ maximum) :
-    ∀ step ∈ (limitRows steps maximum a).getD [], Holds ctx hash w step := by
-  cases found : limitRows steps maximum a with
-  | none => simp
-  | some rows => exact (limit_rows defined found small).2.mpr within
-
 private theorem sum_value (defined : ∀ step ∈ steps, Defines ctx w step) {a b c : Operand}
     (found : sumOf steps a b = some c) :
     c.read w.native = scalar ((a.read w.native).val + (b.read w.native).val) := by
@@ -449,7 +378,10 @@ private theorem sound_bool {b : _root_.Bool} :
     SoundAt ctx hash w steps (fuel + 1) (.bool b) := by
   intro Γ env f found bound good
   simp only [locate] at found
-  cases found; exact ⟨b, by simp [Expr.eval], rfl, by simp, by simp⟩
+  cases found
+  exact ⟨b, by simp [Expr.eval], rfl, by simp, fun a inside => by
+    cases List.mem_singleton.mp inside
+    cases b <;> simp [Operand.read, bit]⟩
 
 private theorem sound_uint (modulus : ctx.modulus = Field.modulus) {maximum n : Nat} :
     SoundAt ctx hash w steps (fuel + 1) (.uint maximum n) := by
@@ -849,6 +781,57 @@ private theorem sound_add (modulus : ctx.modulus = Field.modulus)
   rw [sum_value defined at_, ← is, ← is', modulus]
   rfl
 
+private theorem sound_poseidon2 (modulus : ctx.modulus = Field.modulus)
+    (defined : ∀ step ∈ steps, Defines ctx w step) (ih : Sound ctx hash w steps fuel)
+    {domain : Nat} {left right : Expr .native} :
+    SoundAt ctx hash w steps (fuel + 1) (.poseidon2 domain left right) := by
+  intro Γ env f found bound good
+  simp only [locate] at found
+  obtain ⟨_, small, found⟩ := bind_some found
+  have small : domain < Field.modulus := by simpa [guard] using small
+  obtain ⟨v, one, found⟩ := bind_some found
+  obtain ⟨u, two, found⟩ := bind_some found
+  split at found <;> try contradiction
+  rename_i a rep
+  split at found <;> try contradiction
+  rename_i b rep'
+  obtain ⟨d, at_, eq⟩ := bind_some found
+  cases eq
+  have low : ¬ domain ≥ ctx.modulus := by rw [modulus]; omega
+  simp only [Expr.eval, low, ite_false] at good ⊢
+  obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
+  obtain ⟨y, ok', is', fine'⟩ := ih two bound (good.after ok).bind
+  rw [rep] at is
+  rw [rep'] at is'
+  have is : (a.read w.native).val = x := is
+  have is' : (b.read w.native).val = y := is'
+  have same : (scalar domain).val = domain := scalar_no_wrap _ small
+  have here : w.native d = scalar ((ctx.poseidon2 (scalar domain).val (a.read w.native).val
+      (b.read w.native).val).toOption.getD 0) :=
+    defined _ (wire_mem at_) (d, .native _) (List.mem_singleton_self _)
+  rw [same, is, is'] at here
+  have result : ctx.poseidon2 domain x y = .ok (w.native d).val := by
+    rcases (good.after ok).after ok' with all | ⟨_, z, eq⟩
+    · have row : ctx.poseidon2 (scalar domain).val (a.read w.native).val (b.read w.native).val =
+        .ok (w.native d).val := all _ (wire_mem at_)
+      rwa [same, is, is'] at row
+    · obtain ⟨n, hashed, checked⟩ := bind_ok eq
+      have bounded : n < Field.modulus := by
+        rw [← modulus]
+        apply Nat.lt_of_not_le
+        intro big
+        simp [big, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at checked
+      rw [hashed] at here ⊢
+      rw [here]
+      exact congrArg Except.ok (scalar_no_wrap _ bounded).symm
+  have fits : ¬ (w.native d).val ≥ ctx.modulus := by rw [modulus]; exact Nat.not_le.mpr (w.native d).isLt
+  refine ⟨(w.native d).val, then_ok ok (then_ok ok' (then_ok result ?_)), rfl,
+    (fine.append (rep := .field (.reference d)) fine').cons ?_⟩
+  · simp [fits, pure, Except.pure]
+  · change ctx.poseidon2 (scalar domain).val (a.read w.native).val (b.read w.native).val = _
+    rw [same, is, is']
+    exact result
+
 private theorem sound_uadd (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) (ih : Sound ctx hash w steps fuel)
     {m n : Nat} {left : Expr (.uint m)} {right : Expr (.uint n)} :
@@ -883,8 +866,8 @@ private theorem sound_uadd (modulus : ctx.modulus = Field.modulus)
   unfold Noctium.scalarCast at *
   exact ite_eq_left fits
 
-private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {condition : Expr .bool}
-    {body : Expr ty} : SoundAt ctx hash w steps (fuel + 1) (.assertE condition body) := by
+private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {test : Expr .bool}
+    {body : Expr ty} : SoundAt ctx hash w steps (fuel + 1) (.assertE test body) := by
   intro Γ env f found bound good
   simp only [locate] at found
   obtain ⟨c, one, found⟩ := bind_some found
@@ -895,10 +878,10 @@ private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {condition : Ex
   cases eq
   have emitted : g = .immediate NativeRelation.one ∨ Constraint.assert g ∈ steps := by
     simpa [guard, Decidable.or_iff_not_imp_left] using emitted
-  have shape : (Expr.assertE condition body).eval ctx env = (condition.eval ctx env >>= fun t =>
-      if t then body.eval ctx env else .error "helper assertion failed") := by
+  have shape : (Expr.assertE test body).eval ctx env = (test.eval ctx env >>= fun t =>
+      if t then body.eval ctx env else .error (ctx.reportUnsupported .expressionAssertion)) := by
     rw [Expr.eval]
-    cases condition.eval ctx env with
+    cases test.eval ctx env with
     | error _ => rfl
     | ok t => cases t <;> rfl
   rw [shape] at good ⊢
@@ -1371,7 +1354,7 @@ private theorem sound_cast (modulus : ctx.modulus = Field.modulus)
       · rename_i wide
         cases found
         have within := Nat.le_trans is.2.2 wide
-        exact ⟨within, rfl, fine.prepend (limit_known defined small (is.1 ▸ within))⟩
+        exact ⟨within, rfl, fine.prepend (widening_known defined small (is.1 ▸ within))⟩
       · obtain ⟨rows, range, found⟩ := bind_some found
         cases found
         have within := limited defined range small is.1 (good.after ok)
@@ -1499,6 +1482,7 @@ theorem locate_sound (modulus : ctx.modulus = Field.modulus)
       case boolOr => exact sound_boolOr defined ih
       case boolAnd => exact sound_boolAnd defined ih
       case select => exact sound_select defined ih
+      case poseidon2 => exact sound_poseidon2 modulus defined ih
       case eq => exact sound_eq defined ih
       case persistentHashVector32 => exact sound_persistentHashVector32 defined ih
       case persistentHashNativeVector => exact sound_persistentHashNativeVector defined ih

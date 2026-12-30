@@ -1,3 +1,4 @@
+use crate::artifacts::{Role, VerifiedBundle};
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -210,6 +211,38 @@ fn compare_forms(label: &str, [old, new]: &[Forms; 2], found: &mut Differences) 
     }
 }
 
+type Compiled<'a> = (&'a VerifiedBundle, Option<&'a Json>);
+
+/// Returns the changes that callers of one operation see, or refuses its new bundle and control plan.
+pub(super) fn compare_operation(
+    name: &str,
+    (old, old_control): Compiled,
+    (new, new_control): Compiled,
+) -> Result<Vec<String>, String> {
+    let invalid = |_| "Missing compiled plan. Rebuild the project.";
+    for role in [Role::Plan, Role::Metadata] {
+        compare_declarations(
+            old.file(role).map_err(invalid)?,
+            new.file(role).map_err(invalid)?,
+        )?;
+    }
+    let callers = caller_changes(
+        name,
+        &Interface {
+            plan: old.file(Role::Plan).map_err(invalid)?,
+            control: old_control,
+        },
+        &Interface {
+            plan: new.file(Role::Plan).map_err(invalid)?,
+            control: new_control,
+        },
+    )?;
+    if old.file(Role::Profile).map_err(invalid)? != new.file(Role::Profile).map_err(invalid)? {
+        return Err("Target profile changed. Restore the target or use deploy --new.".into());
+    }
+    Ok(callers)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,9 +407,10 @@ mod tests {
             ),
             (
                 &|plan| {
-                    plan["circuit"]["inputs"].as_array_mut().unwrap().push(
-                        json!({"name":"memo","type":"Bytes<32>","visibility":"public"}),
-                    );
+                    plan["circuit"]["inputs"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!({"name":"memo","type":"Bytes<32>","visibility":"public"}));
                 },
                 "mint input memo added",
             ),

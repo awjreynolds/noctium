@@ -13,6 +13,7 @@ ROW = re.compile(
     r"\| ([^|]+) \| (Rule|After|No|Context|Refused) \| <!-- (\w+) (\S+) -->"
 )
 CORRECTIONS = {
+    "orphanDocumentation": "documentedCircuit",
     "unknownSizedType": "nltypeUInt_",
     "infixSubtraction": "nlexprSub(_,_)",
     "solidityEquality": "nlexprEq(_,_)",
@@ -84,7 +85,7 @@ def read_events():
 
 
 def check_events(events, expected):
-    frontend = rules["definition"]("Noctium/Frontend/Core.lean", "eventKind")
+    frontend = rules["definition"]("Noctium/Frontend/Core/Events.lean", "eventKind")
     names = set(re.findall(r'\| "(\w+)" => pure', frontend))
     if names != expected.keys():
         raise ValueError(f"Missing or unknown event schemas: {names ^ expected.keys()}")
@@ -152,6 +153,7 @@ def check(rows, inventory):
 
 
 def main():
+    runpy.run_path(str(ROOT / "scripts/build_queue.py"))["enter"](ROOT)
     os.chdir(ROOT)
     rows = read_rows()
     sources = sorted({row.file for row in rows.values()} | {"examples/StandardEvents.lean"})

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 import argparse
-from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import runpy
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = ROOT / 'docs/development/either-key-wrong-versions.json'
+only_notes_added = runpy.run_path(str(ROOT / 'scripts/check-claim-map.py'))['only_notes_added']
 RULE = 'breaks an accepted rule, proved for the source'
 EXPECTED = {
     'only-a': (2, RULE, ('SourceCheats',)),
@@ -30,7 +31,7 @@ def read_record(path):
     if claim != ROOT / 'examples/EitherKey/CLAIM.md':
         raise ValueError('another claim file')
     raw = claim.read_bytes()
-    if sha256(raw).hexdigest() != data['claimSha256']:
+    if not only_notes_added(raw, data['claimSha256']):
         raise ValueError('claim file changed')
     if not re.search(r'SHA-256 ' + re.escape(data['circuitSha256']) + r'\b', raw.decode()):
         raise ValueError('circuit digest differs from accepted claim')

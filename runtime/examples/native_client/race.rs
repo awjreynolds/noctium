@@ -20,6 +20,34 @@ use onchain_runtime::{
 };
 use rand::Rng;
 
+/// A later step that is proved before an accepted call and sent after it, with its fingerprint.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rival {
+    pub call: usize,
+    pub step: usize,
+    pub fingerprint: String,
+}
+
+impl Rival {
+    /// Return the hash of the code of this rival when the installed cell holds it.
+    pub fn identify(&self, inputs: &Fields, installed: &Fields) -> Result<String> {
+        let bytes = |value: Option<&Json>| -> Result<Vec<u8>> {
+            let value = value.context("a rival without a code or a fingerprint")?;
+            ensure!(value["kind"] == "bytes", "a rival without bytes");
+            Ok(serde_json::from_value(value["values"].clone())?)
+        };
+        let digest = Sha256::digest(bytes(inputs.get("code"))?).to_vec();
+        ensure!(
+            digest == bytes(installed.get(&self.fingerprint))?,
+            "the rival of call {} has another code than {}",
+            self.call,
+            self.fingerprint
+        );
+        Ok(hex::encode(digest))
+    }
+}
+
 pub struct Race<'a> {
     pub config: &'a Configuration,
     pub node: &'a Node,
@@ -47,20 +75,13 @@ impl Race<'_> {
         address: &str,
         snapshot: &Snapshot,
         parameters: &TrustedParameters,
-        steps: &[Call],
+        inputs: &Fields,
         ttl: u64,
     ) -> Result<ProvedIntent> {
         ensure!(
             self.config.policy.genesis == DEVELOPMENT_GENESIS
                 && matches!(self.config.seed, Seed::PublicDevelopmentGenesis),
             "development only"
-        );
-        ensure!(
-            steps.len() == 2
-                && steps[0].inputs != steps[1].inputs
-                && !steps[0].refused
-                && steps[1].refused,
-            "expected opposite codes"
         );
         let bundle = artifacts::verify(&self.config.bundle, Some(&self.config.manifest_sha256))?;
         bundle.check_keys(parameters)?;
@@ -78,7 +99,7 @@ impl Race<'_> {
             .context("missing deployment")?;
         let execution = noctium_runtime::prepare(
             &plan,
-            &steps[1].inputs,
+            inputs,
             &state.data,
             &snapshot.state.parameters,
             address,
@@ -89,7 +110,7 @@ impl Race<'_> {
                 execution: &execution,
                 circuit: &circuit,
                 initial_context: QueryContext::new(state.data.clone(), address),
-                entry_point: EntryPointBuf(b"stop".to_vec()),
+                entry_point: EntryPointBuf(plan.entrypoint.as_bytes().to_vec()),
                 communication_commitment_rand: OsRng.r#gen(),
             }],
             &snapshot.state.parameters,
@@ -111,7 +132,7 @@ impl Race<'_> {
             "wrong competing target"
         );
         eprintln!(
-            "Validated competing stop before submission at height {} intent {}",
+            "Validated competing call before submission at height {} intent {}",
             snapshot.height,
             hash(&proved.public_serialized()?)
         );
@@ -138,7 +159,13 @@ impl Race<'_> {
             .await
     }
 
-    pub async fn submit(&self, address: &str, proved: ProvedIntent) -> Result<()> {
+    pub async fn submit(
+        &self,
+        address: &str,
+        call: usize,
+        fingerprint: &str,
+        proved: ProvedIntent,
+    ) -> Result<()> {
         ensure!(
             matches!(
                 self.bind(&proved).await,
@@ -174,10 +201,10 @@ impl Race<'_> {
         ensure!(
             expected == base_crypto::fab::AlignedValue::from(false)
                 && actual == base_crypto::fab::AlignedValue::from(true),
-            "read mismatch outside the stopped bit"
+            "another read mismatch than a bit that the first call set"
         );
         eprintln!(
-            "rc.2 ReadMismatch stopped false to true for intent {}",
+            "rc.2 ReadMismatch false to true for intent {}",
             hash(&proved.public_serialized()?)
         );
         let rpc = Rpc::new(
@@ -201,7 +228,7 @@ impl Race<'_> {
             .send()?
             .error_for_status()?
             .json()?;
-        eprintln!("competing stop RPC {}", reply["error"]);
+        eprintln!("competing call RPC {}", reply["error"]);
         ensure!(
             reply["id"] == 1
                 && reply["jsonrpc"] == "2.0"
@@ -228,11 +255,11 @@ impl Race<'_> {
                             .as_str()
                             .and_then(|s| s.strip_prefix("0x"))
                             .context("invalid extrinsic")?;
-                        ensure!(hex::decode(text)? != extrinsic, "competing stop included");
+                        ensure!(hex::decode(text)? != extrinsic, "competing call included");
                     }
                 }
                 eprintln!(
-                    "PASS stale stop {} rejected before inclusion, absent finalized heights {}..={}, unchanged state {}",
+                    "PASS stale call {} rejected before inclusion, absent finalized heights {}..={}, unchanged state {}",
                     hash(&extrinsic),
                     before.height,
                     after.height,
@@ -240,7 +267,8 @@ impl Race<'_> {
                 );
                 println!(
                     "{}",
-                    json!({"race":"StaleState/ReadMismatch/104","address":address,"state":hash(&after.bytes)})
+                    json!({"race":"StaleState/ReadMismatch/104","call":call,"fingerprint":fingerprint,"address":address,"state":hash(&after.bytes),
+                        "from":before.height,"to":after.height})
                 );
                 return Ok(());
             }

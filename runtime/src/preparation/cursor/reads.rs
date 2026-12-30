@@ -35,6 +35,24 @@ impl Operation<'_> {
         );
         self.read_index += 1;
         let read_type = ScalarType::parse(&read.ty)?;
+        if self.replay
+            && self.member_result_pending
+            && matches!(expression, Expr::Bool { value: false })
+            && alignment == "bit"
+            && read.ty == "Bool"
+            && read.name == format!("_noctium_absence_{}", self.read_index - 1)
+        {
+            self.materialize()?;
+            if native_member_result(
+                self.read_context(),
+                &self.program[self.materialized_prefix..],
+                self.cost,
+            )? {
+                return Err(anyhow!(
+                    crate::preparation_refusal::PreparationRefusal::DuplicateKey
+                ));
+            }
+        }
         let read_reference = match expression {
             Expr::Reference { name } => Some(name),
             Expr::Cast { ty, value } if ty == "Native" => match value.as_ref() {

@@ -29,6 +29,7 @@ STATED = {
     "OpenZeppelinPort.TokenMinter": ("FirstStates.tokenMinter", SHARED),
     "PrivateClaim": ("FirstStates.privateClaim", SHARED),
     "Token": ("FirstStates.token", SHARED),
+    "Ballot": ("CellFirstStates.ballot", "proofs/CellFirstStates.lean"),
     "Lamp": ("CellFirstStates.lamp", "proofs/CellFirstStates.lean"),
     "TwoCodeRelease": ("CellFirstStates.two_codes", "proofs/CellFirstStates.lean"),
 }
@@ -43,6 +44,7 @@ WITHOUT = {
     "AggregateSerialization.PaymentCaller": NO_PROOF,
     "CheckIn": NO_PROOF,
     "DoubleBooking": NO_PROOF,
+    "Escrow": NO_PROOF,
     "NoctiumExamples.PrivateClaim": NO_PROOF,
     "OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate": NO_PROOF,
     "SharedPrice": NO_PROOF,

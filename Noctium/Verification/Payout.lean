@@ -66,16 +66,15 @@ abbrev left : Expr (.uint 65535) := .ref "left"
 abbrev key : Expr (.uint 255) := .ref "account"
 abbrev covered : Expr .bool := .eq (.ult left amount) (.bool false)
 abbrev positive : Expr .bool := .ult (.uint 0 0) amount
-abbrev fresh : Expr .bool := .eq (.ref "claimed") (.bool false)
 
 def effects : List Effect :=
   [.readCell "reserve" "left" (.uint 65535), .require positive, .require covered,
-   .readMember "balances" "claimed" (.uint 255) (.uint 65535) key, .require fresh,
+   .requireAbsent "balances" (.uint 255) key,
    .writeMap "balances" (.uint 255) (.uint 65535) key amount,
    .writeCell "reserve" (.uint 65535) (.usub left amount)]
 
 def guards : List (Option (Expr .bool)) :=
-  [none, none, none, none, none, none, some covered]
+  [none, none, none, none, none, some covered]
 
 private theorem readReserve {ctx : EvalContext} {env : EvalEnv} {s : LedgerState}
     {result : EvalEnv × LedgerState}
@@ -108,7 +107,7 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
       balances s account = none ∧ balances after account = some paid := by
   simp [runEffectsWithGuardsAndEnv, effects, guards, List.zipIdx,
     runGuardedEffectStep_unguarded_readCell, runGuardedEffectStep_unguarded_require,
-    runGuardedEffectStep_unguarded_readMember, runGuardedEffectStep_unguarded_writeMap,
+    runGuardedEffectStep_unguarded_requireAbsent, runGuardedEffectStep_unguarded_writeMap,
     runEffectsWithEnv_singleton] at h
   obtain ⟨_, hr, h⟩ := acceptedBind h
   obtain ⟨old, hreserve, rfl⟩ := readReserve hr
@@ -117,17 +116,16 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
   obtain ⟨_, hc, h⟩ := acceptedBind h
   obtain ⟨cov, rfl⟩ := required hc
   obtain ⟨_, hm, h⟩ := acceptedBind h
-  obtain ⟨_, hf, h⟩ := acceptedBind h
-  obtain ⟨newKey, rfl⟩ := required hf
   obtain ⟨_, hw, h⟩ := acceptedBind h
-  dsimp only at pos cov hm newKey hw h
+  dsimp only at pos cov hm hw h
   simp only [runEffectWithEnv] at hm
   obtain ⟨account, hk, hm⟩ := acceptedBind hm
   split at hm <;> try contradiction
   rename_i entries entriesAt
-  obtain ⟨_, _, hm⟩ := acceptedBind hm
+  split at hm <;> try contradiction
+  rename_i missing
   cases hm
-  dsimp only at hw newKey
+  dsimp only at hw
   have inputKey : (inputs.lookup "account").bind (Value.as (.uint 255)) = some account := by
     simp [key, Expr.eval, List.lookup, Bind.bind, Except.bind] at hk
     split at hk <;> try contradiction
@@ -139,15 +137,7 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
   have absent : entries.lookup (.uint 255 account) = none := by
     cases he : entries.lookup (.uint 255 account) with
     | none => rfl
-    | some v =>
-      simp only [Value.pack, he] at newKey
-      simp [fresh, Expr.eval, List.lookup, Value.as, Bind.bind, Except.bind] at newKey
-      split at newKey <;> try contradiction
-      rename_i _ heq
-      split at heq <;> try contradiction
-      cases heq
-      change (Except.ok false : Except String Bool) = .ok true at newKey
-      cases newKey
+    | some _ => exact (missing (congrArg Option.isSome he)).elim
   have active := cov
   let env := ("left", Value.uint 65535 old) :: ("amount", Value.uint 65535 paid) :: inputs
   change covered.eval ctx env = _ at cov
@@ -181,22 +171,13 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
   obtain ⟨_, _, hw⟩ := acceptedBind hw
   cases hw
   dsimp only at h
-  let bound := ("claimed", Value.bool (entries.lookup (.uint 255 account)).isSome) :: env
-  have keyEq : key.eval ctx bound = key.eval ctx env := by
-    simp [key, bound, Expr.eval, List.lookup]
-  have amountEq : amount.eval ctx bound = .ok paid := by
-    simpa [amount, bound, Expr.eval, List.lookup] using refs.2
-  have leftEq : left.eval ctx bound = .ok old := by
-    simpa [left, bound, Expr.eval, List.lookup] using refs.1
-  have guardEq : covered.eval ctx bound = .ok true := by
-    simpa [covered, Expr.eval, leftEq, amountEq, refs.1, refs.2] using
-      (show covered.eval ctx env = .ok true from active)
+  have guardEq : covered.eval ctx env = .ok true := active
   erw [runGuardedEffectStep_writeCell_of_true _ _ _ _ _ _ _ guardEq] at h
-  have keyOk : key.eval ctx bound = .ok account := keyEq.trans hk
-  change key.eval ctx bound = .ok k at hk'
-  change amount.eval ctx bound = .ok v at hv
+  have keyOk : key.eval ctx env = .ok account := hk
+  change key.eval ctx env = .ok k at hk'
+  change amount.eval ctx env = .ok v at hv
   rw [keyOk] at hk'
-  rw [amountEq] at hv
+  rw [refs.2] at hv
   cases hk'
   cases hv
   simp only [runEffectWithEnv] at h
@@ -205,8 +186,8 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
   obtain ⟨next, hn, h⟩ := acceptedBind h
   simp only [Pure.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
   obtain ⟨_, rfl⟩ := h
-  change Expr.eval ctx bound (.usub left amount) = .ok next at hn
-  simp only [Expr.eval, leftEq, amountEq, Bind.bind, Except.bind] at hn
+  change Expr.eval ctx env (.usub left amount) = .ok next at hn
+  simp only [Expr.eval, refs.1, refs.2, Bind.bind, Except.bind] at hn
   rw [ite_eq_right (Nat.not_lt_of_ge cov)] at hn
   change (if 65535 ≤ ScalarPolicy.maxUint && old - paid ≤ 65535 && old - paid < ctx.modulus
     then Except.ok (old - paid) else Except.error "scalar conversion exceeds unsigned bound") =
@@ -346,7 +327,7 @@ elab "payout_rule " source:ident operation:ident " := " predicate:term : command
   let obligation := field "obligation"
   let entryId := field "operation"
   unless op.effects.length == effects.length do
-    throwErrorAt operation "{target}: expected a reserve read, two amount checks, a membership read, a duplicate check and both writes"
+    throwErrorAt operation "{target}: expected a reserve read, two amount checks, an absence check and both writes"
   elabCommand (← `(abbrev $entryId:ident := ($source).entrypoints[$idx]))
   elabCommand (← `(theorem $(field "selected"):ident :
       ($entryId).name = $(quote operation.getId.toString) := by rfl))

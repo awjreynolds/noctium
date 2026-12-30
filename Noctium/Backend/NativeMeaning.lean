@@ -640,20 +640,12 @@ private def normalizeBytesAt (length index : Nat) (normalized : Normalized) :
   | .bytes terms => do
     unless terms.length == length do throw "byte source term has wrong length"
     let some term := terms[index]? | throw "byte index is out of range"
-    pure {
-      term := term
-      bounds := normalized.bounds ++ [(term, 255)]
-      assertions := normalized.assertions
-    }
+    pure {normalized with term := term, bounds := normalized.bounds ++ [(term, 255)]}
   | term => do
     let chunks ← bytesChunksTerm length term
     let reconstructed := bytesFromChunksTerm length chunks
     let byte := bytesByteAtTerm length reconstructed index
-    pure {
-      term := byte
-      bounds := normalized.bounds ++ [(byte, 255)]
-      assertions := normalized.assertions
-    }
+    pure {normalized with term := byte, bounds := normalized.bounds ++ [(byte, 255)]}
 
 private def arithmetic (ty : Ty) (opcode : String) (left right : Normalized) : Normalized :=
   {requireSourceType ty (.binary opcode left.term right.term) (left.bounds ++ right.bounds) with assertions := left.assertions ++ right.assertions}
@@ -1164,8 +1156,7 @@ def Input.requirements (input : Input) : List InputRequirement :=
   | .jubjubScalar => [jubjubScalarInputRequirement input]
   | .jubjubPoint => input.nativeIdentifiers.map fun identifier =>
       {identifier, visibility := input.visibility, ty := .native}
-  | .opaqueBytes => [{identifier := "%input_" ++ input.name, visibility := input.visibility, ty := .native}]
-  | .opaqueString => [{identifier := "%input_" ++ input.name, visibility := input.visibility, ty := .native}]
+  | .opaqueBytes | .opaqueString => [{identifier := "%input_" ++ input.name, visibility := input.visibility, ty := .native}]
   | _ => [{identifier := "%input_" ++ input.name, visibility := input.visibility, ty := input.ty}]
 
 def Input.callArgumentRequirements (input : Input) : List InputRequirement :=

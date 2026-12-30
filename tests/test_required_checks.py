@@ -18,7 +18,7 @@ CHECKS = runpy.run_path(str(ROOT / "scripts/required-checks.py"))
 QUICK = CHECKS["quick_commands"]
 MARK = "EVERY_PULL_REQUEST = True\n"
 WHICH = shutil.which
-REAL = {name: getattr(QUICK, name) for name in ("LEFT_OUT", "NEEDS", "PART")}
+REAL = {name: getattr(QUICK, name) for name in ("LEFT_OUT", "NEEDS", "PART", "PICKED")}
 CASE = ("import unittest\n\n{mark}\n\nclass Example(unittest.TestCase):\n    def test_one(self):\n"
         "        self.assertEqual({value}, 1)\n")
 STEP = """      - name: {name}
@@ -68,11 +68,12 @@ class RequiredChecks(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name) / "project"
-        (self.root / "scripts").mkdir(parents=True)
+        (self.root / "scripts/proofs").mkdir(parents=True)
         (self.root / "tests").mkdir()
         shutil.copy(ROOT / "scripts/run-python-tests.py", self.root / "scripts")
         for name in (*CHECKS["SCRIPTS"], "scripts/pending_evidence.py"):
             (self.root / name).write_text("import sys\nprint('ran', *sys.argv[1:])\n")
+        (self.root / CHECKS["NOTES"][0]).write_text("")
         self.flow = self.root / ".github/workflows/ci.yml"
         self.flow.parent.mkdir(parents=True)
         self.flow.write_text(FLOW)
@@ -80,7 +81,7 @@ class RequiredChecks(unittest.TestCase):
         for name in ("a", "b", "c1", "c2", "slow", "tool", "u1", "u2"):
             (self.root / f"tests/test_{name}.py").write_text(CASE.format(mark="", value=1))
         listed = {"LEFT_OUT": {"tests/test_slow.py": "slow"}, "NEEDS": {"tests/test_tool.py": "no-such-tool"},
-                  "PART": {}}
+                  "PART": {}, "PICKED": {}}
         for name, value in listed.items():
             self.enterContext(patch.object(QUICK, name, value))
         self.enterContext(patch.object(QUICK.shutil, "which", lambda tool: None if tool == "uv" else WHICH(tool)))
@@ -144,6 +145,17 @@ class RequiredChecks(unittest.TestCase):
                 self.expect(1, f"FAIL {name}\nthe reason")
             (self.root / name).write_text(text)
             self.commit()
+
+    def test_a_note_is_shown_whole_and_is_not_red(self):
+        notes = self.root / CHECKS["NOTES"][0]
+        self.expect(0, "PASS scripts/proofs/stop-trace.py stale\n")
+        lines = "::warning title=x::first\n" + "more\n" * (CHECKS["SHOWN"] + 1)
+        notes.write_text(f"import sys\nassert sys.argv[1:] == ['stale']\nprint({lines!r}, end='')\n")
+        self.commit()
+        self.expect(0, f"NOTE scripts/proofs/stop-trace.py stale\n{lines}")
+        notes.write_text("print('a note')\nraise SystemExit('no such commit')\n")
+        self.commit()
+        self.expect(1, "FAIL scripts/proofs/stop-trace.py stale\n")
 
     def test_an_empty_list_is_refused(self):
         self.test.write_text(CASE.format(mark="", value=1))
@@ -222,6 +234,21 @@ class RequiredChecks(unittest.TestCase):
                 "true run --project here python -B -m unittest tests/test_u2.py",
                 "true run --project here scripts/check-one.py --base HEAD"})
 
+    def test_the_npm_packages_and_a_change_of_the_sdk_bring_their_commands_in(self):
+        ran, left = "PASS tests/test_a.py: 1 passed", "LEFT OUT tests/test_a.py: " + QUICK.NPM
+        with patch.object(QUICK, "LEFT_OUT", {"tests/test_a.py": QUICK.NPM}):
+            (self.root / "sdk").mkdir()
+            (self.root / "sdk/code.mjs").write_text("")
+            self.commit()
+            self.assertIn(left, self.outcome(jobs=["quick"], base="HEAD^1")[1])
+            (self.root / QUICK.PACKAGES).mkdir(parents=True)
+            self.assertIn(ran, self.outcome(jobs=["quick"], base="HEAD^1")[1])
+            for base in ("HEAD", None):
+                with self.subTest(base=base):
+                    self.assertIn(left, self.outcome(jobs=["quick"], base=base)[1])
+        with patch.object(QUICK, "LEFT_OUT", {"tests/test_a.py": "slow"}):
+            self.assertIn("LEFT OUT tests/test_a.py: slow", self.outcome(jobs=["quick"], base="HEAD^1")[1])
+
     def test_a_command_of_uv_can_need_a_second_program(self):
         with (patch.object(QUICK.shutil, "which", lambda tool: tool if tool == "uv" else None),
               patch.object(QUICK, "NEEDS", {"scripts/check-one.py": "cargo"})):
@@ -288,6 +315,68 @@ class RequiredChecks(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("FAIL git diff --check HEAD^1 HEAD", output)
 
+    def test_a_test_that_a_join_lost_is_red(self):
+        self.git("branch", "work")
+        path = self.root / "tests/test_a.py"
+        old = path.read_text()
+        path.write_text(old + "\n    def test_new(self):\n        pass\n")
+        self.commit()
+        self.git("switch", "-q", "work")
+        self.commit()
+        self.git("merge", "-q", "--no-ff", "--no-commit", "next")
+        path.write_text(old)
+        self.commit()
+        (self.root / "scripts/join-next.py").write_text(
+            f"import runpy, sys\nsys.path.insert(0, {str(ROOT / 'scripts')!r})\n"
+            f"runpy.run_path({str(ROOT / 'scripts/join-next.py')!r}, run_name='__main__')\n")
+        self.commit()
+        self.expect(1, "LOST tests/test_a.py: Example.test_new is in ", base="next")
+        path.write_text(old + "\n    def test_new(self):\n        pass\n")
+        self.commit()
+        self.expect(0, "PASS scripts/join-next.py --lost HEAD --since next", base="next")
+
+    def test_changed_files_without_a_step_run_without_the_build_of_this_computer(self):
+        others = self.root / CHECKS["OTHERS"]
+        others.write_text("""import os, pathlib, sys
+if "--list" in sys.argv:
+    print(end=pathlib.Path("names").read_text())
+elif pathlib.Path("build/noctium").exists() or "LAKE_CACHE_DIR" in os.environ:
+    print("PASS with a build")
+else:
+    print(pathlib.Path("outcome").read_text(), *sys.argv[1:])
+    sys.exit("FAIL" in pathlib.Path("outcome").read_text())
+""")
+        (self.root / ".gitignore").write_text("build/\n")
+        (self.root / "build").mkdir()
+        (self.root / "build/noctium").write_text("built")
+        self.enterContext(patch.dict(os.environ, LAKE_CACHE_DIR="shared"))
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        label = f"{CHECKS['OTHERS']} --changed in a clean clone: "
+        for names, outcome, code, text in (
+                ("", "FAIL", 0, f"PASS {label}0 files"),
+                ("a\n", "PASS a", 0, f"PASS {label}1 files"),
+                ("a\n", "NOT JUDGED a", 0, f"NOTE {label}1 files\nNOT JUDGED a --base {head} --changed"),
+                ("a\nb\n", "FAIL a", 1, f"FAIL {label}2 files\nFAIL a --base {head} --changed")):
+            with self.subTest(outcome=outcome, names=names):
+                (self.root / "names").write_text(names)
+                (self.root / "outcome").write_text(outcome)
+                self.commit()
+                self.expect(code, text, base=head)
+        (self.root / "outcome").write_text("FAIL a\n" + "line\n" * CHECKS["SHOWN"])
+        self.commit()
+        self.expect(1, "--changed\nFAIL a\n", base=head)
+
+    def test_the_clean_clone_gets_no_path_into_this_checkout(self):
+        link = self.root.parent / f"{self.root.name}-link"
+        link.symlink_to(self.root)
+        self.addCleanup(link.unlink)
+        given = {"PYTHONPATH": "/elsewhere", "NODE_PATH": "/elsewhere", "OWN": f"{self.root}/build", "HERE": str(self.root),
+                 "LINKED": f"{link}/build", "FLAG": f"-L{self.root}/build", "PATH": f"{self.root}/build:/usr/bin:{self.root}/cargo/bin",
+                 "CARGO_HOME": f"{self.root}/cargo", "PLAIN": "https://example.invalid:1/x", "EMPTY": "", "NEAR": f"{self.root}-2"}
+        with patch.dict(os.environ, given, clear=True):
+            self.assertEqual(CHECKS["clean_environment"](self.root), {
+                "PATH": f"/usr/bin:{self.root}/cargo/bin", **{name: given[name] for name in ("CARGO_HOME", "PLAIN", "EMPTY", "NEAR")}})
+
     def test_a_tool_that_is_here_and_a_part_without_it(self):
         with patch.object(QUICK, "NEEDS", {"tests/test_tool.py": "git"}):
             self.assertIn("PASS tests/test_tool.py: 1 passed", self.outcome(jobs=["quick"])[1])
@@ -327,6 +416,9 @@ class RequiredChecks(unittest.TestCase):
             commands, other = QUICK.read(ROOT, "HEAD")
             self.assertEqual(QUICK.stale(commands), [])
         files = {QUICK.file_of(command) for command in commands}
+        self.assertIn(("tests/test_unrun_lean.py",
+                       "UnrunLeanTests.test_all_selects_named_files_but_not_prepared_ones",
+                       "UnrunLeanTests.test_every_lean_file_of_this_repository_is_compiled"), commands)
         self.assertLessEqual({"scripts/proofs/check-export-pins.py", "tests/test_replay_native_220.py"}, files)
         self.assertGreater(len(files), 100)
         self.assertTrue(any("py_compile" in line for line in other), other)

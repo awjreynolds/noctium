@@ -23,18 +23,62 @@ structure WitnessCallBinding where
   guarded : Bool := false
   deriving Repr
 
-structure HostedCircuit where
-  circuit : Circuit
-  calls : List WitnessCallBinding
+structure SourceCheck where
+  span : SourceSpan
+  predicate : Expr .bool
+  assertion : Bool := true
   deriving Repr
 
+inductive WitnessStep where
+  | request (binding : WitnessCallBinding) (arguments : List (String × Scalar)) (key : Option String)
+  | check (condition : Expr .bool) (message : String)
+  deriving Repr
+
+structure HostedCircuit where
+  sourceChecks : List SourceCheck := []
+  circuit : Circuit
+  calls : List WitnessCallBinding
+  steps : List WitnessStep := []
+  rules : List (Nat × String × SourceSpan) := []
+  deriving Repr
+
+def Internal.unitConstraints : Expr .bool → List (Expr .bool)
+  | .bool true => []
+  | .assertE condition body => condition :: unitConstraints body
+  | .letE name value body =>
+    match unitConstraints body with
+    | [] => [.letE name value (.bool true)]
+    | checks => checks.map (.letE name value ·)
+  | value => [.letE "$unit" value (.bool true)]
+
+def Internal.assertBody (body condition : Lowered) (check : Expr .bool)
+    (message : Option String) (source : Term) (direct : Bool) : Lowered := Id.run do
+  if let .composite _ := body.ty then
+    let rule := if direct then check else Expr.eq check (.bool true)
+    let named := match message, source with
+      | some text, .at span _ => [(body.constraints.length, text, span)]
+      | _, _ => []
+    return {body with
+      ruleTails := named ++ body.ruleTails
+      constraints := condition.constraints ++ [rule] ++ body.constraints}
+  let mut rules := body.ruleTails
+  if let (.unit, some text, .at span _, ⟨.bool, rest⟩) := (body.ty, message, source, body.scalar) then
+    rules := ((unitConstraints rest).length, text, span) :: rules
+  return {body with
+    scalar := ⟨body.scalar.ty, .assertE check body.scalar.value⟩
+    ruleTails := rules
+    constraints := condition.constraints ++ body.constraints}
+
 structure Internal.LowerState where
+  sourceChecks : List SourceCheck := []
   next : Nat := 0
   reserved : List String := []
   types : TypeEnv := []
   witnessInputs : List Input := []
   privateOrigins : List (String × PrivateOriginKind) := []
   witnessCalls : List WitnessCallBinding := []
+  recordSteps : Bool := false
+  reversedSteps : List WitnessStep := []
   witnessConstraints : List (Expr .bool) := []
   scalarOutputs : List String := []
   ledgerMode : Bool := false
@@ -89,6 +133,15 @@ private def closeBindings (types : TypeEnv) (bindings : List LocalBinding)
 def Internal.closeGuard (types : TypeEnv) (guard : Expr .bool)
     (bindings : List LocalBinding) : Expr .bool := closeBindings types bindings guard
 
+def Internal.closedScalar (state : LowerState) (value : Scalar) : Scalar :=
+  ⟨value.ty, closeBindings state.types state.localBindings value.value⟩
+
+def Internal.recordRule (condition : Expr .bool) (message : String) : LowerM Unit := do
+  let state ← get
+  unless state.recordSteps do return
+  let checked := closeGuard state.types (.select state.guard condition (.bool true)) state.localBindings
+  modify fun s => {s with reversedSteps := .check checked message :: s.reversedSteps}
+
 private def closeExpression (types : TypeEnv) (bindings : List LocalBinding)
     (value : Expr ty) : Expr ty := closeBindings types bindings value
 
@@ -116,6 +169,19 @@ def Internal.appendLedgerEffect (span : SourceSpan) (effect : Effect) : LowerM U
     ledgerEffects := state.ledgerEffects ++ [closeLedgerEffect state.types state.localBindings effect]
     ledgerGuards := state.ledgerGuards ++ [guard]
     ledgerSpans := state.ledgerSpans ++ [span]}
+
+def Internal.recordCheck (span : SourceSpan) (predicate : Expr .bool)
+    (assertion : Bool := true) : LowerM Unit := do
+  let state ← get
+  if state.ledgerMode then
+    appendLedgerEffect span (.require predicate)
+  else
+    let checked := if state.guardActive then Expr.select state.guard predicate (.bool true) else predicate
+    let closed := state.localBindings.foldl (fun body binding =>
+      if expressionUsesName binding.name body then
+        Expr.letE binding.name binding.value.value body
+      else body) checked
+    modify fun s => {s with sourceChecks := {span, predicate := closed, assertion} :: s.sourceChecks}
 
 def Internal.appendLedgerConstraints (span : SourceSpan) (conditions : List (Expr .bool)) : LowerM Unit := do
   for condition in conditions do
@@ -166,5 +232,20 @@ def Internal.scalarEquality : {ty : Ty} → Expr ty → Expr ty → LowerM (Expr
       pure (rest.foldl (fun accumulated next =>
         Expr.select accumulated next (.bool false)) first)
   | _, left, right => pure (.eq left right)
+
+def Internal.assertionSite (fallback : SourceSpan) : Term → SourceSpan
+  | .at span _ => span
+  | _ => fallback
+
+def Internal.finishTerm (span : SourceSpan) (term : Term) (value : Lowered) : LowerM Lowered := do
+    if (← get).ledgerMode then
+      evaluateLedgerTerm span value
+      pure {value with constraints := []}
+    else
+      match term with
+      | .binary .sub .. | .cast .. | .castNominalUInt .. =>
+        recordCheck span (.letE "$arithmetic" value.scalar.value (.bool true)) false
+      | _ => pure ()
+      pure value
 
 end Noctium.Helpers

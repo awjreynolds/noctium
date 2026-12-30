@@ -72,18 +72,38 @@ def operationsOf (s : Switch) : List Op :=
   EitherKeyView.operations (scalar (high s.A.bytes)) (scalar (low s.A.bytes))
     (scalar (high s.B.bytes)) (scalar (low s.B.bytes)) (bit s.stopped) one
 
+example (s : Switch) : operationsOf s =
+    [.dup, .index false [⟨[scalar 1], [scalar 0]⟩],
+      .popeq ⟨[scalar 32], [scalar (high s.A.bytes), scalar (low s.A.bytes)]⟩,
+      .dup, .index false [⟨[scalar 1], [scalar 1]⟩],
+      .popeq ⟨[scalar 32], [scalar (high s.B.bytes), scalar (low s.B.bytes)]⟩,
+      .dup, .index false [⟨[scalar 1], [scalar 2]⟩], .popeq ⟨[scalar 1], [bit s.stopped]⟩,
+      .push false (.cell ⟨[scalar 1], [scalar 2]⟩), .push true (.cell ⟨[scalar 1], [one]⟩),
+      .insert 1] := rfl
+
 theorem stop_operations (s : Switch) (tail : List Scalar) :
     readFirst 12 ((EitherKeyView.view s).fields ++ tail) = some (operationsOf s, tail) :=
   readFirst_groups (EitherKeyView.decodes ..) tail
 
 theorem stop_run_operations (ran : Runs EitherKeyBytes.circuit H hash s call)
-    (tail : List Scalar) : readFirst 12 (call.view.fields ++ tail) = some (operationsOf s, tail) := by
+    (tail : List Scalar) : readFirst 12 (call.view.fields ++ tail) =
+      some (operationsOf s, tail) := by
   obtain ⟨rows, w, found, holds, _, moved, _, seen⟩ := ran
   rw [seen, (EitherKeyView.fixed found holds moved).2.1]
   exact stop_operations s tail
 
 example (s : Switch) : readFirst 12 ((EitherKeyView.view s).fields ++ [zero, scalar 0x0c]) =
     some (operationsOf s, [zero, scalar 0x0c]) := stop_operations s _
+
+private theorem decoded_active {groups : List (List Scalar)} {ops : List Op}
+    (found : groups.mapM decode = some ops) : ∀ fields ∈ groups, Padded fields (decode fields) := by
+  induction groups generalizing ops with
+  | nil => simp
+  | cons fields rest ih =>
+    rw [List.mapM_cons] at found
+    obtain ⟨op, first, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨others, more, _⟩ := Option.bind_eq_some_iff.mp found
+    exact List.forall_mem_cons.mpr ⟨by rw [first]; exact .active first, ih more⟩
 
 example (s : Switch) : readFlat ((EitherKeyView.view s).fields ++ [scalar 0x0c]) = none ∧
     (EitherKeyView.view s).fields.length = 40 := by
@@ -98,10 +118,8 @@ example (s : Switch) : readFlat ((EitherKeyView.view s).fields ++ [scalar 0x0c])
       exact parts
     · intro row inside
       obtain ⟨fields, listed, rfl⟩ := List.mem_map.mp inside
-      simp only [EitherKeyView.fixedGroups, EitherKeyView.fieldsOf, List.mem_cons,
-        List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        exact .active rfl
+      exact decoded_active (groups := EitherKeyView.fixedGroups s)
+        (EitherKeyView.decodes ..) fields listed
   · rfl
 
 end EitherKeyReader

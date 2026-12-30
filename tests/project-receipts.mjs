@@ -1,7 +1,8 @@
+import http from "node:http"
 import assert from "node:assert/strict"
 import { createServer } from "node:net"
-import { finalizedRows, receipts, sequenceConfig, summary, supported } from "../scripts/project-receipts.mjs"
-import { availablePort, checkDisk, checkDocker } from "../scripts/project-node.mjs"
+import { finalizedRows, parseReplay, receipts, sequenceConfig, summary, supported } from "../scripts/project-receipts.mjs"
+import { availablePort, checkDisk, checkDocker, ready } from "../scripts/project-node.mjs"
 
 const deploy = { event: "Deploy", height: 4, transactionId: "a", contractAddress: "first", privateCommitted: true }
 const call = { ...deploy, event: "Call", height: 6, transactionId: "b" }
@@ -27,8 +28,29 @@ const calls = [
   { operation: "send", before: state, after: state, refused: true, message: 'overdraft "limit"\n', wallet, walletAfter: wallet },
   { operation: "send", before: state, after: {}, refused: false, wallet, walletAfter: wallet }
 ]
+const warnings = []
+const warn = console.warn
+console.warn = message => warnings.push(message)
+try {
+  sequenceConfig(calls, "Credit")
+  assert.deepEqual(warnings, [])
+  for (const second of ["9007199254740993", "18446744073709551615"]) {
+    const json = '[{"blockTimeSeconds":' + second + '}]'
+    const rows = parseReplay(json)
+    assert.equal(JSON.stringify(rows), json)
+    const timed = sequenceConfig([calls[0], { ...calls[1], ...rows[0] }], "Credit")
+    assert.equal(Object.hasOwn(timed.calls[1], "blockTimeSeconds"), false)
+    assert.equal(warnings.pop(), "localnet uses the node's block time and ignores warp")
+  }
+} finally {
+  console.warn = warn
+}
+console.log("PASS exact replay seconds and localnet clock warning")
 const config = sequenceConfig(calls, "Credit")
 assert.deepEqual(config.state, { reserve: "100" })
+const asked = { walletCalls: [{ name: "Wallet.read", ordinal: 0, arguments: {} }], walletRule: "overdraft" }
+const { walletCalls, walletRule } = sequenceConfig([calls[0], { ...calls[1], ...asked, uncheckedWallet: true }, calls[2]], "Credit").calls[1]
+assert.deepEqual({ walletCalls, walletRule }, asked)
 assert.deepEqual(config.calls[0], { operation: "mint", inputs: {}, before: {}, after: state, refused: false, wallet: {}, walletAfter: wallet })
 assert.deepEqual(config.calls[2].wallet, wallet)
 assert.equal(Object.hasOwn(config.calls[1], "message"), false)
@@ -115,3 +137,13 @@ for (const [code, message] of [["ENOENT", /Docker missing/], ["ECONNREFUSED", /s
   assert.throws(() => checkDocker(pins, () => { throw { code } }), message)
 assert.throws(() => checkDocker(pins, () => '["node@pin"]'), /docker pull relay@pin/)
 console.log("PASS missing and stopped Docker, wrong image, port collision and low disk")
+
+for (const [answer, received] of [["0x" + "ab".repeat(32), "0x" + "ab".repeat(32)], ["private sentinel", "no block hash"]]) {
+  const node = http.createServer((_, reply) => reply.end(JSON.stringify({ result: answer })))
+  await new Promise(resolve => node.listen(0, "127.0.0.1", resolve))
+  try {
+    await assert.rejects(ready("http://127.0.0.1:" + node.address().port, "cd".repeat(32)),
+      { message: "disposable node returned an unexpected genesis: received " + received + ", expected 0x" + "cd".repeat(32) })
+  } finally { node.close() }
+}
+console.log("PASS a wrong genesis names both values, and no foreign text")

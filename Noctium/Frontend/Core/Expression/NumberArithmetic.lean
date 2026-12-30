@@ -72,9 +72,9 @@ def lowerArithmetic (walk : Walk) (scope : NameScope) (site : Source)
     if let some nominal := left.nominal then
       return ← nominalArithmetic site operation nominal left right
     match mode with
-    | .ignored =>
+    | .ignored | .uint =>
       raw <$> rawArithmetic site operation leftSource rightSource (left.type, left.term)
         (right.type, right.term)
-    | .uint | .field => return {← simpler with nominal := none}
+    | .field => return {← simpler with nominal := none}
 
 end Noctium.Frontend.Core.Internal

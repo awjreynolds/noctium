@@ -1,17 +1,10 @@
+import Noctium.PublicView
 import Noctium.Compiler
+import Noctium.Testing.Wallet
 import Noctium.Verification
 
 namespace Noctium
 open Lean Verification
-
-private def publication (out : Output) : Json :=
-  Json.mkObj [("name", toJson out.name), ("expression", NativeExpression.reportJson out.value)]
-
-private def publicOperand : Disclosure.LedgerOperand → Json
-  | .selector name sink value | .payload name sink value =>
-    Json.mkObj [("name", toJson name), ("sink", toJson sink), ("expression", NativeExpression.reportJson value)]
-  | .path sink keys => Json.mkObj [("sink", toJson sink),
-      ("path", toJson (keys.map fun | .mk _ value => NativeExpression.reportJson value))]
 
 open scoped Noctium
 
@@ -30,6 +23,7 @@ private def constructorRules (env : Environment) (project : String) : IO Json :=
     incomplete := incomplete || log.hasErrors
     if Parser.isTerminalCommand cmd then break
     parser := next
+    let cmd := withoutDocumentation cmd
     let `(noctium_contract $_:ident where $states:nlstate* $_:nlentry* end) := cmd | continue
     let owner := input.fileMap.toPosition (cmd.getPos?.getD 0)
     for state in states do
@@ -53,7 +47,20 @@ run_cmd do
 private def entriesOf [Inhabited σ] (ext : SimplePersistentEnvExtension α σ) (env : Environment) : Array α :=
   (Array.range env.header.moduleNames.size).flatMap fun index => ext.getModuleEntries env index
 
-private def ruleSites (env : Environment) (name : Name) (ep : Entrypoint) : Json := Id.run do
+private unsafe def namedRules (env : Environment) (decl : Name) (rows : List Json) : CoreM (List Json) := do
+  let some info := (entriesOf witnessRegistry env).find? (·.declaration == decl)
+    | let sites := (((entriesOf ruleSites env).find? (·.1 == decl)).map Prod.snd).getD []
+      return sites.map fun (_, _, file, line, column) => location ⟨file, line, column⟩
+  let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
+  let steps := (Testing.Wallet.schedule program info.exportName).toOption.getD []
+  let messages := steps.filterMap fun
+    | .check _ message => some message
+    | .request .. => none
+  return rows.filterMap fun row => do
+    guard (messages.contains (← (row.getObjValAs? String "message").toOption))
+    (row.getObjVal? "span").toOption
+
+private unsafe def entrySites (env : Environment) (name : Name) (ep : Entrypoint) : CoreM Json := do
   let own := moduleCircuitDeclName name ep.circuit.name
   let decl := if (entriesOf circuitRegistry env).any (·.declName == own) then own else ep.circuit.name.toName
   let messages := fun target op =>
@@ -68,25 +75,8 @@ private def ruleSites (env : Environment) (name : Name) (ep : Entrypoint) : Json
     match effect with
     | .require .. | .requireAbsent .. => some (location (ep.effectSpans[i]?.getD ep.span))
     | _ => none
-  return Json.mkObj [("circuit", toJson circuit), ("entry", toJson (messages name (some ep.name))),
+  return Json.mkObj [("circuit", toJson circuit), ("named", toJson (← namedRules env decl circuit)), ("entry", toJson (messages name (some ep.name))),
     ("guards", toJson guards), ("declaration", location ep.circuit.span), ("operation", location ep.span)]
-
-private def operation (env : Environment) (name : Name) (ep : Entrypoint) : Json :=
-  let exposed := fun (i : Input) => i.visibility == .«public» || ep.callInputs.contains i.name
-  let inputs := ep.circuit.inputs
-  let ledger := ep.effects.zipIdx.filterMap fun (effect, index) =>
-    match Disclosure.describeEffect effect with
-    | .proofConstraint .. => none
-    | .publicEffect kind _ _ sink operands reads =>
-      some (Json.mkObj [("effect", toJson kind), ("sink", toJson sink),
-        ("guard", toJson ((ep.effectGuardAt index).map NativeExpression.reportJson)),
-        ("operands", toJson (operands.map publicOperand)), ("reads", toJson reads)])
-  Json.mkObj [("name", toJson s!"{name}.{ep.name}"),
-    ("sites", ruleSites env name ep), ("publicInputs", toJson ((inputs.filter exposed).map (·.name))),
-    ("privateInputs", toJson ((inputs.filter (!exposed ·)).map (·.name))),
-    ("publicValues", Json.mkObj [
-      ("outputs", toJson (ep.circuit.outputs.map publication)),
-      ("returns", toJson (ep.returns.map publication)), ("ledger", toJson ledger)])]
 
 private structure Facts where
   module : Name
@@ -120,10 +110,18 @@ private unsafe def values (facts : Facts) : CoreM Json := do
   let mut operations := #[]
   let mut constructors := #[]
   let mut policies := #[]
+  let docs := entriesOf entryDocumentation facts.env
+  let generated := (entriesOf moduleBuildRegistry facts.env).map (·.contractName)
   for name in entriesOf contractRegistry facts.env do
     let contract ← Evaluation.evalComplete Contract ``Contract name
     if facts.env.getModuleIdxFor? name == facts.env.getModuleIdx? facts.module then
-      operations := operations ++ (contract.entrypoints.map (operation facts.env name)).toArray
+      for ep in contract.entrypoints do
+        let view := PublicView.operation name ep (some facts.env) (some contract.state)
+        let row := view.report.setObjVal! "sites" (← entrySites facts.env name ep)
+        let doc := docs.findSome? fun (owner, entryName, text) =>
+          if owner == name && entryName == ep.name then some text else none
+        operations := operations.push (if generated.contains name then row else
+          row.setObjVal! "documentation" (toJson doc))
       constructors := constructors.push (name.toString, location contract.span)
     for (subject, r) in facts.registered do
       if subject == name then
@@ -141,20 +139,13 @@ end Noctium
 
 open Lean Noctium in
 unsafe def main (args : List String) : IO Unit := do
-  let directory :: modules := args | throw (IO.userError "expected a module directory")
+  let directory :: name :: modules := args | throw (IO.userError "expected a module directory and name")
   let artifacts : NameMap ImportArtifacts := modules.foldl (init := {}) fun found name =>
     found.insert name.toName ⟨#[#[System.FilePath.mk directory / (name.replace "." "/" ++ ".olean")]]⟩
-  let mut facts := #[]
-  let mut proved := #[]
-  for name in modules do
-    let module := name.toName
-    let env ← importModules #[`Noctium.Compiler, `Noctium.Verification, module] {} (arts := artifacts)
-    facts := facts.push ⟨module, env, ← IO.ofExcept (registrations env)⟩
-    proved := proved.push (name, Json.mkObj [("axioms", ← inModule env (theorems env module)),
-      ("imports", toJson (env.header.moduleNames.map Name.toString))])
-  IO.println (Json.mkObj proved.toList).compress
+  let module := name.toName
+  let env ← importModules #[`Noctium.Compiler, `Noctium.Verification, module] {} (arts := artifacts)
+  let facts : Facts := ⟨module, env, ← IO.ofExcept (registrations env)⟩
+  IO.println (Json.mkObj [("axioms", ← inModule env (theorems env module)),
+    ("imports", toJson (env.header.moduleNames.map Name.toString))]).compress
   (← IO.getStdout).flush
-  let mut evaluated := #[]
-  for row in facts do
-    evaluated := evaluated.push (row.module.toString, ← inModule row.env (values row))
-  IO.println (Json.mkObj evaluated.toList).compress
+  IO.println (← inModule env (values facts)).compress

@@ -43,11 +43,11 @@ reject 'Operation not permitted' noctium test
 mv "$tmp/original" Contract.lean
 cp lake-manifest.json "$tmp/manifest"
 sed -i '' 's/noctium-/noctium-wrong-/' lake-manifest.json
-reject 'different Noctium or Lean release' noctium test
+reject 'lake-manifest.json packages[0].dir' noctium test
 mv "$tmp/manifest" lake-manifest.json
 cp lean-toolchain "$tmp/toolchain"
 printf 'leanprover/lean4:v0.0.0\n' > lean-toolchain
-reject 'different Noctium or Lean release' noctium test
+reject 'lean-toolchain: expected Lean' noctium test
 mv "$tmp/toolchain" lean-toolchain
 cp "$release/SHA256SUMS" "$tmp/sums"
 printf '\n' >> "$release/SHA256SUMS"

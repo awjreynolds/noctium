@@ -1,5 +1,7 @@
 # Deploy the faucet on a disposable node
 
+Generated `sequences` and the localnet test runner lack native hash evaluation, so use a `unit` with `noctium test` for `poseidon2` or `transientHash`.
+
 Use the installed tools from inside `Faucet`. Keep the last test named `six claims`. Use synthetic inputs only. The public development seed pays fees. The node runs older development rules, ledger 10.1.0.0-rc.0, so this test says nothing about an rc.2 node.
 
 Start Docker Desktop with at least 3 GiB for the node and leave 2 GiB free on the temporary volume. Use a local Docker socket. The tool checks both pinned images before starting a container. If one is missing, run the exact `docker pull` command printed and retry. Prepare the [six proving files](README.md) before deployment or allow the first run to fetch missing files. Offline mode covers parameter downloads only. Docker and the local node still need their own connections. Leave `LEDGER_PORT` unset for a free loopback port.
@@ -10,7 +12,7 @@ noctium localnet . --save-evidence
 
 Disposable tests always lock the verifier. Each run creates a fresh chain. Omit `--save-evidence` on repeat runs.
 
-Localnet runs the last test in `Tests.lean`. Put one sequence starting at `deploy` there. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
+Localnet runs the last test in `Tests.lean` by default. To choose another one, add `--test "six claims"` with its full name, without `--save-evidence`. The node supplies block time and ignores `warp`. Start the chosen sequence at `deploy`. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
 
 Private reads use the test wallet. The client stages writes and commits them after full acceptance. A refusal leaves both the wallet and ledger unchanged. The saved transcript omits private values. Keep secrets out of assertion messages, which appear in the transcript.
 
@@ -33,12 +35,15 @@ The run above removes its chain. To keep a chain and a deployment between comman
 ```sh
 noctium node start
 printf '%s\n' '{"cap_":"100","Wallet_nonce":"0"}' | noctium deploy --authority locked 3<&0 </dev/tty
+printf '%s\n' '{"recipient":"7","amount":"100","sequence":"1"}' | noctium preview mint 3<&0
 printf '%s\n' '{"recipient":"7","amount":"100","sequence":"1"}' | noctium call mint 3<&0 </dev/tty
 noctium read
 noctium node stop
 ```
 
-The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the original transaction by observation. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
+Use `noctium preview OPERATION` with the same descriptor 3 inputs as `call`. Preview reads the finalized ledger and your saved wallet, then prints the height and public changes or a refusal. Values made public by `disclose(...)` appear in preview output and logs even if you never send the call. Preview skips proof generation, signing, wallet updates and submission. State can change before a later call. A later call is prepared anew and waits for your `yes`. We have tested preview without a node only. No run against a live node is recorded.
+
+The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. After an edit of `Contract.lean`, such as a new comment, `noctium call` compiles it once and goes on only if the deployed contract is the same. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the original transaction by observation. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
 
 [Next, hand over the contract](audit.md)
 
