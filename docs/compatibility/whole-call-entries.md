@@ -5,10 +5,13 @@ on macOS arm64 on 29 December 2026, at commit
 `399f2a7511b6aaf10a9ba1d949feb0eefbf75dee`. A second worker ran
 it at `5198e1145ab1786c31904602eef34ce241aa79db` and reported the same
 totals. No changes to `Noctium/`, `proofs/` or the example contracts
-between those commits were reported. The retained table below is unchanged
-from the [orchestrator's record](https://github.com/awjreynolds/noctium/issues/96#issuecomment-8203526843);
-its SHA-256, including the final newline, is
-`3dfe8ede04feffcf70c0d75afac0ad7ffe9c7f34ba919e37fe5ad052e198861c`.
+between those commits were reported. Their table is the
+[orchestrator's record](https://github.com/awjreynolds/noctium/issues/96#issuecomment-8203526843).
+On 30 December 2026 a worker ran the script again at commit
+`a47338880ad3161c2b3dd3655e0b6a12ecb6fd8a`, with two more example contracts. The 50 earlier rows are
+unchanged, and `Lamp.inspect` and `TwoCodeRelease.approve` were added. The
+retained table below is that output; its SHA-256, including the final newline, is
+`ce81d6fad34e6fafd24d1c0e9b477ca1f045dad2463d49eebbbddf0fe97279ae`.
 Dot counted the entries separately from the Lean sources at
 `5198e1145ab1786c31904602eef34ce241aa79db`. Dot did not run Lean.
 
@@ -23,16 +26,18 @@ same outcome, under its stated modulus, coordinate and encoding premises.
 This is not a proof that the source text means what its author intended,
 nor is it an independent audit, a deployment or a proof about every contract.
 
-This table is not a record of 12 kernel runs. Lean's kernel confirms the check
-for three of the 12 entries. These proofs are separate from the table:
+This table is not a record of 14 kernel runs. Lean's kernel confirms the check
+for five of the 14 entries. These proofs are separate from the table:
 
 | Entry | Theorem | Local command |
 | --- | --- | --- |
 | `EitherKey.stop` | [`checked`](../../proofs/EitherKeyKernel.lean#L14) | `bash scripts/proofs/replay-either-key.sh --kernel` |
 | `Mine.mint` | [`mint_checked`](../../scripts/proofs/OwnedKernel.lean#L13) | `bash scripts/proofs/replay-effect-calls.sh --kernel` |
 | `Mine.transfer` | [`transfer_checked`](../../scripts/proofs/OwnedKernel.lean#L21) | `bash scripts/proofs/replay-effect-calls.sh --kernel` |
+| `TwoCodeRelease.approve` | [`checked`](../../proofs/TwoPersonBlindCircuit.lean#L8) | `bash scripts/proofs/replay-cell-calls.sh --kernel` |
+| `Lamp.inspect` | [`checked`](../../proofs/CellLamp.lean#L11) | `python3 scripts/check-unrun-lean.py proofs/CellLamp.lean` |
 
-Hosted CI runs none of the three. For the other nine entries, only the
+Hosted CI runs only the one of `Lamp.inspect`. For the other nine entries, only the
 compiled Lean program gave the answer.
 
 There is a weaker check. [`checkIn`](../../proofs/EffectCallExact.lean#L67-L83)
@@ -77,6 +82,7 @@ independently proved false verdict.
 | examples/AggregateSerialization.lean | AggregateSerialization.PaymentCaller | claim | false | input has type UInt up to 300, no full bit range | 7 | inputs |
 | examples/AggregateSerialization.lean | AggregateSerialization.HostedCodec | decode | false | input has type Bytes 36 | 8 | rows: row outside the constraint model |
 | examples/BoundedScalars.lean | BoundedScalars | apply | false | input has type UInt up to 510, no full bit range | 2 | inputs |
+| examples/CellProof/Contract.lean | Lamp | inspect | true |  | 0 |  |
 | examples/CheckIn/Contract.lean | CheckIn | arrive | true |  | 0 |  |
 | examples/DirectedDisclosure.lean | DirectedDisclosure.Inbox | publish | false | state holds JubjubPoint | 4 | inputs |
 | examples/DoubleBooking/Contract.lean | DoubleBooking | bookAlice | false | effect with a literal Bool operand | 1 | unaccounted rows |
@@ -97,6 +103,7 @@ independently proved false verdict.
 | examples/StandardEvents.lean | StandardEvents.Token | logCatalog | false | input has type Bytes 512 | 13 | rows: row outside the constraint model |
 | examples/StandardEvents.lean | StandardEvents.Token | logHelperSpend | true |  | 0 |  |
 | examples/Token/Contract.lean | Token | debit | true |  | 0 |  |
+| examples/TwoPersonBlind/Contract.lean | TwoCodeRelease | approve | true |  | 0 |  |
 | examples/midnight/Counter.lean | Counter | increment | true |  | 0 |  |
 | examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | registerWithKey | false | state is an opaque string | 2 | inputs |
 | examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | mint | false | header declares call arguments | 3 | rows: native root input declarations are unsupported |
@@ -119,7 +126,7 @@ independently proved false verdict.
 | examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | subSupply | true |  | 0 |  |
 | examples/openzeppelin/ShieldedRoleGate.lean | OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate | protectedAction | false | state is a Merkle tree | 9 | rows: expected a 32-byte hash atom |
 
-50 entries: 12 true, 38 false, 0 of them unexplained.
+52 entries: 14 true, 38 false, 0 of them unexplained.
 
 | Reason | Entries that have it | First detected reason | Sole detected reason |
 | --- | --- | --- | --- |

@@ -10,7 +10,7 @@ EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/compatibility/whole-call-entries.md"
 HEADER = "| Source | Contract | Entry | Check | First detected reason | Reasons | Check stops at |"
-TABLE_SHA256 = "3dfe8ede04feffcf70c0d75afac0ad7ffe9c7f34ba919e37fe5ad052e198861c"
+TABLE_SHA256 = "ce81d6fad34e6fafd24d1c0e9b477ca1f045dad2463d49eebbbddf0fe97279ae"
 NAME = r"(?:«[^»\n]+»|[\w.']+)"
 
 
