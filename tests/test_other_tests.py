@@ -1,0 +1,108 @@
+"""Check that the tests without a step of their own run, and that only a new failure is red."""
+import contextlib
+import io
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+EVERY_PULL_REQUEST = True
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+CHECK = runpy.run_path(str(ROOT / "scripts/run-other-tests.py"))
+CASE = "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual({one}, 1)\n\n    def test_two(self):\n        self.assertEqual({two}, 1)\n"
+NODE = "import {{ test }} from 'node:test';\nimport assert from 'node:assert';\ntest('first', () => assert.equal({one}, 1));\ntest('second', () => assert.equal({two}, 1));\n"
+
+
+class OtherTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "project"
+        (self.root / "scripts").mkdir(parents=True)
+        (self.root / "tests").mkdir()
+        shutil.copy(ROOT / "scripts/run-python-tests.py", self.root / "scripts")
+        self.git("init", "-q")
+        self.prepared = []
+        self.enterContext(patch.dict(CHECK["run"].__globals__, prepare=self.prepared.append))
+
+    def git(self, *arguments):
+        subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *arguments],
+                       cwd=self.root, check=True, capture_output=True)
+
+    def write(self, form, one, two):
+        for name, text in (("tests/test_a.py", CASE), ("tests/a.test.mjs", NODE)):
+            if name.endswith(form):
+                (self.root / name).write_text(text.format(one=one, two=two))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "change")
+
+    def outcome(self, form, base="HEAD^"):
+        name = "tests/test_a.py" if form == ".py" else "tests/a.test.mjs"
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            passed = CHECK["run"](self.root, [name], base)
+        return passed, output.getvalue()
+
+    def test_only_a_new_failure_is_red(self):
+        for form in (".py", ".mjs"):
+            for before, after, passed, text in (
+                    ((2, 1), (1, 1), True, "PASS"), ((2, 1), (3, 1), True, "RED BEFORE"),
+                    ((1, 1), (1, 2), False, "FAIL"), ((2, 1), (2, 2), False, "FAIL"), ((2, 1), (1, 2), False, "FAIL")):
+                with self.subTest(form=form, before=before, after=after):
+                    self.write(form, *before)
+                    self.write(form, *after)
+                    found, output = self.outcome(form)
+                    self.assertEqual(found, passed, output)
+                    self.assertIn(f"{text} tests/", output)
+                    self.assertEqual("two" in output or "second" in output, not passed, output)
+
+    def test_a_new_file_has_no_excuse(self):
+        self.git("commit", "-qm", "empty", "--allow-empty")
+        self.write(".py", 1, 2)
+        self.assertEqual(self.outcome(".py")[0], False)
+
+    def test_a_file_that_ends_early_is_red_unless_it_did_before(self):
+        self.write(".py", 1, 1)
+        (self.root / "tests/test_a.py").write_text("import os\nos._exit(3)\n")
+        self.git("commit", "-qam", "change")
+        found, output = self.outcome(".py")
+        self.assertEqual((found, "ended before it reported a result" in output), (False, True), output)
+        self.git("commit", "-qm", "again", "--allow-empty")
+        self.assertTrue(self.outcome(".py")[0])
+
+    def test_a_file_that_does_not_end_is_red(self):
+        self.write(".py", 1, 1)
+        self.write(".py", "__import__('time').sleep(9)", 1)
+        with patch.dict(CHECK["run"].__globals__, SECONDS=1):
+            found, output = self.outcome(".py")
+        self.assertEqual((found, "not finished after 1 s" in output), (False, True), output)
+
+    def test_without_a_base_every_failure_is_red(self):
+        self.write(".py", 2, 1)
+        self.write(".py", 3, 1)
+        self.assertFalse(self.outcome(".py", None)[0])
+
+    def test_both_trees_are_prepared_and_the_copy_is_removed(self):
+        self.write(".py", 2, 1)
+        self.write(".py", 3, 1)
+        self.outcome(".py")
+        self.assertEqual([self.root, "base"], [self.prepared[0], self.prepared[1].name])
+        listed = subprocess.check_output(["git", "worktree", "list"], cwd=self.root, text=True)
+        self.assertEqual(len(listed.splitlines()), 1)
+
+    def test_every_test_file_is_named_by_a_step_or_chosen(self):
+        chosen = CHECK["chosen"]()
+        self.assertEqual(len(chosen), len(set(chosen)))
+        self.assertLessEqual({"tests/test_unrun_lean.py", "sdk/typescript/test/client.test.mjs"}, {*chosen})
+        self.assertNotIn("tests/test_swift_rust_record.py", chosen)
+        self.assertFalse({"tests/test_reader_pages.py", "tests/test_code_rules.py", "tests/test_impact.py",
+                          "tests/test_factory_ci_scope.py", "scripts/preview/funding.test.mjs"} & {*chosen})
+        with patch.object(CHECK["pull_request_steps"], "read", return_value=type("Reading", (), {"every": []})):
+            everything = CHECK["chosen"]()
+        self.assertLess({*chosen, "tests/test_reader_pages.py", "tests/test_impact.py"}, {*everything})
+
+
+if __name__ == "__main__":
+    unittest.main()

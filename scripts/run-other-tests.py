@@ -1,0 +1,140 @@
+"""Run every Python and Node test file that no other step of a pull request runs.
+
+  run-other-tests.py [--base REV] [--list]
+
+The files are the test files of the repository without those that a pull request step or a script behind
+it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
+that fails here and not there is a fault of this change. The rest is named as RED BEFORE.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from fnmatch import fnmatch
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+import tempfile
+
+from code_rules.paused_workflow_gaps import load as paused_gaps
+import paused_hosts
+import pull_request_steps
+
+ROOT = Path(__file__).resolve().parents[1]
+LISTER = runpy.run_path(str(ROOT / "scripts/list-unrun-tests.py"))
+KINDS = ("python", "node")
+SDK = "sdk/typescript"
+PREPARE = (("npm", "ci", "--prefix", SDK, "--ignore-scripts", "--no-audit", "--no-fund"),
+           (f"{SDK}/node_modules/.bin/tsc", "-p", f"{SDK}/tsconfig.json"))
+FAILED = re.compile(r"^(?:FAIL|ERROR): (.*?\))|^\s*not ok \d+ - (.*)$", re.MULTILINE)
+WHOLE = "the whole file"
+SECONDS = 240
+
+
+def chosen(root=ROOT):
+    """Return the test files that no pull request step names."""
+    steps = [(step.job, "\n".join(step.blocks)) for step in pull_request_steps.read(root, []).every]
+    scripts = LISTER["SUITES"]["called_scripts"](root, steps)
+    texts = [("", text) for _, text in steps]
+    texts += [("", (root / name).read_text()) for name in scripts if name.endswith(".sh")]
+    patterns = LISTER["named_patterns"](texts)
+    paused = set(paused_gaps(root)["files"])
+    found = [name for kind in KINDS for name in LISTER["tracked_files"](root)
+             if re.search(LISTER["KINDS"][kind], name) and name not in paused and not paused_hosts.paused(name)
+             and not any(fnmatch(name, pattern) for pattern in patterns)]
+    if not found:
+        raise ValueError("every test file has a step. Remove this program and its step")
+    return found
+
+
+def prepare(root):
+    """Compile the SDK that the Node tests import. The base needs the same, or its tests would all be red."""
+    for command in PREPARE:
+        done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        if done.returncode:
+            raise ValueError(f"{' '.join(command)} failed\n{done.stdout[-2000:]}")
+
+
+def python_command(root, name, report):
+    """Return the command for a Python file, and what says whether its result is a fault."""
+    runner = runpy.run_path(str(root / "scripts/run-python-tests.py"))
+    reasons = runner["NOT_RUN"].get(name, {})
+    left_out = [test for test in reasons if test != "*"]
+
+    def fault(code):
+        counts = json.loads(report.read_text()) if not code and report.is_file() else None
+        return runner["problem"](counts, "*" in reasons)
+
+    return [sys.executable, "-B", "scripts/run-python-tests.py", "--child", name, str(report), *left_out], fault
+
+
+def failures(root, name):
+    """Run one file and return the names of its failed tests, with its output."""
+    with tempfile.TemporaryDirectory() as folder:
+        command, fault = python_command(root, name, Path(folder) / "report.json") if name.endswith(".py") else (
+            ["node", "--test", "--test-reporter=tap", name], lambda code: WHOLE if code else None)
+        try:
+            done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                  check=False, timeout=SECONDS)
+        except subprocess.TimeoutExpired:
+            return {f"not finished after {SECONDS} s"}, ""
+        if not (found := fault(done.returncode)):
+            return set(), done.stdout
+    return {python or node for python, node in FAILED.findall(done.stdout)} or {found}, done.stdout
+
+
+def each(root, names):
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        return dict(zip(names, pool.map(lambda name: failures(root, name), names), strict=True))
+
+
+def on_base(root, base, names):
+    """Return what fails in these files on the base. A file that the base lacks has no failures there."""
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "base"
+        subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(copy), base], cwd=root, check=True)
+        try:
+            present = [name for name in names if (copy / name).is_file()]
+            prepare(copy)
+            return {name: failed for name, (failed, _) in each(copy, present).items()}
+        finally:
+            subprocess.run(["git", "worktree", "remove", "--force", str(copy)], cwd=root, check=True)
+
+
+def run(root, names, base):
+    """Run the files, print one line for each and return whether this change broke none."""
+    prepare(root)
+    here = each(root, names)
+    red = [name for name, (failed, _) in here.items() if failed]
+    there = on_base(root, base, red) if base and red else {}
+    broken = {name: here[name][0] - there.get(name, set()) for name in red}
+    for name in names:
+        if name not in red:
+            print(f"PASS {name}")
+        elif not broken[name]:
+            print(f"RED BEFORE {name}: {len(here[name][0])} failures, the same on the base")
+    for name, tests in broken.items():
+        if tests:
+            print(f"FAIL {name}", *sorted(tests), sep="\n  ")
+            print(here[name][1][-4000:])
+    new = [name for name, tests in broken.items() if tests]
+    print(f"{len(names)} files: {len(names) - len(red)} passed, {len(red) - len(new)} red before, {len(new)} broken here")
+    return not new
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base", metavar="REV", help="compare each red file with this revision")
+    parser.add_argument("--list", action="store_true", help="print the files and stop")
+    arguments = parser.parse_args()
+    names = chosen()
+    if arguments.list:
+        print(*names, sep="\n")
+        return 0
+    return 0 if run(ROOT, names, arguments.base) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
