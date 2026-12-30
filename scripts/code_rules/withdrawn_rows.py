@@ -27,11 +27,22 @@ def published_row(row):
     return {**row, "evidence": evidence} if "evidence" in row else row
 
 
-def main_base(root):
+def shared_base(root, branch):
     base = subprocess.check_output(
-        ["git", "merge-base", "refs/remotes/origin/main", "HEAD"], cwd=root, text=True).strip()
+        ["git", "merge-base", f"refs/remotes/origin/{branch}", "HEAD"], cwd=root, text=True).strip()
     subprocess.run(["git", "merge-base", "--is-ancestor", MERGED_BASE, base], cwd=root, check=True)
     return base
+
+
+def main_base(root):
+    return shared_base(root, "main")
+
+
+def shared_bases(root):
+    """Return where HEAD left main, and next when that branch exists. Only reviewed work reaches both."""
+    known = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/next"],
+                           cwd=root, capture_output=True, check=False).returncode == 0
+    return {main_base(root), *([shared_base(root, "next")] if known else [])}
 
 
 def merged(base, manifest):
@@ -51,7 +62,7 @@ def load(root, base=None):
             or value["baseRevision"] in accepted):
         raise ValueError(f"{MANIFEST} has bad accepted base revisions")
     if base and base not in {value["baseRevision"], *accepted}:
-        if base == main_base(root):
+        if base in shared_bases(root):
             accepted.append(base)
     if not isinstance(value["rows"], dict):
         raise ValueError(f"{MANIFEST} has no row map")
