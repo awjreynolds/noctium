@@ -1,7 +1,7 @@
 use super::Failure;
 use anyhow::{Context, Result, ensure};
 use noctium_runtime::{CheckedCircuit, zkir::Instruction};
-use transient_crypto::proofs::{ProofPreimage, Zkir};
+use transient_crypto::proofs::ProofPreimage;
 
 pub(super) fn refuses(
     circuit: &CheckedCircuit,

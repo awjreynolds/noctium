@@ -2,7 +2,7 @@
 
 Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `call input 2 'base': use a UInt from 0 through 255.`, followed by `claim(account=7)`. Keep real secrets out of tests.
 
-For a contract in a single file `Name.lean`, put the suite in `Name/Tests.lean` and import `Contract`. Then run, for example, `noctium test examples/PrivateClaim.lean`.
+For a contract in a single file `Name.lean`, put the suite in `Name/Tests.lean` and import `Contract`. Then give `noctium test` the path of that file, for example `examples/PrivateClaim.lean`.
 
 In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
 
@@ -70,7 +70,7 @@ Check both balances and the reserve after a refusal. The retry for 8 catches a f
 
 ## Run one test
 
-In the starter project, `noctium test --match "after stale"` runs one of three tests, `retry after stale update`. A name must contain this text exactly. For a sequence, use the name you wrote, without its seed or counts. Leave the option out for a report or saved evidence. A selection also changes which accepted calls come first, so the changed values below may differ from the full run.
+Add `--match "after stale"` to `noctium test`. In the starter project this runs one of three tests, `retry after stale update`. A name must contain this text exactly. For a sequence, use the name you wrote, without its seed or counts. Leave the option out for a report or saved evidence. A selection also changes which accepted calls come first, so the changed values below may differ from the full run.
 
 ## Values that a dishonest prover changes
 
@@ -218,7 +218,7 @@ If a state cell and entry share a name, read the cell with the `state_` prefix. 
 
 Write a `JubjubPoint` as a pair of natural numbers `(x, y)`. The identity is `(0, 1)`. Use a natural number below the scalar order for a `JubjubScalar`. The native runner checks the coordinates and evaluates jubjubMulGenerator, jubjubMul, jubjubAdd and jubjubNeg. An entry constructing a point from invalid coordinates refuses with `no such point`. Source tests, wallet control and compiled replay share the same curve library. A fault in the shared curve library is invisible to this comparison.
 
-Source tests and the replay use Midnight's pinned hash code for `poseidon2` and `transientHash`. Agreement therefore checks the inputs and their order, not the hash itself. See the [fixed digest for domain 3 and inputs 42, 9](../../runtime/tests/validation.rs#L90) and the [Compact comparison](../development/transient-hash.md). `sequences` and the localnet run cannot compute these two hashes. Use a `unit` test.
+Source tests and the replay use Midnight's pinned hash code for `poseidon2` and `transientHash`. Agreement therefore checks the inputs and their order, not the hash itself. See the [fixed digest for domain 3 and inputs 42, 9](../../runtime/tests/validation.rs) and the [Compact comparison](../development/transient-hash.md). `sequences` and the localnet run cannot compute these two hashes. Use a `unit` test.
 
 If one contract calls another, [test a vault and a token in one transaction](pairs.md). Otherwise:
 

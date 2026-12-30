@@ -6,7 +6,6 @@ pub(crate) mod reads;
 use crate::CheckedCircuit;
 use crate::call_inputs::validate_call_input_header_json;
 use crate::plan::Plan;
-use crate::preparation_refusal::PreparationOperation;
 use crate::primitives::Db;
 use anyhow::{Context, Result, anyhow, ensure};
 use coin_structure::contract::ContractAddress;

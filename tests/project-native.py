@@ -166,7 +166,7 @@ def storage(work):
         check(HOST, "check-replay", bundle)
         check(HOST, "replay", bundle, calls=[], refusal="empty replay")
         print(f"PASS replay support for {project}")
-    for source in ["ConstructorLoops", "CounterRaise", "CounterLower"]:
+    for source in ["ConstructorLoops"]:
         bundle = work / source
         check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
         check(CLI, "cost", bundle)
@@ -206,13 +206,15 @@ def storage(work):
     for source, bounded in [("CounterRaise", max), ("CounterLower", min)]:
         bundle = work / source
         check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
+        check(CLI, "cost", bundle)
+        check(HOST, "check-replay", bundle)
         for before in (3, 11):
             after = bounded(before, 7)
             call = dict(operation="update", inputs=dict(limit="7"), before=dict(total=str(before)),
                         after=dict(total=str(after)), outputs={}, refused=False)
             check(HOST, "replay", bundle, calls=[call])
             check(HOST, "replay", bundle, calls=[dict(call, after=dict(total=str(after + 1)))],
-                  refusal=f"call 1 {source}.update: state after call")
+                  refusal=f"call 1 {source}.update: [WrongState]")
         print(f"PASS replay and wrong state refusal for {source}")
 
 

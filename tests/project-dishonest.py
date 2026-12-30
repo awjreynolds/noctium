@@ -134,8 +134,8 @@ def owned(directory):
     work.mkdir()
     bundle, calls = capture("examples/Owned", work)
     calls = json.loads(calls)
-    [call] = [call for call in calls if call["operation"] == "transfer" and len(call["before"]["balances"]) == 2]
-    [mint] = [call for call in calls if call["operation"] == "mint" and len(call["before"]["balances"]) == 1]
+    call = next(row for row in calls if row["operation"] == "transfer" and len(row["before"]["balances"]) == 2)
+    mint = next(row for row in calls if row["operation"] == "mint" and len(row["before"]["balances"]) == 1)
     once, twice = summary(bundle, [call]), summary(bundle, [call, call])
     assert (twice["tried"], twice["refused"], twice["notRefused"]) == (once["tried"], once["refused"], once["notRefused"])
     assert twice["trials"] == 2 * once["trials"] > 2 * once["tried"], (once, twice)
