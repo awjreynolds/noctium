@@ -118,6 +118,7 @@ pub enum PreparationStep {
 /// A cursor freezes its plan, parameters, address, and starting state. Missing private inputs
 /// pause the next operation before its native state preparation starts.
 pub struct PreparationCursor {
+    pub(super) replay: bool,
     shielded_actions: Vec<ShieldedAction>,
     plan: Plan,
     pub(crate) env: Environment,
@@ -145,6 +146,7 @@ type NativeOp = Op<ResultModeVerify, Db>;
 type StateIndex = (u32, Vec<AlignedValue>);
 
 struct Operation<'a> {
+    replay: bool,
     plan: &'a Plan,
     env: &'a mut Environment,
     context: &'a QueryContext<Db>,

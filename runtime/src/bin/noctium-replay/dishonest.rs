@@ -24,12 +24,15 @@ pub(super) struct Change {
     after: Fields,
     outputs: Fields,
     refused: Option<bool>,
+    #[serde(default)]
+    duplicate: bool,
 }
 
 impl Change {
-    fn source_call(&self, operation: &str) -> Call {
+    fn source_call(&self, original: &Call) -> Call {
         Call {
-            operation: operation.into(),
+            operation: original.operation.clone(),
+            block_time_seconds: original.block_time_seconds,
             inputs: self.inputs.clone(),
             constructor: None,
             wallet: Fields::new(),
@@ -38,6 +41,8 @@ impl Change {
             after: self.after.clone(),
             outputs: self.outputs.clone(),
             refused: false,
+            preparation_refusal: None,
+            refusal_site: None,
             changes: None,
         }
     }
@@ -131,6 +136,7 @@ const NO_EFFECT: &str = "accepted by the source with the same public result";
 const INACTIVE: &str = "skipped ledger read with no public effect";
 const LEDGER: &str = "accepted by the circuit, refused by the ledger";
 const UNJUDGED: &str = "accepted by the circuit, NOT JUDGED";
+const DUPLICATE_UNJUDGED: &str = "duplicate rule not judged";
 const NO_READS: &str = "no statement that the ledger can read";
 const ONE_VALUE: &str = "only one possible value, nothing to change";
 const VALID_ONLY: &str = "tried only with valid values of its type";
@@ -939,22 +945,15 @@ impl Trial<'_> {
         let Some(assignment) = self.with_inputs(change, &inputs)? else {
             return Ok(());
         };
-        let source = prepare(
-            plan,
-            &change.inputs,
-            &state,
-            offline_parameters(),
-            Default::default(),
-        )
-        .ok();
+        let source = self.call.execution(plan, &change.inputs, &state).ok();
         if change.refused == Some(false) {
-            let call = change.source_call(&self.call.operation);
+            let call = change.source_call(self.call);
             if let Err(error) = replay(&call, plan, self.circuit) {
                 self.fault(&name, &format!("differs from the source call in {error}"));
                 return Ok(());
             }
         }
-        let before = QueryContext::new(state, Default::default());
+        let before = self.call.context(state);
         if change.state.is_none() {
             let outcome = self.attempt_from(&assignment, &before, &change.before)?;
             for (index, slot) in self.subject.slots.iter().enumerate() {
@@ -971,9 +970,12 @@ impl Trial<'_> {
             &before,
         )?;
         let Some(adapted) = adapted else {
-            let change = (&change.inputs, &change.before);
-            self.untried(NO_READS, &name, &change)?;
-            return Ok(());
+            let tried = (&change.inputs, &change.before);
+            return if change.duplicate {
+                self.untried(DUPLICATE_UNJUDGED, &name, &tried)
+            } else {
+                self.untried(NO_READS, &name, &tried)
+            };
         };
         let outcome = self.attempt_from(&adapted, &before, &change.before)?;
         let accepted = matches!(outcome, Outcome::Accepted(..));
@@ -993,6 +995,9 @@ impl Trial<'_> {
     ) {
         let (statement, after) = match outcome {
             Outcome::CircuitRefuses => return,
+            Outcome::LedgerRefuses | Outcome::LedgerUnsupported if change.duplicate => {
+                return self.keep(DUPLICATE_UNJUDGED, name);
+            }
             Outcome::LedgerRefuses => return self.keep(LEDGER, name),
             Outcome::LedgerUnsupported => return self.keep(UNJUDGED, name),
             Outcome::Accepted(statement, after) => (statement, after),
@@ -1030,13 +1035,7 @@ pub(super) fn check(
 ) -> Result<()> {
     let subject = Subject::new(plan, circuit)?;
     let state = replay_state(plan, &call.before)?;
-    let honest = prepare(
-        plan,
-        &call.inputs,
-        &state,
-        offline_parameters(),
-        Default::default(),
-    )?;
+    let honest = call.execution(plan, &call.inputs, &state)?;
     let assignment = subject.assignment(circuit, &honest)?;
     let mut trial = Trial {
         subject: &subject,
@@ -1044,7 +1043,7 @@ pub(super) fn check(
         assignment,
         honest,
         call,
-        before: QueryContext::new(state, Default::default()),
+        before: call.context(state),
         tally,
         fresh: true,
         varied: BTreeSet::new(),
