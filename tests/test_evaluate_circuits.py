@@ -12,7 +12,7 @@ SPEC = importlib.util.spec_from_file_location("evaluate_circuits", MODULE)
 ev = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = ev
 SPEC.loader.exec_module(ev)
-RECORD = json.loads(ev.RECORD.read_text())
+RECORD = json.loads(ev.CASES.read_text())
 HASHES = RECORD["fixtureSha256"]
 CASES = {(c["operation"], c["case"]): c for c in RECORD["casesExpectedBeforeRun"]}
 
