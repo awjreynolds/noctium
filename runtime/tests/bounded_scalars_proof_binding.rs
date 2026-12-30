@@ -29,7 +29,7 @@ const ROW_POWER: u8 = 9;
 // The two statement header fields precede the first five-field Impact push.
 const EXPECTED_PUSH_FIELD: usize = 6;
 const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const SOURCE_SHA: &str = "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27";
+const SOURCE_SHA: &str = "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144";
 const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
 const MANIFEST_SHA: &str = "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a";
 const ZKIR_SHA: &str = "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f";
