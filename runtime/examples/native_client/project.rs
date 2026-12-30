@@ -1,6 +1,8 @@
 use anyhow::anyhow;
 use futures::executor::block_on;
-use noctium_runtime::localnet::journal::live_project::{self, NodeIdentity, ProjectHost, Request};
+use noctium_runtime::localnet::journal::live_project::{
+    self, BuiltBundle, NodeIdentity, ProjectHost, Request,
+};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value as Json, json};
 use std::{
@@ -19,6 +21,14 @@ fn say(message: &Json) -> std::io::Result<()> {
 #[serde(deny_unknown_fields)]
 struct Approval {
     approved: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Build {
+    bundles: Vec<BuiltBundle>,
+    #[serde(default)]
+    failed: bool,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +58,11 @@ impl ProjectHost for Pipes {
     fn approve(&self, quote: &Json) -> bool {
         ask(&json!({"quote": quote})).is_some_and(|answer: Approval| answer.approved)
     }
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        ask(&json!({"build": true})).map_or(Some(Vec::new()), |answer: Build| {
+            (!answer.failed).then_some(answer.bundles)
+        })
+    }
 }
 
 fn finish(result: Result<Option<Json>, String>) -> anyhow::Result<()> {
@@ -63,6 +78,14 @@ fn finish(result: Result<Option<Json>, String>) -> anyhow::Result<()> {
 
 pub(super) fn network(project: &Path) -> anyhow::Result<()> {
     finish(live_project::check_network(project).map(|()| None))
+}
+
+pub(super) fn source(session: &Path, project: &Path) -> anyhow::Result<()> {
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line)?;
+    let build: Build = serde_json::from_str(&line).map_err(|_| anyhow!("invalid build"))?;
+    let equal = live_project::compared_source(session, project, build.bundles);
+    Ok(say(&json!({"equal": equal}))?)
 }
 
 pub(super) fn command() -> anyhow::Result<()> {
