@@ -72,7 +72,7 @@ elab_rules : tactic
     evalTactic script
   | `(tactic| accept_effect) => withMainContext do
     let call ← goalCall
-    unless call.isAppOfArity ``runEffectsWithGuardsAndEnv 5 do
+    unless call.isAppOfArity ``runEffectsWithGuardsAndEnv 6 do
       throwError "accept_entry expects one effect"
     let effect ← whnf ((← whnf (call.getArg! 1)).getArg! 1)
     let guard_ ← whnf ((← whnf (call.getArg! 2)).getArg! 1)
