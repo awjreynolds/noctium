@@ -13,10 +13,6 @@ if [[ -e $record ]]; then
 fi
 # shellcheck source=scripts/noctium-dev-env.sh
 source scripts/noctium-dev-env.sh
-if [[ $CARGO_TARGET_DIR != "$PWD/runtime/target" ]]; then
-  echo "The hosts require this checkout's runtime/target" >&2
-  exit 2
-fi
 chrome=${CHROME:-$(command -v google-chrome)}
 export CHROME=$chrome
 export PATH="$PWD/build/host-tools:$PATH"

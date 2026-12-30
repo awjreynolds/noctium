@@ -1353,9 +1353,8 @@ async function runRecovery(scratch) {
   let commitLoss;
   let delayed, recoveryHost, target;
   const delayedDirectory = join(scratch, 'delayed-journal');
-  let staleJournalRevisionRejected = false;
-  let stalePrivateRevisionRejected = false;
-  let staleWritesRefused = 0, revisionBeforeCommit;
+  const refused = {journal: 0, private: 0};
+  let revisionBeforeCommit;
   let continueFromRecovery = false;
   try {
     const lost = process.env.NOCTIUM_ACK_MODE === 'lost';
@@ -1375,8 +1374,7 @@ async function runRecovery(scratch) {
       try {
         earlier = Client.recover(descriptorBytes, Buffer.from(recoveryContext), identity.transactionId);
         await delayedPersist(earlier, delayed, scratch, current, identity, publicInfo.contractAddress);
-        staleJournalRevisionRejected = true;
-        staleWritesRefused++;
+        ++refused.journal;
       } finally { earlier?.close(); }
       const journalDirectory = join(scratch, 'stale-journal');
       await mkdir(journalDirectory, { mode: 0o700 });
@@ -1395,7 +1393,7 @@ async function runRecovery(scratch) {
             'Call', scratch, { approve: async () => false });
           await assert.rejects(attempt.recover(identity.transactionId),
             { code: 'conflicted', attemptId: identity.attemptId });
-          staleWritesRefused++;
+          ++refused.private;
         } finally {
           stale?.close();
           other.close();
@@ -1415,7 +1413,6 @@ async function runRecovery(scratch) {
       assert.ok(isDeepStrictEqual(retried.attempts, conflict.attempts), 'retry changed stored attempts');
       assert.ok(isDeepStrictEqual(retried.receipts, conflict.receipts), 'retry changed CAS receipts');
       assert.ok(isDeepStrictEqual(retried.namespaces, conflict.namespaces), 'retry changed private state');
-      stalePrivateRevisionRejected = true;
       failure = 'node_recovery_failed';
     }
     if (lost) {
@@ -1612,7 +1609,8 @@ async function runRecovery(scratch) {
       recoveredInFreshProcess: true,
       recoveredTargetReused: true,
       committedProgressInterrupted: true,
-      stalePrivateRevisionRejected, staleJournalRevisionRejected, staleWritesRefused,
+      stalePrivateRevisionRejected: refused.private > 0, staleJournalRevisionRejected: refused.journal > 0,
+      staleWritesRefused: refused.journal + refused.private,
       privateCommits: revisionAfterRetry - revisionBeforeCommit,
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
@@ -1999,26 +1997,20 @@ async function runQualification() {
       stagedWitnessCancelled,
       stagedWitnessRefused,
       signingRefused, declinedBroadcasts,
-      ...Object.fromEntries(refusals.map(refusal => [refusal, recovered[refusal]])),
+      ...Object.fromEntries([...refusals, 'committedProgressInterrupted', 'recoveredInFreshProcess',
+        'recoveredTargetReused', 'staleWritesRefused', 'privateCommits', 'followupReceipt', 'followupCommitted',
+        'followupPrivateCommitInterrupted'].map(name => [name, recovered[name]])),
       alteredArtifactRejected: artifactRejection,
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
       lostInitialPersistAcknowledgementRecovered,
       lostPrivateCommitAcknowledgementRecovered: recovered.lostPrivateCommitAcknowledgementRecovered,
-      committedProgressInterrupted: recovered.committedProgressInterrupted,
-      recoveredInFreshProcess: recovered.recoveredInFreshProcess,
-      recoveredTargetReused: recovered.recoveredTargetReused,
       stalePrivateRevisionRejected: dropAck && recovered.stalePrivateRevisionRejected,
       staleJournalRevisionRejected: dropAck && recovered.staleJournalRevisionRejected,
       ...(!dropAck && {normalStalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
         normalStaleJournalRevisionRejected: recovered.staleJournalRevisionRejected}),
-      staleWritesRefused: recovered.staleWritesRefused,
-      privateCommits: recovered.privateCommits,
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,
-      followupReceipt: recovered.followupReceipt,
-      followupCommitted: recovered.followupCommitted,
-      followupPrivateCommitInterrupted: recovered.followupPrivateCommitInterrupted,
       ...(recovered.followupRecoveryProcessKilled && {followupRecoveryProcessKilled: true}),
       finality: {
         deployment: finalityReceipt(deployed.committed.receipt),

@@ -1400,31 +1400,29 @@ async function resume(descriptor, journal, dropAck) {
     }}
   let client, opened, applied, retainedTarget
   let boundLoads = 0
-  let stalePrivateRevisionRejected = false, staleJournalRevisionRejected = false, staleWritesRefused = 0
+  const refused = {journal: 0, private: 0}
   try {
     const {deployment, deploymentAttemptId} = await loadDeployment(journal, record)
     {
       failure = "browser_conflict_failed"
       await journal.checkStalePrivateRevision(attemptId, async copy => {
-        if (!staleJournalRevisionRejected) {
+        if (!refused.journal) {
           const prior = dropAck ? retryMarker.submitted :
             {kind: "loaded", revision: "2", record: hex(acknowledged.submitted.bytes)}
           await delayedPersist(descriptor, context, copy, recovery, transactionId, prior, dropAck ? "Uncertain" : "Submitted")
-          staleJournalRevisionRejected = true
-          ++staleWritesRefused
+          ++refused.journal
         }
         const stale = BrowserClient.recover(descriptor, context, transactionId)
         try {
           const attempt = browserAttempt({...recovery, client: stale, journal: copy})
           await attempt.recover(transactionId).then(() => check(false, "stale private commit"), error =>
             check(error.code === "conflicted" && error.attemptId === attemptId, "wrong private conflict"))
-          ++staleWritesRefused
+          ++refused.private
           const terminal = await copy.read("attempt/" + attemptId)
           terminal?.bytes.fill(0)
           check(terminal?.revision === 5n && terminal.phase === "Conflicted", "wrong terminal revision")
         } finally { stale.free() }
       }, acknowledged?.submitted)
-      stalePrivateRevisionRejected = true
       failure = "browser_recovery_failed"
       if (dropAck) applied = await losePrivateCommit(descriptor, context, journal, recovery, transactionId)
     }
@@ -1625,9 +1623,9 @@ async function resume(descriptor, journal, dropAck) {
       journal, plan, deployment, call, attemptIds, beforeContinuation, dropAck})
     await checkTransactionCheckpoint(journal, "checkpoint", record)
     const controls = {declinedBroadcasts: record.declinedBroadcasts, providerCalls: await journal.read("callbacks"),
-      staleWritesRefused,
-      ...(!dropAck && {normalStalePrivateRevisionRejected: stalePrivateRevisionRejected,
-        normalStaleJournalRevisionRejected: staleJournalRevisionRejected})}
+      staleWritesRefused: refused.journal + refused.private,
+      ...(!dropAck && {normalStalePrivateRevisionRejected: refused.private > 0,
+        normalStaleJournalRevisionRejected: refused.journal > 0})}
     return {followup, controls, report: {passed: true, manifestSha256: scalarFixture.trustedManifestSha256, planSha256,
       ...(!dropAck && {crossedApprovalsRefused: acknowledged.crossedApprovalsRefused,
         preparedCancellationDurable: acknowledged.preparedCancellationDurable,
@@ -1637,8 +1635,8 @@ async function resume(descriptor, journal, dropAck) {
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest, finality: {deployment, call},
       recovered: true, recoveredTargetReused: true, privateCommits: Number(state.revision), staleRejected: !!applied,
-      stalePrivateRevisionRejected: dropAck && stalePrivateRevisionRejected,
-      staleJournalRevisionRejected: dropAck && staleJournalRevisionRejected,
+      stalePrivateRevisionRejected: dropAck && refused.private > 0,
+      staleJournalRevisionRejected: dropAck && refused.journal > 0,
       lostInitialPersistAcknowledgementRecovered,
       lostPrivateCommitAcknowledgementRecovered: cached, dropAck}}
   } finally {

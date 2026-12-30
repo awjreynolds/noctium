@@ -359,7 +359,8 @@ class Scripts(unittest.TestCase):
     def test_both_host_workers_count_their_refusals_and_commits(self):
         for name in ("sdk/node/tests/localnet-replay.mjs", "sdk/web/tests/transaction-replay.mjs"):
             source = (ROOT / name).read_text()
-            self.assertEqual(len(re.findall(r"(?:\+\+staleWritesRefused|staleWritesRefused\+\+)", source)), 2)
+            self.assertEqual(re.findall(r"\+\+refused\.(\w+)", source), ["journal", "private"])
+            self.assertIn("staleWritesRefused: refused.journal + refused.private", source)
             self.assertNotRegex(source, r"(?:staleWritesRefused|privateCommits):\s*[0-9]")
 
     def test_the_app_is_a_copy_of_the_compiler_output(self):

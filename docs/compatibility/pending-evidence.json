@@ -171,7 +171,7 @@
     "docs/guide/calls.md": "10a796229efd69a056b2d45fa323944e5da5526e37a60ceb67f64efad7b66068",
     "docs/guide/cheat-sheet.md": "3d47919e5d5b0df3c685d19a915c97aa25d636230032da121e368c960d7a6e7f",
     "docs/guide/checks.md": "2e13aed3db77ab6fa0acf2488b38c523abe84bf5282630e48ebb43246ffb87fb",
-    "docs/guide/first.md": "e0ec580c3752b788e45416cde6065077441205872ac8e342d7bbcc8a16b27fa2",
+    "docs/guide/first.md": "2b56337a1488b7fe9fbdeed332b94918cd02e7e3cad1add605469ac396ef361a",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
@@ -4131,7 +4131,7 @@
       "record": "sdk/node/tests/localnet-replay.mjs",
       "step": "R5",
       "reason": "No completed run of R5 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "1f461412cfb492ca876a61cb882653b8ee4c86d9c59f6375eeb478b550784f07"
+      "digest": "9de238278c5d7d3ac82313746caa2370e61dd71ccec0a77ba37e51811d20fa15"
     },
     {
       "record": "sdk/typescript/test/caller-inspect-processor.mjs",
@@ -4202,7 +4202,7 @@
     {
       "record": "sdk/typescript/test/replay_corpus.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built 26a7970f81ea8a2e3419462d17e59016a7bdcde9ef2984f7941e267b6a8a8d90\nreplay_corpus.REPLAY_WORKERS[browserWorker]: pinned 5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71, built 8919e5f871d5bbbdc95c6c30ff42be31b0276c087cd0387b6f67dfc74e32ece7\nreplay_corpus.REPLAY_WORKERS[nodeWorker]: pinned abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966, built 1f461412cfb492ca876a61cb882653b8ee4c86d9c59f6375eeb478b550784f07",
+      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built 26a7970f81ea8a2e3419462d17e59016a7bdcde9ef2984f7941e267b6a8a8d90\nreplay_corpus.REPLAY_WORKERS[browserWorker]: pinned 5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71, built 98679a0716c26f280b0348908d3fdcfa8e04f1f42900b425c5343e2c959afe90\nreplay_corpus.REPLAY_WORKERS[nodeWorker]: pinned abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966, built 9de238278c5d7d3ac82313746caa2370e61dd71ccec0a77ba37e51811d20fa15",
       "digest": "d67841b502c1b8555cfa7d6a4ecbc07384c0ed5b4099bb44f5e0a0fb3c21425b"
     },
     {
