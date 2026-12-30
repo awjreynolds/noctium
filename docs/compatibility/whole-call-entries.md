@@ -1,10 +1,10 @@
 # Whole-call checks for example entrypoints
 
 On 30 December 2026, [the whole-call check](../../scripts/proofs/entry-verdicts.sh)
-ran on macOS arm64 at commit `86c426c0e308cf370e4af6f7af670193f32975d0`.
-It accepted 20 of 52 entries, up from 14. All 32 refusals have a recorded reason.
+ran on macOS arm64 at commit `98d423b60c9492405f84592261fddd6fb994fb5f`.
+It accepted 20 of 54 entries. All 34 refusals have a recorded reason.
 The SHA-256 of the retained table, including the final newline, is
-`58bb0e9601218b675d7dd02689299245da69f947749b3efca6b1304cad921219`.
+`b03b22be036efe9cc9659b44847b4ac404fe9edfa0ec2cdeabadc162435ae7ba`.
 
 ## What a pass means
 
@@ -84,6 +84,8 @@ independently proved false verdict.
 | examples/EligibilityEscrow.lean | EligibilityEscrow | release | true |  | 0 |  |
 | examples/EligibilityEscrowComposition.lean | EligibilityRegistry | authorize | false | header declares call arguments | 1 | rows: native root input declarations are unsupported |
 | examples/EligibilityEscrowComposition.lean | EscrowVault | release | false | effect claimContractCall | 2 | effects |
+| examples/Escrow/Contract.lean | Escrow | release | false | effect of the query context: blockTimeCompare | 1 | query context |
+| examples/Escrow/Contract.lean | Escrow | refund | false | effect of the query context: blockTimeCompare | 1 | query context |
 | examples/NoctiumPrivateClaim.lean | NoctiumExamples.PrivateClaim | claim | true |  | 0 |  |
 | examples/Owned/Contract.lean | Mine | mint | true |  | 0 |  |
 | examples/Owned/Contract.lean | Mine | transfer | true |  | 0 |  |
@@ -119,7 +121,7 @@ independently proved false verdict.
 | examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | subSupply | true |  | 0 |  |
 | examples/openzeppelin/ShieldedRoleGate.lean | OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate | protectedAction | false | state is a Merkle tree | 9 | rows: expected a 32-byte hash atom |
 
-52 entries: 20 true, 32 false, 0 of them unexplained.
+54 entries: 20 true, 34 false, 0 of them unexplained.
 
 | Reason | Entries that have it | First detected reason | Sole detected reason |
 | --- | --- | --- | --- |
@@ -142,6 +144,7 @@ independently proved false verdict.
 | input has type Bytes 36 | 2 | 1 | 0 |
 | expression fromBytes32 | 2 | 0 | 0 |
 | return has type Bytes 36 | 2 | 0 | 0 |
+| effect of the query context: blockTimeCompare | 2 | 2 | 2 |
 | return has type Bytes 10 | 1 | 0 | 0 |
 | return has type Bytes 2 | 1 | 0 | 0 |
 | input has type Bytes 6 | 1 | 1 | 0 |
@@ -177,4 +180,5 @@ independently proved false verdict.
 | Kind of form | Entries with detected reasons of this kind only |
 | --- | --- |
 | state | 6 |
+| effect | 2 |
 | header | 1 |

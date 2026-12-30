@@ -182,7 +182,7 @@ It says three things. The constructor succeeds for each allowed argument. It ref
 
 The theorem is about the source. At a deployment our runtime checks the number, the names and the types of the arguments. Whether the values are the ones you want, the person who deploys must check: read the state back with [`noctium read`](localnet.md) and compare it with the theorem.
 
-Our examples [have this theorem or are named with a reason](../../scripts/check-first-states.py). A person judges each reason, no program does. CheckIn, DoubleBooking and SharedPrice have no published proof: only their tests look at the first state.
+Our examples [have this theorem or are named with a reason](../../scripts/check-first-states.py). A person judges each reason, no program does. CheckIn, DoubleBooking, Escrow and SharedPrice have no published proof: only their tests look at the first state.
 
 The idea comes from clean, a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
 
