@@ -2,7 +2,6 @@ README.md	In an AI-native world, people keep control through specification and v
 README.md	No independent audit.
 SECURITY.md	No independent audit covers this build.
 SECURITY.md	The project makes no production-readiness or end-to-end verified-contract claim.
-docs/ROADMAP.md	One recorded run also replaced the verifier key of one operation.
 docs/ROADMAP.md	There is no independent audit.
 docs/guide/README.md	Hand over for review
 docs/guide/README.md	Leave `Brief.json` until review.
