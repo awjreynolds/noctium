@@ -190,7 +190,7 @@ and replay result in the test output. The report command stops without writing a
 
 ## The rules of EitherKey
 
-An emergency stop with two recovery codes. The [accepted claim](EitherKey/CLAIM.md) says what is proved, tested and only trusted.
+An emergency stop with two recovery codes. AI drafted the rules and the contract on 29 December 2026. The maintainer accepted the rules afterwards, on the same day. The [accepted claim](EitherKey/CLAIM.md) says what is proved, tested and only trusted.
 
 1. The contract stores only the fingerprints (hashes) of code A and code B, and whether it is stopped. It starts running. The two fingerprints never change.
 2. There is one action: stop. It is allowed exactly when the contract is still running and the fingerprint of the code given equals A or B. Either code is enough. Who sends it does not matter.

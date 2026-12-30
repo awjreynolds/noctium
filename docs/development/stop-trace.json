@@ -17,9 +17,10 @@
     "proofs/EitherKeyCircuit.lean": "e594c2eea2fcf8e6bbf990e8c9fc50b9558fe60a848920fb60636e36c4b6ed67",
     "proofs/EitherKeyReader.lean": "fc1ccfb4409fe055302b35e56bab337b9e5d451fa3e7e866b4222e4883a21fc9",
     "proofs/EitherKeyProof.lean": "5064848e79a37b2cfc89002eda024ed4fff3d9614e0b1a441ee3718ac8ecaea4",
-    "proofs/EitherKeyPlan.lean": "79e9719af72f183284169de8d9303f756e894b59649a52e4b1c96f5fc3d88fb4",
-    "tests/EitherKey/PlanRefusals.lean": "f77af9aeca695478dd9a5bc7c485b36eb6e5909f7b59b9e49526c8941799fb43",
-    "scripts/proofs/check-either-key-plan.sh": "96c6a3cec7bcb3df336fc30aebfc56f7f1a45e783bbdea1d56fb437be8a751fa"
+    "proofs/EitherKeyPlan.lean": "895548113e370d1bf07d97dda25bc7d71c9caa0498d8027085f1bad4a52bfc90",
+    "tests/EitherKey/PlanRefusals.lean": "a1ed4aafa2b20813073edc89b128b9bb2faa9348a8d490410359441929351f09",
+    "tests/EitherKey/PlanFields.lean": "2dfaced6fbbf97f8284d100349283bc6317fcb07944baa2a7e3f530770e1e5c3",
+    "scripts/proofs/check-either-key-plan.sh": "5a5364e40c83e5e2ffa01c2681fe78961e591ff28e68801406a8a84465231f9b"
   },
   "theorem": {
     "name": "EitherKeyProof.rules",
