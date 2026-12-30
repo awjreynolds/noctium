@@ -1,6 +1,6 @@
 # Emergency stop with two codes
 
-EitherKey is a demonstration for Midnight. AI drafted the rules and the contract. Adam accepted the rules afterwards. That was on 29 December 2026. The formal fourth rule was changed that day with his approval. The contract also meets the earlier, stricter form.
+EitherKey is a demonstration for Midnight. AI drafted the rules and the contract. Adam accepted the rules afterwards. That was on 29 December 2026. The formal fourth rule was changed that day with the owner's approval. The contract also meets the earlier, stricter form.
 
 ## What the contract promises
 
