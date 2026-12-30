@@ -108,6 +108,13 @@ def replay (directory : System.FilePath) : IO Unit := do
     IO.FS.writeBinFile (directory / name / "EitherKey.stop.impact.json") bytes
   refuse plan "empty" .empty "not JSON"
   refuse plan "no line end" (plan.compress.toUTF8) "other bytes for the same values"
+  let circuit ← IO.ofExcept (plan.getObjVal? "circuit")
+  let named := plan.setObjVal! "circuit" (circuit.setObjVal! "file" "stopInputs.zkir")
+  refuse plan "circuit file that was not emitted" (written named) "differs in [circuit]"
+  let malformed := plan.setObjVal! "constructor" (Json.mkObj [("invalidSchema", "no schema")])
+  refuse plan "malformed constructor" (written malformed) "differs in [constructor]"
+  let twice := "{\"schemaVersion\":1," ++ (plan.compress.drop 1).toString ++ "\n"
+  refuse plan "repeated key" twice.toUTF8 "other bytes for the same values"
   let copies := variants plan
   for copy in copies do
     unless refuses (written copy) do

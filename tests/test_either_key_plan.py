@@ -82,6 +82,9 @@ class EitherKeyPlanTests(unittest.TestCase):
                      "REFUSED missing: 11 operations instead of 12, from operation 11",
                      "REFUSED order: operations 9 and 10 are exchanged",
                      "REFUSED other: plan of another contract", "REFUSED empty: not JSON",
+                     "REFUSED circuit file that was not emitted: differs in [circuit]",
+                     "REFUSED malformed constructor: differs in [constructor]",
+                     "REFUSED repeated key: other bytes for the same values",
                      " single changes in all 14 fields"):
             self.assertIn(line, output)
 

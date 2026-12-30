@@ -42,10 +42,15 @@ plan="$EITHER_KEY_PLANS/EitherKey.stop.impact.json"
 python3 -B -c 'import hashlib, pathlib, sys
 print("SHA-256", hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest(), "EitherKey.stop.impact.json")' "$plan"
 
-roots=(proofs.EmittedPlan examples.EitherKey.Contract)
-if [[ $kernel == 1 ]]; then roots+=(proofs.EffectCallKernel); fi
-# shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only "${roots[@]}" >&2
+if [[ $kernel == 1 ]]; then
+  # shellcheck source=scripts/proofs/mint-source-closure.sh
+  source scripts/proofs/mint-source-closure.sh --proof-only proofs.EmittedPlan \
+    examples.EitherKey.Contract proofs.EffectCallKernel >&2
+else
+  # shellcheck source=scripts/proofs/mint-source-closure.sh
+  source scripts/proofs/mint-source-closure.sh --proof-only proofs.EmittedPlan \
+    examples.EitherKey.Contract >&2
+fi
 export LEAN_PATH="$scratch/oleans:$base_lean_path"
 mkdir -p "$scratch/oleans/tests/EitherKeyBlind"
 lean -D warningAsError=true -o "$scratch/oleans/tests/EitherKeyBlind/Contract.olean" \
