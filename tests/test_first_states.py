@@ -21,7 +21,7 @@ class Names(unittest.TestCase):
         self.assertEqual(list(problems(found, CHECK["STATED"], CHECK["WITHOUT"])), [])
 
     def test_the_list_of_reasons_only_shrinks(self):
-        self.assertLessEqual(len(CHECK["WITHOUT"]), 16)
+        self.assertLessEqual(len(CHECK["WITHOUT"]), 10)
 
     def test_a_new_example_is_refused(self):
         with TemporaryDirectory() as folder:
@@ -33,6 +33,28 @@ class Names(unittest.TestCase):
         self.assertEqual(found, {"examples/New/Contract.lean": ["Fresh"]})
         [reason, *_] = problems(found, {}, {})
         self.assertRegex(reason, "^Fresh: no theorem states what its constructor stores")
+
+    def test_a_declaration_that_the_check_cannot_read_is_refused(self):
+        self.assertEqual(list(CHECK["unread"](ROOT)), [])
+        plain = ("noctium_contract Seen where\n  cell a : Native\n"
+                 "  constructor(x : Native) where\n    initialize a := x\n  end\nend\n")
+        helper = plain.replace("(x : Native) where\n    initialize a := x\n  end", ' from setup entry "start"')
+        proof = "\ntheorem both : True ∧ True := by\n  constructor <;> trivial\n"
+        for text, reason in (
+                (helper.replace("  constructor", "  /- a -/ constructor"), "writes constructor 1 times"),
+                (plain.replace("noctium", "/- An example. -/ noctium"), "writes noctium_contract 1 times"),
+                (plain + plain.replace("noctium", " noctium"), "writes noctium_contract 2 times"),
+                (plain.replace("  constructor", "  /- a -/ constructor"), "writes constructor 1 times")):
+            with self.subTest(reason=reason), TemporaryDirectory() as folder:
+                path = Path(folder) / "examples/New.lean"
+                path.parent.mkdir()
+                for good in (plain, helper, plain + proof):
+                    path.write_text(good)
+                    self.assertEqual(list(CHECK["unread"](Path(folder))), [])
+                    self.assertEqual(CHECK["examples"](Path(folder)), {"examples/New.lean": ["Seen"]})
+                path.write_text(text)
+                [found] = CHECK["unread"](Path(folder))
+                self.assertRegex(found, f"^examples/New.lean: it {reason} and this check reads")
 
     def test_each_wrong_list_is_refused(self):
         self.assertEqual(list(problems(FOUND, STATED, WITHOUT)), [])

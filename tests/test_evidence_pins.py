@@ -803,13 +803,14 @@ class Workflow(unittest.TestCase):
                 self.assertFalse(self.compares_pins(changed))
         self.assertFalse(self.compares_pins("    paths:\n      - 'scripts/pending_evidence.py'\n"))
 
-    def test_text_only_and_factory_only_changes_start_the_pin_check(self):
+    def test_text_only_and_agent_configuration_changes_start_the_pin_check(self):
         texts = {path.name: path.read_text() for path in (ROOT / ".github/workflows").glob("*.yml")}
         gates = [text for text in texts.values() if self.compares_pins(text)]
-        for changed in (["docs/README.md"], ["scripts/check-factory-ci-scope.py"], ["Noctium/IR.lean"]):
+        for changed in (["docs/README.md"], [".claude/settings.json"], ["Noctium/IR.lean"]):
             with self.subTest(changed=changed):
                 self.assertTrue(any(self.starts(text, changed) for text in gates))
-        self.assertFalse(self.starts(texts["ci.yml"], ["docs/README.md"]))
+        for skipped in ("docs/README.md", ".claude/settings.json"):
+            self.assertFalse(self.starts(texts["ci.yml"], [skipped]))
         self.assertTrue(self.starts(texts["ci.yml"], ["Noctium/IR.lean"]))
 
 
