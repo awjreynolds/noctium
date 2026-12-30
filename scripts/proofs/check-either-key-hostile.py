@@ -11,8 +11,12 @@ from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from record_form import COMMIT, DIGEST, Each, Least, fit, read
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = ROOT / "docs/development/either-key-hostile.json"
@@ -40,8 +44,12 @@ SEARCH_ENDS = {"searched", "searched, step limit", "the constraints on equal cel
                "no helper cell can mend one broken gate",
                "helper cells inside the hash, not searched"}
 STATEMENT = "the public statement or a constant"
-FIELDS = {"commit", "contract", "circuitSha256", "testFiles", "situations", "wires", "named",
-          "statementCases", "casesWithControlContract", "controlContract", "changedCases", "differences"}
+FIRST, SECOND, WRONG = 3, 2, 9
+SITUATIONS = {"code A": (FIRST, FIRST, SECOND, False), "code B": (SECOND, FIRST, SECOND, False),
+              "wrong code": (WRONG, FIRST, SECOND, False),
+              "stopped, code B": (SECOND, FIRST, SECOND, True),
+              "equal fingerprints": (SECOND, SECOND, SECOND, False)}
+CONTROL = "574f466425ee67e20bb0eaee0b91ea90126cfbf26a2a6806d9f07982b6432517"
 
 
 def verdicts(case, refused):
@@ -239,16 +247,20 @@ def situation(scenario):
             "publicInputs": {wire: wires[wire] for wire in wires if wire.startswith("%input_")}}
 
 
+def test_files(root):
+    """Return the digest of every file of the test."""
+    paths = [root / "tests/EitherKey/Hostile.lean",
+             *sorted((root / "runtime/examples/hostile_wires").glob("*.rs"))]
+    return {str(path.relative_to(root)): sha256(path.read_bytes()).hexdigest() for path in paths}
+
+
 def recorded(reports, tables, differences):
     """Return what the record holds of one run: the test, the circuit and the counted cases."""
     report = reports[0]
-    tests = [ROOT / "tests/EitherKey/Hostile.lean",
-             *sorted((ROOT / "runtime/examples/hostile_wires").glob("*.rs"))]
     cases = {other["contract"]: sum(row[2] != "statement" for row in table)
              for other, table in zip(reports, tables, strict=True)}
     found = {"contract": report["contract"], "circuitSha256": report["digest"],
-             "testFiles": {str(path.relative_to(ROOT)): sha256(path.read_bytes()).hexdigest()
-                           for path in tests},
+             "testFiles": test_files(ROOT),
              "situations": {row["scenario"]: situation(row) for row in report["scenarios"]},
              "wires": wire_counts(report),
              "named": [{"situation": scenario["scenario"], "case": case["name"],
@@ -266,13 +278,36 @@ def counted(record):
     return sum(row["cases"] for row in record["wires"].values()) + len(record["named"])
 
 
-def honest(state):
-    """Judge an honest call by the rule: it still runs and the code opens A or B."""
-    digest = sha256(bytes.fromhex(state["publicTestCode"])).digest()
-    opening = [f"{digest[31]:x}", f"{int.from_bytes(digest[:31], 'little'):x}"]
-    inputs = state["publicInputs"]
-    return inputs["%input_already"] == "0" and opening in [
-        [inputs[f"%input__noctium_bytes_{name}_{limb}"] for limb in (0, 1)] for name in "ab"]
+def expected_situation(code, a, b, stopped):
+    """Calculate the honest call of a situation from its codes, by the rule of the contract."""
+    digests = [sha256(bytes([byte]) * 32).digest() for byte in (code, a, b)]
+    inputs = {f"%input__noctium_bytes_{name}_{limb}": f"{value:x}"
+              for name, digest in zip("ab", digests[1:], strict=True)
+              for limb, value in enumerate((digest[31], int.from_bytes(digest[:31], "little")))}
+    return {"publicTestCode": (bytes([code]) * 32).hex(),
+            "accepted": not stopped and digests[0] in digests[1:],
+            "publicInputs": inputs | {"%input_already": str(int(stopped))}}
+
+
+def record_form(rows, tests):
+    """Return the exact form of a record for the rows of a circuit and the files of the test."""
+    refusing = [f"row {i} {row['op']}, .+" for i, row in enumerate(rows) if can_refuse(row)]
+    place = "|".join([*refusing, re.escape(STATEMENT)])
+    written = {wire: (i, row["op"]) for i, row in enumerate(rows)
+               for wire in [row.get("output"), *row.get("outputs", [])] if wire}
+    fields = 2 + sum(len(row["inputs"]) for row in rows if row["op"] == "impact")
+    situations = {name: expected_situation(*of) for name, of in SITUATIONS.items()}
+    return {"commit": COMMIT, "contract": "EitherKey", "circuitSha256": DIGEST,
+            "testFiles": dict.fromkeys(tests, DIGEST),
+            "situations": {name: state | {"publicInputs": {
+                key: re.escape(value) for key, value in state["publicInputs"].items()}}
+                for name, state in situations.items()},
+            "wires": {wire: {"row": row, "role": op, "values": Least(1), "cases": Least(1),
+                             "accepted": Least(0), "refusedBy": Each(place, Least(1))}
+                      for wire, (row, op) in written.items()},
+            "statementCases": len(situations) * (fields + 1), "changedCases": Least(1),
+            "casesWithControlContract": Least(1), "differences": 0,
+            "controlContract": {"circuitSha256": CONTROL, "cases": Least(1)}}, place, written
 
 
 def check_record(record, circuit, root=ROOT):
@@ -281,44 +316,32 @@ def check_record(record, circuit, root=ROOT):
         if not holds:
             raise SystemExit(f"hostile record: {reason}")
 
-    expect(set(record) == FIELDS and record["contract"] == "EitherKey", "another list of entries")
+    tests = test_files(root)
+    form, place, written = record_form(json.loads(circuit)["instructions"], tests)
+    named = record.get("named") if isinstance(record, dict) else None
+    expect(isinstance(named, list), "the named cases are missing")
+    fit({key: value for key, value in record.items() if key != "named"}, form, "hostile record")
     expect(record["circuitSha256"] == sha256(circuit).hexdigest(), "another circuit")
-    for name, digest in record["testFiles"].items():
-        expect(sha256((root / name).read_bytes()).hexdigest() == digest, f"{name} is another file")
-    expect("tests/EitherKey/Hostile.lean" in record["testFiles"], "no Lean test")
-    rows = json.loads(circuit)["instructions"]
-    written = {wire: (i, row["op"]) for i, row in enumerate(rows)
-               for wire in [row.get("output"), *row.get("outputs", [])] if wire}
-    expect({wire: (row["row"], row["role"]) for wire, row in record["wires"].items()} == written,
-           "another list of wires than the circuit")
-    places = {f"row {i} {row['op']}" for i, row in enumerate(rows)} | {STATEMENT}
+    for name, digest in tests.items():
+        expect(record["testFiles"][name] == digest, f"{name} is another file")
     for wire, row in record["wires"].items():
-        expect(set(row) == {"row", "role", "values", "cases", "accepted", "refusedBy"},
-               f"{wire} has another entry")
-        expect(0 < row["values"] <= row["cases"], f"{wire} has no false value")
+        expect(row["values"] <= row["cases"], f"{wire} has more values than cases")
         expect(row["accepted"] + sum(row["refusedBy"].values()) == row["cases"],
                f"{wire}: the refused and accepted cases are not all cases")
-    for row in record["named"]:
-        expect(set(row) == {"situation", "case", "changed", "refusedBy"}
-               and row["changed"] and set(row["changed"]) <= set(written), "another named case")
-    named = [row["refusedBy"] for row in record["named"]]
-    for place in {*named, *(place for row in record["wires"].values() for place in row["refusedBy"])}:
-        expect(place.split(",")[0] in places, f"the circuit has no {place}")
-    expect(list(record["situations"]) == list(SCENARIOS), "another list of situations")
-    for name, (accepted, cases) in SCENARIOS.items():
-        state = record["situations"][name]
-        expect(state["accepted"] is accepted is honest(state), f"{name}: another honest verdict")
-        expect(state["publicInputs"]["%input_already"] == str(int(name.startswith("stopped"))),
-               f"{name}: another start state")
-        found = [row["case"] for row in record["named"] if row["situation"] == name]
-        expect(found == cases, f"{name}: another list of named cases")
-    expect(record["changedCases"] == counted(record), "the wires do not add up to the changed cases")
-    control = record["controlContract"]
-    expect(set(control) == {"circuitSha256", "cases"} and control["cases"] > 0
-           and control["circuitSha256"] != record["circuitSha256"], "no control contract")
-    expect(record["casesWithControlContract"] == control["cases"] + record["changedCases"]
-           + len(record["situations"]), "the two contracts do not add up to all cases")
-    expect(record["differences"] == 0, "Midnight and the model differ")
+    cases = [(situation, case) for situation, (_, cases) in SCENARIOS.items() for case in cases]
+    expect(len(named) == len(cases), "another number of named cases")
+    for row, (situation, case) in zip(named, cases, strict=True):
+        changed = row.get("changed") if isinstance(row, dict) else None
+        expect(isinstance(changed, list) and changed and set(map(type, changed)) == {str}
+               and changed == sorted(set(changed) & set(written)), f"{case}: another list of wires")
+        fit({key: value for key, value in row.items() if key != "changed"},
+            {"situation": re.escape(situation), "case": re.escape(case), "refusedBy": place},
+            "hostile record.named")
+    expect(record["changedCases"] == counted(record),
+           "the wires do not add up to the changed cases")
+    expect(record["casesWithControlContract"] == record["controlContract"]["cases"]
+           + record["changedCases"] + len(SITUATIONS),
+           "the two contracts do not add up to all cases")
 
 
 def main():
@@ -346,7 +369,7 @@ def main():
     if mode:
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         RECORD.write_text(json.dumps({"commit": commit} | found, indent=2) + "\n")
-    elif found | {"commit": None} != json.loads(RECORD.read_text()) | {"commit": None}:
+    elif found | {"commit": None} != read(RECORD) | {"commit": None}:
         raise SystemExit(f"no difference, but another test than the recorded one: {found}")
 
 
