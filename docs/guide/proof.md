@@ -127,7 +127,7 @@ It says three things. The constructor succeeds for each allowed argument. It ref
 - The theorem gives one ledger for the arguments, whatever the hash functions of our model return. A constructor that calculates a hash and stores it has no such theorem. Take the hash as an argument instead.
 - A constructor that takes text (`OpaqueString`) has no such theorem yet.
 
-The theorem is about the source. No command compares it with an installed contract. The person who deploys reads the state back with [`noctium read`](localnet.md) and compares it with the theorem and the real arguments.
+The theorem is about the source. At a deployment our runtime checks the number, the names and the types of the arguments. Whether the values are the ones you want, the person who deploys must check: read the state back with [`noctium read`](localnet.md) and compare it with the theorem.
 
 Our examples [have this theorem or are named with a reason](../../scripts/check-first-states.py). CheckIn, DoubleBooking and SharedPrice have no published proof: only their tests look at the first state.
 
