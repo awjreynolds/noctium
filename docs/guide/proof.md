@@ -121,7 +121,7 @@ theorem kept : FirstState KeptOwner fun (ownerHash : List Nat) => {
 
 It says three things. The constructor succeeds for each allowed argument. It refuses each other one. Afterwards the ledger holds exactly these values and nothing else. The arguments are the declared parameters: `fun () =>` for none, a tuple such as `fun (a, b) =>` for more than one.
 
-- Write the expected values by hand. `ledger := (deploy KeptOwner ctx ownerHash).toOption.get!` is wrong: it asks the contract what the contract does, so every constructor passes.
+- Write the expected values by hand. `ledger := (deploy KeptOwner ctx ownerHash).toOption.get!` is wrong: it asks the contract what the contract does, so a constructor that stores a wrong value passes.
 - The value that is written last stands first in `cells` and in `maps`.
 - If the constructor never reads a parameter, it cannot refuse a value of it.
 - The theorem gives one ledger for the arguments, whatever the hash functions of our model return. A constructor that calculates a hash and stores it has no such theorem. Take the hash as an argument instead.
