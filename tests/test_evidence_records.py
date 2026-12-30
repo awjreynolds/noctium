@@ -40,7 +40,7 @@ class Records(Repository):
 
     def inventory(self, **changes):
         self.write(pending_evidence.LIST, json.dumps(
-            {"sources": pending_evidence.source_digest(self.root, "HEAD"), **self.table, **changes}))
+            {**self.table, **changes}))
 
     def credit(self, *evidence):
         self.write(self.ROWS, json.dumps({"rows": [
@@ -201,6 +201,31 @@ class Records(Repository):
         self.inventory(pending=[self.table["pending"][0] | {"digest": self.sha("docs/open.json")}])
         self.credit("docs/open.json")
         self.assertIn("row credits docs/open.json, which needs evidence from R1", self.refusal())
+
+    def test_the_list_grows_only_with_a_change_of_the_sources(self):
+        self.write("docs/more.json", "more")
+        self.write(pins.GRAPH, json.dumps(self.graph | {"R1": self.graph["R1"] | {
+            "outputs": [*self.graph["R1"]["outputs"], "docs/more.json"]}}))
+        self.inventory(pending=[*self.table["pending"], {"record": "docs/more.json", "step": "R1", "reason": "new",
+                                                         "digest": self.sha("docs/more.json")}])
+        self.commit()
+        self.assertEqual(self.refusal(), "pending evidence grew without a source change: ['docs/more.json']")
+        for name in ("runtime/src/new.rs", "sdk/node/src/new.ts"):
+            with self.subTest(name=name):
+                self.write(name, "new")
+                self.commit()
+                self.assertNotIn("grew", self.refusal())
+                self.git("rm", "-q", name)
+                self.commit()
+
+    def test_two_branches_that_each_change_a_source_merge_and_are_green_together(self):
+        for branch, name in (("one", "sdk/node/src/one.ts"), ("two", "sdk/node/src/two.ts")):
+            self.git("checkout", "-q", "-b", branch, self.base)
+            self.write(name, "new")
+            self.commit()
+            self.assertEqual(self.refusal(), "")
+        self.git("merge", "-q", "-m", "both", "one")
+        self.assertEqual(self.refusal(), "")
 
     def test_an_owner_names_each_path_in_one_form(self):
         for name in ("./docs/open.json", "docs/../docs/open.json", "docs//open.json"):

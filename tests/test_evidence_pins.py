@@ -289,12 +289,13 @@ class Renewed(Repository):
         self.commit()
         self.assertEqual(self.gate(self.base), "")
 
-    def test_the_pull_request_names_the_pin_before_the_changed_inventory(self):
+    def test_the_pull_request_names_the_pin_before_the_wrong_part_of_the_list(self):
         self.write("Noctium/Base.lean", "changed")
+        self.write(pending_evidence.LIST, json.dumps({"sources": "old", "reviewed": {}, "pending": []}))
         self.commit()
-        text = self.gate(self.base, sources=False)
+        text = self.gate(self.base)
         for part in ("Noctium/Base.lean", pins.CORE, "Step R6-core", "--touched HEAD --step R6-core",
-                     "review the evidence inventory"):
+                     "remove ['sources']"):
             self.assertIn(part, text)
 
 
@@ -310,7 +311,7 @@ class Tables(Repository):
         self.quiet(pending_evidence.hold, self.root, "try", None)
         self.assertIn("cannot be open", self.gate())
         self.write(name, before)
-        self.write(pending_evidence.LIST, json.dumps({"sources": "same", "reviewed": {}, "pending": []}))
+        self.write(pending_evidence.LIST, json.dumps({"reviewed": {}, "pending": []}))
 
     def test_a_short_digest_and_an_unknown_path_in_the_comparator_list(self):
         rows = json.loads((self.root / pins.CORE).read_text())
