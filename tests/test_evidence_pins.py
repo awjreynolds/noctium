@@ -115,6 +115,87 @@ LONE = "{self.sha('proofs/B.lean')}"
             return call(*args)
 
 
+class Records(Repository):
+    """Run the whole check of a pull request. Of two outputs of R1, one is reviewed and one is open."""
+
+    ROWS, GATES = "docs/compatibility/native-220.json", "docs/development/sdk-gate-records.json"
+    REPLAY = "docs/compatibility/native-220-replay.json"
+
+    def setUp(self):
+        super().setUp()
+        self.write("docs/open.json", "{}")
+        self.write(self.REPLAY, "{}")
+        self.graph = GRAPH | {"R1": GRAPH["R1"] | {"outputs": ["out/fixture.json", "docs/open.json"]}}
+        self.write(pins.GRAPH, json.dumps(self.graph))
+        self.keep = {"page": [], "input": [self.REPLAY]}
+        self.write("scripts/evidence-keep.json", json.dumps(self.keep))
+        self.write("scripts/proofs/unchecked-assumptions.json", "{}")
+        self.credit()
+        self.write(self.GATES, json.dumps({"records": []}))
+        live = "scripts/record-pins/live.json"
+        self.table = {"reviewed": {name: self.sha(name) for name in ("out/fixture.json", self.REPLAY, live)},
+                      "pending": [{"record": "docs/open.json", "step": "R1", "reason": "no run",
+                                   "digest": self.sha("docs/open.json")}]}
+        self.commit()
+        self.inventory()
+        self.commit()
+        self.base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+
+    def inventory(self, **changes):
+        self.write(pending_evidence.LIST, json.dumps(
+            {"sources": pending_evidence.source_digest(self.root, "HEAD"), **self.table, **changes}))
+
+    def credit(self, *evidence):
+        self.write(self.ROWS, json.dumps({"rows": [
+            {"status": "accepted", "id": "row", "evidence": evidence, "result": {"record": name}}
+            for name in evidence[:1]]}))
+
+    def refusal(self):
+        try:
+            pending_evidence.check(self.root, self.base)
+        except ValueError as error:
+            return str(error)
+        return ""
+
+    def test_only_a_reviewed_record_under_its_own_path_is_credited(self):
+        self.write("docs/new.json", "{}")
+        self.credit("out/fixture.json")
+        self.assertEqual(self.refusal(), "")
+        for name in ("docs/open.json", "./docs/open.json", "docs/../docs/open.json", "docs//open.json",
+                     str(self.root / "docs/open.json"), "./out/fixture.json", "docs/new.json", "docs/absent.json"):
+            with self.subTest(name=name):
+                self.credit("out/fixture.json", name)
+                self.assertIn("row credits", self.refusal())
+                self.credit()
+                self.write(self.GATES, json.dumps({"records": [
+                    {"operation": "entry", "gate": "gate", "claim": "claim", "evidence": {name: "a" * 64}}]}))
+                self.assertIn("entry gate: claim credits", self.refusal())
+                self.write(self.GATES, json.dumps({"records": []}))
+        self.assertEqual(self.refusal(), "")
+
+    def test_a_record_on_disk_keeps_an_owner(self):
+        self.write(pins.GRAPH, json.dumps(GRAPH))
+        self.inventory(pending=[])
+        self.assertIn("no step owns them: ['docs/open.json']", self.refusal())
+        self.write(pins.GRAPH, json.dumps(GRAPH | {"R1": GRAPH["R1"] | {"outputs": ["docs/open.json"]}}))
+        self.inventory(reviewed={k: v for k, v in self.table["reviewed"].items() if k != "out/fixture.json"})
+        self.assertIn("no step owns them: ['out/fixture.json']", self.refusal())
+        self.write(pins.GRAPH, json.dumps(GRAPH))
+        self.write("scripts/evidence-keep.json", json.dumps(self.keep | {"port": ["docs/open.json"]}))
+        self.inventory()
+        self.assertEqual(self.refusal(), "")
+        self.write("scripts/evidence-keep.json", json.dumps(self.keep))
+        self.inventory(pending=[])
+        (self.root / "docs/open.json").unlink()
+        self.assertEqual(self.refusal(), "")
+
+    def test_an_owner_names_each_path_in_one_form(self):
+        for name in ("./docs/open.json", "docs/../docs/open.json", "docs//open.json"):
+            with self.subTest(name=name):
+                self.write("scripts/evidence-keep.json", json.dumps(self.keep | {"port": [name]}))
+                self.assertIn("write each path from the root", self.refusal())
+
+
 class Pins(Repository):
     def test_every_pinned_file_is_refused_after_a_change_with_its_holder_step_and_command(self):
         self.assertEqual(self.wrong(), set())
@@ -349,6 +430,43 @@ class Renewed(Repository):
         self.write(tool, text + f'NEW = "{self.sha("Noctium/Core.lean")}"\n')
         self.assertIn("Noctium/Core.lean: scripts/proofs/compare.py now pins", self.gate(self.base))
 
+    def test_a_pin_that_leaves_with_its_file_needs_a_run_or_stays_open(self):
+        tool = "scripts/proofs/compare.py"
+        text = (self.root / tool).read_text()
+        self.write(tool, re.sub("LONE = .*\n", "", text))
+        (self.root / "proofs/B.lean").unlink()
+        self.assertIn("proofs/B.lean: scripts/proofs/compare.py no longer pins it", self.gate(self.base))
+        self.quiet(pending_evidence.hold, self.root, "no run without it", self.base)
+        self.assertEqual(self.gate(self.base), "")
+        self.commit()
+        self.passed("R3")
+        self.quiet(pending_evidence.renew, self.root, "R3")
+        self.quiet(pending_evidence.hold, self.root, "drop", self.base)
+        self.assertEqual(json.loads((self.root / pending_evidence.LIST).read_text())["pending"], [])
+        self.assertEqual(self.gate(self.base), "")
+
+    def test_an_open_pin_cannot_leave_after_its_file_is_gone(self):
+        (self.root / "proofs/B.lean").unlink()
+        self.quiet(pending_evidence.hold, self.root, "file is gone", self.base)
+        self.commit()
+        base, tool = self.head(), "scripts/proofs/compare.py"
+        self.write(tool, re.sub("LONE = .*\n", "", (self.root / tool).read_text()))
+        doc = json.loads((self.root / pending_evidence.LIST).read_text())
+        self.write(pending_evidence.LIST, json.dumps(doc | {"pending": []}))
+        self.assertIn("proofs/B.lean: scripts/proofs/compare.py no longer pins it", self.gate(base))
+
+    def test_an_earlier_name_of_a_pinned_file_is_no_removal(self):
+        (self.root / "Noctium/Base.lean").rename(self.root / "Noctium/Root.lean")
+        self.write("Noctium/Core.lean", "import Noctium.Root\n")
+        self.write(pins.CORE, json.dumps({name: self.sha(name) for name in ("Noctium/Root.lean", "Noctium/Core.lean")}))
+        self.commit()
+        base = self.head()
+        self.write("Noctium/Root.lean", "new")
+        self.write(pins.CORE, json.dumps({name: self.sha(name) for name in ("Noctium/Root.lean", "Noctium/Core.lean")}))
+        found = self.gate(base)
+        self.assertIn("Noctium/Root.lean: docs/review/core/sources.json now pins", found)
+        self.assertNotIn("Noctium/Base.lean", found)
+
     def test_a_moved_holder_keeps_its_pins(self):
         (self.root / "scripts/proofs/compare.py").rename(self.root / "scripts/proofs/moved.py")
         self.write(pins.INPUTS, (self.root / pins.INPUTS).read_text().replace("compare.py", "moved.py"))
@@ -385,6 +503,19 @@ class Tables(Repository):
         self.refused(pins.CORE, json.dumps(rows | {"Noctium/Base.lean": base[:-1]}), "is not a SHA-256 digest")
         self.refused(pins.CORE, json.dumps({"Noctium/Core.lean": rows["Noctium/Core.lean"], "Noctium/Typo.lean": base}),
                      "Noctium/Typo.lean")
+
+    def test_a_repeated_key_is_refused_in_every_pin_table(self):
+        for name in (pins.CORE, pins.EMISSIONS, pins.GRAPH, "scripts/record-pins/live.json"):
+            before = (self.root / name).read_text()
+            key = next(iter(json.loads(before)))
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, f"duplicate evidence field: {key}"):
+                self.write(name, before.replace("{", f'{{"{key}": "not-a-digest", ', 1))
+                self.found()
+            self.write(name, before)
+        tool = "scripts/proofs/compare.py"
+        self.write(tool, (self.root / tool).read_text().replace("{", '{"proofs/A.lean": "not-a-digest", ', 1))
+        self.assertIn("proofs/A.lean: scripts/proofs/compare.py is broken here, the table has this key more than once",
+                      self.gate())
 
     def test_a_malformed_driver_pin(self):
         holder, driver = "scripts/proofs/run-native-assurance.py", "runtime/tests/driver.rs"

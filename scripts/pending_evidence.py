@@ -33,10 +33,11 @@ def source_digest(root, revision):
 
 
 unique = evidence_pins.unique
+parse = evidence_pins.parse
 
 
 def read(path):
-    return json.loads(path.read_bytes(), object_pairs_hook=unique)
+    return parse(path.read_bytes())
 
 
 def missing_readers(root):
@@ -59,6 +60,8 @@ def records(root):
             for name in names:
                 owners.setdefault(name, "R16-review")
     owners.update(dict.fromkeys(missing_readers(root), "R6-i3"))
+    if other := sorted(name for name in owners if not name.startswith("theorem:") and os.path.normpath(name) != name):
+        raise ValueError(f"write each path from the root of the repository, without . or ..: {other}")
     return graph, owners
 
 
@@ -125,7 +128,7 @@ def listing(root, revision):
     """Return the open list of a revision. A revision without one has nothing open."""
     if not subprocess.check_output(["git", "ls-tree", revision, "--", LIST], cwd=root):
         return {"pending": []}
-    return json.loads(subprocess.check_output(["git", "show", f"{revision}:{LIST}"], cwd=root), object_pairs_hook=unique)
+    return parse(subprocess.check_output(["git", "show", f"{revision}:{LIST}"], cwd=root))
 
 
 def scan(root, base, entries=()):
@@ -205,6 +208,22 @@ def growth(previous, waiting, same_sources):
         raise ValueError(f"pending evidence grew without a source change: {sorted(added)}")
 
 
+def check_owners(root, previous, owners):
+    """A record of the base that is still on disk keeps an owner."""
+    known = {item["record"] for item in previous.get("pending", ())} | set(previous.get("reviewed", ()))
+    if lost := sorted(name for name in known - owners.keys() if (root / name).is_file()):
+        raise ValueError(f"these records are still here, but no step owns them: {lost}. Delete the file, name it in "
+                         f"the outputs of a step in {GRAPH}, or give it a role in {KEEP}, and list it as open")
+
+
+def require_reviewed(reviewed, waiting, references, consumer):
+    """Only a record of the reviewed inventory can be credited, under the path that the inventory has."""
+    require_current(waiting, references, consumer)
+    if unknown := sorted(set(references) - set(reviewed)):
+        raise ValueError(f"{consumer} credits {unknown}, which {LIST} does not list as reviewed under this path. "
+                         f"Add a new record to {GRAPH} or {KEEP}, and review it after a run of its step")
+
+
 def require_current(waiting, references, consumer):
     for name in references:
         if name in waiting:
@@ -258,13 +277,13 @@ def check_pages(root, pages, waiting, proposed=None):
             raise ValueError(f"{page}: missing or stale evidence notice")
 
 
-def check_credit(waiting, rows, gates):
+def check_credit(reviewed, waiting, rows, gates):
     for row in rows:
         if row["status"] == "accepted":
-            require_current(waiting, ["docs/compatibility/native-220-replay.json", row["result"]["record"],
-                                      *row["evidence"]], row["id"])
+            require_reviewed(reviewed, waiting, ["docs/compatibility/native-220-replay.json",
+                                                 row["result"]["record"], *row["evidence"]], row["id"])
     for gate in gates:
-        require_current(waiting, gate["evidence"], f"{gate['operation']} {gate['gate']}: {gate['claim']}")
+        require_reviewed(reviewed, waiting, gate["evidence"], f"{gate['operation']} {gate['gate']}: {gate['claim']}")
 
 
 def check(root, base=None):
@@ -295,9 +314,10 @@ def check_table(root, doc, base=None, *, proposed=None):
     check_reviewed_records(root, doc["reviewed"], {name: waiting[name] for name in missing})
     if base:
         previous = listing(root, base)
+        check_owners(root, previous, owners)
         if previous["pending"]:
             growth(pending(previous["pending"]), waiting, source_digest(root, base) == doc["sources"])
-    check_credit(waiting, read(root / "docs/compatibility/native-220.json")["rows"],
+    check_credit(doc["reviewed"], waiting, read(root / "docs/compatibility/native-220.json")["rows"],
                  read(root / "docs/development/sdk-gate-records.json")["records"])
     check_pages(root, read(root / KEEP)["page"], waiting, proposed)
     return waiting

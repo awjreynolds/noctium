@@ -65,9 +65,9 @@ class Pending(unittest.TestCase):
         row = {"status": "accepted", "id": "row", "evidence": ["report"], "result": {"record": "other"}}
         gate = {"gate": "gate", "operation": "entry", "claim": "claim", "evidence": {"report": "a" * 64}}
         with self.assertRaisesRegex(ValueError, "row credits report"):
-            evidence.check_credit(waiting, [row], [])
+            evidence.check_credit({}, waiting, [row], [])
         with self.assertRaisesRegex(ValueError, "gate: claim credits report"):
-            evidence.check_credit(waiting, [], [gate])
+            evidence.check_credit({}, waiting, [], [gate])
 
     def test_reviewed_record_cannot_credit_an_unchecked_theorem(self):
         with tempfile.TemporaryDirectory() as directory:
