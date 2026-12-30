@@ -4,6 +4,7 @@ import re
 import runpy
 import unittest
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/guide/emergency-stop.md"
 CLAIM = ROOT / "examples/EitherKey/CLAIM.md"
