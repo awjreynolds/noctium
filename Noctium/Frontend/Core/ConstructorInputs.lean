@@ -85,8 +85,6 @@ def elaborateScalarListDecl (keys : List (TSyntax `nltype)) (elementTy : Ty) :
     valueTerm ← `(Noctium.LedgerValueType.map $(← tyTerm keyTy) $valueTerm)
   pure (.tree valueSchema, ← `(Noctium.StateKind.tree $valueTerm))
 
-/-- Reuse registered typed witness control. The constructor supplies public
-parameters by name. Only the circuit's disclosed scalar output becomes a local. -/
 unsafe def constructorWitnessTerm (source : TSyntax `ident)
     (parameters : List (String × CircuitSourceType)) (name : String) (resultType : CircuitSourceType) :
     CommandElabM (TSyntax `term) := do

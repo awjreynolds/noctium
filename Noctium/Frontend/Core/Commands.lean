@@ -274,8 +274,6 @@ scoped syntax (name := witnessCircuitCommand) "noctium_witness_circuit" ident
 scoped syntax (name := genericWitnessCircuitCommand) "noctium_witness_circuit" ident
   "from" "generic(" ident ")" "entry" str : command
 
-/-- Share checked registration between generated authoring programs and explicit IR sources.
-`describeOutputs` also names each output and its leaves. -/
 unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportName : String)
     (outputName : String := "") (observationArtifact? : Option String := none)
     (describeOutputs : Helpers.Program → Witness.Prepared →
