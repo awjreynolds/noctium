@@ -3955,7 +3955,7 @@
       "record": "scripts/proofs/sdk_host_conformance.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "03532361426b2f88f697f23382e1557ac8aa5c6a0e953aa12527e6796369c025"
+      "digest": "3b2de8a24bf6aa2f63be36d1e2ae12b36b8d0ccd30ffa7803bbbd2c235e2cb6f"
     },
     {
       "record": "scripts/proofs/sdk_named_readback.py",
