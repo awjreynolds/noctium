@@ -6,6 +6,7 @@ import runpy
 import tempfile
 import unittest
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 READER = runpy.run_path(str(ROOT / "scripts/proofs/read-stop-record.py"))
 VERIFY = READER["verify"]
@@ -87,10 +88,63 @@ class ReadStopRecord(unittest.TestCase):
         self.refuses(("live", "stops", "A", "address"),
                      at(self.record, ("live", "stops", "B", "address")), "two different contract addresses")
 
+    def refuses_all(self, values, diagnostic):
+        changed = copy.deepcopy(self.record)
+        for path, value in values.items():
+            at(changed, path[:-1])[path[-1]] = value
+        with self.assertRaisesRegex(ValueError, diagnostic):
+            VERIFY(changed, self.inputs)
+
+    def test_events_that_agree_with_themselves_but_not_with_each_other(self):
+        stops = ("live", "stops")
+        first = at(self.record, (*stops, "A", "deploy"))
+        initial = at(self.record, ("live", "expected", "stateSha256"))
+        self.refuses_all({(*stops, "A", "deploy", key): 9 for key in ("height", "readAtHeight")},
+                         "event order is not increasing")
+        self.refuses_all({(*stops, "B", "deploy", key): 8 for key in ("height", "readAtHeight")},
+                         "event order is not increasing")
+        self.refuses_all({(*stops, "B", "deploy", key): first["block"] for key in ("block", "readAtBlock")},
+                         "event block or transaction repeated")
+        self.refuses_all({(*stops, "B", "stop", "transaction"): first["transaction"]},
+                         "event block or transaction repeated")
+        self.refuses_all({(*stops, label, "stop", "stateSha256"): initial for label in "AB"},
+                         "final states disagree or did not change")
+        self.refuses_all({(*stops, "B", "stop", "stateSha256"): "0" * 64},
+                         "final states disagree or did not change")
+
+    def test_hostile_record_that_does_not_fit(self):
+        def changed(edit):
+            inputs = copy.copy(self.inputs)
+            inputs.hostile = copy.deepcopy(self.inputs.hostile)
+            edit(inputs.hostile)
+            return inputs
+
+        wire = next(iter(self.inputs.hostile["wires"]))
+        for edit, diagnostic in (
+            (lambda h: h.update(contract="Other"), "another contract or circuit"),
+            (lambda h: h.update(circuitSha256="0" * 64), "another contract or circuit"),
+            (lambda h: h["testFiles"].popitem(), "file digests differ"),
+            (lambda h: h["wires"][wire].update(cases=h["wires"][wire]["cases"] + 1), "do not add up"),
+            (lambda h: h.update(differences=1), "numbers differ from claim"),
+            (lambda h: h["situations"]["wrong code"].update(accepted=True), "verdict differs from claim"),
+            (lambda h: h["situations"].update(other=h["situations"].pop("wrong code")), "missing hostile scenario"),
+        ):
+            with self.subTest(diagnostic=diagnostic), self.assertRaisesRegex(ValueError, diagnostic):
+                VERIFY(self.record, changed(edit))
+
+    def test_circuit_that_the_claim_does_not_name(self):
+        inputs = copy.copy(self.inputs)
+        inputs.circuit = inputs.circuit[:-1] + b" "
+        with self.assertRaisesRegex(ValueError, "embedded circuit differs from accepted claim"):
+            VERIFY(self.record, inputs)
+
+    def test_another_type_of_an_equal_value(self):
+        self.refuses(("hostile", "differences"), False, "Separate hostile record")
+
     def test_unknown_field(self):
         changed = copy.deepcopy(self.record)
         changed["live"]["unexpected"] = "ignored?"
-        with self.assertRaisesRegex(ValueError, "unknown or missing field|unclassified record field"):
+        with self.assertRaisesRegex(ValueError, "unknown or missing field"):
             VERIFY(changed, self.inputs)
 
     def test_duplicate_json_field(self):
