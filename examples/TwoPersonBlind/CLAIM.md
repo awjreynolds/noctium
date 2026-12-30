@@ -1,7 +1,7 @@
 # Two-code release: what we claim
 AI drafted the rules below. The maintainer accepted them on 29 December 2026, before the contract was written. AI then wrote the contract, the formal rules and the proofs. Only the rules are accepted. The rest of this page has the form of the [claim of the emergency stop](../EitherKey/CLAIM.md), as the maintainer asked on 30 December 2026.
 
-Something is released only when two different secret codes have both been used to approve it. One exact file: `TwoCodeRelease.approve.zkir`, 16,173 bytes, SHA-256 846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1, for Ledger 10.1.0.0-rc.2. Noctium commit 350aa072b.
+Something is released only when two different secret codes have both been used to approve it. One exact file: `TwoCodeRelease.approve.zkir`, 16,173 bytes, SHA-256 846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1, for Ledger 10.1.0.0-rc.2. Noctium commit d865949c5.
 
 The plan is that two people each hold one code. The contract sees codes, not people: one person who holds both codes can release alone.
 
@@ -15,7 +15,7 @@ The plan is that two people each hold one code. The contract sees codes, not peo
 7. Nobody can change or replace the installed contract. There is no key for it.
 
 ## What carries each sentence
-"Source" is the contract as written. "Circuit" is the exact file above. "History" is a proof about every series of successful and refused calls, one after another, that starts from the state a successful constructor makes. All three are proofs in our model of Midnight. The proofs about calls use one fixed setting: Midnight's field and a hash, without a sender, a time or balances. The proof about the constructor holds in every setting. "Nothing yet" means that we have not checked it.
+"Source" is the contract as written. "Circuit" is the exact file above. "History" is a proof about every series of successful and refused calls, one after another, that starts from the state a successful constructor makes. All three are proofs in our model of Midnight. The proofs about the source hold in every setting: Midnight's field and the hash are fixed, and the sender, the time and the balances are free. In a history each call has its own setting. A circuit run in our model does not read a sender, a time or balances. "Nothing yet" means that we have not checked it.
 
 | Sentence | Carried by |
 | --- | --- |
@@ -24,22 +24,23 @@ The plan is that two people each hold one code. The contract sees codes, not peo
 | 1. Fingerprints never change | source and circuit: no successful approval changes them, when they differ |
 | 2. Equal fingerprints are refused | source, for the constructor; nothing yet, for what a ledger accepts |
 | 3. One action | source; nothing yet, for what is installed |
-| 3. Allowed exactly when; no matter who | source and circuit, when the fingerprints differ, in the fixed setting. The contract reads no sender; that every other setting gives the same result is not proved yet ([#2816](https://github.com/awjreynolds/noctium/issues/2816)) |
+| 3. Allowed exactly when; no matter who | source, proved in every setting, and circuit, when the fingerprints differ |
 | 4. What a successful approval does, and its answer | source and circuit, when the fingerprints differ |
 | 5. Released only after two different codes | history |
 | 6. An approval stays | source, circuit and history |
 | 6. A refused call changes nothing | source only |
 | 7. Nobody can replace it | nothing yet: it depends on an installation without a key |
 
-The formal rules do not themselves tie the circuit file to this contract: they say something about the source and something about the file. A separate theorem does it, `TwoPersonBlind.checked` in [TwoPersonBlindCircuit.lean](../../proofs/TwoPersonBlindCircuit.lean). There Lean's kernel compares our file with this contract, and `TwoPersonBlind.exactCall` follows from it. [#2816](https://github.com/awjreynolds/noctium/issues/2816) puts this into the rules, together with every setting for rule 3.
+The formal rules also tie the circuit file to this contract: both have the same outcomes. An outcome is the inputs and public reads of a call, the state after it, its events and its answer. This rule alone does not see a public write that the same call overwrites. For our own file, `TwoPersonBlind.checked` in [TwoPersonBlindCircuit.lean](../../proofs/TwoPersonBlindCircuit.lean) closes that gap: there Lean's kernel compares the whole file with this contract.
 
 The circuit proof also says, for one fixed hash function and two different fingerprints: the public reads and writes of a successful approval depend only on the state before it and on which fingerprint is approved.
 
-The formal rules are in [TwoPersonRules.lean](../../proofs/TwoPersonRules.lean). They got their form after the maintainer accepted the plain rules and before the contract was written. Later only names of our circuit model changed in them. The maintainer did not accept the formal text.
+The formal rules are in [TwoPersonRules.lean](../../proofs/TwoPersonRules.lean). They got their form after the maintainer accepted the plain rules and before the contract was written. On 30 December 2026 they became stronger: every setting, and the tie between circuit file and contract. The plain rules did not change. The maintainer did not accept the formal text.
 
 ## What was tested, not proved
 - A second proof checker, by other authors, accepted the proof of this commit, with the two theorems about histories.
 - Eight changed versions of the contract or its circuit were tried, each alone, for example one where a single code releases. In each, a step of the proof failed. This was done on earlier commits, with the same circuit file as the starting point.
+- Two wrong contracts pass the earlier formal rules together with our circuit file, and fail the present ones. One refuses every named sender. The other reads one cell once more, so the file is not its own.
 - A second program, which uses no code of our compiler or runtime, ran this exact file with code A, code B and a wrong code in all four states. Put together in every order of up to six calls, the answers give a release only after both codes.
 - This contract was never installed on a network, and no real proof was made for it.
 

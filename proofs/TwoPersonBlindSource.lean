@@ -4,9 +4,9 @@ import Noctium.Verification.EntryTactic
 import Noctium.Verification.EntryAcceptTactic
 
 namespace TwoPersonBlind
-open CellTrace (code_of fits_code hashed)
+open CellTrace (code_of fits_code)
 open TwoPersonRules
-open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape View viewOf Run)
+open EitherKeyRules (Bytes32 CodeHash settled within)
 open Noctium.Verification
 open Noctium (Constructor Effect Entrypoint EvalContext EvalEnv Expr LedgerState StateDecl Ty Value
   runEffectWithEnv runEffectsWithEnv_singleton runEffectsWithGuardsAndEnv updateAssoc)
@@ -24,7 +24,7 @@ theorem interface : Interface names TwoCodeRelease where
   returns := by intro call inside; cases only inside; exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem success : SourceSuccess names approve := by
-  intro H s before args outputs after stores apart ran
+  intro H around s before args outputs after stores apart ran
   obtain ⟨bytes, rfl, fits⟩ := Entry.run_single (name := "code") (ty := .bytes 32) rfl ran
   obtain ⟨code, rfl⟩ := code_of fits
   have quiet := stores_quiet stores
@@ -36,7 +36,7 @@ theorem success : SourceSuccess names approve := by
       | _ => Bool.false).length = 2 := by
     first | rfl | fail "approval requires the membership and reuse assertions"
   open_entry ran
-  cases Except.ok.inj (checked_1_hash.symm.trans (hashed H code))
+  cases Except.ok.inj (checked_1_hash.symm.trans (hashed H around code))
   obtain ⟨who, eligible_, marked⟩ := written_fits apart checked_2
   refine ⟨code, mark s who, released (mark s who), rfl, ⟨who, eligible_, rfl, rfl⟩, ?_, ?_⟩
   · rw [outputs_are, marked]
@@ -44,17 +44,17 @@ theorem success : SourceSuccess names approve := by
   · rw [after_is, quiet, marked]
     first | exact kept _ _ | fail "write lost an earlier approval"
 
-theorem accepted (H : CodeHash) (s : State) (before : LedgerState) (code : Bytes32)
+theorem accepted (H : CodeHash) (around : EvalContext) (s : State) (before : LedgerState) (code : Bytes32)
     (stores : Stores names before s) (who : Owner) (fits : eligible s (H code) who) :
-    ∃ result, approve.run (context H) (arguments names code) before = .ok result := by
+    ∃ result, approve.run (within H around) (arguments names code) before = .ok result := by
   have quiet := stores_quiet stores
   obtain ⟨_, _, storedA, storedB, flagA, flagB⟩ := stores
   simp only [names, Bytes32.value] at storedA storedB flagA flagB
-  have digest := hashed H code
-  have fitsA := fits_code (context H) s.A
-  have fitsB := fits_code (context H) s.B
-  have fitsCode := fits_code (context H) code
-  have fitsHash := fits_code (context H) (H code)
+  have digest := hashed H around code
+  have fitsA := fits_code (within H around) s.A
+  have fitsB := fits_code (within H around) s.B
+  have fitsCode := fits_code (within H around) code
+  have fitsHash := fits_code (within H around) (H code)
   have good : ((H code).bytes == s.A.bytes || (H code).bytes == s.B.bytes) = Bool.true := by
     cases who <;> simp [fits.1]
   have open_ : (((H code).bytes == s.A.bytes && (s.approvedA != Bool.true)) ||
@@ -64,39 +64,39 @@ theorem accepted (H : CodeHash) (s : State) (before : LedgerState) (code : Bytes
   accept_entry
 
 theorem accepts : SourceAccepts names approve := by
-  intro H s before args stores apart
+  intro H around s before args stores apart
   refine ⟨fun ⟨result, ran⟩ => ?_, fun ⟨code, who, same, fits⟩ => ?_⟩
   · obtain ⟨code, _, _, same, ⟨who, fits, _⟩, _⟩ :=
-      success H s before args result.1 result.2 stores apart ran
+      success H around s before args result.1 result.2 stores apart ran
     exact ⟨code, who, same, fits⟩
   · rw [same]
-    exact accepted H s before code stores who fits
+    exact accepted H around s before code stores who fits
 
 theorem refusal : SourceRefusal names approve := by
-  intro H s before args stores apart none_
+  intro H around s before args stores apart none_
   unfold settled
-  cases ran : approve.run (context H) args before with
+  cases ran : approve.run (within H around) args before with
   | error => rfl
   | ok result =>
-    obtain ⟨code, who, same, fits⟩ := (accepts H s before args stores apart).mp ⟨result, ran⟩
+    obtain ⟨code, who, same, fits⟩ := (accepts H around s before args stores apart).mp ⟨result, ran⟩
     exact absurd fits (none_ code who same)
 
 def setup : Constructor := TwoCodeRelease.constructor.get rfl
 
 theorem firstState : FirstState names TwoCodeRelease := by
-  intro ctor is H A B
+  intro ctor is H around A B
   obtain rfl : setup = ctor := Option.some.inj is
-  have fitsA := fits_code (context H) A
-  have fitsB := fits_code (context H) B
+  have fitsA := fits_code (within H around) A
+  have fitsB := fits_code (within H around) B
   have _assertion : setup.actions.length = 1 := by
     first | rfl | fail "constructor must reject equal fingerprints"
-  have checked (state : LedgerState) : setup.runActions (context H)
+  have checked (state : LedgerState) : setup.runActions (within H around)
       [("codeHashA", A.value), ("codeHashB", B.value)] TwoCodeRelease.state state = _ :=
     Entry.actions_require (good := (A.bytes == B.bytes) != Bool.true) rfl rfl rfl rfl (by accept_value)
-  change (A = B → ∃ reason, setup.run (context H) [("codeHashA", A.value), ("codeHashB", B.value)]
+  change (A = B → ∃ reason, setup.run (within H around) [("codeHashA", A.value), ("codeHashB", B.value)]
     TwoCodeRelease.state = .error reason) ∧ _
   refine ⟨fun same => ?_, fun apart => ?_⟩
-  · cases ran : setup.run (context H) [("codeHashA", A.value), ("codeHashB", B.value)]
+  · cases ran : setup.run (within H around) [("codeHashA", A.value), ("codeHashB", B.value)]
         TwoCodeRelease.state with
     | error reason => exact ⟨reason, rfl⟩
     | ok made =>

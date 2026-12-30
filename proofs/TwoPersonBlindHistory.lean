@@ -2,7 +2,7 @@ import proofs.TwoPersonRules
 
 namespace TwoPersonBlind
 open TwoPersonRules
-open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape View viewOf Run)
+open EitherKeyRules (Bytes32 CodeHash bytesCell flagCell secretTape View viewOf Run)
 
 variable {H : CodeHash} {A B : Bytes32} {history : List (Bytes32 × Bool)} {s : State}
 
