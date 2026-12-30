@@ -1,10 +1,14 @@
 import copy
 import hashlib
 import importlib.util
+import json
 import sys
 import unittest
 from pathlib import Path
 
+from record_faults import accepted_changes
+
+EVERY_PULL_REQUEST = True
 MODULE = Path(__file__).resolve().parents[1] / "scripts/proofs/run_stop_plan.py"
 SPEC = importlib.util.spec_from_file_location("run_stop_plan", MODULE)
 stop = importlib.util.module_from_spec(SPEC)
@@ -123,6 +127,46 @@ class TestStopPlan(unittest.TestCase):
         result = self.execute()
         self.circuit["instructions"][153]["inputs"][3] = "%not_a_public_input"
         with self.assertRaisesRegex(stop.Refused, "impact input is not a declared public read"):
+            stop.compare_impact(result, self.circuit)
+
+    def test_record_holds_this_run(self):
+        path = stop.ROOT / "docs/development/either-key-second-plan.json"
+        record = json.loads(path.read_text())
+        self.assertEqual(record["execution"], json.loads(json.dumps(stop.report())))
+        self.assertEqual((record["planSha256"], record["circuitSha256"]), (stop.PLAN_SHA, stop.CIRCUIT_SHA))
+        self.assertEqual({name.hex() for name in stop.CODES}, set(record["testCodes"].values()))
+        self.assertEqual(set(record["semantics"]), {step["op"] for step in self.plan["operations"]})
+
+    def test_every_change_of_an_executed_field(self):
+        good = stop.report()["finalStack"]
+
+        def check(part):
+            plan = {**self.plan, "operations": part["operations"], "reads": part["reads"]}
+            return stop.run_decoded(plan, self.circuit, self.initial, self.bindings)["finalStack"] == good
+
+        accepted = accepted_changes({key: self.plan[key] for key in ("operations", "reads")}, check)
+        never_run = ("operations", 10, "expression", "no")
+        for kind, place in accepted:
+            with self.subTest(kind=kind, place=place):
+                self.assertTrue(kind == "unknown" or place[:4] == never_run)
+
+    def test_step_outside_the_state(self):
+        for change, reason in (
+            (lambda steps: steps.insert(0, {"op": "insert", "n": 1}), "consume context/effects"),
+            (lambda steps: steps[1].update(slot=3), "index slot out of bounds"),
+            (lambda steps: steps[1].update(pushPath=True), "unsupported pushPath"),
+            (lambda steps: steps[9]["expression"].update(value="3"), "insert slot out of bounds"),
+            (lambda steps: steps[11].update(n=2), "unsupported insert count"),
+        ):
+            changed = copy.deepcopy(self.plan)
+            change(changed["operations"])
+            with self.subTest(reason=reason), self.assertRaisesRegex(stop.Refused, reason):
+                stop.execute(changed, self.initial, self.bindings)
+
+    def test_impact_row_behind_a_guard(self):
+        result = self.execute()
+        self.circuit["instructions"][151]["guard"] = "0x00"
+        with self.assertRaisesRegex(stop.Refused, "nonconstant true impact guard"):
             stop.compare_impact(result, self.circuit)
 
     def test_duplicate_read_binding(self):
