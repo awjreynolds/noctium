@@ -74,7 +74,7 @@ RULES = {
     "shell-warning": "ShellCheck reports a script that can go wrong. Repair it.",
     "panic": "One bad input stops the host application. Return an error.",
     "skipped-test": "A test that does not run looks green. Run it, or fail when its input is gone.",
-    "unrun-test-file": "Add the test file to a workflow step.",
+    "unrun-test-file": "Add the test file to a workflow step, or the line EVERY_PULL_REQUEST = True to the file.",
     "unrun-test": "No job runs this Rust test. A listed reason is no run. Add it to a job, or "
                   "name the program that starts it on a node.",
     "either-outcome": "This test passes when the call fails and when it works. Say which must be.",
