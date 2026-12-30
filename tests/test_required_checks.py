@@ -364,7 +364,7 @@ else:
                 self.expect(code, text, base=head)
         (self.root / "outcome").write_text("FAIL a\n" + "line\n" * CHECKS["SHOWN"])
         self.commit()
-        self.expect(1, "line\nFAIL a\n", base=head)
+        self.expect(1, "--changed\nFAIL a\n", base=head)
 
     def test_a_tool_that_is_here_and_a_part_without_it(self):
         with patch.object(QUICK, "NEEDS", {"tests/test_tool.py": "git"}):
