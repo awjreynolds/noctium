@@ -1,5 +1,6 @@
 {
   "notice": "This contract is not proved and no claim about it is accepted.",
+  "baseCommit": "77191826a673a860c8ebd38560d1d2a208fd5bb4",
   "contractSha256": "5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f",
   "source": {
     "zkirCommit": "57039d9cb4648424f563197b07be89dd198df704",
