@@ -431,17 +431,17 @@ fn approval_names_the_bound_address_separately_from_the_transaction() {
     };
     let quote = |changes: Option<&Changes>| {
         public_quote(
-        Quote {
-            address: &"a".repeat(64),
-            source: &"c".repeat(64),
-            account: "dev-genesis",
-            authority: &authority,
-            transaction: &"b".repeat(64),
-            dust: 1,
-            cap: 2,
-        },
-        changes,
-    )
+            Quote {
+                address: &"a".repeat(64),
+                source: &"c".repeat(64),
+                account: "dev-genesis",
+                authority: &authority,
+                transaction: &"b".repeat(64),
+                dust: 1,
+                cap: 2,
+            },
+            changes,
+        )
     };
     let upgrade = quote(Some(&Changes {
         verifiers: json!([1]),

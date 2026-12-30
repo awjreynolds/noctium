@@ -33,8 +33,7 @@ pub(super) fn caller_changes(
     old: &[u8],
     new: &[u8],
 ) -> Result<Vec<String>, String> {
-    let read =
-        |bytes| serde_json::from_slice::<Json>(bytes).map_err(|_| String::from(UNREADABLE));
+    let read = |bytes| serde_json::from_slice::<Json>(bytes).map_err(|_| String::from(UNREADABLE));
     let (old, new) = (read(old)?, read(new)?);
     let mut found = Vec::new();
     for (path, what) in [
@@ -271,11 +270,17 @@ mod tests {
                 "mint inputs stand in another order",
             ),
             (
-                &|plan| plan["circuit"]["inputs"][1]["type"] = json!("UIntRange<340282366920938463463374607431768211456>"),
+                &|plan| {
+                    plan["circuit"]["inputs"][1]["type"] =
+                        json!("UIntRange<340282366920938463463374607431768211456>")
+                },
                 "mint input to: Bytes<32> became UInt 128",
             ),
             (
-                &|plan| plan["circuit"]["outputs"] = json!([{"name":"sum","type":"Bool","visibility":"public","expression":{}}]),
+                &|plan| {
+                    plan["circuit"]["outputs"] =
+                        json!([{"name":"sum","type":"Bool","visibility":"public","expression":{}}])
+                },
                 "mint answer sum added",
             ),
             (
