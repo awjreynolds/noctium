@@ -7960,6 +7960,12 @@
       "step": "R6-i0",
       "reason": "Host recovery workers and the recorder await the reviewed ScalarWitness and R14 runs.",
       "digest": "5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/web/tests/witness-smoke.html@c4bbd073a066",
+      "step": "R6-i0",
+      "reason": "The page also gives the numbers of each of two workers. The step needs a run with a local node.",
+      "digest": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545"
     }
   ]
 }
