@@ -56,7 +56,10 @@ GADGETS = {
     "test_eq": ["is_equal (i)", "add and double mul"],
     **dict.fromkeys(("add", "mul", "not", "bytes_into_natives"), ["Linear combination"]),
     **dict.fromkeys(("cond_select", "or"), ["add and double mul"])}
-SHARED_CELLS = {"%v63": [136], "%v75": [148], "%v76": [136]}
+SHARED_CELLS = {
+    "%v63": {136: "row 137 takes the last byte of the hash output of row 136 as this value"},
+    "%v75": {148: "row 149 takes the bit of row 148 as this value"},
+    "%v76": {136: "row 161 selects a constant, and row 136 assigns a constant of the key too"}}
 CONTROL = "574f466425ee67e20bb0eaee0b91ea90126cfbf26a2a6806d9f07982b6432517"
 
 
