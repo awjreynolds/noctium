@@ -152,6 +152,7 @@ def check(rows, inventory):
 
 
 def main():
+    runpy.run_path(str(ROOT / "scripts/build_queue.py"))["enter"](ROOT)
     os.chdir(ROOT)
     rows = read_rows()
     sources = sorted({row.file for row in rows.values()} | {"examples/StandardEvents.lean"})
