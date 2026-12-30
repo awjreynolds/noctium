@@ -303,10 +303,10 @@ jobs:
         run: |
           python3 -B tests/proof-corpus/corpus.py
           python3 -B tests/operation-policy/edits.py claim
-      - name: Check all proofs and unrun files
+      - name: Check the proofs
         run: |
           lake build Proofs
-          python3 -B -m unittest tests/test_{unrun_lean,lean_mutations,lean_imports,impact_run,divided_inputs,core_statements}.py
+          python3 -B -m unittest tests/test_{either_key_plan,unrun_lean,lean_mutations,lean_imports,impact_run,divided_inputs,core_statements}.py
           python3 -B scripts/check-unrun-lean.py
   literals:
     name: Circuits and plans written out in proofs

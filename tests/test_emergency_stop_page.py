@@ -24,6 +24,11 @@ BOUNDARIES = (
     "Stolen or guessed codes work, and lost codes cannot be replaced.",
     "Nothing is claimed for another contract or a public network.",
 )
+PLAN_LIMITS = (
+    "An ordinary Lean program, not a proof, compares every byte",
+    "The proof trusts our reader of the plan file.",
+    "The proof does not show that the compiler's translation of `stop` into these instructions is right.",
+)
 COMMAND = "scripts/check-emergency-stop.py"
 MESSAGES = ("did not run", "failed:", "changed since the record of the stop:", "accepted circuit digest mismatch",
             "timed out")
@@ -35,7 +40,7 @@ REQUIRED = {
     "EitherKeyRules.SourceAccepts", "EitherKeyRules.SourceSuccess",
     "EitherKeyRules.SourceRefusal", "EitherKeyProof.rules_with_the_earlier_form",
     "EitherKeyRules.ViewDependsOnStateAlone", "EitherKeyKernel.checked",
-    "EitherKeyCircuit.circuit_rules",
+    "EitherKeyCircuit.circuit_rules", "EitherKeyPlan.file_is_the_plan_of_stop",
 }
 
 
@@ -66,7 +71,8 @@ class EmergencyStopPage(unittest.TestCase):
             kinds = declarations(source.read_text())
             self.assertIn(name, kinds, f"Lean statement {name} not declared in {file}")
             expected_kind = "theorem" if name.startswith(("EitherKeySource.", "EitherKeyProof.",
-                                                        "EitherKeyKernel.", "EitherKeyCircuit.")) else (
+                                                        "EitherKeyKernel.", "EitherKeyCircuit.",
+                                                        "EitherKeyPlan.")) else (
                 "structure" if name == "EitherKeyRules.Interface" else "def")
             self.assertEqual(kinds[name], expected_kind, f"wrong declaration kind: {name}")
         self.assertEqual({name for name, _ in links}, REQUIRED, "missing or unexpected Lean statements")
@@ -88,7 +94,8 @@ class EmergencyStopPage(unittest.TestCase):
 
     def check_limits(self, page):
         self.assertIn("## What nobody has proved\n\n" + LIMIT, page, "missing proof-limit sentence")
-        self.assertIn("The ledger plan file is not compared yet.", page, "missing ledger plan limit")
+        for limit in PLAN_LIMITS:
+            self.assertIn(limit, page, "missing ledger plan limit")
         self.assertIn("AI drafted the rules and the contract. The maintainer accepted the rules afterwards.",
                       page, "missing actual authorship order")
 
