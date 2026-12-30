@@ -9,13 +9,16 @@ import re
 import shutil
 
 WORKFLOW = ".github/workflows/ci.yml"
-LISTS = r"python3 -B (?:-m unittest|scripts/run-python-tests\.py) (.*)"
-OTHER = ("uv ", "node ", "npm ", "cargo ", "ruby ", "rustup ", "pipx ", "tests/", "bash ", "git ")
+LISTS = r"(python3 -B|uv run .* python -B) (-m unittest|scripts/run-python-tests\.py) (.*)"
+CONTROL = re.compile(r"#.*|fi|else|done|esac|if .*; then|for \w+ in .*(; do)?|while .*; do|case .* in|set -- .*"
+                     r'|\[ "\$GITHUB_EVENT_NAME" .*')
+WHITESPACE = "git diff --check HEAD^1 HEAD"
 RUNNER = "scripts/run-python-tests.py"
 SLOW = "takes more than 30 seconds"
 LEFT_OUT = {
     "scripts/job_time.py": "measures a job on GitHub",
     "tests/test_scalar_review.py": SLOW,
+    "tests/test_lean_coupling.py": SLOW,
     "tests/test_sdk_host_conformance.py": SLOW,
     "tests/test_evidence_overlap.py": SLOW,
     "tests/test_check_either_key.py": SLOW,
@@ -23,6 +26,7 @@ LEFT_OUT = {
     "tests/test_host_recovery_record.py": "needs the npm packages of sdk/typescript",
 }
 NEEDS = {
+    "scripts/check-code-rules.py": "cargo",
     "tests/test_cargo_target.py": "cargo",
     "tests/test_zkir_bootstrap_cache.py": "node",
     "tests/test_native_tool.py": "node",
@@ -54,9 +58,17 @@ def job_lines(text):
     chosen = [job for job in jobs if re.match(r"quick[\w-]*:\n", job)]
     if not chosen:
         raise ValueError(f"{WORKFLOW} has no job whose key starts with quick")
-    joined = "\n".join(chosen).replace("\\\n", " ")
-    lines = [line.strip().removeprefix("- ").removeprefix("run: ") for line in joined.splitlines()]
-    return [" ".join(line.split()) for line in lines]
+    found, inside = [], None
+    for line in "\n".join(chosen).replace("\\\n", " ").splitlines():
+        depth = len(line) - len(line.lstrip())
+        if inside is not None and (depth > inside or not line.strip()):
+            found.append(line)
+            continue
+        inside = None
+        if step := re.match(r"( *(?:- )?)run: (.*)", line):
+            inside = len(step[1]) if step[2] in ("|", "|-", ">", ">-") else None
+            found += [] if inside is not None else [step[2].strip("'")]
+    return [" ".join(line.split()) for line in found if line.strip()]
 
 
 def expanded(word, root):
@@ -71,27 +83,27 @@ def expanded(word, root):
 
 
 def read(root, base):
-    """Return the Python commands, one for each test file, and the other commands of the jobs."""
+    """Return the commands to run, one for each test file, and every other shell line of the jobs."""
     found, other = [], []
     for line in job_lines((root / WORKFLOW).read_text()):
-        if line.startswith("python3 ") and "$file" not in line:
-            line = line if line.startswith("python3 -B ") else line.replace("python3 ", "python3 -B ", 1)
-            if listed := re.fullmatch(LISTS, line):
-                found += [(RUNNER, name)
-                          for word in listed[1].split() for name in expanded(word, root)]
-            else:
-                words = line.replace('"$@"', f"--base {base}" if base else "").split()[2:]
-                expanded(words[0], root)
-                found.append(tuple(words))
-        elif line == "git diff --check HEAD^1 HEAD":
-            continue
-        elif line.startswith(OTHER) or line.startswith("python3 "):
+        given = re.sub(r"^python3 (?!-B )", "python3 -B ", line).replace('"$@"', f"--base {base}" if base else "")
+        listed = re.fullmatch(LISTS, given)
+        if listed and "$" not in given:
+            start = (*listed[1].split(), "-m", "unittest") if listed[1].startswith("uv ") else (RUNNER,)
+            found += [(*start, name) for word in listed[3].split() for name in expanded(word, root)]
+        elif re.match(r"python3 -B \S+\.py\b|uv run .*\.py\b", given) and "$" not in given:
+            words = tuple(given.split())
+            command = words if words[0] == "uv" else words[2:]
+            expanded(file_of(command), root)
+            found.append(command)
+        elif line != WHITESPACE and not CONTROL.fullmatch(line):
             other.append(line)
     return list(dict.fromkeys(found)), list(dict.fromkeys(other))
 
 
 def file_of(command):
-    return command[1] if command[0] == RUNNER else command[0]
+    """Return the file that a command runs."""
+    return next(word for word in command if word.endswith(".py") and word != RUNNER)
 
 
 def choose(command):
@@ -99,8 +111,9 @@ def choose(command):
     file = file_of(command)
     if why := LEFT_OUT.get(file):
         return None, f"{file}: {why}"
-    tool = NEEDS.get(file)
-    if tool is None or shutil.which(tool):
+    needed = [tool for tool in ("uv" if command[0] == "uv" else None, NEEDS.get(file)) if tool]
+    tool = next((tool for tool in needed if shutil.which(tool) is None), None)
+    if tool is None:
         return command, None
     if part := PART.get(file):
         return (file, part), f"{file} without {part}: needs {tool}"

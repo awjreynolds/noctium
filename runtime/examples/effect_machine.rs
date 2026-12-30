@@ -1,5 +1,8 @@
-use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
+use base_crypto::fab::{
+    AlignedValue, Alignment, AlignmentAtom, AlignmentSegment, Value, ValueAtom,
+};
 use noctium_runtime::{field_decimal, field_value};
+use num_bigint::BigUint;
 use onchain_runtime::{
     cost_model::INITIAL_COST_MODEL,
     ops::{Key, Op},
@@ -134,36 +137,207 @@ fn limits() {
     eprintln!("refused: gas, height, log input, two large equality operands");
 }
 
+fn outcome(entering: &[VmValue<InMemoryDB>], ops: &[Instruction]) -> String {
+    let Ok(r) = run_program(entering, ops, None, &INITIAL_COST_MODEL) else {
+        return "refused".into();
+    };
+    let stack = r
+        .stack
+        .iter()
+        .rev()
+        .map(|v| {
+            format!(
+                "{}{}",
+                u8::from(v.strength == ValueStrength::Strong),
+                show(&v.value)
+            )
+        })
+        .collect::<Vec<_>>();
+    let events = r
+        .events
+        .iter()
+        .map(|e| {
+            show(&Node::Array(
+                vec![cell(e.version), cell(e.event_type as u8), e.data.clone()].into(),
+            ))
+        })
+        .collect::<Vec<_>>();
+    format!("{}#{}", stack.join("/"), events.join("/"))
+}
+
 fn emit(label: &str, ops: Vec<Instruction>) {
     let program = ops.iter().map(fields).collect::<Vec<_>>().join(";");
-    let result = match run_program(&[], &ops, None, &INITIAL_COST_MODEL) {
-        Err(_) => "refused".into(),
-        Ok(r) => {
-            let stack = r
-                .stack
-                .iter()
-                .rev()
-                .map(|v| {
-                    format!(
-                        "{}{}",
-                        u8::from(v.strength == ValueStrength::Strong),
-                        show(&v.value)
-                    )
-                })
-                .collect::<Vec<_>>();
-            let events = r
-                .events
-                .iter()
-                .map(|e| {
-                    show(&Node::Array(
-                        vec![cell(e.version), cell(e.event_type as u8), e.data.clone()].into(),
-                    ))
-                })
-                .collect::<Vec<_>>();
-            format!("{}#{}", stack.join("/"), events.join("/"))
+    println!("{label}\t{program}\t{}", outcome(&[], &ops));
+}
+
+fn modulus() -> BigUint {
+    BigUint::from_bytes_le(&Fr::from(-1).as_le_bytes()) + 1u8
+}
+
+fn field_atom(n: &BigUint) -> AlignedValue {
+    AlignedValue::new(
+        Value(vec![ValueAtom(n.to_bytes_le()).normalize()]),
+        Alignment::singleton(AlignmentAtom::Field),
+    )
+    .unwrap()
+}
+
+fn unreduced(value: &AlignedValue) -> String {
+    let published = fields(value);
+    if value.alignment != Alignment::singleton(AlignmentAtom::Field) {
+        return published;
+    }
+    let number = BigUint::from_bytes_le(&value.value.0[0].0);
+    let (head, reduced) = published.rsplit_once(',').unwrap();
+    assert_eq!((&number % modulus()).to_string(), reduced);
+    format!("{head},{number}")
+}
+
+fn emit_entering(label: &str, entering: &[AlignedValue], ops: Vec<Instruction>) {
+    let stack = entering
+        .iter()
+        .map(|value| VmValue {
+            strength: ValueStrength::Strong,
+            value: cell(value.clone()),
+        })
+        .collect::<Vec<_>>();
+    let pushes = entering.iter().map(|v| format!("17,1,{}", unreduced(v)));
+    let program = ops.iter().map(|op| match op {
+        Op::Popeq { cached, result } => {
+            format!("{},{}", 12 + u8::from(*cached), unreduced(result))
         }
+        _ => fields(op),
+    });
+    let rows = pushes.chain(program).collect::<Vec<_>>().join(";");
+    println!("{label}\t{rows}\t{}", outcome(&stack, &ops));
+}
+
+fn field_forms() {
+    let popeq = |result: &AlignedValue| Op::Popeq {
+        cached: false,
+        result: result.clone(),
     };
-    println!("{label}\t{program}\t{result}");
+    for (small, prefix) in [(0u8, "zero"), (5, "five")] {
+        let short = field_atom(&BigUint::from(small));
+        let long = field_atom(&(modulus() + small));
+        let case = |name: &str| format!("{prefix}-{name}");
+        emit_entering(
+            &case("short-short"),
+            std::slice::from_ref(&short),
+            vec![popeq(&short)],
+        );
+        emit_entering(
+            &case("short-long"),
+            std::slice::from_ref(&short),
+            vec![popeq(&long)],
+        );
+        emit_entering(
+            &case("long-short"),
+            std::slice::from_ref(&long),
+            vec![popeq(&short)],
+        );
+        emit_entering(
+            &format!("outside-{prefix}-long-long"),
+            std::slice::from_ref(&long),
+            vec![popeq(&long)],
+        );
+        for (form, value) in [("short", &short), ("long", &long)] {
+            let run = |name: &str, ops| {
+                emit_entering(
+                    &case(&format!("{form}-{name}")),
+                    std::slice::from_ref(value),
+                    ops,
+                );
+            };
+            run("addi", vec![Op::Addi { immediate: 1 }]);
+            run("subi", vec![Op::Subi { immediate: 0 }]);
+            run("lt-left", vec![push(cell(9u64), true), Op::Lt]);
+            run(
+                "lt-right",
+                vec![push(cell(9u64), true), Op::Swap { n: 0 }, Op::Lt],
+            );
+            run("new", vec![Op::New]);
+        }
+        for (label, value) in [
+            (case("short"), &short),
+            (format!("outside-{prefix}-long"), &long),
+        ] {
+            let run = |name: &str, ops| {
+                emit_entering(&format!("{label}-{name}"), std::slice::from_ref(value), ops);
+            };
+            run(
+                "branch",
+                vec![Op::Branch { skip: 1 }, push(cell(1u8), true)],
+            );
+            run("eq", vec![push(cell(short.clone()), true), Op::Eq]);
+            run(
+                "member",
+                vec![
+                    push(cell(2u8), false),
+                    Op::New,
+                    push(cell(short.clone()), false),
+                    push(Node::Null, true),
+                    Op::Ins {
+                        cached: false,
+                        n: 1,
+                    },
+                    Op::Swap { n: 0 },
+                    Op::Member,
+                ],
+            );
+        }
+    }
+}
+
+fn alignment_forms() {
+    let option = Alignment(vec![AlignmentSegment::Option(vec![Alignment::singleton(
+        AlignmentAtom::Bytes { length: 1 },
+    )])]);
+    for (label, alignment, atoms) in [
+        (
+            "field-empty",
+            Alignment::singleton(AlignmentAtom::Field),
+            vec![vec![]],
+        ),
+        (
+            "bytes-empty",
+            Alignment::singleton(AlignmentAtom::Bytes { length: 1 }),
+            vec![vec![]],
+        ),
+        (
+            "outside-compress-empty",
+            Alignment::singleton(AlignmentAtom::Compress),
+            vec![vec![]],
+        ),
+        (
+            "outside-compress-used",
+            Alignment::singleton(AlignmentAtom::Compress),
+            vec![vec![7]],
+        ),
+        ("outside-option", option, vec![vec![], vec![7]]),
+    ] {
+        let value = AlignedValue::new(Value(atoms.into_iter().map(ValueAtom).collect()), alignment)
+            .unwrap();
+        emit(
+            label,
+            vec![
+                push(cell(value.clone()), true),
+                Op::Popeq {
+                    cached: false,
+                    result: value,
+                },
+            ],
+        );
+    }
+    let compressed = AlignedValue::new(
+        Value(vec![ValueAtom(vec![7])]),
+        Alignment::singleton(AlignmentAtom::Compress),
+    )
+    .unwrap();
+    emit(
+        "outside-compress-addi",
+        vec![push(cell(compressed), true), Op::Addi { immediate: 1 }],
+    );
 }
 
 fn sizes() {
@@ -320,6 +494,10 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--sizes") => return sizes(),
         Some("--boundaries") => return boundaries(),
+        Some("--forms") => {
+            field_forms();
+            return alignment_forms();
+        }
         None => (),
         _ => panic!("unknown corpus"),
     }

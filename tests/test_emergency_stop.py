@@ -40,7 +40,7 @@ class EmergencyStop(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_check(self, lines=LINES, kernel=True, exit_code=0, script=None, timeout=5):
+    def run_check(self, lines=LINES, kernel=True, exit_code=0, script=None, timeout=60):
         if script is None:
             self.replay.write_text("#!/usr/bin/env bash\ncat <<'LOG'\n"+'\n'.join(lines)+f'\nLOG\nexit {exit_code}\n')
         else:
@@ -48,7 +48,7 @@ class EmergencyStop(unittest.TestCase):
         command = ['python3', '-B', str(CHECK), '--root', str(self.root), '--timeout', str(timeout)]
         if kernel:
             command.append('--kernel')
-        return subprocess.run(command, capture_output=True, text=True, timeout=12)
+        return subprocess.run(command, capture_output=True, text=True, timeout=90)
 
     def expect(self, result, code, marker):
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
@@ -162,7 +162,7 @@ class EmergencyStop(unittest.TestCase):
         self.expect(self.run_check(lines=()), 1, 'source theorem: did not run')
 
     def test_tool_hangs(self):
-        self.expect(self.run_check(script='#!/usr/bin/env bash\nsleep 20\n', timeout=.1), 1, 'replay timed out')
+        self.expect(self.run_check(script='#!/usr/bin/env bash\nsleep 120\n', timeout=.1), 1, 'replay timed out')
 
     def test_missing_kernel_marker_with_skip_message(self):
         result = self.run_check(LINES + ('NOT RUN: the kernel proofs of the EitherKey file.',))

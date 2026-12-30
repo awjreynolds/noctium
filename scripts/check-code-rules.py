@@ -60,7 +60,8 @@ RULES = {
     "unchecked-opcode": "Use operandGroup for variable four-bit ledger operands.",
     "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",
     "comment": "Say it in a name, a type, a test or a guide. A gap becomes a failing check.",
-    "private-doc": "Only the listed core promise belongs above this function.",
+    "private-doc": "Use one adjacent sentence for a Lean def or Rust fn.",
+    "function-doc": "Write one sentence of at most 140 characters immediately above the function.",
     "excuse": "Repair the gap, or make it a failing check or an issue.",
     "positioned-name": "Keep source positions out of generated names. Use a fresh binder.",
     "unproved": "The kernel did not check this claim. Prove it.",
@@ -127,10 +128,9 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:
-            allowed = promises(root)
+            promises(root)
         except (OSError, ValueError) as error:
             raise ToolError(str(error)) from error
-        found = [hit for hit in found if hit.rule != "private-doc" or (hit.path, hit.line) not in allowed]
     found += ruff_hits(root, ending(".py"))
     found += shell_hits(root, ending(".sh"))
     found += feature_hits(root, files)
