@@ -3,15 +3,9 @@
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
     "docs/ROADMAP.md": "160c68cf0f7e96dc339a2efaa5ad94da52e72b3e3be7dc20251db5b362ca43bd",
-    "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
-    "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
-    "docs/agents/human-decisions.md": "627931d04be8a0fdfc6c8faedefd3d2dcb138712b28e956a0bcf41a7e0f40463",
-    "docs/agents/implementer.md": "8c7cd3128ac54f4997fe8b47659a5afae2925d63e01b5ee0e6cd5cfa60c47306",
-    "docs/agents/issue-tracker.md": "0b060aec0c1cef88a36daa36d6a10d18b69b6f7d661cee6b5f5d3343ab18ba55",
-    "docs/agents/orchestrator.md": "42128316a7f1506ce6484dd69b3556dfdbcd4a6196dd355d67f732daa1605c94",
-    "docs/agents/pr-verifier-fixer.md": "52c7302cd84a81c8a838250bb9a0763c36e96b1cb6a1cc47aa675df78a0661f0",
-    "docs/agents/security-review.md": "ceabde33ba4ec2bb48234269b9da0bcdce24f064958fa35f1911ecfa74697dc5",
-    "docs/agents/versions.md": "90b640b5640e631dc0984059ad408577c3049b85a102b6b96a624d6cc89104c1",
+    "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
+    "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
+    "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
     "docs/compatibility/GOAL.md": "cc451dab0a18757ef2880967d76bb7b16b558b5f55dd3822fb8326946eb33537",
     "docs/compatibility/compact-parity.md": "7c2253dbb2f51e09cb739bc7c6114c652296334d725ccab57c8e3b389b985705",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
@@ -6427,7 +6421,7 @@
       "record": "docs/research/engineering-readiness.md",
       "step": "R16-review",
       "reason": "Its link to Entrypoint follows the divided IR. Read it again.",
-      "digest": "08cfeac4a467ee705c8da13e32507d0d9731ab6eae2bbbdc370895bd2075f04c"
+      "digest": "c4deec62c9ed371074972cdeb2621aa6f2248149b846265ea935652cbcaf520e"
     },
     {
       "record": "docs/research/human-readable-privacy-authoring.md",
