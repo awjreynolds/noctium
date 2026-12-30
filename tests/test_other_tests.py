@@ -38,7 +38,7 @@ class OtherTests(unittest.TestCase):
             if name.endswith(form):
                 (self.root / name).write_text(text.format(one=one, two=two))
         self.git("add", "-A")
-        self.git("commit", "-qm", "change")
+        self.git("commit", "-qm", "change", "--allow-empty")
 
     def outcome(self, form, base="HEAD^"):
         name = "tests/test_a.py" if form == ".py" else "tests/a.test.mjs"
@@ -78,7 +78,46 @@ class OtherTests(unittest.TestCase):
         self.write(".py", "__import__('time').sleep(9)", 1)
         with patch.dict(CHECK["run"].__globals__, SECONDS=1):
             found, output = self.outcome(".py")
-        self.assertEqual((found, "not finished after 1 s" in output), (False, True), output)
+        self.assertEqual((found, CHECK["UNFINISHED"] in output), (False, True), output)
+
+    def test_a_limit_on_one_side_of_a_red_file_is_no_new_failure(self):
+        slow = "__import__('time').sleep(9)"
+        for before, after in (((2, 1), (slow, 1)), ((slow, 1), (2, 1)), ((slow, 1), (slow, 1))):
+            self.write(".py", *before)
+            self.write(".py", *after)
+            with patch.dict(CHECK["run"].__globals__, SECONDS=2):
+                found, output = self.outcome(".py")
+            self.assertEqual((found, "RED BEFORE tests/test_a.py: not finished in time" in output), (True, True), output)
+
+    def test_a_file_that_builds_the_library_is_not_run_and_named_with_its_job(self):
+        self.write(".py", 1, 1)
+        slow = 'subprocess.run(["lake", "build", "noctium"])\nraise SystemExit(3)\n'
+        jobs = {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root: [("ci:proofs", "python3 -B tests/test_a.py"), ("ci:x", "true")]}}
+        with patch.dict(CHECK["LISTER"], jobs):
+            (self.root / "tests/test_a.py").write_text(slow)
+            self.git("commit", "-qam", "change")
+            found, output = self.outcome(".py")
+            self.assertEqual(found, True, output)
+            self.assertIn("NOT RUN tests/test_a.py: builds the whole library itself, ci:proofs runs it", output)
+            self.assertIn("0 files: 0 passed", output)
+            (self.root / "tests/test_a.py").write_text(slow.replace('"])', '"], cwd=self.root)'))
+            self.git("commit", "-qam", "change")
+            self.assertNotIn("NOT RUN", self.outcome(".py")[1])
+
+    def test_a_file_without_its_build_says_so(self):
+        for text in ("object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist",
+                     "- '/a/.lake/build/lib/lean/A.olean' \n-  'of module A does not exist",
+                     "No such file or directory: PosixPath('/a/.lake/build/bin/noctium')", "Cannot find module '/a/build/b/app.mjs' imported from /c"):
+            self.assertRegex(text, CHECK["UNBUILT"])
+        for text in ("No such file or directory: '/a/build/experiments/x'", "Cannot find module '/a/scripts/b.mjs'", "module A does not exist"):
+            self.assertNotRegex(text, CHECK["UNBUILT"])
+        broken = "exec('raise ValueError(\"object file \\'/a/.lake/build/A.olean\\' of module A does not exist\")')"
+        for number in (1, 2):
+            self.write(".py", f"[{number}, {broken}]", 1)
+        with patch.dict(CHECK["LISTER"], {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root: []}}):
+            found, output = self.outcome(".py")
+        self.assertEqual(found, True, output)
+        self.assertIn("RED BEFORE tests/test_a.py: 1 failures, none is new, needs a build, no job runs it", output)
 
     def test_what_a_stopped_test_started_ends_too(self):
         mark = self.root.parent / "mark"

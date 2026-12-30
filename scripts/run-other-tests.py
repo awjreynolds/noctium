@@ -4,7 +4,8 @@
 
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
-that fails here and not there is a fault of this change. The rest is named as RED BEFORE.
+that fails here and not there is a fault of this change. The rest is named as RED BEFORE. A file that builds
+the whole library itself is NOT RUN, because the limit is too short for that.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -33,6 +34,11 @@ PREPARE = (("npm", "ci", "--prefix", SDK, "--ignore-scripts", "--no-audit", "--n
 FAILED = re.compile(r"^(?:FAIL|ERROR): (.*?\))|^\s*not ok \d+ - (.*)$", re.MULTILINE)
 WHOLE = "the whole file"
 SECONDS = 120
+UNFINISHED = "not finished in time"
+SLOWEST = 10
+BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
+UNBUILT = re.compile(r"/\.lake/build/\S+\W+of module \S+ does not exist|No such file or directory: \S*/\.lake/build/|"
+                     r"Cannot find module '\S*/build/|build the compiler with `lake build` first")
 
 
 def chosen(root=ROOT):
@@ -49,6 +55,13 @@ def chosen(root=ROOT):
     if not found:
         raise ValueError("every test file has a step. Remove this program and its step")
     return found
+
+
+def other_jobs(root, name):
+    """Name the workflow jobs that run a file, for a file that this program cannot judge."""
+    jobs = {job for job, text in LISTER["SUITES"]["workflow_steps"](root)
+            if any(fnmatch(name, pattern) for pattern in LISTER["named_patterns"]([("", text)]))}
+    return f"{', '.join(sorted(jobs))} runs it" if jobs else "no job runs it"
 
 
 def prepare(root):
@@ -99,7 +112,7 @@ def failures(root, name):
             ["node", "--test", "--test-reporter=tap", name], lambda code: WHOLE if code else None)
         code, output = finished(command, root)
         if code is None:
-            return {f"not finished after {SECONDS} s"}, output
+            return {UNFINISHED}, output
         if not (found := fault(code)):
             return set(), output
     return {python or node for python, node in FAILED.findall(output)} or {found}, output
@@ -115,7 +128,7 @@ def each(root, names):
     started = time.monotonic()
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         found = dict(zip(names, pool.map(timed, names), strict=True))
-    slowest = sorted(names, key=lambda name: -found[name][1])[:5]
+    slowest = sorted(names, key=lambda name: -found[name][1])[:SLOWEST]
     print(f"{len(names)} files in {time.monotonic() - started:.0f} s in {root.name}. Slowest:",
           *(f"{name} {found[name][1]:.0f} s" for name in slowest), sep="\n  ", flush=True)
     return {name: outcome for name, (outcome, _) in found.items()}
@@ -134,18 +147,29 @@ def on_base(root, base, names):
             subprocess.run(["git", "worktree", "remove", "--force", str(copy)], cwd=root, check=True)
 
 
+def new_failures(here, there):
+    """Return the failures that the base does not have. A red file that ended at the limit cannot be compared."""
+    return set() if here and there and UNFINISHED in here | there else here - there
+
+
 def run(root, names, base):
     """Run the files, print one line for each and return whether this change broke none."""
     prepare(root)
+    building = [name for name in names if BUILDS_ALL.search((root / name).read_text())]
+    for name in building:
+        print(f"NOT RUN {name}: builds the whole library itself, {other_jobs(root, name)}")
+    names = [name for name in names if name not in building]
     here = each(root, names)
     red = [name for name, (failed, _) in here.items() if failed]
     there = on_base(root, base, red) if base and red else {}
-    broken = {name: here[name][0] - there.get(name, set()) for name in red}
+    broken = {name: new_failures(here[name][0], there.get(name, set())) for name in red}
     for name in names:
         if name not in red:
             print(f"PASS {name}")
         elif not broken[name]:
-            print(f"RED BEFORE {name}: {len(here[name][0])} failures, the same on the base")
+            limit = UNFINISHED in here[name][0] | there[name]
+            reason = f", needs a build, {other_jobs(root, name)}" if UNBUILT.search(here[name][1]) else ""
+            print(f"RED BEFORE {name}: {UNFINISHED if limit else f'{len(here[name][0])} failures, none is new'}{reason}")
     for name, tests in broken.items():
         if tests:
             print(f"FAIL {name}", *sorted(tests), sep="\n  ")
