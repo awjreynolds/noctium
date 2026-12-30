@@ -5774,6 +5774,110 @@
         "EitherKey.stop.impact.json"
       ]
     },
+    "tests/fixtures/whole-call/CheckIn.arrive.impact.json": {
+      "source": "examples/CheckIn/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/CheckIn.arrive.zkir": {
+      "source": "examples/CheckIn/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Counter.increment.impact.json": {
+      "source": "examples/midnight/Counter.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Counter.increment.zkir": {
+      "source": "examples/midnight/Counter.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Mine.mint.impact.json": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Mine.mint.zkir": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Mine.transfer.impact.json": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Mine.transfer.zkir": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/OpenZeppelinPort.PublicSupply.addSupply.impact.json": {
+      "source": "examples/openzeppelin/PublicSupply.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/OpenZeppelinPort.PublicSupply.addSupply.zkir": {
+      "source": "examples/openzeppelin/PublicSupply.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/OpenZeppelinPort.PublicSupply.subSupply.impact.json": {
+      "source": "examples/openzeppelin/PublicSupply.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/OpenZeppelinPort.PublicSupply.subSupply.zkir": {
+      "source": "examples/openzeppelin/PublicSupply.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/SharedPrice.reprice.impact.json": {
+      "source": "examples/SharedPrice/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/SharedPrice.reprice.zkir": {
+      "source": "examples/SharedPrice/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Token.debit.impact.json": {
+      "source": "examples/Token/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Token.debit.zkir": {
+      "source": "examples/Token/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/TwoCodeRelease.approve.impact.json": {
+      "reason": "Built by the compiler of commit 77191826a from the contract TwoCodeRelease with SHA-256 5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f. The contract is not proved and no claim about it is accepted. Its source comes with its own pull request, and then becomes the source of this entry.",
+      "sha256": "793767d30da905ba4ed598687f17567dee062ac5dbd295a46a643a495f2c9efc"
+    },
+    "tests/fixtures/whole-call/TwoCodeRelease.approve.zkir": {
+      "reason": "Built by the compiler of commit 77191826a from the contract TwoCodeRelease with SHA-256 5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f. The contract is not proved and no claim about it is accepted. Its source comes with its own pull request, and then becomes the source of this entry.",
+      "sha256": "846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1"
+    },
     "tests/zkir321/boolean-deserialization-contract.zkir": {
       "reason": "Hand-written ZKIR that qualifies the native backend without the compiler.",
       "sha256": "2ba6b7019d33f01e6c11d0324b02f1a7323933877e4819ec24786636117b5b56"
