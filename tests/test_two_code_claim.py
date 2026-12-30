@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import unittest
 
 EVERY_PULL_REQUEST = True
@@ -11,17 +12,13 @@ PAGE = (ROOT / "examples/TwoPersonBlind/CLAIM.md").read_text()
 RECORD = json.loads((ROOT / "docs/development/two-code-second-kernel.json").read_text())
 
 
-def proved_bytes():
-    text = "".join((ROOT / f"proofs/CircuitBytes{part}.lean").read_text() for part in ("Front", "Back"))
-    parts = re.findall(r"^def part\d+ : ArtifactBytes\.Bytes := \[([\d,\s]*)\]$", text, re.MULTILINE)
-    return bytes(int(value) for part in parts for value in part.split(","))
+TRACE = runpy.run_path(str(ROOT / "scripts/proofs/release-trace.py"))
 
 
 class TwoCodeClaim(unittest.TestCase):
     def test_the_page_names_the_proved_circuit_file(self):
-        data = proved_bytes()
+        data = TRACE["proved"](ROOT)
         self.assertIn(f"{len(data):,} bytes, SHA-256 {hashlib.sha256(data).hexdigest()},", PAGE)
-        self.assertEqual(data, (ROOT / "tests/fixtures/whole-call/TwoCodeRelease.approve.zkir").read_bytes())
 
     def test_the_page_names_the_commit_that_the_second_checker_accepted(self):
         self.assertIn(f"Noctium commit {RECORD['commit'][:9]}.", PAGE)

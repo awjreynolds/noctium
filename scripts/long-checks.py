@@ -49,7 +49,8 @@ FAULTS = "python3 -B scripts/lean-mutations.py --reserve 5"
 FAULT_LIBRARY = "build/experiments/fault-library"
 LEAN_FILES = "python3 -B scripts/check-unrun-lean.py --all"
 DIVIDED = {"random-contracts", "planted-faults", "lean-files"}
-RECORDS = {"planted-faults": FAULTS, "lean-files": LEAN_FILES}
+RELEASE_CHECK = "python3 -B scripts/proofs/release-trace.py try"
+RECORDS = {"planted-faults": FAULTS, "lean-files": LEAN_FILES, "release-network": RELEASE_CHECK}
 SUITES = {
     "build": [
         "lake build",
@@ -433,6 +434,24 @@ def folders(suite, results):
     return places, sorted(str(path.relative_to(results)) for path in found - known)
 
 
+def evidence_problems(folder, suite, commit):
+    """Refuse a missing, empty or foreign evidence file. The step `records` reads what it says."""
+    name = EVIDENCE.get(suite)
+    if name is None:
+        return []
+    if not (folder / name).is_file():
+        return [f"no {name}"]
+    try:
+        evidence = json.loads((folder / name).read_text())
+    except ValueError:
+        return [f"{name} is no JSON"]
+    if not isinstance(evidence, dict) or not evidence:
+        return [f"{name} is empty"]
+    if suite == "release-network" and evidence.get("commit") != commit:
+        return [f"{name} is the record of another commit"]
+    return []
+
+
 def files_of(suite):
     """Name every file that a part of this suite uploads."""
     return [*RESULT_FILES, *filter(None, [EVIDENCE.get(suite)])]
@@ -450,7 +469,7 @@ def joined(commit, suite, results, outcome):
             problems.append(f"part {part}: no result")
             continue
         wrong = part_problems(*files, commit, suite, part)
-        wrong += [f"no {name}" for name in files_of(suite) if not (folder / name).is_file()]
+        wrong += evidence_problems(folder, suite, commit)
         problems += [f"part {part}: {reason}" for reason in wrong]
         rows.append((part, *files, wrong))
         if not wrong and suite == "random-contracts":
@@ -484,6 +503,9 @@ def join(args):
 def join_records(args):
     """Give the records of all parts to the joiner of the tested commit. It names what is missing."""
     file, program = EVIDENCE[args.suite], RECORDS[args.suite]
+    if parts_of(args.suite) == 1:
+        command = [*shlex.split(program), str(args.results.resolve() / file)]
+        return subprocess.run([sys.executable, *command[1:]], check=False).returncode
     with TemporaryDirectory() as name:
         for part in range(1, MACHINES + 1):
             record = args.results / artifact(args.suite, part) / file

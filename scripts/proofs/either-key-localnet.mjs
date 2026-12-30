@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { auditRows, checkPair, stops, value } from "./either-key-pair.mjs"
+import { auditRows, checkCodes, checkPair, print, stops, value } from "./either-key-pair.mjs"
 import { releaseAudits, releaseRecord, releaseRuns } from "./release-run.mjs"
 import { installedParameters, operationSizes, parameters, profile } from "../project-build.ts"
 import { checkoutCompiler, checkoutPins } from "../project-checkout.ts"
@@ -29,8 +29,7 @@ const lean = read("lean.json")
 const tape = readFileSync(path("codes"))
 const codes = Array.from({ length: tape.length / 32 }, (_, i) => tape.subarray(32 * i, 32 * i + 32))
 assert.equal(new Set(codes.map(hash)).size, codes.length)
-for (const [i, key] of ["A", "B"].entries())
-  assert.equal(hash(codes[i]), Buffer.from(lean[key]).toString("hex"))
+assert(Number.isInteger(tape.length / 32), "the codes are no list of 32 bytes")
 for (const [i, key] of ["A", "B"].entries())
   assert.equal(hash(codes[i]), Buffer.from(lean[key]).toString("hex"))
 
@@ -44,11 +43,17 @@ function stopRun(code, index) {
     { constructor: { hashA: before.A, hashB: before.B }, operation: "stop", inputs, before, after, outputs: { done: true }, refused: false },
     { operation: "stop", inputs: other, before: after, after, outputs: {}, refused: true, message: "already stopped" }
   ]
-  return { label: "AB"[index], calls, races: [{ call: 1, inputs: other }], fields: [lean.fields] }
+  const names = index ? ["B", "A"] : ["A", "B"]
+  return { label: names[0], calls, names, rivals: [names[1]], races: [{ call: 1, step: 2, fingerprint: names[1] }],
+    prints: { A: print(lean.A), B: print(lean.B) }, fields: [lean.fields] }
 }
 
 const subjects = {
-  stop: { contract: "EitherKey", operation: "stop", source: "EitherKey", runs: () => codes.map(stopRun), audits: rows => auditRows(rows),
+  stop: { contract: "EitherKey", operation: "stop", source: "EitherKey", runs: () => codes.map(stopRun), audits: (rows, { prints, rivals }) => {
+      const report = auditRows(rows, prints)
+      assert.equal(report.races[0].fingerprint, prints[rivals[0]], "the client proved another rival than planned")
+      return report
+    },
     record: (reports, _, readback) => {
       const pairs = reports.map(report => report.audits)
       checkPair(pairs, lean.fields, readback)
@@ -59,7 +64,7 @@ const subjects = {
       const both = { ...before, fingerprintB: before.fingerprintA }
       return { constructor: { codeHashA: value(lean.A), codeHashB: value(lean.A) }, before: both, after: both }
     },
-    record: (reports, runs, readback) => ({ fingerprints: { A: Buffer.from(lean.A).toString("hex"), B: Buffer.from(lean.B).toString("hex") },
+    record: (reports, runs, readback) => ({ fingerprints: runs[0].prints,
       runs: releaseRecord(reports, runs, readback) }) }
 }
 const subject = subjects[chosen]
@@ -121,16 +126,18 @@ if (mode === "prepare") {
   const commit = git("rev-parse", "HEAD")
   const port = await preflight(work, pins)
   await disposable(pins, port, endpoint => {
-    const reports = runs.map(({ label, calls, races, fields }, index) => {
+    const reports = runs.map((run, index) => {
+      const { label, calls, names, races, rivals, prints, fields } = run
       const config = write("host" + index, { endpoint, policy: { networkId: "undeployed", ...pins.policy,
         profile, maxDust: JSON.rawJSON("10000000000000000000000") }, bundle, manifestSha256: expected.manifestSha256,
         sequence: true, privateConfig: write("calls" + index, sequenceConfig(calls, name)), parameterCache: params,
         parameterSource: "http://127.0.0.1:1/", journalDirectory: path("journal" + index),
         seed: { kind: "publicDevelopmentGenesis" }, approve: true, waitSeconds: 120, audit: { ...expected, fields }, races })
+      checkCodes(read("calls" + index).calls, names, read("host" + index).races, rivals, prints)
       const lines = execFileSync(join(bin, "examples/native_client"), [config],
         { encoding: "utf8", timeout: 900000, stdio: ["ignore", "pipe", "inherit"] })
       const rows = lines.trim().split("\n").map(line => JSON.parse(line))
-      const report = subject.audits(rows)
+      const report = subject.audits(rows, run)
       const text = summary(rows.filter(row => !row.audit && !row.race), calls, sizes)
       console.log(label, text, JSON.stringify(report))
       return report

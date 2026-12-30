@@ -1,3 +1,4 @@
+use super::{Call, race};
 use anyhow::{Context, Result, ensure};
 use ledger::structure::{ContractAction, PedersenDowngradeable, ProofVersioned, Transaction};
 use noctium_runtime::{
@@ -60,6 +61,62 @@ impl Subject {
             "{}: {part} differs from the offline expectation",
             self.contract
         )
+    }
+
+    /// Require one later step as the rival of each accepted call, and opposite codes for the stop.
+    fn check_rivals(&self, steps: &[Call], rivals: &[race::Rival]) -> Result<()> {
+        let accepted = (1..).zip(steps).filter(|(_, step)| !step.refused);
+        ensure!(
+            accepted
+                .map(|(place, _)| place)
+                .eq(rivals.iter().map(|rival| rival.call)),
+            "expected one rival for each accepted call"
+        );
+        ensure!(
+            rivals
+                .iter()
+                .all(|rival| rival.call < rival.step && rival.step <= steps.len()),
+            "a rival is no later step"
+        );
+        ensure!(
+            self.operation != STOP.operation
+                || (steps.len() == 2
+                    && steps[0].inputs != steps[1].inputs
+                    && !steps[0].refused
+                    && steps[1].refused),
+            "expected opposite codes"
+        );
+        Ok(())
+    }
+
+    /// Require that these cells differ from the first state only in flags, one set for each call.
+    fn check_progress(&self, first: &Json, landed: &Landed) -> Result<()> {
+        let (first, cells) = (first.as_object(), landed.cells.as_object());
+        let (first, cells) = (
+            first.context("missing cells")?,
+            cells.context("missing cells")?,
+        );
+        ensure!(
+            first.keys().eq(cells.keys())
+                && first
+                    .iter()
+                    .all(|(name, value)| value.is_boolean() || cells[name] == *value),
+            "a call changes more than a flag"
+        );
+        let set = cells.values().filter(|value| **value == json!(true));
+        ensure!(
+            set.count() == landed.index + 1,
+            "a call sets another number of flags"
+        );
+        Ok(())
+    }
+
+    /// Return the public fields that Lean gives for the accepted calls of the first run.
+    fn proved_fields(&self, lean: &Json) -> Json {
+        match lean["AB"].as_array() {
+            Some(calls) => calls.iter().map(|call| call["fields"].clone()).collect(),
+            None => json!([lean["fields"]]),
+        }
     }
 
     fn matches(&self, part: &str, expected: &Json, actual: &Json) -> Result<()> {
@@ -172,6 +229,10 @@ impl Audit {
         )
     }
 
+    pub fn check_rivals(&self, steps: &[Call], rivals: &[race::Rival]) -> Result<()> {
+        self.subject.check_rivals(steps, rivals)
+    }
+
     pub fn observe(
         &self,
         node: &Node,
@@ -192,6 +253,10 @@ impl Audit {
             "head and inclusion state differ"
         );
         let actual: ContractState<Db> = decode(&head.bytes)?;
+        if let Some(landed) = landed {
+            self.subject
+                .check_progress(&self.expected["cells"], landed)?;
+        }
         let parts = match (tx.event(), landed) {
             (ContractEvent::Deploy, _) => Json::Null,
             (ContractEvent::Call, Some(landed)) => self.verify(tx, &actual, landed.index)?,
@@ -498,8 +563,9 @@ mod challenges {
 
     pub(super) fn every_expectation_is_required(work: &std::path::Path) -> Result<()> {
         let (record, mut audit) = offline(work)?;
-        let fields = &record["fields"];
-        audit.check_observations(Some((fields, fields)))?;
+        let lean: Json = serde_json::from_slice(&std::fs::read(work.join("lean.json"))?)?;
+        let fields = &audit.subject.proved_fields(&lean);
+        audit.check_observations(Some((&record["fields"], fields)))?;
         let other_list = format!("{}: another list of expectations", audit.subject.contract);
         let observed = audit.initial.clone();
         let mut count = 0;
@@ -535,5 +601,124 @@ mod challenges {
         }
         println!("refused {count} changes to the deployment and instruction expectations");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(value: &[u8]) -> Json {
+        json!({"kind": "bytes", "values": value})
+    }
+
+    fn steps(codes: &[(&str, bool)]) -> Result<Vec<Call>> {
+        let step = |&(code, refused): &(&str, bool)| {
+            json!({"operation":"x","wallet":{},"walletAfter":{},"before":{},"after":{},
+                "inputs":{"code":bytes(code.as_bytes())},"refused":refused})
+        };
+        Ok(serde_json::from_value(codes.iter().map(step).collect())?)
+    }
+
+    fn rival(call: usize, step: usize) -> race::Rival {
+        race::Rival {
+            call,
+            step,
+            fingerprint: "A".into(),
+        }
+    }
+
+    fn refusal(result: Result<()>) -> String {
+        result
+            .err()
+            .map_or("accepted".into(), |error| error.to_string())
+    }
+
+    #[test]
+    fn the_stop_needs_opposite_codes_and_the_second_step_as_rival() -> Result<()> {
+        let opposite = steps(&[("a", false), ("b", true)])?;
+        STOP.check_rivals(&opposite, &[rival(1, 2)])?;
+        for codes in [
+            &[("a", false), ("a", true)][..],
+            &[("a", false), ("b", true), ("b", true)],
+        ] {
+            let found = refusal(STOP.check_rivals(&steps(codes)?, &[rival(1, 2)]));
+            assert_eq!(found, "expected opposite codes");
+        }
+        for (rivals, reason) in [
+            (vec![], "expected one rival for each accepted call"),
+            (
+                vec![rival(2, 2)],
+                "expected one rival for each accepted call",
+            ),
+            (vec![rival(1, 1)], "a rival is no later step"),
+            (vec![rival(1, 3)], "a rival is no later step"),
+        ] {
+            assert_eq!(refusal(STOP.check_rivals(&opposite, &rivals)), reason);
+        }
+        let same = steps(&[("a", false), ("a", true)])?;
+        RELEASE.check_rivals(&same, &[rival(1, 2)])
+    }
+
+    #[test]
+    fn a_rival_must_have_the_code_of_its_installed_fingerprint() -> Result<()> {
+        let codes = steps(&[("a", false), ("b", true)])?;
+        let print = |code: &str| hash(code.as_bytes());
+        let installed = [("A", "a"), ("B", "b")]
+            .map(|(name, code)| Ok((name.to_owned(), bytes(&hex::decode(print(code))?))))
+            .into_iter()
+            .collect::<Result<_>>()?;
+        assert_eq!(
+            rival(1, 2).identify(&codes[0].inputs, &installed)?,
+            print("a")
+        );
+        let wrong = rival(1, 2).identify(&codes[1].inputs, &installed);
+        assert_eq!(
+            refusal(wrong.map(|_| ())),
+            "the rival of call 1 has another code than A"
+        );
+        let nothing = rival(1, 2).identify(&codes[0].inputs, &Default::default());
+        assert_eq!(
+            refusal(nothing.map(|_| ())),
+            "a rival without a code or a fingerprint"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_call_sets_one_flag_and_changes_no_fingerprint() -> Result<()> {
+        let first = json!({"A": bytes(b"a"), "B": bytes(b"b"), "stopped": false});
+        let after = |index, cells| STOP.check_progress(&first, &Landed { index, cells });
+        after(
+            0,
+            json!({"A": bytes(b"a"), "B": bytes(b"b"), "stopped": true}),
+        )?;
+        let more = "a call changes more than a flag";
+        let number = "a call sets another number of flags";
+        for (index, cells, reason) in [
+            (
+                0,
+                json!({"A": bytes(b"b"), "B": bytes(b"b"), "stopped": true}),
+                more,
+            ),
+            (0, json!({"A": bytes(b"a"), "stopped": true}), more),
+            (0, first.clone(), number),
+            (
+                1,
+                json!({"A": bytes(b"a"), "B": bytes(b"b"), "stopped": true}),
+                number,
+            ),
+        ] {
+            assert_eq!(refusal(after(index, cells)), reason);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_public_fields_come_from_lean_for_both_contracts() {
+        let stop = STOP.proved_fields(&json!({"fields": ["1", "2"]}));
+        assert_eq!(stop, json!([["1", "2"]]));
+        let release = json!({"AB": [{"fields": ["1"]}, {"fields": ["2"]}]});
+        assert_eq!(RELEASE.proved_fields(&release), json!([["1"], ["2"]]));
     }
 }

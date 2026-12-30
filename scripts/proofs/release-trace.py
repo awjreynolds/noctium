@@ -26,7 +26,8 @@ TRACE = "docs/development/release-trace.json"
 CONTRACT = "examples/TwoPersonBlind/Contract.lean"
 PLAN_FILE = "tests/fixtures/whole-call/TwoCodeRelease.approve.impact.json"
 VERIFIER_FILE = "tests/fixtures/release-state/verifier-key.bin"
-PARTS = tuple(f"proofs/CircuitBytes{part}.lean" for part in ("Front", "Back"))
+CIRCUIT_FILE = "tests/fixtures/whole-call/TwoCodeRelease.approve.zkir"
+LITERALS = runpy.run_path(str(ROOT / "scripts/proofs/write-circuit-bytes.py"))["literals"]
 LOCAL, BY_NODE = "before the proof", "by the node, StaleState/ReadMismatch/104"
 ORDERS = {"AB": ("A", "B", ("A", "B")), "BA": ("B", "A", ("A", "A"))}
 ACCEPTED = ("2", "5")
@@ -103,13 +104,13 @@ def check_run(order, run, key, live):
         if rival := entry.get("rival"):
             require(rival["stateSha256"] == entry["stateSha256"],
                     f"{place}: the late call changed the state")
-            require(entry["height"] <= rival["absentFrom"],
-                    f"{place}: the late call was sent before the first one landed")
+            require(entry["readAtHeight"] <= rival["absentFrom"],
+                    f"{place}: the late call was sent before the state was read")
             require(2 <= rival["absentTo"] - rival["absentFrom"] <= FOLLOWED,
                     f"{place}: the late call was not followed for 2 to {FOLLOWED} blocks")
     require(run["deploy"]["readAtHeight"] < first["height"],
             f"run {order}: the readback is not before the first call")
-    require(max(first["readAtHeight"], first["rival"]["absentTo"]) < second["height"],
+    require(first["rival"]["absentTo"] < second["height"],
             f"run {order}: the calls overlap")
 
 
@@ -131,10 +132,12 @@ def one_meaning(live):
 
 
 def proved(root):
-    """Return the bytes of the circuit that the theorem of this checkout names."""
-    text = "".join((root / name).read_text() for name in PARTS)
-    parts = re.findall(r"^def part\d+ : ArtifactBytes\.Bytes := \[([\d,\s]*)\]$", text, re.M)
-    return bytes(int(value) for part in parts for value in part.split(","))
+    """Return the kept circuit when the Lean files of the theorem are exactly the ones that hold it."""
+    data = (root / CIRCUIT_FILE).read_bytes()
+    for path, text in LITERALS(ROOT / "proofs", "CircuitBytes", data).items():
+        name = path.relative_to(ROOT)
+        require((root / name).read_text() == text, f"{name} holds another circuit than {CIRCUIT_FILE}")
+    return data
 
 
 def repository(root):

@@ -694,17 +694,10 @@ async fn run(configuration: Configuration) -> Result<()> {
     };
     let mut lose_reply = true;
     let mut accepted = 0;
-    ensure!(
-        configuration.races.iter().all(|rival| {
-            audit.is_some()
-                && rival
-                    .call
-                    .checked_sub(1)
-                    .and_then(|place| steps.get(place))
-                    .is_some_and(|step| !step.refused)
-        }),
-        "a rival call needs an accepted call"
-    );
+    match &audit {
+        Some(audit) => audit.check_rivals(&steps, &configuration.races)?,
+        None => ensure!(configuration.races.is_empty(), "a rival without an audit"),
+    }
     for (index, step) in std::iter::once(None)
         .chain(steps.iter().map(Some))
         .enumerate()
@@ -740,16 +733,18 @@ async fn run(configuration: Configuration) -> Result<()> {
             );
             let ledger = noctium_runtime::ledger_fields(plan, data)?;
             if let Some(rival) = configuration.races.iter().find(|rival| rival.call == index) {
-                competing = Some(
-                    race.prepare(
+                let inputs = &steps[rival.step - 1].inputs;
+                let fingerprint = rival.identify(inputs, &ledger)?;
+                let proved = race
+                    .prepare(
                         operation.contract_address(),
                         &snapshot,
                         call_srs,
-                        &rival.inputs,
+                        inputs,
                         ttl,
                     )
-                    .await?,
-                );
+                    .await?;
+                competing = Some((fingerprint, proved));
             }
             let prepared = operation.prepare_call_in_block(
                 &mut current,
@@ -819,8 +814,8 @@ async fn run(configuration: Configuration) -> Result<()> {
                 "private commit mismatch"
             );
         }
-        if let Some(proved) = competing {
-            race.submit(operation.contract_address(), index, proved)
+        if let Some((fingerprint, proved)) = competing {
+            race.submit(operation.contract_address(), index, &fingerprint, proved)
                 .await?;
         }
         if step.is_some() {

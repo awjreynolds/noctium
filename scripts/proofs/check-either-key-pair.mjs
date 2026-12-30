@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { auditRows, checkPair, refusals } from "./either-key-pair.mjs"
+import { createHash } from "node:crypto"
+import { auditRows, checkCodes, checkPair, print, refusals, value } from "./either-key-pair.mjs"
 
 const fields = Array.from({ length: 40 }, (_, i) => i.toString(16))
 const readback = { verifier: "7".repeat(64), state: "1".repeat(64) }
@@ -17,18 +18,28 @@ const late = structuredClone(rows)
 late[0][0].height = late[0][1].included
 assert.throws(() => checkPair(late, fields, readback), /the first state was read after the stop/)
 const [deploy, call] = rows[0]
-const race = { race: "StaleState/ReadMismatch/104", call: 1, address: call.address, state: call.state, from: 7, to: 9 }
+const prints = Object.fromEntries(["A", "B"].map(name => [name, print(createHash("sha256").update(name).digest())]))
+const race = { race: "StaleState/ReadMismatch/104", call: 1, fingerprint: prints.B, address: call.address, state: call.state, from: 7, to: 9 }
 const printed = [{ submitted: "x" }, deploy, { step: 0 }, { submitted: "y" }, call, race]
-assert.deepEqual(auditRows(printed), { audits: [deploy, call], races: [race] })
+assert.deepEqual(auditRows(printed, prints), { audits: [deploy, call], races: [race] })
 for (const [i, row] of printed.entries()) {
   if ("step" in row) continue
-  assert.throws(() => auditRows(printed.toSpliced(i, 1)), /a readback is missing or late/)
-  assert.throws(() => auditRows(printed.toSpliced(i, 0, row)), /a readback is missing or late/)
+  assert.throws(() => auditRows(printed.toSpliced(i, 1), prints), /a readback is missing or late/)
+  assert.throws(() => auditRows(printed.toSpliced(i, 0, row), prints), /a readback is missing or late/)
 }
-assert.throws(() => auditRows([printed[0], printed[3], deploy, call, race]), /a readback is missing or late/)
+assert.throws(() => auditRows([printed[0], printed[3], deploy, call, race], prints), /a readback is missing or late/)
 for (const key of Object.keys(race))
-  assert.throws(() => auditRows(printed.with(5, { ...race, [key]: "changed" })), { name: "AssertionError" })
+  assert.throws(() => auditRows(printed.with(5, { ...race, [key]: "changed" }), prints), { name: "AssertionError" })
+assert.throws(() => auditRows(printed.with(5, { ...race, from: 6 }), prints), { name: "AssertionError" })
 console.log("PASS refused a missing, repeated or late readback")
+const step = code => ({ inputs: { code: value(Buffer.from(code)) } })
+const second = [{ call: 1, step: 2, fingerprint: "B" }]
+checkCodes([step("A"), step("B")], ["A", "B"], second, ["B"], prints)
+assert.throws(() => checkCodes([step("A"), step("A")], ["A", "B"], second, ["B"], prints), /call 2 has another code than B/)
+assert.throws(() => checkCodes([step("B"), step("B")], ["A", "B"], second, ["B"], prints), /call 1 has another code than A/)
+assert.throws(() => checkCodes([step("A"), step("B")], ["A", "B"], [{ ...second[0], step: 1 }], ["B"], prints), /a rival is another step/)
+assert.throws(() => checkCodes([step("A")], ["A", "B"], second, ["B"], prints), { name: "AssertionError" })
+console.log("PASS refused a code or a rival that is not the one of its name")
 function* changes(value) {
   if (value && typeof value === "object") {
     if (Array.isArray(value)) {

@@ -436,7 +436,8 @@ class Join(unittest.TestCase):
         for part in range(1, checks.parts_of(suite) + 1):
             checks.write(self.folder(suite, part), *part_files(suite, part))
             if suite in checks.EVIDENCE:
-                (self.folder(suite, part) / checks.EVIDENCE[suite]).write_text("{}")
+                (self.folder(suite, part) / checks.EVIDENCE[suite]).write_text(
+                    json.dumps({"commit": COMMIT, "part": part}))
 
     def problems(self, suite, outcome="success"):
         return checks.joined(COMMIT, suite, self.results, outcome)[1]
@@ -464,10 +465,32 @@ class Join(unittest.TestCase):
                     self.assertEqual(self.problems(suite), [f"unknown result {place}{other}"])
                     (folder / other).unlink()
                 if own:
+                    for text, reason in (("", "is no JSON"), ("{}", "is empty"), ("[1]", "is empty")):
+                        (folder / own).write_text(text)
+                        self.assertEqual(self.problems(suite), [f"part {last}: {own} {reason}"])
                     self.assertTrue(checks.commands_of(suite, last)[-1].endswith(
                         f" {checks.RESULT_LINK}/{own}"))
                     (folder / own).unlink()
                     self.assertEqual(self.problems(suite), [f"part {last}: no {own}"])
+
+    def test_the_record_of_another_commit_is_refused(self):
+        self.fill("release-network")
+        for text in ('{"commit": "foreign"}', json.dumps({"commit": "b" * 40}), '{"node": 1}'):
+            (self.results / checks.RELEASE_RECORD).write_text(text)
+            self.assertEqual(self.problems("release-network"),
+                             [f"part 1: {checks.RELEASE_RECORD} is the record of another commit"])
+
+    def test_the_record_of_the_release_is_read_by_the_check_of_the_tested_commit(self):
+        live = json.loads((ROOT / "docs/development/release-trace.json").read_text())["live"]
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        self.results.mkdir()
+        for changed, status in ((live | {"commit": head}, 0), (live | {"commit": "b" * 40}, 1),
+                                (live | {"commit": head, "circuitBytes": 1}, 1), ({}, 1)):
+            (self.results / checks.RELEASE_RECORD).write_text(json.dumps(changed))
+            result = subprocess.run(
+                [sys.executable, "-B", "scripts/long-checks.py", "records", "release-network",
+                 str(self.results)], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, status, result.stderr)
 
     def test_a_failed_cancelled_or_skipped_matrix_never_passes(self):
         self.fill("build")

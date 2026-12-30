@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { auditRows, checkReadback, entry, value } from "./either-key-pair.mjs"
+import { auditRows, checkCodes, checkReadback, entry, print, value } from "./either-key-pair.mjs"
 
 const refusal = part => "TwoCodeRelease: " + part + " differs from the offline expectation"
 const first = refusal("the first state")
@@ -26,8 +26,11 @@ function run(order, lean, codes) {
   })
   calls[0].constructor = { codeHashA: value(lean.A), codeHashB: value(lean.B) }
   const rivals = [order === "AB" ? one : two, two]
-  return { label: order, calls, rivals, fields: lean[order].map(call => call.fields),
-    names, races: places.map((call, i) => ({ call, inputs: code(rivals[i]) })) }
+  const steps = [order === "AB" ? 3 : 5, 7]
+  const races = places.map((call, i) => ({ call, step: steps[i], fingerprint: "fingerprint" + rivals[i] }))
+  const prints = { A: print(lean.A), B: print(lean.B) }
+  checkCodes(calls, names, races, rivals, prints)
+  return { label: order, calls, rivals, fields: lean[order].map(call => call.fields), names, races, prints }
 }
 
 export function releaseRuns(lean, codes) {
@@ -37,12 +40,12 @@ export function releaseRuns(lean, codes) {
   return ["AB", "BA"].map(order => run(order, lean, codes))
 }
 
-export const releaseAudits = rows => auditRows(rows, places)
+export const releaseAudits = (rows, { prints }) => auditRows(rows, prints, places)
 
 export function releaseRecord(reports, runs, readback) {
   assert.equal(reports.length, 2)
   const [left, right] = reports.map(({ audits, races }, index) => {
-    const { fields, names, rivals, label } = runs[index]
+    const { fields, names, rivals, label, prints } = runs[index]
     const [deploy, ...calls] = audits
     checkReadback(audits, readback)
     assert.deepEqual(deploy.refused, refusals)
@@ -54,11 +57,13 @@ export function releaseRecord(reports, runs, readback) {
       assert.deepEqual(call.parts, { guaranteed: { operations, fields: fields[i] }, fallible: null })
       assert(audits[i].height < call.included, "a state was read after the next call")
     }
+    const sent = races.map(({ fingerprint }) => Object.keys(prints).find(name => prints[name] === fingerprint))
+    assert.deepEqual(sent, rivals, "the client proved another rival than planned")
     const rows = names.map((code, i) => {
       const place = places.indexOf(i + 1)
       if (place < 0) return [i + 1, { code, refused: "before the proof" }]
       const { state, from, to } = races[place]
-      return [i + 1, { code, ...entry(calls[place]), rival: { code: rivals[place],
+      return [i + 1, { code, ...entry(calls[place]), rival: { code: sent[place],
         refused: "by the node, StaleState/ReadMismatch/104", stateSha256: state, absentFrom: from, absentTo: to } }]
     })
     return [label, { address: deploy.address, deploy: { ...entry(deploy), refused: deploy.refused },

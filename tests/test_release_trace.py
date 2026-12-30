@@ -3,6 +3,8 @@ import copy
 import re
 import runpy
 from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
 import unittest
 
 from record_faults import refuse_every_change
@@ -66,6 +68,33 @@ class Records(unittest.TestCase):
         self.assertEqual(refusal(compare, FACTS, changed),
                          "release trace: the expected key or first state is another one")
 
+    def test_a_state_is_read_before_the_late_call_and_not_in_a_later_run(self):
+        late = KEPT["live"]["runs"]["BA"]["calls"]["2"]
+        self.refuses("AB code approved: the late call was sent before the state was read",
+                     ("live.runs.AB.calls.5.readAtHeight", late["height"]),
+                     ("live.runs.AB.calls.5.readAtBlock", late["block"]))
+        after = KEPT["live"]["runs"]["AB"]["calls"]["2"]["rival"]["absentTo"] + 1
+        self.refuses("A code approved: the late call was sent before the state was read",
+                     ("live.runs.AB.calls.2.readAtHeight", after),
+                     ("live.runs.AB.calls.2.readAtBlock", OTHER))
+
+    def test_the_circuit_follows_the_definition_that_joins_its_parts(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        for name in ("proofs", "tests/fixtures/whole-call"):
+            shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns("[!CT]*"))
+        self.assertEqual(TRACE["proved"](root), TRACE["proved"](ROOT))
+        for name, old, new in (("CircuitBytes", "part0 ++ part1 ++", "part1 ++ part0 ++"),
+                               ("CircuitBytes", " ++ part63", ""),
+                               ("CircuitBytesFront", "[\n  123", "[\n  124")):
+            with self.subTest(name=name, new=new):
+                path = root / f"proofs/{name}.lean"
+                text = path.read_text()
+                self.assertIn(old, text)
+                path.write_text(text.replace(old, new, 1))
+                self.assertRegex(refusal(TRACE["proved"], root) or "accepted",
+                                 f"proofs/{name}.lean holds another circuit")
+                path.write_text(text)
+
     def test_each_link_has_its_own_reason(self):
         for reason, place, value in (
                 ("another circuit", "circuitSha256", OTHER), ("another circuit", "circuitBytes", 1),
@@ -79,11 +108,11 @@ class Records(unittest.TestCase):
                 ("a read before its block", "runs.AB.calls.2.readAtHeight", 1),
                 ("not followed for 2 to 20 blocks", "runs.AB.calls.2.rival.absentTo", 1),
                 ("not followed for 2 to 20 blocks", "runs.AB.calls.2.rival.absentTo", 40),
-                ("sent before the first one landed", "runs.AB.calls.2.rival.absentFrom", 1),
+                ("sent before the state was read", "runs.AB.calls.2.rival.absentFrom", 1),
                 ("the readback is not before the first call", "runs.AB.deploy.readAtHeight", 10**6),
                 ("a height names two blocks", "runs.AB.deploy.readAtBlock", OTHER),
                 ("a height names two blocks", "runs.BA.calls.5.block", OTHER),
-                ("the calls overlap", "runs.AB.calls.2.readAtHeight", 10**6),
+                ("the calls overlap", "runs.AB.calls.2.rival.absentTo", 20),
                 ("the two runs overlap", "runs.AB.calls.5.rival.absentTo", 30),
                 ("refused has another text", "runs.AB.calls.3.refused", TRACE["BY_NODE"]),
                 ("code has another text", "runs.AB.calls.1.code", "A")):

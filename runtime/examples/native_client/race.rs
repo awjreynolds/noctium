@@ -20,12 +20,32 @@ use onchain_runtime::{
 };
 use rand::Rng;
 
-/// A call that is proved before an accepted call and sent after it.
+/// A later step that is proved before an accepted call and sent after it, with its fingerprint.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rival {
     pub call: usize,
-    pub inputs: Fields,
+    pub step: usize,
+    pub fingerprint: String,
+}
+
+impl Rival {
+    /// Return the hash of the code of this rival when the installed cell holds it.
+    pub fn identify(&self, inputs: &Fields, installed: &Fields) -> Result<String> {
+        let bytes = |value: Option<&Json>| -> Result<Vec<u8>> {
+            let value = value.context("a rival without a code or a fingerprint")?;
+            ensure!(value["kind"] == "bytes", "a rival without bytes");
+            Ok(serde_json::from_value(value["values"].clone())?)
+        };
+        let digest = Sha256::digest(bytes(inputs.get("code"))?).to_vec();
+        ensure!(
+            digest == bytes(installed.get(&self.fingerprint))?,
+            "the rival of call {} has another code than {}",
+            self.call,
+            self.fingerprint
+        );
+        Ok(hex::encode(digest))
+    }
 }
 
 pub struct Race<'a> {
@@ -139,7 +159,13 @@ impl Race<'_> {
             .await
     }
 
-    pub async fn submit(&self, address: &str, call: usize, proved: ProvedIntent) -> Result<()> {
+    pub async fn submit(
+        &self,
+        address: &str,
+        call: usize,
+        fingerprint: &str,
+        proved: ProvedIntent,
+    ) -> Result<()> {
         ensure!(
             matches!(
                 self.bind(&proved).await,
@@ -241,7 +267,7 @@ impl Race<'_> {
                 );
                 println!(
                     "{}",
-                    json!({"race":"StaleState/ReadMismatch/104","call":call,"address":address,"state":hash(&after.bytes),
+                    json!({"race":"StaleState/ReadMismatch/104","call":call,"fingerprint":fingerprint,"address":address,"state":hash(&after.bytes),
                         "from":before.height,"to":after.height})
                 );
                 return Ok(());

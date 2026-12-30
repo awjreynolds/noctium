@@ -16,11 +16,11 @@ for (const { label, calls, races } of runs) {
     if (call.refused) assert.deepEqual(call.before, call.after)
     if (i) assert.deepEqual(call.before, calls[i - 1].after)
   }
-  const same = races.map(({ call, inputs }) => JSON.stringify(inputs) === JSON.stringify(calls[call - 1].inputs))
+  const same = races.map(({ call, step }) => JSON.stringify(calls[step - 1].inputs) === JSON.stringify(calls[call - 1].inputs))
   assert.deepEqual(same, [label === "AB", true])
 }
 const readback = { verifier: hash("key"), state: hash("first") }
-const printed = runs.map(({ label, fields }, r) => {
+const printed = runs.map(({ label, fields, prints, rivals }, r) => {
   const base = 100 * r
   const row = (audit, included, state, extra) => ({ audit, address: hash(label), height: included, head: hash("block" + included),
     block: hash("block" + included), included, index: 1, transaction: hash("tx" + included), state, verifier: readback.verifier, ...extra })
@@ -30,10 +30,10 @@ const printed = runs.map(({ label, fields }, r) => {
       const at = base + 8 + 6 * i
       return [{ refused: 1 }, { submitted: "y" },
         row("Call", at, state, { refused: null, parts: { guaranteed: { operations: 9, fields: fields[i] }, fallible: null } }),
-        { race: "StaleState/ReadMismatch/104", call: places[i], address: hash(label), state, from: at, to: at + 2 }]
+        { race: "StaleState/ReadMismatch/104", call: places[i], fingerprint: prints[rivals[i]], address: hash(label), state, from: at, to: at + 2 }]
     })]
 })
-const accept = rows => releaseRecord(rows.map(releaseAudits), runs, readback)
+const accept = rows => releaseRecord(rows.map((lines, r) => releaseAudits(lines, runs[r])), runs, readback)
 const record = accept(printed)
 assert.deepEqual(Object.keys(record), ["AB", "BA"])
 assert.deepEqual(Object.values(record.AB.calls).map(call => call.code), ["wrong", "A", "A", "wrong", "B", "A", "B", "wrong"])
@@ -65,5 +65,9 @@ assert.throws(edited(call, row => { row.parts.fallible = { operations: 1, fields
 assert.throws(edited(1, row => { row.height = 8 }), /a state was read after the next call/)
 assert.throws(edited(1, (_, rows) => { for (const row of rows[0]) if (row.address) row.address = hash("BA") }), /address|unequal/)
 assert.throws(edited(1, (_, rows) => { for (const row of rows[0]) if (row.state === hash("both")) row.state = hash("less") }), /strictly equal/)
+const swapped = structuredClone(printed)
+swapped[1].find(row => row.race).fingerprint = runs[1].prints.B
+assert.throws(() => accept(swapped), /the client proved another rival than planned/)
+assert.throws(edited(call + 1, row => { row.from-- }), { name: "AssertionError" })
 function label(...parts) { return "accepted a changed " + parts.join(" ") }
-console.log("PASS refused", count + 5, "changes to the rows of the two releases")
+console.log("PASS refused", count + 7, "changes to the rows of the two releases")

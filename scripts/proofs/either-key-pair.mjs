@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 
 const refusal = part => "EitherKey: " + part + " differs from the offline expectation"
 export const refusals = { verifierKey: refusal("the installed verifier key"), stopped: refusal("the first state"),
@@ -6,15 +7,28 @@ export const refusals = { verifierKey: refusal("the installed verifier key"), st
 
 export const value = bytes => ({ kind: "bytes", values: Array.from(bytes) })
 
-export function auditRows(rows, places = [1]) {
+const digest = bytes => createHash("sha256").update(Buffer.from(bytes)).digest("hex")
+export const print = bytes => Buffer.from(bytes).toString("hex")
+
+export function checkCodes(calls, names, races, rivals, prints) {
+  assert.equal(calls.length, names.length)
+  for (const [i, { inputs }] of calls.entries()) {
+    const found = Object.keys(prints).filter(name => prints[name] === digest(inputs.code.values))
+    assert.deepEqual(found, names[i] === "wrong" ? [] : [names[i]], "call " + (i + 1) + " has another code than " + names[i])
+  }
+  assert.deepEqual(races.map(({ step }) => names[step - 1]), rivals, "a rival is another step than planned")
+}
+
+export function auditRows(rows, prints, places = [1]) {
   const kinds = rows.map(row => row.audit ?? (row.race && "Race") ?? (row.submitted && "Submitted")).filter(Boolean)
   assert.deepEqual(kinds, ["Submitted", "Deploy", ...places.flatMap(() => ["Submitted", "Call", "Race"])], "a readback is missing or late")
   const audits = rows.filter(row => row.audit)
   const races = rows.filter(row => row.race)
-  for (const [i, { from, to, ...race }] of races.entries()) {
-    const { address, state, included } = audits[i + 1]
+  for (const [i, { from, to, fingerprint, ...race }] of races.entries()) {
+    const { address, state, height } = audits[i + 1]
+    assert(Object.values(prints).includes(fingerprint), "a rival with an unknown fingerprint")
     assert.deepEqual(race, { race: "StaleState/ReadMismatch/104", call: places[i], address, state })
-    assert(Number.isSafeInteger(from) && Number.isSafeInteger(to) && included <= from && from + 2 <= to)
+    assert(Number.isSafeInteger(from) && Number.isSafeInteger(to) && height <= from && from + 2 <= to)
   }
   return { audits, races }
 }
