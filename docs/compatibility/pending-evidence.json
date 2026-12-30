@@ -3799,7 +3799,7 @@
       "record": "scripts/proofs/replay-bounded-scalars-finality.py",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "31589650ae39b165b62615ced7a04833f96a7a36be2c27fc82d5b47a4de8b34a"
+      "digest": "ce87120dc5e0c68aabb495704093ee279d18576c3d5cb0a259255a4e348e21fc"
     },
     {
       "record": "scripts/proofs/replay-confidential-token-funded-public.py",
@@ -4525,7 +4525,7 @@
       "record": "tests/test_private_claim_handoff.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "7c52f7e655a730fa6f0e51821ce7ce6ea311c3d6310407f5a6007a3595027a00"
+      "digest": "6cd9369f7bc62cb0466ae8e2a610e000011809bd2f12ff8b1705e1bb23f792df"
     },
     {
       "record": "tests/test_private_counter_finality.py",

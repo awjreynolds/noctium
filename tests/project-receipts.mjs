@@ -1,7 +1,8 @@
+import http from "node:http"
 import assert from "node:assert/strict"
 import { createServer } from "node:net"
 import { finalizedRows, receipts, sequenceConfig, summary, supported } from "../scripts/project-receipts.mjs"
-import { availablePort, checkDisk, checkDocker } from "../scripts/project-node.mjs"
+import { availablePort, checkDisk, checkDocker, ready } from "../scripts/project-node.mjs"
 
 const deploy = { event: "Deploy", height: 4, transactionId: "a", contractAddress: "first", privateCommitted: true }
 const call = { ...deploy, event: "Call", height: 6, transactionId: "b" }
@@ -115,3 +116,13 @@ for (const [code, message] of [["ENOENT", /Docker missing/], ["ECONNREFUSED", /s
   assert.throws(() => checkDocker(pins, () => { throw { code } }), message)
 assert.throws(() => checkDocker(pins, () => '["node@pin"]'), /docker pull relay@pin/)
 console.log("PASS missing and stopped Docker, wrong image, port collision and low disk")
+
+for (const [answer, received] of [["0x" + "ab".repeat(32), "0x" + "ab".repeat(32)], ["private sentinel", "no block hash"]]) {
+  const node = http.createServer((_, reply) => reply.end(JSON.stringify({ result: answer })))
+  await new Promise(resolve => node.listen(0, "127.0.0.1", resolve))
+  try {
+    await assert.rejects(ready("http://127.0.0.1:" + node.address().port, "cd".repeat(32)),
+      { message: "disposable node returned an unexpected genesis: received " + received + ", expected 0x" + "cd".repeat(32) })
+  } finally { node.close() }
+}
+console.log("PASS a wrong genesis names both values, and no foreign text")
