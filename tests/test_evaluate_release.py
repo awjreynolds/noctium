@@ -98,7 +98,6 @@ class ReleaseTests(unittest.TestCase):
 
     def test_mutant_answer_from_prior_state(self):
         c = copy.deepcopy(self.circuit)
-        # For B-approved prior state, before-answer is false; A should now return true.
         c["instructions"][194]["vals"] = ["0x00"]
         state = self.fresh[:2] + (False, True)
         with self.assertRaisesRegex(ValueError, "plan/circuit answer differs"):

@@ -9,15 +9,14 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures/two-code-release"
 CIRCUIT = "TwoCodeRelease.approve.zkir"
 PLAN = "TwoCodeRelease.approve.impact.json"
-CIRCUIT_SHA = "846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1"
-PLAN_SHA = "793767d30da905ba4ed598687f17567dee062ac5dbd295a46a643a495f2c9efc"
+RECORD = json.loads((ROOT / "docs/development/two-code-release-evaluator.json").read_bytes())
+CIRCUIT_SHA, PLAN_SHA = RECORD["circuitSha256"], RECORD["planSha256"]
 CONTRACT_SHA = "5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f"
 BASE_COMMIT = "77191826a673a860c8ebd38560d1d2a208fd5bb4"
 DISCLAIMER = "This contract is not proved and no claim about it is accepted."
 MODULUS = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001
 CODES = {"A": bytes([3])*32, "B": bytes([2])*32, "wrong": bytes([9])*32}
 FINGERPRINTS = tuple(hashlib.sha256(CODES[c]).digest() for c in ("A", "B"))
-# Table transcribed from header before inspecting the circuit or plan.
 EXPECTED = {
     (False, False): [(False, (True, False)), (False, (False, True)),
                      ("unknown code", (False, False))],
@@ -189,7 +188,6 @@ def decode_cell(words):
 
 
 def ledger(words, state):
-    # Context and effects are unused by these opcodes. Top of stack is last.
     stack = [("context", False), ("effects", False), (tuple(state), True)]
     steps = []
     for row, w in words:
