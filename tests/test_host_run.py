@@ -308,6 +308,11 @@ class PlantedFaults(unittest.TestCase):
         record = a_record()
         record["tools"]["chrome"] = "148.0.0.2"
         self.assertIn("the recovery used another Chrome", refusal(record))
+        for part in ((), ("rust",)):
+            record = a_record()
+            holder = record["recovery"][part[0]] if part else record["recovery"]
+            holder["compilerDigest"] = "0" * 64
+            self.assertEqual(refusal(record), "host run: recovery: the record has another compiler")
         record = a_record()
         record["recovery"]["rust"] |= {"sourceResult": "15", "privateValue": "15"}
         record["recovery"]["browserResult"]["result"] = 15

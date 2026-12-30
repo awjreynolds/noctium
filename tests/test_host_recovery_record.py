@@ -430,7 +430,7 @@ class HostRecovery(unittest.TestCase):
     def test_every_field_of_the_record_is_required(self):
         value = self.record()
         recovery["check"](value, RECORDED)
-        unread = {"qualification", "compilerDigest", "revision", "browser", "limits",
+        unread = {"qualification", "revision", "browser", "limits",
                   "proofMs", "publicIntentBytes", "height", "extrinsicHash", "extrinsicIndex",
                   "contractStateBytes", "witnessControlSha256", "storeRetries"}
 
@@ -447,6 +447,7 @@ class HostRecovery(unittest.TestCase):
             "bundleVerifierKeySha256": "verifier key", "proofParametersSha256": "parameters",
             "browserClientGenesis": "ledger", "profile": "profile", "manifestSha256": "bundle",
             "parametersSha256": "parameters", "privateRevision": "Rust private revision",
+            "compilerDigest": "compiler",
             "privateCommitAfterFinality": "Rust commit order", "providerCalls": "Rust callbacks",
             "boundary": "Rust recovery", "journalReloaded": "Rust journal reload",
             "recoveredSha256": "recovered Rust transaction", "genesis": "ledger", "circuitSha256": "circuit",

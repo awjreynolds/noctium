@@ -72,6 +72,7 @@ def check_subject(record, rust, browser, states):
     same("plan", rust["impactSha256"], record["bundleImpactSha256"])
     same("bundle", rust["manifestSha256"], browser["manifestSha256"],
          record["bundleManifestSha256"])
+    same("compiler", rust["compilerDigest"], record["compilerDigest"])
     same("parameters", rust["parametersSha256"], browser["parametersSha256"],
          record["proofParametersSha256"])
     digests("measured files", *(record[name] for name in (
