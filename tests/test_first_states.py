@@ -34,6 +34,23 @@ class Names(unittest.TestCase):
         [reason, *_] = problems(found, {}, {})
         self.assertRegex(reason, "^Fresh: no theorem states what its constructor stores")
 
+    def test_a_declaration_that_the_check_cannot_read_is_refused(self):
+        self.assertEqual(list(CHECK["unread"](ROOT)), [])
+        plain = ("noctium_contract Seen where\n  cell a : Native\n"
+                 "  constructor(x : Native) where\n    initialize a := x\n  end\nend\n")
+        for text, reason in (
+                (plain.replace("noctium", "/- An example. -/ noctium"), "writes noctium_contract 1 times"),
+                (plain + plain.replace("noctium", " noctium"), "writes noctium_contract 2 times"),
+                (plain.replace("  constructor", "  /- a -/ constructor"), r"writes constructor\( 1 times")):
+            with self.subTest(reason=reason), TemporaryDirectory() as folder:
+                path = Path(folder) / "examples/New.lean"
+                path.parent.mkdir()
+                path.write_text(plain)
+                self.assertEqual(list(CHECK["unread"](Path(folder))), [])
+                path.write_text(text)
+                [found] = CHECK["unread"](Path(folder))
+                self.assertRegex(found, f"^examples/New.lean: it {reason} and this check reads")
+
     def test_each_wrong_list_is_refused(self):
         self.assertEqual(list(problems(FOUND, STATED, WITHOUT)), [])
         for stated, without, reason in (
