@@ -33,7 +33,7 @@ PERMISSIONS = {"contents": "read"}
 COMPUTER = "ubuntu-24.04"
 LAST_JOB = {
     "if": "${{ always() }}", "runs-on": COMPUTER,
-    "steps": [{"env": {"RESULTS": "${{ join(needs.*.result, ' ') }}"}, "run": '[ "$RESULTS" = "success success success" ]'}],
+    "steps": [{"env": {"RESULTS": "${{ join(needs.*.result, ' ') }}"}, "run": '[ "$RESULTS" = "success success success success" ]'}],
 }
 SHELLS = {None: ("-e",), "bash": ("-eo", "pipefail")}
 FOLDERS = {".", "runtime"}
@@ -79,6 +79,7 @@ COMMANDS = (
     r"npm ci --prefix (scripts/preview|sdk/typescript) --ignore-scripts --no-audit --no-fund",
     r"cargo clippy --locked --workspace --all-features --lib --bins",
     r"cargo \+1\.100\.0 check --locked --workspace --all-features --all-targets",
+    r"tests/example-tests\.sh",
     r"tests/installed-paths\.sh",
     r"bash -n \./\$file",
     r"git (diff|cat-file) .*",

@@ -43,10 +43,10 @@ The [contract](../../examples/Owned/Contract.lean#L35) has three assertions, two
 
 | Link | State for exactly this contract |
 | --- | --- |
-| Text to typed program | **Partly.** [`transferShape`](../../examples/Owned/Proof.lean#L89), [`transferInputs`](../../examples/Owned/Proof.lean#L182) and [`stateShape`](../../examples/Owned/Proof.lean#L192) prove by `rfl` that the effects, conditions, inputs, returns, circuit constraints and state equal lists a person can read. |
-| Accepted call checks the spender | **Proved** for `Entrypoint.run`: [`transferAuthorized`](../../examples/Owned/Proof.lean#L93). |
-| Accepted call keeps the total | **Proved** for `Entrypoint.run`: [`transferSound`](../../examples/Owned/Proof.lean#L276). The entering state must satisfy `Sound`. [`alwaysBalanced`](../../examples/Owned/Proof.lean#L382) shows that a deployment and every accepted call give such a state. |
-| Exact amounts, and who may mint | **Proved** for `Entrypoint.run`: [`transferMoves`](../../examples/Owned/Proof.lean#L286) and [`mintAuthorized`](../../examples/Owned/Proof.lean#L397). |
+| Text to typed program | **Partly.** [`transferShape`](../../examples/Owned/Proof.lean#L91), [`transferInputs`](../../examples/Owned/Proof.lean#L184) and [`stateShape`](../../examples/Owned/Proof.lean#L194) prove by `rfl` that the effects, conditions, inputs, returns, circuit constraints and state equal lists a person can read. |
+| Accepted call checks the spender | **Proved** for `Entrypoint.run`: [`transferAuthorized`](../../examples/Owned/Proof.lean#L95). |
+| Accepted call keeps the total | **Proved** for `Entrypoint.run`: [`transferSound`](../../examples/Owned/Proof.lean#L278). The entering state must satisfy `Sound`. [`alwaysBalanced`](../../examples/Owned/Proof.lean#L384) shows that a deployment and every accepted call give such a state. |
+| Exact amounts, and who may mint | **Proved** for `Entrypoint.run`: [`transferMoves`](../../examples/Owned/Proof.lean#L288) and [`mintAuthorized`](../../examples/Owned/Proof.lean#L399). |
 | Typed program to ZKIR | **Proved** for the emitted file, by the whole-call check. |
 | Impact instructions in the circuit | **Proved** by the same check. |
 | Plan file | **Proved** for the emitted file, within [the stated limits](../compatibility/compositions.md#plan-file). |
@@ -89,7 +89,7 @@ After steps 1 to 6:
 
 The circuit alone is not enough: its rows can hold for a read that the ledger then refuses. The curve and the modulus of the source context must be Midnight's. That the new state has an encoding is [proved](../../proofs/EffectCallDecides.lean#L232), not assumed.
 
-For Owned we can already say this for the `transfer` and `mint` files that the replay checked. From a state that is also [`Sound`](../../examples/Owned/Proof.lean#L205), with one row per account and a total equal to the supply, we can add: no accepted transfer changes the total or spends without the matching secret hash. An encoding does not give `Sound`. [A state with two rows for one account](../../scripts/proofs/OwnedCalls.lean#L104) encodes, and a transfer from it loses money. No sequence of calls after a deployment reaches such a state.
+For Owned we can already say this for the `transfer` and `mint` files that the replay checked. From a state that is also [`Sound`](../../examples/Owned/Proof.lean#L207), with one row per account and a total equal to the supply, we can add: no accepted transfer changes the total or spends without the matching secret hash. An encoding does not give `Sound`. [A state with two rows for one account](../../scripts/proofs/OwnedCalls.lean#L104) encodes, and a transfer from it loses money. No sequence of calls after a deployment reaches such a state.
 
 We could still not say:
 

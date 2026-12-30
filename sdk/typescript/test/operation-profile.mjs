@@ -7,7 +7,7 @@ import {scalarFixture, planSha256} from "./proof/scalar-fixture.mjs"
 
 const operation = "TypedWitness.ScalarWitness.claim"
 const registrySha256 = "be9a2ffdb8ce5c55ea22cc0a69bfccf1aed90e418c28c642a54e33475964afb0"
-const metadataSha256 = "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2"
+const metadataSha256 = "168b590c8f6993ab95e7a379e6338bd15113eaa9d444d197f076ab0f15ae3501"
 const sha = bytes => createHash("sha256").update(bytes).digest("hex")
 function checked(path, digest, role) {
   const bytes = readFileSync(path)

@@ -34,5 +34,4 @@ case "$host" in
 esac
 cp -f "$scratch/$component/clippy-preview/bin/"{cargo-clippy,clippy-driver} "$scratch/rust/bin/"
 export PATH="$scratch/rust/bin:$PATH"
-cd runtime
-cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+bash scripts/clippy-rules.sh runtime

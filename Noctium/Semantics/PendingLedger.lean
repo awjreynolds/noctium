@@ -1,5 +1,7 @@
 import Noctium.Semantics
 
+/-! The candidate and claims in `PendingLedgerCall` say nothing about whether the ledger accepts the calls. -/
+
 namespace Noctium
 
 structure PendingCallClaim where

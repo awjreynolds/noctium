@@ -229,6 +229,18 @@ class RequiredChecks(unittest.TestCase):
                              (None, "scripts/check-one.py: needs cargo"))
             self.assertEqual(QUICK.choose(("uv", "run", "tests/test_a.py"))[1], None)
 
+    def test_the_pages_of_the_guide_are_compared(self):
+        page = self.root / CHECKS["GUIDE"]
+        for text, tool, code, line in (
+                ("print('PASS')", "pandoc", 0, "PASS {}\n"), ("raise ValueError('unreviewed file: a')", "pandoc", 1, "FAIL {}\n"),
+                ("raise ValueError('expected pandoc 3.9')", "pandoc", 0, "LEFT OUT {}: needs pandoc 3.9\n"),
+                ("raise ValueError('not started')", None, 0, "LEFT OUT {}: needs pandoc\n")):
+            page.write_text(text)
+            self.commit()
+            with patch.object(QUICK.shutil, "which", lambda name: tool if name == "pandoc" else None if name == "uv" else WHICH(name)):
+                self.expect(code, line.format(CHECKS["GUIDE"]), base="HEAD")
+        self.assertTrue((ROOT / CHECKS["GUIDE"]).is_file())
+
     def test_green_without_the_code_rules_says_so(self):
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
         self.assertTrue(self.outcome(base="HEAD")[1].endswith(f"\nREQUIRED CHECKS GREEN {head}\n"))

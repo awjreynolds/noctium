@@ -16,6 +16,10 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/either-key.XXXXXXXX")
 trap 'rm -rf -- "${scratch:?}"' EXIT
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
+if [[ -z ${MIDNIGHT_PP:-} ]]; then
+  export MIDNIGHT_PP=$NOCTIUM_CHECKOUT/build/verified-params
+  python3 -B scripts/proving_parameters.py --fetch "$MIDNIGHT_PP" >&2
+fi
 
 lake build noctium Noctium.Verification.HelperShipped \
   Noctium.Verification.EntryTactic Noctium.Verification.EntryAcceptTactic >&2

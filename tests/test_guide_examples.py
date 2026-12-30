@@ -174,7 +174,9 @@ class TokenGuide(unittest.TestCase):
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
-        "proof": ["lean import", "lean append", "sh", "lean token", "lean first state"],
+        "proof": ["lean import", "lean append", "sh", "lean token", "lean first state",
+                  "lean lamp", "text", "lean lamp proof", "lean switch", "text", "lean switch state", "lean switch circuit",
+                  "lean switch proof", "lean switch look", "text", "text"],
         "calls": ["lean", "sh"],
         "localnet": ["sh", "sh"],
         "audit": ["json", "sh"],
@@ -193,6 +195,24 @@ class TokenGuide(unittest.TestCase):
         fences = dict(FENCE.findall((ROOT / "docs/guide/proof.md").read_text()))
         self.assertEqual(fences["lean token"], (ROOT / "examples/Token/Proof.lean").read_text())
         self.assertIn(fences["lean first state"], (ROOT / "tests/FirstState.lean").read_text())
+
+    def test_cell_proof(self):
+        text = (ROOT / "docs/guide/proof.md").read_text()
+        fences = dict(FENCE.findall(text))
+        for name, path in {"lamp": "examples/CellProof/Contract.lean", "lamp proof": "proofs/CellLamp.lean",
+                           "switch": "tests/CellSwitch/Contract.lean",
+                           "switch state": "tests/CellSwitch/State.lean",
+                           "switch circuit": "tests/CellSwitch/SwitchOn.lean",
+                           "switch proof": "tests/CellSwitch/Proof.lean",
+                           "switch look": "tests/CellSwitch/Look.lean"}.items():
+            self.assertEqual(fences[f"lean {name}"], (ROOT / path).read_text())
+        gate = "".join((ROOT / f"tests/CellGate/{name}.lean").read_text() for name in ("Contract", "Proof"))
+        for shown in re.findall(r"^(?:assert|let|\(\(H).*$", text, re.MULTILINE):
+            self.assertIn(shown, gate)
+        commands = re.findall(r"^python3 (scripts/proofs/write-circuit-bytes.py .*)$", text, re.MULTILINE)
+        self.assertEqual(len(commands), 3)
+        for command in commands:
+            subprocess.run(["python3", "-B", *command.split(), "--check"], cwd=ROOT, check=True)
 
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
@@ -250,7 +270,7 @@ class TokenGuide(unittest.TestCase):
                         continue
                     if name in ("localnet", "audit") and not trial:
                         continue
-                    if kind in ("lean token", "lean first state"):
+                    if kind == "text" or kind.startswith(("lean token", "lean first state", "lean lamp", "lean switch")):
                         continue
                     if kind == "json":
                         (work / "Brief.json").write_text(body)
@@ -288,12 +308,13 @@ class TokenGuide(unittest.TestCase):
                         if name == "owner" and index == 3:
                             self.assertIn("checked 2 circuit(s), 1 contract(s)", output)
                             for case in ("mint and transfer", "wrong spender", "insufficient balance",
-                                         "self transfer", "supply overflow", "stranger mint"):
+                                         "self transfer", "supply overflow", "stranger mint",
+                                         "largest and zero transfer", "third account"):
                                 self.assertIn(f"PASS unit {case}", output)
-                            self.assertIn("6 passed, 0 failed", output)
-                            self.assertIn("PASS compiled circuit replay (13 calls)", output)
-                            self.assertIn("Mine.mint compiled replay: 6 accepted, 2 refused", output)
-                            self.assertIn("Mine.transfer compiled replay: 2 accepted, 3 refused", output)
+                            self.assertIn("8 passed, 0 failed", output)
+                            self.assertIn("PASS compiled circuit replay (19 calls)", output)
+                            self.assertIn("Mine.mint compiled replay: 9 accepted, 2 refused", output)
+                            self.assertIn("Mine.transfer compiled replay: 5 accepted, 3 refused", output)
                             work = faucet
                         elif "noctium check" in body:
                             count = 2 if name == "calls" else 1
