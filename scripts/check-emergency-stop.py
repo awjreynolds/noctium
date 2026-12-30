@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -11,9 +12,8 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = '5198e1145ab1786c31904602eef34ce241aa79db'
+TRACE = 'docs/development/stop-trace.json'
 CLAIM = 'examples/EitherKey/CLAIM.md'
-RULES = 'proofs/EitherKeyRules.lean'
 SOURCE = 'proofs/EitherKeySource.lean'
 PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak refusal', 'exact circuit', 'circuit theorem')
 AXIOMS = {'propext', 'Classical.choice', 'Quot.sound'}
@@ -24,11 +24,17 @@ def digest(contents):
 
 
 def accepted(root):
-    for name in (CLAIM, RULES):
-        original = subprocess.check_output(['git', '-C', str(root), 'show', f'{BASE}:{name}'], stderr=subprocess.STDOUT)
-        if (root / name).read_bytes() != original:
-            raise ValueError(f'accepted rule file changed from reviewed base: {name}')
-    match = re.search(r'SHA-256 ([0-9a-f]{64})', (root / CLAIM).read_text())
+    """Return the circuit digest of the claim, when the claim and each proof file are those of the record."""
+    trace = json.loads((root / TRACE).read_text())
+    if CLAIM != trace['claim']['file'] or SOURCE not in trace['files']:
+        raise ValueError(f'{TRACE} names other files')
+    claim = (root / CLAIM).read_text().partition('\n---\n')[0]
+    if digest(claim.encode()) != trace['claim']['sha256']:
+        raise ValueError(f'changed since the record of the stop: {CLAIM}')
+    for name, recorded in trace['files'].items():
+        if digest((root / name).read_bytes()) != recorded:
+            raise ValueError(f'changed since the record of the stop: {name}')
+    match = re.search(r'SHA-256 ([0-9a-f]{64})', claim)
     if not match:
         raise ValueError('accepted circuit digest missing from claim')
     return match[1]
@@ -136,7 +142,7 @@ def main():
         preflight_part = None
         code, output, elapsed, rss, timed_out = run_replay(root, args.kernel, args.timeout)
         statuses = inspect(root, output, args.kernel, len(data))
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         if preflight_part is not None:
             statuses[preflight_part] = f'failed: {error}'
         show(statuses, f'FAILED: {error}')

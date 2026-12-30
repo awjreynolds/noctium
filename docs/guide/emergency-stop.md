@@ -1,6 +1,6 @@
 # Emergency stop with two codes
 
-EitherKey is a demonstration for Midnight. AI drafted the rules and the contract. Adam accepted the rules afterwards. That was on 29 December 2026. The formal fourth rule was changed that day with the owner's approval. The contract also meets the earlier, stricter form.
+EitherKey is a demonstration for Midnight. AI drafted the rules and the contract. The maintainer accepted the rules afterwards. That was on 29 December 2026. The formal fourth rule was changed that day with the maintainer's approval. The contract also meets the earlier, stricter form.
 
 ## What the contract promises
 
@@ -68,31 +68,45 @@ end
 
 Source means the written contract and its modeled execution, including constructor, success and refusal. That is where the source proof ends. The circuit proof checks the instructions decoded from the exact compiled file `EitherKey.stop.zkir`, 13,698 bytes, Ledger 10.1.0.0-rc.2, SHA-256 `7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2`. [`EitherKeyKernel.checked`](../../proofs/EitherKeyKernel.lean) is the check that matches the typed stop entry to those exact circuit bytes. [`EitherKeyCircuit.circuit_rules`](../../proofs/EitherKeyCircuit.lean) uses that match and source acceptance to prove the circuit rules. The ledger plan file is not compared yet. That file is `EitherKey.stop.impact.json` (#2709).
 
-## Run and read the checks
+## Run and read the check
 
 From the repository root, with its development tools set up:
 
 ```sh
-bash scripts/proofs/replay-either-key.sh
-bash scripts/proofs/replay-either-key.sh --kernel
+python3 -B scripts/check-emergency-stop.py --kernel
 ```
 
-The first command checks the emitted bytes and source rules, and compares the model with native public fields. It explicitly skips the kernel proofs. The kernel is the small part of Lean that checks proofs. Pass `--kernel` to check the circuit rules and run the additional refusal checks too.
+The command answers two questions. Is this the accepted emergency stop? Do its checks pass on this computer? First it compares the claim, the contract and the proof files with the [record of the stop](../development/stop-trace.json). Then it runs the proofs and prints one line for each of six parts. On an Apple M3 Max it took 12 minutes, and its largest process used 8.2 GB of memory.
 
-On an Apple M3 Max, the second command took 11 minutes. Three of them built the Rust programs. Its largest process used 8.2 GB of memory.
+Without `--kernel` it leaves out the circuit theorem. The kernel is the small part of Lean that checks proofs. The command then ends with exit status 2, so nobody can take it for a complete check.
 
-A complete run ends with exit status 0. With `--kernel`, its last line is `PASS with renewed digests the host loads the changed circuit; its call fails`. Read another ending like this:
+| Part | What `passed` says |
+| --- | --- |
+| `source theorem` | The contract as written follows the source rules. |
+| `only-A refusal` | A version that accepts only code A breaks rule 2. |
+| `repeat refusal` | A version that stops twice breaks rule 3. |
+| `public-read leak refusal` | A version that reads one more cell for code A shows which code was used. |
+| `exact circuit` | The compiler wrote the exact file that the claim names. |
+| `circuit theorem` | The rules hold for that file, in our model. |
 
 | You see | It means |
 | --- | --- |
-| `NOT RUN: the kernel proofs of the EitherKey file.` | You left out `--kernel`. The circuit rules were not checked. |
-| `error:` after the name of a Lean file | That proof does not fit the contract or the compiler that you have. |
-| `the signed claim names the file … found …` | The compiler wrote another circuit file. The claim is not about that file. |
-| `the literal differs from the file at byte …` | The proofs are about other bytes than the compiler wrote. |
+| six times `passed`, exit status 0 | Everything ran and passed. |
+| `did not run` | Nothing is known about this part. It is not a pass. |
+| `failed:` after a part | The rest of the line is what Lean printed in place of the expected line. |
+| `changed since the record of the stop:` and a file | You have another version of this file. The claim is not about it. |
+| `accepted circuit digest mismatch` | The proofs are about another circuit file. |
+| `replay exit` or `replay timed out` | The first error of the run follows. |
 
 The contract itself has two refusals: `already stopped` and `wrong code`. Both are correct behavior.
 
-In the deliberate changed-circuit test, the stale digest is refused first. Renewing the digest lets the host load the file, but the call fails. Lean also refuses the changed file itself. That is why a matching digest alone is not a proof.
+## What was tested, not proved
+
+A test gave 5,329 changed values of this circuit to Midnight's constraints and to our model. They gave the same answer each time. With the five unchanged calls and 8,145 calls of a comparison contract, that makes 13,479.
+
+The constraints accepted 41 of the changes. All 41 change a public value: 10 for code A, 10 for code B, 1 for the stopped contract and 20 for equal fingerprints. Our model of the ledger refuses each of them.
+
+An independent program read [this record](../development/either-key-hostile.json) once, from the circuit alone, and [the record of the live run](../development/stop-trace.json) once. It found no contradiction ([values](https://github.com/awjreynolds/noctium/pull/2767), [run](https://github.com/awjreynolds/noctium/pull/2768)). The claim came first, then the changed values, then the live run. One point stays open: for eight refusals of `%v76` the circuit does not show why Midnight names row 136.
 
 ## What nobody has proved
 

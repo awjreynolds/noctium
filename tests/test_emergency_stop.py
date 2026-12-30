@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +14,8 @@ CHECK = Path(os.environ.get('STOP_CHECK_SCRIPT', str(ROOT / 'scripts/check-emerg
 CLAIM = 'examples/EitherKey/CLAIM.md'
 SOURCE = 'proofs/EitherKeySource.lean'
 RULES = 'proofs/EitherKeyRules.lean'
+TRACE = 'docs/development/stop-trace.json'
+FILES = json.loads((ROOT / TRACE).read_text())['files']
 SOURCE_LINE = hashlib.sha256((ROOT / SOURCE).read_bytes()).hexdigest() + '  ' + SOURCE
 ONLY = 'EitherKeySourceCheats.only_a_breaks_accepts: [propext, Classical.choice, Quot.sound]'
 REPEAT = 'EitherKeySourceCheats.repeat_breaks_accepts: [propext, Classical.choice, Quot.sound]'
@@ -27,11 +30,10 @@ class EmergencyStop(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        for name in (CLAIM, SOURCE, RULES, 'proofs/EitherKeyBytesFront.lean', 'proofs/EitherKeyBytesBack.lean'):
+        for name in (CLAIM, TRACE, *FILES):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
-        self.root.joinpath('.git').write_text('gitdir: ' + subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--absolute-git-dir'], text=True).strip() + '\n')
         self.replay = self.root / 'scripts/proofs/replay-either-key.sh'
         self.replay.parent.mkdir(parents=True)
 
@@ -80,12 +82,52 @@ class EmergencyStop(unittest.TestCase):
     def test_changed_circuit_byte(self):
         path = self.root / 'proofs/EitherKeyBytesFront.lean'
         path.write_text(path.read_text().replace('  123, 34,', '  124, 34,', 1))
+        self.expect(self.run_check(), 1, 'changed since the record of the stop: proofs/EitherKeyBytesFront.lean')
+        self.renew('proofs/EitherKeyBytesFront.lean')
         self.expect(self.run_check(), 1, 'accepted circuit digest mismatch')
 
     def test_changed_rule_file(self):
         path = self.root / CLAIM
         path.write_text(path.read_text().replace('Either code is enough.', 'Only one code is enough.'))
-        self.expect(self.run_check(), 1, 'accepted rule file changed')
+        self.expect(self.run_check(), 1, 'changed since the record of the stop: ' + CLAIM)
+
+    def renew(self, name):
+        path = self.root / TRACE
+        trace = json.loads(path.read_text())
+        trace['files'][name] = hashlib.sha256((self.root / name).read_bytes()).hexdigest()
+        path.write_text(json.dumps(trace))
+
+    def test_every_file_of_the_record(self):
+        for name in FILES:
+            path = self.root / name
+            text = path.read_text()
+            path.write_text(text + '\n')
+            with self.subTest(file=name):
+                self.expect(self.run_check(), 1, f'changed since the record of the stop: {name}')
+            path.write_text(text)
+
+    def test_renewed_rules_need_no_change_of_the_command(self):
+        path = self.root / RULES
+        path.write_text(path.read_text() + '\n')
+        self.renew(RULES)
+        self.expect(self.run_check(), 0, 'circuit theorem: passed')
+
+    def test_note_below_the_accepted_text(self):
+        path = self.root / CLAIM
+        path.write_text(path.read_text() + 'A later note.\n')
+        self.expect(self.run_check(), 0, 'circuit theorem: passed')
+
+    def test_record_without_its_parts(self):
+        path = self.root / TRACE
+        good = json.loads(path.read_text())
+        for part in ('claim', 'files'):
+            path.write_text(json.dumps({key: value for key, value in good.items() if key != part}))
+            with self.subTest(part=part):
+                self.expect(self.run_check(), 1, 'FAILED')
+        path.write_text(json.dumps({**good, 'files': {}}))
+        self.expect(self.run_check(), 1, 'names other files')
+        path.unlink()
+        self.expect(self.run_check(), 1, 'stop-trace.json')
 
     def test_weaker_formal_rule(self):
         path = self.root / RULES
@@ -93,7 +135,7 @@ class EmergencyStop(unittest.TestCase):
         weaker = text.replace("s.stopped = false ∧ (H code = s.A ∨ H code = s.B)", "True", 1)
         self.assertNotEqual(text, weaker)
         path.write_text(weaker)
-        self.expect(self.run_check(), 1, 'accepted rule file changed from reviewed base: ' + RULES)
+        self.expect(self.run_check(), 1, 'changed since the record of the stop: ' + RULES)
 
     def test_lines_that_a_real_run_adds(self):
         proof = 'PASS EitherKeyLeak, published digest: 49 fields, skipped [0, 9], k=13, two verified proofs equal Lean, codes differ first at field (29, \'30\', \'0\')'

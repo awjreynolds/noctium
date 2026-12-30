@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 import re
 import runpy
@@ -15,7 +16,7 @@ BOUNDARIES = (
     "The proof of a refused call keeping its state covers the source model only.",
     "Network only, not a Lean theorem.",
     "This is not a proof against every future replacement.",
-    "It explicitly skips the kernel proofs.",
+    "It is not a pass.",
     "but the local network ran rc.0, not rc.2.",
     "Two public values binding a proof to a call were not compared.",
     "sender, time, fees and failures can still be visible.",
@@ -23,15 +24,10 @@ BOUNDARIES = (
     "Stolen or guessed codes work, and lost codes cannot be replaced.",
     "Nothing is claimed for another contract or a public network.",
 )
-MESSAGES = {
-    "NOT RUN: the kernel proofs of the EitherKey file.": "scripts/proofs/replay-either-key.sh",
-    "PASS with renewed digests the host loads the changed circuit; its call fails":
-        "scripts/proofs/check-either-key-disjunction.py",
-    "the signed claim names the file": "scripts/proofs/write-either-key-bytes.py",
-    "the literal differs from the file at byte": "scripts/proofs/write-either-key-bytes.py",
-    "already stopped": "examples/EitherKey/Contract.lean",
-    "wrong code": "examples/EitherKey/Contract.lean",
-}
+COMMAND = "scripts/check-emergency-stop.py"
+MESSAGES = ("did not run", "failed:", "changed since the record of the stop:", "accepted circuit digest mismatch",
+            "timed out")
+REFUSALS = ("already stopped", "wrong code")
 REFERENCES = re.compile(r"\[\x60([\w.]+)\x60\]\(\.\./\.\./(proofs/[\w]+\.lean)\)")
 REQUIRED = {
     "EitherKeyRules.Interface", "EitherKeySource.interface", "EitherKeySource.first_state",
@@ -93,7 +89,7 @@ class EmergencyStopPage(unittest.TestCase):
     def check_limits(self, page):
         self.assertIn("## What nobody has proved\n\n" + LIMIT, page, "missing proof-limit sentence")
         self.assertIn("The ledger plan file is not compared yet.", page, "missing ledger plan limit")
-        self.assertIn("AI drafted the rules and the contract. Adam accepted the rules afterwards.",
+        self.assertIn("AI drafted the rules and the contract. The maintainer accepted the rules afterwards.",
                       page, "missing actual authorship order")
 
     def test_rules(self):
@@ -116,17 +112,32 @@ class EmergencyStopPage(unittest.TestCase):
             with self.subTest(sentence=sentence):
                 self.assertEqual(self.page.count(sentence), 1)
 
-    def test_each_quoted_message(self):
-        for message, source in MESSAGES.items():
-            with self.subTest(message=message):
-                self.assertIn("\x60" + message, self.page)
-                self.assertIn(message, (ROOT / source).read_text())
+    def test_numbers_of_the_hostile_record(self):
+        record = json.loads((ROOT / "docs/development/either-key-hostile.json").read_text())
+        accepted = {name: wire for name, wire in record["wires"].items() if wire["accepted"]}
+        self.assertEqual({wire["role"] for wire in accepted.values()}, {"public_input"})
+        for number in (record["changedCases"], record["controlContract"]["cases"], record["casesWithControlContract"],
+                       sum(wire["accepted"] for wire in accepted.values())):
+            self.assertIn(f" {number:,} ", self.page.replace(".", " "))
+        self.assertEqual(len(record["situations"]), 5)
 
-    def test_commands(self):
-        script = "scripts/proofs/replay-either-key.sh"
-        block = re.search(r"^\x60\x60\x60sh\n(.*?)^\x60\x60\x60$", self.page, re.M | re.S)[1]
-        self.assertEqual(block, f"bash {script}\nbash {script} --kernel\n")
-        self.assertTrue((ROOT / script).is_file())
+    def test_each_quoted_message(self):
+        command, contract = (ROOT / COMMAND).read_text(), CONTRACT.read_text()
+        for messages, source in ((MESSAGES, command), (REFUSALS, contract)):
+            for message in messages:
+                with self.subTest(message=message):
+                    self.assertRegex(self.page, "\x60[^\x60]*" + re.escape(message))
+                    self.assertIn(message, source)
+
+    def test_the_parts_are_those_of_the_command(self):
+        parts = runpy.run_path(str(ROOT / COMMAND))["PARTS"]
+        table = self.page.split("| Part | What \x60passed\x60 says |\n| --- | --- |\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(tuple(re.findall(r"^\| \x60([^\x60]+)\x60 \|", table, re.M)), parts)
+
+    def test_the_only_command(self):
+        blocks = re.findall(r"^\x60\x60\x60sh\n(.*?)^\x60\x60\x60$", self.page, re.M | re.S)
+        self.assertEqual(blocks, [f"python3 -B {COMMAND} --kernel\n"])
+        self.assertNotIn("replay-either-key.sh\x60", self.page)
 
     def test_changed_rule(self):
         changed = self.page.replace("It starts running.", "It starts stopped.", 1)
