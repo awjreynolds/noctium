@@ -84,8 +84,11 @@ pub(super) fn source(session: &Path, project: &Path) -> anyhow::Result<()> {
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line)?;
     let build: Build = serde_json::from_str(&line).map_err(|_| anyhow!("invalid build"))?;
-    let equal = live_project::compared_source(session, project, build.bundles);
-    Ok(say(&json!({"equal": equal}))?)
+    let answer = match live_project::compared_source(session, project, build.bundles) {
+        Ok(equal) => json!({"equal": equal}),
+        Err(refusal) => json!({"refusal": refusal}),
+    };
+    Ok(say(&answer)?)
 }
 
 pub(super) fn command() -> anyhow::Result<()> {

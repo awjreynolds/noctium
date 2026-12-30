@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
-import { comparedSource, deploymentEvidence, missing } from "./project-deployment.ts"
+import { answeredSource, deploymentEvidence, missing } from "./project-deployment.ts"
 import { finalizedRows, parseReplay } from "./project-receipts.mjs"
 import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
 import type { Bundles } from "../sdk/node/project.mjs"
@@ -611,10 +611,10 @@ function writePack(path: string, files: Files) {
 async function equalSource(project: string, work: string) {
   const { assemble, client, compile } = await import("./project-build.ts")
   const { buildForComparison } = await import("./project-session.ts")
-  const compare = (bundles: Bundles) =>
-    JSON.parse(run(client, ["--project-source", sessionDirectory(project), project], process.env, JSON.stringify({ bundles }) + "\n")).equal
+  const ask = (bundles: Bundles) =>
+    JSON.parse(run(client, ["--project-source", sessionDirectory(project), project], process.env, JSON.stringify({ bundles }) + "\n"))
   const stage = mkdtempSync(join(work, "comparison-"))
-  return comparedSource(compare, () => buildForComparison(async () => assemble(stage, await compile(project, stage))))
+  return answeredSource(ask, () => buildForComparison(async () => assemble(stage, await compile(project, stage))))
 }
 
 function localDeployment(project: string) {

@@ -41,3 +41,14 @@ export async function comparedSource(compare: Compare, build: () => Promise<Bund
   if (known) return known
   try { return compare(await build()) } catch { return null }
 }
+
+export async function answeredSource(ask: (bundles: Bundles) => { equal?: string | null, refusal?: string }, build: () => Promise<Bundles>) {
+  let refusal: string | undefined
+  const equal = await comparedSource(bundles => {
+    const answer = ask(bundles)
+    refusal = answer.refusal
+    return answer.equal ?? null
+  }, build)
+  if (refusal) fail(refusal)
+  return equal
+}

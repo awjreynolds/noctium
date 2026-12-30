@@ -803,10 +803,14 @@ fn recorded_project() -> Fixture {
 }
 
 fn refused(fixture: &Fixture, host: &Built, arguments: &[&str]) -> String {
+    refused_inputs(fixture, host, arguments, "")
+}
+
+fn refused_inputs(fixture: &Fixture, host: &Built, arguments: &[&str], inputs: &str) -> String {
     let project = fixture.path("");
     let request = json!({
         "project": project, "session": project.join("journal"), "arguments": arguments,
-        "bundles": [], "inputs": "", "parameters": "/absent",
+        "bundles": [], "inputs": inputs, "parameters": "/absent",
     });
     let request = serde_json::from_value(request).unwrap();
     block_on(run_on(request, host, |_| Err("connected".into()))).unwrap_err()
@@ -841,5 +845,31 @@ fn a_renamed_operation_is_explained_by_the_earlier_text() {
              enter. It has call."
         );
     }
+    assert_eq!(host.0.get(), 0);
+}
+
+#[test]
+fn changed_inputs_are_explained_by_the_earlier_text() {
+    let fixture = recorded_project();
+    let host = Built(std::cell::Cell::new(0));
+    let mut reasons = Vec::new();
+    for text in [None, Some("later inputs")] {
+        if let Some(text) = text {
+            fs::write(fixture.path("Contract.lean"), text).unwrap();
+        }
+        for command in ["call", "preview"] {
+            let inputs = r#"{"later":"1"}"#;
+            reasons.push(refused_inputs(&fixture, &host, &[command, "call"], inputs));
+        }
+    }
+    let earlier = "The deployed contract is of an earlier text of Contract.lean. For its \
+                   operation call: Unknown input later.";
+    assert_eq!(
+        reasons,
+        ["Unknown input later."; 2]
+            .into_iter()
+            .chain([earlier; 2])
+            .collect::<Vec<_>>()
+    );
     assert_eq!(host.0.get(), 0);
 }

@@ -14,6 +14,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `random-contracts` | 12 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 200 in each part |
 | `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) and [check-either-key-plan.sh](../../scripts/proofs/check-either-key-plan.sh), both with `--kernel`. Together they are the eight parts of [the check of the emergency stop](../guide/emergency-stop.md). Then [replay-either-key-hostile.sh](../../scripts/proofs/replay-either-key-hostile.sh) puts false values before its constraints |
 | `release-network` | 1 | [replay-either-key-localnet.sh](../../scripts/proofs/replay-either-key-localnet.sh) with `--release`: a local Midnight node in Docker, on which the two-code release is installed twice and attacked. First it downloads two public images and compares the running node with [its pins](../../scripts/check-development-node.py). The pinned development chain belongs to the arm64 image, so QEMU runs the node. The money is the test money of the local node. The part also uploads `release-live.json`, the record of the run |
+| `host-recovery` | 1 | [run-hosts.sh](../../scripts/localnet/run-hosts.sh): one generated TypeScript app on Node and in Chrome, and the same contract from Rust, on fresh local nodes with the images of `release-network`. [What it counts](#the-record-of-host-recovery). The part also uploads `host-run.json` |
 | `call-replays` | 2 | Part 1: [replay-cell-calls.sh](../../scripts/proofs/replay-cell-calls.sh), with the kernel proofs of the two-code release. Part 2: [replay-effect-calls.sh](../../scripts/proofs/replay-effect-calls.sh), the whole-call check. Both with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
 | `all-tests` | 1 | Every Python and Node test file without a step in a pull request, after a build of `noctium`, every module below `Noctium/`, the replay program and the check-in app. This suite has the whole Git history. A red file that lacks a build, a proving parameter or a commit is `NOT PREPARED`, with the name of what is missing. Of the others only the files in [known-red-tests.json](../../tests/known-red-tests.json) may be red |
@@ -29,6 +30,46 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 - At most 16 machines work at once. `random-contracts`, `planted-faults` and `lean-files` are wide: one of them runs at a time, on 12 machines. The other suites need one or two machines, and one of them runs at a time beside it. A run waits for the earlier runs of its own group. None is cancelled for another.
 - A part ends after 90 minutes.
 - The workflow has no secret, no write permission and no cache. Each part builds everything again, so a tested commit cannot leave a file that a later run of `main` reads.
+
+## The record of host-recovery
+
+| Case | What happens |
+| --- | --- |
+| App on Node, app in Chrome | A deployment, a call and a second call. The first call is finished before the restart: the journal says `Committed`. A new process or worker reads it again and must not store it a second time |
+| The same two, the answer is lost | The host program drops the answer to the first call after the node took it. At the restart the journal says `Uncertain`. A new process or worker recovers the call |
+| Rust, restart | The same compiled contract runs in our own Rust host, not in the generated app. The client is dropped before it gets the answer. A new one reads the journal |
+| Chrome, restart | A new worker takes over while the call is pending |
+| Two Chrome workers | Both finish one call |
+
+The record holds the commit, the target, the version that the node reports, the tools, the digests of the build and these counts:
+
+| Count | Who counts | Expected |
+| --- | --- | --- |
+| Broadcasts | [A counter](../../scripts/localnet/broadcast_counter.py) between the hosts and the node. Each one must be one finalized transaction of the node | 3 for the app, 2 for the others |
+| Sent after a refusal | The host, for a call whose signature was declined | 0 |
+| Second attempts to store | The host. After the private value was stored it stores again, which must change nothing. These are no private updates and no broadcasts | 2 for the app, 1 for Rust and for Chrome after a restart, at least 1 for two workers |
+| Private updates | The host, from the revision of its private state after the first call | 1 |
+| Stale writes refused | The host. The app tries one old journal write and two old private writes | 3 for the app, 1 for two workers |
+| Writes after the recovery | Both Chrome workers, after one of them finished the call. Both must report, and the numbers are added | 0 |
+
+Only the broadcasts are counted from outside. Every other number is what a host says about itself. The record and its table name who counted each number, and which program each case ran.
+
+A count that a host did not report is `unconfirmed`. [The check](../../scripts/localnet/check-host-run.py) refuses a record with such a count, and with a missing, doubled or other count, another commit, another state on one host, or other app files on Node than in Chrome. It also refuses these:
+
+- A broadcast that belongs to no case. The run waits for open requests at the end of a case, and keeps the whole log of each counter.
+- A request that the counter could not pass on or could not count, such as a chunked one. The host gets an error that names the counter, and the case fails.
+- An app case whose worker names another host, or found another state of the call in its journal when it started again, than the case says.
+- A receipt of a host that differs from the finalized transaction of the node.
+- A recovery of another commit, another build or another Chrome, or a private result other than the one of the fixture.
+
+The table of a good run stands on the page of the run.
+
+- The compiler writes the client of the app, and the run uses that file unchanged. The program around it, [app.ts](../../sdk/typescript/test/proof/app.ts), is ours. Node and Chrome load the same bundled files.
+- The run measures the digest of its own contract bundle. It compares no kept receipt, signature or review.
+- Rust does not try a stale write. No ticket asks for it, so the table says `not asked`.
+- The node is built from another ledger release than our target. The table names both.
+
+On your own machine, `bash scripts/localnet/run-hosts.sh --offline RECORD` builds and checks everything and starts no node. It needs Chrome, `wasm-bindgen` and the proving parameters in `build/verified-params`.
 
 ## Results
 

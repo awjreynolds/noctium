@@ -59,12 +59,13 @@ impl Case {
             asked += 1;
             bundles
         });
-        let source = equal.map(|equal| {
-            equal.map(|equal| {
+        let source = match equal {
+            Ok(equal) => Ok(equal.map(|equal| {
                 assert_eq!(equal.bundle, self.recorded.bundle);
                 equal.source
-            })
-        });
+            })),
+            Err(Unequal::OtherCompiler(reason) | Unequal::Other(reason)) => Err(reason),
+        };
         (source, asked)
     }
 }
@@ -180,12 +181,20 @@ fn a_changed_contract_names_its_first_difference() {
 
 #[test]
 fn a_call_and_a_preview_give_the_reason_of_a_comparison_and_a_read_goes_on() {
-    let refused = |arguments: &[&str]| {
-        let command = Command::parse(arguments).unwrap();
-        settled(&command, Err("another compiler".into())).map(|equal| equal.is_some())
+    let shown = |arguments: &[&str], reason| {
+        settled(&Command::parse(arguments).unwrap(), Err(reason)).map(|present| {
+            assert!(present.equal.is_none());
+            present.other_compiler
+        })
     };
-    assert_eq!(refused(&["read"]), Ok(false));
+    let compiler = || Unequal::OtherCompiler("another compiler".into());
+    let named = Some("another compiler".to_owned());
+    assert_eq!(shown(&["read"], compiler()), Ok(named));
+    let changed = || Unequal::Other("changed".into());
+    assert_eq!(shown(&["read"], changed()), Ok(None));
     for command in ["call", "preview"] {
-        assert_eq!(refused(&[command, "mint"]), Err("another compiler".into()));
+        let refused = |reason| shown(&[command, "mint"], reason).unwrap_err();
+        assert_eq!(refused(compiler()), "another compiler");
+        assert_eq!(refused(changed()), "changed");
     }
 }

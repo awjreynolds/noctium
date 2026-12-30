@@ -61,13 +61,30 @@ pub(super) fn source_digest(bundles: &ContractBundleSet) -> Result<String, Strin
 const FAILED: &str =
     "The edited contract does not build. The deployed contract is unchanged. Nothing sent.";
 
+enum Unequal {
+    OtherCompiler(String),
+    Other(String),
+}
+
+impl From<String> for Unequal {
+    fn from(reason: String) -> Self {
+        Self::Other(reason)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Present {
+    pub(super) equal: Option<EqualSource>,
+    pub(super) other_compiler: Option<String>,
+}
+
 /// Returns a changed Contract.lean whose build equals the recorded contract, or refuses with the reason.
 fn equal_source(
     recorded: &Recorded,
     session: &Path,
     project: &Path,
     build: impl FnOnce() -> Option<Vec<BuiltBundle>>,
-) -> Result<Option<EqualSource>, String> {
+) -> Result<Option<EqualSource>, Unequal> {
     let Ok(text) = std::fs::read(project.join("Contract.lean")) else {
         return Ok(None);
     };
@@ -75,36 +92,44 @@ fn equal_source(
     if !recorded.needs_comparison(&source) {
         return Ok(None);
     }
-    let built = build().ok_or(FAILED)?;
+    let built = build().ok_or_else(|| FAILED.to_owned())?;
     let differs = || recorded.differs().to_owned();
     let (built, _) = built_bundles(&built).map_err(|_| differs())?;
-    let contract = retained_bundles::load(session, &recorded.bundle)?;
+    let contract = retained_bundles::load(session, &recorded.bundle).map_err(str::to_owned)?;
     match contract.compare(&built).map_err(|_| differs())? {
         Comparison::Same if source_digest(&built)? == source => Ok(Some(EqualSource {
             bundle: recorded.bundle.clone(),
             source,
         })),
-        Comparison::Same => Err(differs()),
-        Comparison::OtherCompiler { first, second } => Err(format!(
+        Comparison::Same => Err(differs().into()),
+        Comparison::OtherCompiler { first, second } => Err(Unequal::OtherCompiler(format!(
             "The deployed contract comes from another compiler. Recorded: {first}. Present: \
              {second}. Use the recorded compiler, which accepts a new comment. Nothing sent."
-        )),
-        Comparison::Different(difference) => Err(format!(
-            "{} First difference: {difference}.",
-            recorded.differs()
-        )),
+        ))),
+        Comparison::Different(difference) => {
+            Err(format!("{} First difference: {difference}.", recorded.differs()).into())
+        }
     }
 }
 
-/// Returns the equal text, or for a call or preview the reason why there is none.
+/// Returns the equal text, names another compiler to a read, or refuses a call or preview without an equal text.
 fn settled(
     command: &Command,
-    compared: Result<Option<EqualSource>, String>,
-) -> Result<Option<EqualSource>, String> {
-    if *command == Command::Read {
-        return Ok(compared.unwrap_or(None));
+    compared: Result<Option<EqualSource>, Unequal>,
+) -> Result<Present, String> {
+    let read = *command == Command::Read;
+    match compared {
+        Ok(equal) => Ok(Present {
+            equal,
+            other_compiler: None,
+        }),
+        Err(Unequal::OtherCompiler(reason)) if read => Ok(Present {
+            equal: None,
+            other_compiler: Some(reason),
+        }),
+        Err(Unequal::Other(_)) if read => Ok(Present::default()),
+        Err(Unequal::OtherCompiler(reason) | Unequal::Other(reason)) => Err(reason),
     }
-    compared
 }
 
 /// Returns the equal text of a changed Contract.lean, compared once for a call, a preview or a read.
@@ -114,41 +139,60 @@ pub(super) fn present_source(
     session: &Path,
     project: &Path,
     build: impl FnOnce() -> Option<Vec<BuiltBundle>>,
-) -> Result<Option<EqualSource>, String> {
-    recorded.map_or(Ok(None), |recorded| {
+) -> Result<Present, String> {
+    recorded.map_or(Ok(Present::default()), |recorded| {
         settled(command, equal_source(recorded, session, project, build))
     })
 }
 
-/// Refuses an operation that only a later text of Contract.lean can have.
+/// Refuses an operation or inputs that only a later text of Contract.lean can have.
 pub(super) fn check_present(
     contract: &ContractBundleSet,
     name: &str,
     recorded: &Recorded,
     project: &Path,
+    inputs: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     let text =
         std::fs::read(project.join("Contract.lean")).map_err(|_| "Cannot read Contract.lean.")?;
-    if contract.operation(name).is_some() || recorded.knows(&hash(&text)) {
+    if recorded.knows(&hash(&text)) {
         return Ok(());
     }
-    let known: Vec<_> = contract.iter().map(|(name, _)| name).collect();
+    let reason = if contract.operation(name).is_some() {
+        let Err(reason) = inputs() else {
+            return Ok(());
+        };
+        format!("For its operation {name}: {reason}")
+    } else {
+        let known: Vec<_> = contract.iter().map(|(name, _)| name).collect();
+        format!("It has no operation {name}. It has {}.", known.join(", "))
+    };
     Err(format!(
-        "The deployed contract is of an earlier text of Contract.lean. It has no operation \
-         {name}. It has {}.",
-        known.join(", ")
+        "The deployed contract is of an earlier text of Contract.lean. {reason}"
     ))
 }
 
-/// Returns the digest of Contract.lean only for a known text or a build equal to the record.
-pub fn compared_source(session: &Path, project: &Path, built: Vec<BuiltBundle>) -> Option<String> {
-    let recorded = recorded_bundle(session, true).ok()??;
-    let present = hash(&std::fs::read(project.join("Contract.lean")).ok()?);
+/// Returns the digest of Contract.lean for a known text or an equal build, and refuses a build of another compiler.
+pub fn compared_source(
+    session: &Path,
+    project: &Path,
+    built: Vec<BuiltBundle>,
+) -> Result<Option<String>, String> {
+    let Some(recorded) = recorded_bundle(session, true).ok().flatten() else {
+        return Ok(None);
+    };
+    let Ok(text) = std::fs::read(project.join("Contract.lean")) else {
+        return Ok(None);
+    };
+    let present = hash(&text);
     if !recorded.unsettled && !recorded.needs_comparison(&present) {
-        return Some(present);
+        return Ok(Some(present));
     }
-    let equal = equal_source(&recorded, session, project, || Some(built)).ok()??;
-    Some(equal.source)
+    match equal_source(&recorded, session, project, || Some(built)) {
+        Ok(equal) => Ok(equal.map(|equal| equal.source)),
+        Err(Unequal::OtherCompiler(reason)) => Err(reason),
+        Err(Unequal::Other(_)) => Ok(None),
+    }
 }
 
 #[cfg(test)]
