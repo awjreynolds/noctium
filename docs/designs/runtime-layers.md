@@ -23,7 +23,7 @@ From bottom to top. `x::*` means the modules below `x` that no other row names.
 
 | Layer | Name | Modules |
 | --- | --- | --- |
-| 1 | Base | `profile`, `primitives`, `sha256`, `wipe`, `jubjub`, `foreign`, `aggregates::limits`, `scalars`, `root_layout`, `state_layout`, `lifecycle`, `private_config`, `inner_proofs`, `circuit`, `circuit_keys`, `host::private_json` |
+| 1 | Base | `profile`, `primitives`, `preparation_refusal`, `sha256`, `wipe`, `jubjub`, `foreign`, `aggregates::limits`, `scalars`, `root_layout`, `state_layout`, `lifecycle`, `private_config`, `inner_proofs`, `circuit`, `circuit_keys`, `host::private_json` |
 | 2 | Shared chain types | `client_error`, `transaction_types`, `chain_view`, `observed`, `proof_error`, `proof_parameters`, `chain_parameters`, `transaction_shape`, `unshielded_caller`, `unshielded_mint` |
 | 3 | Values, plans and state layout | `value`, `value::*`, `aggregates`, `aggregates::*`, `expression`, `expression::*`, `plan`, `plan::*`, `ledger_schema`, `ledger_schema::*`, `amounts`, `call_inputs`, `return_views`, `witness`, `compiler_record`, `merkle` |
 | 4 | Execution | `host`, `host::private_reads`, `control`, `control::*`, `native_state`, `native_state::*`, `impact_widths`, `environment`, `preparation`, `preparation::*`, `constructor`, `constructor::*`, `replay`, `shielded` |

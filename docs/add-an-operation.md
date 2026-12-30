@@ -63,7 +63,7 @@ Map the syntax to the effect for the language reference in [language_coverage.py
 | [counters.rs](../runtime/src/preparation/cursor/counters.rs) | `counter_less_than` | Require UInt 64, compare strictly, bind the result and advance one read. Direct and active records. |
 | [inactive.rs](../runtime/src/preparation/cursor/inactive.rs) | `skip` | Bind false without reading the Counter. Skip record and native missing-path test. |
 | [records.rs](../runtime/src/preparation/cursor/records.rs) | `operations`, `reads`, `probe_order_and_impact_widths`, `generated_preparation_records` | Add a plan and its read binding. Compare direct, active, skipped, invalid and bad-guard traces with [records.txt](../runtime/src/preparation/cursor/records.txt). |
-| [noctium-replay.rs](../runtime/src/bin/noctium-replay.rs) | `replay_limits`, `rows` | List the operation as one that the offline replay runs. Otherwise the report names it as a limit. |
+| [noctium-replay.rs](../runtime/src/bin/noctium-replay.rs) | `replay_limits`, `rows`, `operation_name` | List the operation as one that the offline replay runs. Otherwise the report names it as a limit. Give it the name that a failed replay prints. |
 | [counter_compare.rs](../runtime/tests/counter_compare.rs) | `counter_comparison_checks_bounds_nested_guards_and_read_after_write` | With a missing nested path and limit 301, a disabled read returns false. An active read must fail. A stored 300 compared with 300 gives false. |
 
 Cargo ignores this test by default. Point NOCTIUM_COUNTER_COMPARE_DIR at a directory with fresh

@@ -12,6 +12,8 @@ noctium new Owned
 cd Owned
 ```
 
+For delegated spending, try [a two-key allowance](allowance.md).
+
 ## Who gets to spend?
 
 An account is the SHA-256 hash of a private 32-byte secret. The person who deploys the contract supplies the hash of the owner’s secret once. The `sealed` cell holds this public hash. For a transfer, the contract checks the hash of the caller’s secret against the same `sender` key used for the debit. Even the owner must supply a secret with this hash to spend Alice’s tokens. The contract checks no signature.

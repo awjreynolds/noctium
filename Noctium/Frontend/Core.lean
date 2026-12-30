@@ -16,6 +16,7 @@ import Noctium.EntryPointHash
 import Noctium.Frontend.AsciiNames
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
+import Noctium.Frontend.ReservedNames
 import Noctium.Frontend.Core.Expression.Aggregates
 import Noctium.Frontend.Core.Expression.Bytes
 import Noctium.Frontend.Core.Expression.Control
@@ -1107,6 +1108,7 @@ private def sourceAssertion? (stx : Syntax) : CommandElabM (Option Json) := do
     | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr)) => some message
     | _ => none
   let some message := message? | return none
+  Frontend.refuseReservedName message
   let pos := (← getFileMap).toPosition (stx.getPos?.getD 0)
   let span := Json.mkObj [("file", toJson (← getFileName)), ("line", toJson pos.line),
     ("column", toJson (pos.column + 1))]
@@ -1397,9 +1399,7 @@ private def addReferences (env : Bindings) (items : List (String × Ty)) : Comma
     env := (name, ty, ← `(@Noctium.Expr.ref $(← tyTerm ty) $(stringTerm name))) :: env
   pure env
 
-/-- Check and quote a source expression against an explicit typed alias
-environment. Authoring uses this to retain logical expressions across aggregate
-output expansion without adding physical circuit outputs. -/
+/-- Returns the checked quotation of a source expression under the given typed aliases. -/
 def quoteSourceExpression (env : List (String × Ty × TSyntax `term))
     (stx : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) :=
   checkedExpression env stx ty

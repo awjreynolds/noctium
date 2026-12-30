@@ -2,10 +2,12 @@
 """Join the accepted rule, the proof, the hostile values and the live run of the emergency stop.
 
   stop-trace.py              check docs/development/stop-trace.json, without a network
+  stop-trace.py stale        name each record to renew before the step from next to main
   stop-trace.py write LIVE   write it from the record of replay-either-key-localnet.sh
 """
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -19,6 +21,7 @@ import rebuild_stop_state
 ROOT = Path(__file__).resolve().parents[2]
 TRACE = "docs/development/stop-trace.json"
 KERNEL = "docs/development/either-key-second-kernel.json"
+TWO_CODES = "docs/development/two-code-second-kernel.json"
 HOSTILE = "docs/development/either-key-hostile.json"
 CONTRACT = "examples/EitherKey/Contract.lean"
 PROOF = "proofs/EitherKeyProof.lean"
@@ -28,12 +31,24 @@ FILES = (CONTRACT, *(f"proofs/EitherKey{part}.lean" for part in (
 PLAN_FILES = ("proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean",
               "tests/EitherKey/PlanFields.lean",
               "scripts/proofs/check-either-key-plan.sh")
+RESTS = {
+    KERNEL: (PROOF, (
+        ("tests/either-key-vocabulary.txt and " + KERNEL,
+         "bash scripts/proofs/replay-either-key.sh --kernel --record"),
+        (TRACE, f"python3 -B scripts/proofs/stop-trace.py write <(jq .live {TRACE})"))),
+    TWO_CODES: ("tests/TwoPersonAttempts.lean", (
+        (TWO_CODES, "bash scripts/proofs/replay-cell-calls.sh --kernel --record"),
+        ("examples/TwoPersonBlind/CLAIM.md",
+         "perl -pi -e \"s/(Noctium commit )[0-9a-f]{9}/\\${1}$(jq -r '.commit[:9]' "
+         f"{TWO_CODES})/\" examples/TwoPersonBlind/CLAIM.md")))}
+SHOWN = 8
 ACCEPTED = "examples/EitherKey/CLAIM.md"
 CLAIM = "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"
 VERIFIER = "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LITERAL = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
 HOSTILES = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-hostile.py"))
+IMPORTS = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))
 CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-second-kernel.py"))
 STATEMENT = CHECKER["PRINTED"].split(" : ")[1].removesuffix(" := _\n")
 NODE = "midnightntwrk/midnight-node"
@@ -218,6 +233,38 @@ def at_commit(root, commit, files):
     return True
 
 
+def stale(root, record):
+    """Say which files below a theorem changed after its export was recorded, and how to renew."""
+    theorem, renewals = RESTS[record]
+    commit = read(root / record)["commit"]
+    files = [*IMPORTS["below"](root, theorem), *IMPORTS["SETTINGS"]]
+    compared = subprocess.run(["git", "-C", str(root), "diff", "--name-only", commit, "--", *files],
+                              check=False, capture_output=True, text=True)
+    require(not compared.returncode,
+            f"{record}: git cannot compare with commit {commit}: {compared.stderr.strip()}")
+    changed = compared.stdout.splitlines()
+    if not changed:
+        return None
+    more = f" and {len(changed) - SHOWN} more" if len(changed) > SHOWN else ""
+    return "\n".join((
+        f"{record} was made at {commit[:9]}, and {', '.join(changed[:SHOWN])}{more} changed below "
+        f"{theorem} after that. Renew once, before the step from next to main: commit first, run "
+        "these in this order and read the difference:",
+        *(f"  {names}\n    {command}" for names, command in renewals)))
+
+
+def annotation(text):
+    """Return a text as one warning line that GitHub shows on the pull request."""
+    escaped = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return f"::warning title=Renew before the step to main::{escaped}"
+
+
+def notes(root):
+    """Return a note for each record whose theorem rests on files that changed."""
+    found = [text for record in RESTS if (text := stale(root, record))]
+    return [*map(annotation, found)] if os.environ.get("GITHUB_ACTIONS") == "true" else found
+
+
 def check(root, trace):
     """Refuse a trace that this repository does not give. Return what was not checked."""
     compare(repository(root), trace)
@@ -241,6 +288,9 @@ def new_trace(root, live):
 
 
 def main():
+    if sys.argv[1:] == ["stale"]:
+        sys.stdout.writelines(f"{note}\n" for note in notes(ROOT))
+        return
     if len(sys.argv) == 3 and sys.argv[1] == "write":
         trace, unchecked = new_trace(ROOT, read(Path(sys.argv[2])))
         (ROOT / TRACE).write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n")
