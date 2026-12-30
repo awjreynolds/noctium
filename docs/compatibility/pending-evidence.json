@@ -2004,6 +2004,36 @@
       "digest": "3973fcc4c935380a25ebc77ff8ade673bbe14d803c71f9217bac1a1c4e7f86e7"
     },
     {
+      "record": "run:R1",
+      "step": "R1",
+      "reason": "Review pending source call collection and claim-free agreement"
+    },
+    {
+      "record": "run:R1a",
+      "step": "R1a",
+      "reason": "Review pending source call collection and claim-free agreement"
+    },
+    {
+      "record": "run:R2",
+      "step": "R2",
+      "reason": "Review pending source call collection and claim-free agreement"
+    },
+    {
+      "record": "run:R7-b",
+      "step": "R7-b",
+      "reason": "Review pending source call collection and claim-free agreement"
+    },
+    {
+      "record": "run:R7-c",
+      "step": "R7-c",
+      "reason": "Review pending source call collection and claim-free agreement"
+    },
+    {
+      "record": "run:R7-c2",
+      "step": "R7-c2",
+      "reason": "Review pending source call collection and claim-free agreement"
+    },
+    {
       "record": "runtime/examples/claim_deployment/mod.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
