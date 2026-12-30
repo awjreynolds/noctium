@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { auditRows, checkCodes, checkPair, print, stops, value } from "./either-key-pair.mjs"
+import { auditRows, checkCodes, checkPair, print, stopRecord, value } from "./either-key-pair.mjs"
 import { releaseAudits, releaseRecord, releaseRuns } from "./release-run.mjs"
 import { installedParameters, operationSizes, parameters, profile } from "../project-build.ts"
 import { checkoutCompiler, checkoutPins } from "../project-checkout.ts"
@@ -54,10 +54,10 @@ const subjects = {
       assert.equal(report.races[0].fingerprint, prints[rivals[0]], "the client proved another rival than planned")
       return report
     },
-    record: (reports, _, readback) => {
+    record: (reports, runs, readback) => {
       const pairs = reports.map(report => report.audits)
       checkPair(pairs, lean.fields, readback)
-      return { stops: stops(pairs) }
+      return stopRecord(pairs, runs[0].prints)
     } },
   release: { contract: "TwoCodeRelease", operation: "approve", source: "TwoPersonBlind", runs: () => releaseRuns(lean, codes), audits: releaseAudits,
     refusedDeployment: { refusedDeployment: "TwoCodeRelease", constructor: { codeHashA: value(lean.A), codeHashB: value(lean.A) } },
