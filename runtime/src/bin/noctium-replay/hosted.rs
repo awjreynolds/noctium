@@ -141,24 +141,27 @@ impl Hosted {
                 Ok(())
             })().context(WitnessStep(ordinal + 1))?;
         }
-        let completion = session.private_completion(&self.relation)?;
-        ensure!(
-            completion["inputs"] == json!(call.inputs),
-            Failure::WitnessCompletion
-        );
-        let mut wallet = call.wallet.clone();
-        if !call.refused {
-            for (key, write) in completion["hostWrites"]
-                .as_object()
-                .context("private writes")?
-            {
-                wallet.insert(
-                    key.clone(),
-                    write.get("value").context("staged value")?.clone(),
-                );
-            }
-        }
-        ensure!(wallet == call.wallet_after, Failure::WalletJournal);
-        Ok(completion["hostWrites"].clone())
+        committed(call, &session.private_completion(&self.relation)?)
     }
+}
+
+fn committed(call: &Call, completion: &Json) -> Result<Json> {
+    ensure!(
+        completion["inputs"] == json!(call.inputs),
+        Failure::WitnessCompletion
+    );
+    let mut wallet = call.wallet.clone();
+    if !call.refused {
+        for (key, write) in completion["hostWrites"]
+            .as_object()
+            .context("private writes")?
+        {
+            wallet.insert(
+                key.clone(),
+                write.get("value").context("staged value")?.clone(),
+            );
+        }
+    }
+    ensure!(wallet == call.wallet_after, Failure::WalletJournal);
+    Ok(completion["hostWrites"].clone())
 }

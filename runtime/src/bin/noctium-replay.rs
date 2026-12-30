@@ -158,8 +158,12 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     if rows(&plan["continuations"]).next().is_some() {
         limits.insert("a typed call does not run yet, a pair test needs claimContractCall".into());
     }
-    let constructor = &plan["constructor"];
-    for action in rows(&constructor["actions"]) {
+    constructor_limits(&plan["constructor"], &mut limits);
+    limits
+}
+
+fn constructor_limits(constructor: &Json, limits: &mut BTreeSet<String>) {
+    for action in constructor["actions"].as_array().into_iter().flatten() {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
         if kind == "step"
@@ -193,7 +197,6 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     if !constructor["witness"].is_null() {
         limits.insert("constructor witness".into());
     }
-    limits
 }
 
 #[test]
@@ -618,6 +621,97 @@ fn operation_name(step: &Instruction) -> &'static str {
     }
 }
 
+fn input_failure(error: &anyhow::Error) -> Failure {
+    if error.is::<noctium_runtime::OutputEvaluation>() {
+        Failure::Returns
+    } else {
+        Failure::Inputs
+    }
+}
+
+fn refused_early(
+    call: &Call,
+    plan: &Plan,
+    error: &anyhow::Error,
+    inputs: Option<&anyhow::Error>,
+) -> Result<()> {
+    if call.invalid_point || call.wallet_rule.is_some() {
+        let expected = |e: &anyhow::Error| {
+            if call.invalid_point {
+                hash::point::invalid_coordinates(e)
+            } else {
+                e.root_cause().to_string() == "helper assertion failed"
+            }
+        };
+        ensure!(
+            expected(error) && inputs.is_none_or(expected),
+            "unexpected preparation refusal"
+        );
+        call.check_refusal()?;
+        return Ok(());
+    }
+    if let Some(error) = inputs {
+        bail!(input_failure(error));
+    }
+    let reason = error.downcast_ref::<PreparationRefusal>().copied();
+    let site = reason.and_then(|kind| refusal_site(plan, error.downcast_ref()?, kind));
+    if call.refused
+        && reason.is_some()
+        && reason == call.preparation_refusal
+        && site.is_some()
+        && site == call.refusal_site
+    {
+        call.check_refusal()?;
+        return Ok(());
+    }
+    let operation = match error.downcast_ref::<PreparationOperation>() {
+        Some(step @ PreparationOperation::Step(index)) => {
+            format!("{step} {}", operation_name(&plan.operations[*index]))
+        }
+        Some(stage) => stage.to_string(),
+        None => PreparationOperation::Finalization.to_string(),
+    };
+    if let Some(reason) = reason {
+        if call.refused && call.preparation_refusal.is_none() {
+            let help = match reason {
+                PreparationRefusal::MissingKey => {
+                    "Guard the read with `when known` after checking membership."
+                }
+                PreparationRefusal::DuplicateKey => {
+                    "Check membership and guard the insert with `when boolNot(known)`."
+                }
+                PreparationRefusal::EmptyList => "Guard the head read with a nonempty list check.",
+                PreparationRefusal::CounterUnderflow => {
+                    "Guard the decrement with a sufficient balance check."
+                }
+                PreparationRefusal::WrongCaller => "Check the caller before the other rules.",
+            };
+            bail!(
+                "preparation failed: {operation}: {reason} (source mismatch). The source stopped at an earlier assertion. {help}"
+            );
+        }
+        bail!("preparation failed: {operation}: {reason} (source mismatch)");
+    }
+    if let Some(range) = error.downcast_ref::<noctium_runtime::CastRange>() {
+        bail!(
+            "preparation failed: {operation}: {}",
+            failure::cast_range(range)
+        );
+    }
+    if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
+        bail!(
+            "preparation failed: {operation}: unsigned subtraction underflow. Guard the write with `{}`.",
+            guard.0
+        );
+    }
+    if error.is::<noctium_runtime::UnsignedUnderflow>() {
+        bail!(
+            "preparation failed: {operation}: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`."
+        );
+    }
+    bail!("preparation failed: {operation}. Check the arguments and starting state for this step.");
+}
+
 fn replay(
     call: &Call,
     plan: &Plan,
@@ -629,105 +723,21 @@ fn replay(
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
     let env = environment(plan, &call.inputs);
-    let input_error = |error: anyhow::Error| {
-        if error.is::<noctium_runtime::OutputEvaluation>() {
-            Failure::Returns
-        } else {
-            Failure::Inputs
-        }
-    };
     let execution = match call.execution(plan, &call.inputs, &before) {
         Ok(execution) => {
             ensure!(!call.invalid_point, "expected invalid point");
             execution
         }
         Err(error) => {
-            if call.invalid_point || call.wallet_rule.is_some() {
-                let expected = |e: &anyhow::Error| {
-                    if call.invalid_point {
-                        hash::point::invalid_coordinates(e)
-                    } else {
-                        e.root_cause().to_string() == "helper assertion failed"
-                    }
-                };
-                ensure!(
-                    expected(&error) && env.as_ref().err().is_none_or(expected),
-                    "unexpected preparation refusal"
-                );
-                call.check_refusal()?;
-                return Ok(None);
-            }
-            env.map_err(input_error)?;
-            let reason = error.downcast_ref::<PreparationRefusal>().copied();
-            let site = reason.and_then(|kind| refusal_site(plan, error.downcast_ref()?, kind));
-            if call.refused
-                && reason.is_some()
-                && reason == call.preparation_refusal
-                && site.is_some()
-                && site == call.refusal_site
-            {
-                call.check_refusal()?;
-                return Ok(None);
-            }
-            let operation = match error.downcast_ref::<PreparationOperation>() {
-                Some(step @ PreparationOperation::Step(index)) => {
-                    format!("{step} {}", operation_name(&plan.operations[*index]))
-                }
-                Some(stage) => stage.to_string(),
-                None => PreparationOperation::Finalization.to_string(),
-            };
-            if let Some(reason) = reason {
-                if call.refused && call.preparation_refusal.is_none() {
-                    let help = match reason {
-                        PreparationRefusal::MissingKey => {
-                            "Guard the read with `when known` after checking membership."
-                        }
-                        PreparationRefusal::DuplicateKey => {
-                            "Check membership and guard the insert with `when boolNot(known)`."
-                        }
-                        PreparationRefusal::EmptyList => {
-                            "Guard the head read with a nonempty list check."
-                        }
-                        PreparationRefusal::CounterUnderflow => {
-                            "Guard the decrement with a sufficient balance check."
-                        }
-                        PreparationRefusal::WrongCaller => {
-                            "Check the caller before the other rules."
-                        }
-                    };
-                    bail!(
-                        "preparation failed: {operation}: {reason} (source mismatch). The source stopped at an earlier assertion. {help}"
-                    );
-                }
-                bail!("preparation failed: {operation}: {reason} (source mismatch)");
-            }
-            if let Some(range) = error.downcast_ref::<noctium_runtime::CastRange>() {
-                bail!(
-                    "preparation failed: {operation}: {}",
-                    failure::cast_range(range)
-                );
-            }
-            if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
-                bail!(
-                    "preparation failed: {operation}: unsigned subtraction underflow. Guard the write with `{}`.",
-                    guard.0
-                );
-            }
-            if error.is::<noctium_runtime::UnsignedUnderflow>() {
-                bail!(
-                    "preparation failed: {operation}: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`."
-                );
-            }
-            bail!(
-                "preparation failed: {operation}. Check the arguments and starting state for this step."
-            );
+            refused_early(call, plan, &error, env.as_ref().err())?;
+            return Ok(None);
         }
     };
     ensure!(
         call.preparation_refusal.is_none() && call.refusal_site.is_none(),
         "source preparation refusal mismatch. The source stops before the circuit, but the compiled plan continues. Rebuild and report a repeated mismatch."
     );
-    let env = env.map_err(input_error)?;
+    let env = env.map_err(|error| input_failure(&error))?;
     if execution
         .circuit_refused(circuit)
         .context(Failure::DirectCheck)?
@@ -851,14 +861,8 @@ fn check_wallet(call: &Call, operation: &Operation, address: &str, index: usize)
     })
 }
 
-fn replay_calls(
-    ops: &Operations,
-    pair_only: &BTreeSet<String>,
-    prove: bool,
-    summary: bool,
-) -> Result<()> {
-    PHASE.set(("reading test calls", 0));
-    let calls: Vec<Record> = serde_json::from_reader(io::stdin().lock()).map_err(|error| {
+fn read_calls() -> Result<Vec<Record>> {
+    serde_json::from_reader(io::stdin().lock()).map_err(|error| {
         use serde_json::error::Category::*;
         let issue = match error.classify() {
             Syntax => "invalid JSON",
@@ -871,7 +875,17 @@ fn replay_calls(
             error.line(),
             error.column()
         )
-    })?;
+    })
+}
+
+fn replay_calls(
+    ops: &Operations,
+    pair_only: &BTreeSet<String>,
+    prove: bool,
+    summary: bool,
+) -> Result<()> {
+    PHASE.set(("reading test calls", 0));
+    let calls = read_calls()?;
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
