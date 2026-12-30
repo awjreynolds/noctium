@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "7885c77b3669b43fe13d133cd8bbcc9c5ecc60771e06b8cbb11cadbea3472037",
+    "docs/ROADMAP.md": "104c5d345265ef051c50af86bd3351c1a42440234068b72bff0e6ef7dd7bf072",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -896,7 +896,7 @@
       "record": "docs/compatibility/zkir-compositions.json",
       "step": "R7-a",
       "reason": "Needs evidence. R6-i3 has no fresh reader check for 23 cited theorems. Recheck the affected claims before accepting the regenerated inventory.",
-      "digest": "72834ef8af2efc2f654ad6080198f92eb2df636bd14939c2d4eed64662f36755"
+      "digest": "ddb8eac71e23a91fd3f9155dd085b927b3e964c1f47747452c6bb008ec1d063b"
     },
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
@@ -6361,7 +6361,7 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "34eabc4a1efa24d6580baff117e36c39643fe8e3125b8f30891fac95f6866912"
+      "digest": "6d67bb9ad5efd3f11ba9a3464b88880279ad9961a7b4ac5e331352d6a140acb8"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
