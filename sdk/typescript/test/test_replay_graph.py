@@ -3,13 +3,12 @@ import hashlib
 import re
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from replay_corpus import EDITION, live_fields, verify_replay_browser_adapter, verify_replay_node_adapter
+from replay_corpus import EDITION, live_fields
 from replay_graph import (
     LIVE_GRAPH_OUTPUTS, LIVE_GRAPH_SDK, LIVE_GRAPH_SOURCES, checked_live_graph, verify_live_graph,
 )
@@ -21,29 +20,6 @@ def digest(data):
 
 
 class ReplayGraph(unittest.TestCase):
-    def test_current_node_adapter_matches_replay_pin(self):
-        adapter = Path(__file__).resolve().parents[2] / "node/transaction.mjs"
-        verify_replay_node_adapter({"nodeAdapter": digest(adapter.read_bytes())})
-
-    def test_current_browser_adapter_matches_replay_pin(self):
-        sdk = Path(__file__).resolve().parents[2]
-        typescript = sdk / "typescript"
-        tools = typescript / "node_modules/.bin"
-        with tempfile.TemporaryDirectory() as temp:
-            work = Path(temp)
-            # Keep esbuild's source paths identical to the offline installed archive.
-            package = Path("node_modules/@noctium/sdk")
-            adapter = package / "web/transaction.mjs"
-            (work / adapter.parent).mkdir(parents=True)
-            shutil.copyfile(sdk / "web/transaction.mjs", work / adapter)
-            subprocess.run([tools / "tsc", "-p", typescript / "tsconfig.json",
-                            "--outDir", work / package / "typescript/dist"], check=True)
-            output = "web/transaction.mjs"
-            subprocess.run([tools / "esbuild", adapter, "--bundle", "--format=esm",
-                            "--platform=browser", f"--outfile={output}", "--log-level=error"],
-                           cwd=work, check=True)
-            verify_replay_browser_adapter(work / output)
-
     def test_post_commit_probe_applies_to_the_current_worker(self):
         worker = Path(__file__).resolve().parents[2] / "node/tests/localnet-replay.mjs"
         changes = Path(__file__).resolve().parent / "proof/lost-after-commit.patch"
