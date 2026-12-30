@@ -14,11 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def quick_steps(root):
-    query = 'puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true).fetch("jobs").fetch("quick").fetch("steps"))'
-    steps = json.loads(subprocess.check_output(
+    query = "puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true).fetch('jobs'))"
+    jobs = json.loads(subprocess.check_output(
         ["ruby", "-ryaml", "-rjson", "-e", query, ".github/workflows/ci.yml"], cwd=root))
-    commands = [step for step in steps if "run" in step]
-    if len(commands) != 20 or any("name" not in step for step in commands):
+    parts = jobs["quick"]["needs"]
+    if sorted(parts) != sorted(name for name in jobs if name.startswith("quick-")):
+        raise ValueError("the last quick job does not wait for every part")
+    commands = [step for part in parts for step in jobs[part]["steps"] if "name" in step and "run" in step]
+    if len(commands) != 20:
         raise ValueError("review the changed quick workflow before rehearsal")
     return commands
 
