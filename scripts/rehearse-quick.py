@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SLOW = {
     "cargo clippy", "cargo +1.100.0 check --locked --workspace --all-features --all-targets",
     "tests/test_scalar_review.py", "tests/test_sdk_host_conformance.py", "tests/test_lean_coupling.py",
-    "tests/test_reader_pages.py", "tests/test_evidence_pins.py", "tests/test_evidence_overlap.py",
+    "scripts/required-checks.py links", "tests/test_evidence_pins.py", "tests/test_evidence_overlap.py",
     "tests/test_replay_native_220.py", "tests/test_compact_capability_register.py", "tests/test_run_native_checks.py",
     "sdk/typescript/test/check-bundle-pins.py", "tests/test_code_rules.py", "tests/test_rehearse_quick.py", "tests/test_runtime_suites.py",
     "tests/test_internal_modules.py", "tests/test_evidence_refresh.py", "tests/test_localnet10_runtime.py",
