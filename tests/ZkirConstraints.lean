@@ -156,6 +156,11 @@ private def one : Arg := .immediate Noctium.Verification.NativeRelation.one
 #guard meaning (.mul "%field" "0x01" "%d") = some [.mul field one "%d"]
 #guard meaning (.equal "%field" "0x01") = some [.equal field one]
 #guard meaning (.transientHash ["%field", "0x01"] "%d") = some [.transientHash [field, one] "%d"]
+#guard meaning (.transientHash ["0x01", "%field", "0x00"] "%d") =
+  some [.poseidon one field zero "%d"]
+#guard meaning (.transientHash ["0x01", "%point", "0x00"] "%d") = none
+#guard meaning (.transientHash ["0x01", "%field", "0x00", "%field"] "%d") =
+  some [.transientHash [one, field, zero, field] "%d"]
 #guard meaning (.impact "0x01" ["%field", "0x00"]) = some [.impact one [field, zero]]
 #guard meaning (.digest .persistent [.bytes 32, .field] ["%field", "0x00", "0x01"] "%d") =
   some [.persistentHash [.bytes32, .field] [field, zero, one] "%d"]

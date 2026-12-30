@@ -9,7 +9,7 @@ Assessment of 28 December 2026 at `3791729fb`, updated the same day for steps 1,
 Two proof families cover the middle, and their gaps differ.
 
 - **Scalar** family: theorems about the lowerer itself, with [`ShippedCertificate`](../../Noctium/Verification/ShippedCertificate.lean) for default files. It has `<` and Poseidon. It has no Bytes32 and no `persistentHash32`.
-- **Whole call** family: [`EffectCall.check`](../../proofs/EffectCallExact.lean#L81) reads the final bytes and compares them with the typed program. It has Bytes32, `persistentHash32`, nested maps, conditions, `<` and all Boolean operators. It has no Poseidon.
+- **Whole call** family: [`EffectCall.check`](../../proofs/EffectCallExact.lean#L81) reads the final bytes and compares them with the typed program. It has Bytes32, `persistentHash32`, nested maps, conditions, `<` and all Boolean operators. Poseidon takes a domain and two values.
 
 | Step | Theorem today | Covers | Only tested, or open |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ A `check` runs as compiled Lean, so its result for one file is not a kernel theo
 1. **ZKIR rows.** The pinned ZKIR accepts a row exactly when [`Holds`](../../Noctium/Zkir/Meaning.lean#L47) and [`Tested`](../../Noctium/Zkir/Meaning.lean#L99) say so.
 2. **Ledger instructions.** The ledger VM does what [`decode`](../../proofs/EffectCallMachine.lean#L141) and [`perform`](../../proofs/EffectCallMachine.lean#L333) say. Gas and stack height are left out. The model was compared with the pinned `ledger-10.1.0.0-rc.2`, commit `e95ea686c`, and [the comparison](../compatibility/effect-machine.md) found no difference after the repairs. It is evidence, not proof.
 3. **Binding.** The public inputs of an accepted proof are the fields of the program that the ledger runs, on the state it holds. An inactive row does nothing. The whole call commits or nothing does.
-4. **Hashes.** Poseidon agrees through [`HashAgreement`](../../Noctium/Verification/NativeRelation.lean#L120). For `persistentHash32` the row model and the source share one function, so no premise shows that it must equal Midnight's. Collision resistance is separate.
+4. **Hashes.** The scalar proof relates Poseidon to the circuit through [`HashAgreement`](../../Noctium/Verification/NativeRelation.lean#L120). In the whole-call proof, the source and row model share `ctx.poseidon2` and `ctx.persistentHash32`. No premise ties either function to Midnight’s implementation. Collision resistance is separate.
 5. **Curve and field.** The modulus is Midnight's. `Coordinates` is a premise of the source-to-circuit direction even for a contract without curves.
 6. **Proof system.** It is sound, and the installed key was made from these bytes.
 7. **Entering state.** It has an encoding, and every field value in it is stored [in short form](../compatibility/effect-machine.md#field-values-in-short-form). An accepted call keeps this true. The constructor and deployment are not covered.
@@ -66,7 +66,7 @@ The [contract](../../examples/Owned/Contract.lean#L35) has three assertions, two
 | 1 | Compare the instruction model with Ledger 10 rc.2. Done. | Read each instruction at the pinned commit. Run random programs in the model and the VM. | None | None. This is evidence, not proof. | 0 | |
 | 2 | Rules for `ult`, `boolXor`, `boolOr` and the `not` row. Done. | New cases in `locate`, its soundness proof and `scalarExpr` | None | The circuit of `less_than` refuses operands outside its bound. The proof must show the range of both operands for a source call, also under a false condition. | 0 | The check cannot find a shared range row. |
 | 3 | Owned from bytes to conservation. Done. | None | An instance of `iff_source`, joined to `transferSound` and `mintSound` | The state encoding of the check matches `Sound` | 0 | |
-| 4 | `umul`, Poseidon, hashes under a condition | As step 2, with `HashAgreement` as a new premise | None | Products near the field size do not wrap | 2 | A hash under a false condition needs another lowering. |
+| 4 | `umul`, hashes under a condition | As step 2. Unconditional Poseidon is complete without `HashAgreement` | None | Products near the field size do not wrap | 2 | A hash under a false condition needs another lowering. |
 | 5 | Put the check in the compiler | Move about 22,000 lines from `proofs/` to the library, free of token fixtures. Prove that `compileChecked = ok bytes` implies `iff_source`. | None. It runs in each build. | None hard | 3 | The check is slow on large calls. Its time was not measured. |
 | 6 | Plan file for the general machine. Done for the operations, reads, outputs and returns of class C. | `accepted_builds` | None | Declared reads equal the public transcript | 0 | The Rust host reads a plan in another way. No theorem covers it. |
 | | **Typed program to both files, class C** | | | | **5** | |
