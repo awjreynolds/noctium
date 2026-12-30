@@ -184,6 +184,15 @@ class Records(Repository):
         self.base = None
         self.assertIn("run:R1: 1 records", self.refusal())
 
+    def test_one_old_record_among_new_ones_is_enough(self):
+        self.write("Noctium/New.lean", "new")
+        self.commit()
+        self.write("docs/late.json", "late")
+        self.commit()
+        found = pins.Pins(self.root)
+        self.assertFalse(pending_evidence.renewed_before(found, "R1", ["docs/late.json"]))
+        self.assertTrue(pending_evidence.renewed_before(found, "R1", ["docs/late.json", "out/fixture.json"]))
+
     def test_a_reference_link_to_an_open_record_needs_the_notice(self):
         for text in ("[run][name]\n\n[name]: open.json\n", "[run][name]\n\n  [name]: <open.json> \"title\"\n"):
             with self.subTest(text=text):
