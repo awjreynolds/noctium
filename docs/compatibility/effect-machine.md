@@ -182,7 +182,7 @@ fields, empty and normalized values and both flagged length transitions.
 ## ZKIR 4.0.0-rc.2
 
 [Native](../../runtime/examples/effect_rows.rs) and [Lean](../../scripts/proofs/CompareEffectRows.lean)
-agreed on 2,214 cases across 25 families, with 326 successes and 1,888
+agreed on 2,214 cases across 25 families, with 325 successes and 1,889
 refusals. Each family must include both outcomes. In the assertion and Boolean
 families one case fails only that constraint. Rows outside the bit family must
 decode before the comparison. The driver retains the
