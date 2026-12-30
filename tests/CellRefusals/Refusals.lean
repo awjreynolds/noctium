@@ -128,7 +128,7 @@ def enter := Gate.entrypoints[0]'(by decide)
 
 /--
 error: circuit check failed, entry enter against InspectBytes.circuit, at the private input 'code': the circuit never joins its 32 bytes. An entry that does not use a Bytes32 input is not covered.
-If you changed the contract, compile it again and write its bytes again.
+Run write-circuit-bytes.py with --check. If the bytes match, the proof does not cover this circuit.
 -/
 #guard_msgs in
 check_call other for Gate enter against InspectBytes.circuit
@@ -156,5 +156,9 @@ run_cmd
   expect "{\"vals\": [\"%v73\"], \"op\": \"output\"}"
     "{\"vals\": [\"%input_before\"], \"op\": \"output\"}"
     "accounts: return"
+  let output := "{\"vals\": [\"%v73\"], \"op\": \"output\"}"
+  let extra := "{\"op\": \"cond_select\", \"bit\": \"%input_before\", \"a\": \"0x01\", \"b\": \"0x00\", \"output\": \"%extra\"},"
+  expect output (extra ++ output)
+    "a circuit constraint the proof does not cover: cond_select producing %extra"
 
 end GateFaults
