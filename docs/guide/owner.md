@@ -162,6 +162,7 @@ Proved for the source contract, for the deployment and every accepted call after
 - Only a secret whose hash is the stored owner can mint (`mintAuthorized`). No call changes the owner (`ownerKept`).
 - A mint raises the supply and the total balance by the requested amount (`mintSound`).
 - A transfer takes the amount from the sender and gives it to a different receiver. The sender had enough, and no other balance changes (`transferMoves`).
+- A mint succeeds exactly when the secret is the owner's and the new supply still fits in 32 bits (`mintAllowed`). A transfer succeeds exactly when the secret is the sender's, the receiver is another account, and the sender has a balance that covers the amount (`transferAllowed`). Both are for inputs of the right size. Every other such call is refused.
 - After deployment and any accepted calls, the balances add up to the supply (`alwaysBalanced`).
 
 Not proved:
@@ -170,7 +171,7 @@ Not proved:
 - That nobody finds a second secret with the same hash, or that the owner keeps the secret private.
 - That Midnight’s prover and ledger work as expected, or that a deployed contract uses these files.
 
-The same command plants eight faults in copies of the contract, such as an open mint and a reversed transfer. Each fails the proof, even after the expected list of operations is changed to match the fault. Two more faults are in the constructor: one replaces a chosen owner, one refuses everybody. Only `firstState` fails for them. The tests do not notice the first one.
+The same command plants ten faults in copies of the contract, such as an open mint, a reversed transfer and a sender who cannot spend the whole balance. Each fails the proof, even after the expected list of operations is changed to match the fault. Two more faults are in the constructor: one replaces a chosen owner, one refuses everybody. Only `firstState` fails for them. The tests do not notice the first one.
 
 ## Repeat with the installed tools
 

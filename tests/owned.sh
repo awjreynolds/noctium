@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source tests/refused.sh
 mkdir -p build/experiments
-lake build Noctium.Verification.EntryTactic
+lake build Noctium.Verification.EntryTactic Noctium.Verification.EntryAcceptTactic \
+  Noctium.Verification.FirstState
 owned=$(mktemp -d "$PWD/build/experiments/owned.XXXXXXXX")
 trap 'rm -rf -- "$owned"' EXIT
 report="$owned/report"
@@ -104,7 +105,7 @@ faults=()
 fault credit-without-debit \
   's/insert balances\[sender\] := sub(held, amount)/insert balances[sender] := held/' \
   's/coin sender (.usub held amount)/coin sender held/' \
-  'transferConserves transferMoves transferRun' 'mint and transfer: wrong Alice balance' &
+  'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: wrong Alice balance' &
 faults+=($!)
 fault wrong-key \
   's/insert balances\[receiver\]/insert balances[sender]/' \
@@ -114,12 +115,12 @@ faults+=($!)
 fault self-transfer \
   's/boolNot(eq(sender, receiver))/eq(sender, sender)/' \
   's/\.require (\.boolXor (equalKey sender receiver) (\.bool _root_\.Bool\.true))/.require (equalKey sender sender)/' \
-  transferRun 'self transfer: expected refusal' &
+  'transferAllowed transferRun' 'self transfer: expected refusal' &
 faults+=($!)
 fault stale-supply \
   's/write supply := cast(UInt 32, add(before, amount))/write supply := before/' \
   's/\.writeCell "supply" coin (plus "before")/.writeCell "supply" coin supply/' \
-  'mintConserves mintRun' 'wrong supply' &
+  'mintAllowed mintConserves mintRun' 'wrong supply' &
 faults+=($!)
 for job in "${faults[@]}"; do wait "$job"; done
 
@@ -127,22 +128,35 @@ faults=()
 fault open-mint \
   's/assert eq(persistentHash32(secret), expected)/assert eq(expected, expected)/' \
   's/equalKey (\.persistentHash32 (\.ref "secret")) (\.ref "expected")/equalKey (.ref "expected") (.ref "expected")/' \
-  mintAuthorized 'stranger mint: expected refusal' &
+  'mintAllowed mintAuthorized' 'stranger mint: expected refusal' &
 faults+=($!)
 fault recipient-mint \
   's/assert eq(persistentHash32(secret), expected)/assert eq(persistentHash32(secret), to)/' \
   's/equalKey (\.persistentHash32 (\.ref "secret")) (\.ref "expected")/equalKey (.persistentHash32 (.ref "secret")) (.ref "to")/' \
-  mintAuthorized 'mint and transfer: ' &
+  'mintAllowed mintAuthorized' 'mint and transfer: ' &
 faults+=($!)
 fault reversed-transfer \
   's/:= sub(held, amount)/:= cast(UInt 32, add(held, amount))/; s/:= cast(UInt 32, add(into, amount))/:= sub(into, amount)/' \
   's/coin sender (.usub held amount)/coin sender (plus "held")/; s/coin receiver (plus "into")/coin receiver (.usub (.ref (ty := coin) "into") amount)/' \
-  'transferConserves transferMoves transferRun' 'mint and transfer: ' &
+  'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: ' &
 faults+=($!)
 fault whole-balance \
   's/:= sub(held, amount)/:= sub(held, held)/; s/:= cast(UInt 32, add(into, amount))/:= cast(UInt 32, add(into, held))/' \
   's/coin sender (.usub held amount)/coin sender (.usub held held)/; s/coin receiver (plus "into")/coin receiver (.cast coin (.uadd (.ref (ty := coin) "into") held))/' \
-  'transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
+  'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
+faults+=($!)
+for job in "${faults[@]}"; do wait "$job"; done
+
+faults=()
+fault refuses-whole-balance \
+  's/assert amount <= held/assert amount < held/' \
+  's/^  \.require covered/  .require (.ult amount held)/' \
+  'transferAllowed transferRun' 'insufficient balance' &
+faults+=($!)
+fault refuses-largest-supply \
+  's/assert add(before, amount) <= 4294967295/assert add(before, amount) < 4294967295/' \
+  's/^  \.require fits/  .require (.ult (.uadd supply amount) (.uint 4294967295 4294967295))/' \
+  mintAllowed 'supply overflow' &
 faults+=($!)
 for job in "${faults[@]}"; do wait "$job"; done
 

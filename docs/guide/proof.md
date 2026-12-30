@@ -60,6 +60,7 @@ Use `payoutCap` as a pattern for your own rule. Here the faucet pays at most 100
 
 ```lean token
 import Contract
+import Noctium.Verification.EntryAcceptTactic
 import Noctium.Verification.EntryTactic
 
 namespace Token.Accounting
@@ -86,10 +87,62 @@ theorem debitMoves {ctx : EvalContext} {inputs outputs : EvalEnv} {before after 
   · simp [balance, amountOf, after_is, lookup_update]
   · simp [balance, after_is, balances_map, lookup_update, apart]
 
+def Balances (ctx : EvalContext) (state : LedgerState) : Prop :=
+  ∃ rows, state.maps.lookup "balances" = some rows ∧ TypedRows ctx .native (.uint 4294967295) rows
+
+theorem balancesStart {ctx : EvalContext} {owner supply : Nat} (field : ctx.modulus = Field.modulus)
+    (ownerFits : owner < Field.modulus) (supplyFits : supply ≤ 4294967295) :
+    Balances ctx {maps := [("balances", [(.native owner, amountOf supply)])]} := by
+  refine ⟨_, rfl, fun row inside => ?_⟩
+  cases List.mem_singleton.mp inside
+  have wide : 4294967295 < Field.modulus := by decide +kernel
+  exact ⟨owner, supply, rfl, fits_native.mpr (field ▸ ownerFits),
+    fits_uint.mpr ⟨by decide, supplyFits, by omega⟩⟩
+
+theorem balancesKept {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
+    (balances : Balances ctx before) (h : debit.run ctx inputs before = .ok (outputs, after)) :
+    Balances ctx after := by
+  open_entry h
+  obtain ⟨rows, found, typed⟩ := balances
+  cases found.symm.trans balances_map
+  refine ⟨_, by rw [after_is, setMap_maps]; rfl, fun row inside => ?_⟩
+  rcases List.mem_cons.mp inside with rfl | inside
+  · exact ⟨account_value, available_value - amount_value, rfl, (ref_ok account_given).2,
+      fits_uint.mpr ⟨by decide, by omega, by omega⟩⟩
+  · exact typed row (List.mem_filter.mp inside).1
+
+theorem debitAllowed {ctx : EvalContext} {before : LedgerState} {account amount : Nat}
+    (field : ctx.modulus = Field.modulus) (balances : Balances ctx before) :
+    (∃ result, debit.run ctx [("account", .native account), ("amount", amountOf amount)] before =
+      .ok result) ↔ ∃ held, balance before account = some (amountOf held) ∧ amount ≤ held := by
+  constructor
+  · rintro ⟨⟨outputs, after⟩, ran⟩
+    obtain ⟨_, _, held, same, paid, stored, enough, _⟩ := debitMoves ran
+    cases same
+    cases paid
+    exact ⟨held, stored, enough⟩
+  · rintro ⟨held, stored, enough⟩
+    obtain ⟨rows, balances_map, typed⟩ := balances
+    have found : rows.lookup (.native account) = some (amountOf held) := by
+      simpa [balance, balances_map] using stored
+    have known : (rows.lookup (Value.pack .native account)).isSome = _root_.Bool.true :=
+      congrArg Option.isSome found
+    obtain ⟨_, _, inside, _⟩ := List.lookup_eq_some_iff.mp found
+    obtain ⟨key, value, row, account_fits, held_fits⟩ :=
+      typed (.native account, amountOf held) (by rw [inside]; simp)
+    change (Value.native account, amountOf held) = (Value.native key, amountOf value) at row
+    cases row
+    have small := fits_uint.mp held_fits
+    have amount_fits : Fits ctx (.uint 4294967295) amount := fits_uint.mpr (by omega)
+    have rest_fits : Fits ctx (.uint 4294967295) (held - amount) := fits_uint.mpr (by omega)
+    accept_entry
+
 end Token.Accounting
 ```
 
-Read the rule before the proof. It covers every accepted call from any state. The account and the amount come from the inputs. The account held at least the amount, and holds that much less afterwards. No other account changes. To understand it, open `balance` and `amountOf` above it. A refused call has no effect, so the rule leaves it out.
+Read the rule before the proof. It covers every accepted call from any state. The account and the amount come from the inputs. The account held at least the amount, and holds that much less afterwards. No other account changes. To understand it, open `balance` and `amountOf` above it. It says nothing about the calls that are refused.
+
+`debitMoves` leaves one question open. A token that refuses every debit satisfies it too. `debitAllowed` closes this: a debit succeeds exactly when the account is known and holds at least the amount. Every other debit is refused, and a refused call leaves no new state. The theorem needs a table of balances with an account and a 32-bit number in each row. `balancesStart` says that the first state has such a table, `balancesKept` that each accepted debit leaves one.
 
 `open_entry h` follows the accepted call step by step and gives each fact a name from the contract:
 
@@ -107,7 +160,7 @@ Then your proof uses these names. Lean shows every fact that is left when a proo
 
 `open_entry` stops when it meets a step without a proved theorem. The message names the step, such as `step 2 of 2, 'counterRead' of 'visits' as 'seen'`, and says which theorem is missing. It covers `read`, `member`, `insert`, `write` and `assert` on cells and maps, unsigned and Native arithmetic without `inv`, comparisons, 32-byte account keys and `persistentHash32`. Counters, lists, sets, trees, records, events and coins have no theorem here. The rule says nothing about the compiled circuit.
 
-A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. It covers cells, asserts and a guarded cell read. It has no rule for a number in the contract text, arithmetic, `boolAnd` or a comparison, except equality of `Bytes32`. It names the fact or the rule that is missing.
+A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. A `when` condition may also follow from a fact, such as `known` above. It covers cells, maps, asserts, guarded steps, comparisons, casts and arithmetic without `inv`, and names the fact or the rule that is missing.
 
 ## State what the constructor stores
 
@@ -132,5 +185,370 @@ The theorem is about the source. At a deployment our runtime checks the number, 
 Our examples [have this theorem or are named with a reason](../../scripts/check-first-states.py). A person judges each reason, no program does. CheckIn, DoubleBooking, Escrow and SharedPrice have no published proof: only their tests look at the first state.
 
 The idea comes from clean, a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
+
+`accept_constructor` does the same for a constructor that sets cells and has asserts without a `when`.
+
+## Prove that the circuit does what the source does
+
+The rules above speak about the Lean source. A user of the contract runs the compiled circuit. `prove_cell_call` closes that gap for one entry. Work in a source checkout after `lake build noctium`.
+
+**What you may say afterwards.** In our Lean models, for these exact circuit bytes and a start state of the given form, the circuit accepts a call exactly when the source accepts it. The next state and the answer are the same. The ledger data that the call reads and writes in public depends only on the cells before and after it. The answer is not part of this sentence: the theorem gives it separately, and it can depend on the private input.
+
+**What you may not say.** Four things stay open.
+
+- *That your list of cells is the right one.* If your list says 0 where the ledger holds a counter, the theorem speaks only about ledgers with a counter of 0. No theorem becomes false, but you would believe too much. So the command asks for a theorem `start` first: for every valid state, your intended ledger has exactly these cells. Read `ledger` and the condition in `start` yourself.
+- *That the contract is right.* The command compares the circuit with your source, not with your intention. `addOne` in [this contract](../../tests/CellLimits/Contract.lean) adds two, and [the command passes](../../tests/CellLimits/Passes.lean). Only a rule that you write, like `switch_rule` below, finds that error.
+- *That nothing leaks.* The same entry stores its private input with `write last := disclose(secret)`. The command passes, and everybody can read the cell. Look at every `disclose` yourself.
+- *That it works on the network.* The proof uses our Lean models of the circuit and of the ledger instructions. It says nothing about installation, gas, Midnight's proof system or a live ledger.
+
+### The smallest example
+
+This contract returns a stored flag. It is in `examples/CellProof/Contract.lean`.
+
+```lean lamp
+import Noctium
+
+open scoped Noctium
+
+noctium_circuit inspectInputs where
+end
+
+noctium_contract Lamp where
+  cell lit : Bool
+  constructor() where
+    initialize lit := false
+  end
+  entry inspect uses inspectInputs where
+    read lit as current
+    return answer : Bool := current
+  end
+end
+```
+
+Compile the entry and write its bytes as a Lean file beside the contract:
+
+```text
+python3 scripts/proofs/write-circuit-bytes.py examples/CellProof/Contract.lean inspect
+```
+
+This writes `InspectBytes.lean`. After a change of the contract, run it again. With `--check` it only compares. The proof is in `proofs/CellLamp.lean`:
+
+```lean lamp proof
+import examples.CellProof.Contract
+import examples.CellProof.InspectBytes
+import proofs.CellCall
+
+namespace LampProof
+
+def inspectLamp := Lamp.entrypoints[0]'(by decide)
+def nodes (lit : Bool) := [EitherKeyRules.flagCell lit]
+def ledger (lit : Bool) : Noctium.LedgerState := { cells := [("lit", .bool lit)] }
+
+theorem start (lit : Bool) :
+    Noctium.EffectCall.encodeState Lamp.state (ledger lit) = some (nodes lit) := rfl
+
+prove_cell_call Lamp inspectLamp against InspectBytes.circuit on Bool using nodes
+  starting start
+
+theorem reads_lamp (lit : Bool) (ctx : Noctium.EvalContext)
+    (field : ctx.modulus = Noctium.Field.modulus)
+    (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx)
+    (hash : Noctium.Verification.NativeRelation.Hash) (run : EitherKeyRules.Run) :
+    CellTrace.Runs InspectBytes.circuit ctx hash (nodes lit) run ↔
+      ∃ env results next ys, inspectLamp.run ctx env (ledger lit) = .ok (results, next) ∧
+        Noctium.EffectCall.encodeState Lamp.state next = some ys ∧
+        run = ⟨[], CellTrace.holds ys,
+          results.flatMap (fun r => Noctium.EffectCall.valueFields r.2),
+          publicView (nodes lit) ys⟩ :=
+  exactCall lit field law rfl (start lit)
+
+run_cmd CellTrace.checkAxioms [``reads_lamp]
+
+end LampProof
+```
+
+Compile it with `python3 scripts/check-unrun-lean.py --jobs 1 proofs/CellLamp.lean`. This compiles about 60 files below the proof as well, which takes some minutes each time.
+
+`prove_cell_call` creates the theorem `exactCall`. It needs four facts. The table says where each comes from.
+
+| Fact | Meaning | Where you get it |
+| --- | --- | --- |
+| `field` | numbers are counted in Midnight's field | `rfl` for `context H` |
+| `law` | a curve point is read back as it was written | `context_law H` |
+| no old events | the call starts with an empty event list | `rfl` |
+| the encoding | the ledger cells hold your start state | your theorem `start` |
+
+`context H` is the setting in which `H` is the 32-byte hash. Choose it whenever your entry uses `persistentHash32`.
+
+### A contract with a secret, step by step
+
+This switch opens once, for the person who knows a code. It has two entries and writes two constants. Save it as `tests/CellSwitch/Contract.lean`.
+
+```lean switch
+import Noctium
+
+open scoped Noctium
+
+noctium_circuit switchInputs where
+  private code : Bytes32
+end
+
+noctium_circuit lookInputs where
+end
+
+noctium_contract Switch where
+  sealed cell lock : Bytes32
+  cell opened : Bool
+  cell level : UInt 8
+  constructor(codeHash : Bytes32) where
+    initialize lock := codeHash
+    initialize opened := false
+    initialize level := 0
+  end
+  entry switchOn uses switchInputs where
+    read lock as expected
+    read opened as before
+    assert eq(persistentHash32(code), expected), "wrong code"
+    assert eq(before, false), "already open"
+    write opened := true
+    write level := 5
+  end
+  entry look uses lookInputs where
+    read opened as current
+    return answer : Bool := current
+  end
+end
+```
+
+Write the bytes of both entries:
+
+```text
+python3 scripts/proofs/write-circuit-bytes.py tests/CellSwitch/Contract.lean switchOn
+python3 scripts/proofs/write-circuit-bytes.py tests/CellSwitch/Contract.lean look
+```
+
+**Step 1. Describe the state** in `State.lean`. `fields` lists every cell in the order of the contract. Use `.bytes`, `.bool`, `.uint maximum value` and `.native`. The maximum of `UInt 8` is 255 and of `UInt 32` is 4294967295. `ledger` is the same state as the source sees it.
+
+```lean switch state
+import tests.CellSwitch.Contract
+import proofs.CellCall
+
+namespace SwitchProof
+open EitherKeyRules (Bytes32)
+open CellTrace
+
+structure State where
+  lock : Bytes32
+  opened : Bool
+  level : Nat
+
+def fields (s : State) : Fields :=
+  [("lock", .bytes s.lock), ("opened", .bool s.opened), ("level", .uint 255 s.level)]
+
+def nodes (s : State) := (fields s).nodes
+
+def ledger (s : State) : Noctium.LedgerState where
+  cells := [("lock", .bytes 32 s.lock.bytes), ("opened", .bool s.opened),
+    ("level", .uint 255 s.level)]
+
+theorem declared (s : State) : (fields s).Declared Switch.state := rfl
+
+theorem fit (s : State) (small : s.level ≤ 255) : (fields s).Fit := by
+  simp [Fields.Fit, fields, Held.Fits, small]
+  decide
+
+theorem held (s : State) : (fields s).In (ledger s) := by
+  simp [Fields.In, fields, Held.In, ledger, List.lookup]
+
+theorem start (s : State) (small : s.level ≤ 255) :
+    Noctium.EffectCall.encodeState Switch.state (ledger s) = some (nodes s) :=
+  encode_fields (declared s) (fit s small) (held s)
+
+end SwitchProof
+```
+
+A map that the entry does not touch is listed with `.map key value entries node`, where `node` is its encoding.
+
+`start` joins the parts: for every state with a level of at most 255, the ledger has exactly the cells of `nodes`. The next command refuses to compare the circuit without it, and it refuses a `start` about other cells, another contract or one fixed ledger.
+
+**Step 2. Compare the circuit** in `SwitchOn.lean`. Keep this command in a file of its own. It takes about 40 seconds here, and you do not want to repeat it for each change of your rule.
+
+```lean switch circuit
+import tests.CellSwitch.State
+import tests.CellSwitch.SwitchOnBytes
+
+namespace SwitchProof
+
+def switchOn := Switch.entrypoints[0]'(by decide)
+
+prove_cell_call Switch switchOn against SwitchOnBytes.circuit on State using nodes
+  starting start
+
+end SwitchProof
+```
+
+Each entry needs its own file and namespace.
+
+**Step 3. State and prove your rule** in `Proof.lean`. `succeeds` says what every accepted source call does. `accepts` says which calls succeed. Both use `open_entry` and `accept_entry` from above. `circuit_rule` then carries the two facts over to the circuit.
+
+```lean switch proof
+import tests.CellSwitch.SwitchOn
+
+namespace SwitchProof
+open EitherKeyRules (Bytes32 CodeHash context secretTape Run)
+open Noctium.Verification.NativeRelation (Hash one)
+open CellTrace
+
+def switched (s : State) : State := ⟨s.lock, true, 5⟩
+
+def Opens (H : CodeHash) (s : State) (code : Bytes32) : Prop :=
+  H code = s.lock ∧ s.opened = false
+
+theorem succeeds {H : CodeHash} {s : State} {env results next}
+    (ran : switchOn.run (context H) env (ledger s) = .ok (results, next)) :
+    ∃ code : Bytes32, env = [("code", .bytes 32 code.bytes)] ∧ Opens H s code ∧
+      results.map Prod.snd = [] ∧ (fields (switched s)).Fit ∧ (fields (switched s)).In next := by
+  obtain ⟨code, rfl⟩ := one_code (name := "code") rfl ran
+  have hash := hashed H code
+  have lock : (ledger s).cells.lookup "lock" = some (.bytes 32 s.lock.bytes) := rfl
+  have opened : (ledger s).cells.lookup "opened" = some (.bool s.opened) := rfl
+  open_entry ran
+  refine ⟨code, rfl, ⟨Bytes32.ext checked_1, checked_2⟩, by rw [outputs_are]; rfl,
+    fit _ (show 5 ≤ 255 by decide), ?_⟩
+  rw [after_is]
+  simp [Fields.In, fields, Held.In, switched, lock]
+
+theorem accepts (H : CodeHash) (s : State) (small : s.level ≤ 255) (code : Bytes32)
+    (opens : Opens H s code) :
+    ∃ result, switchOn.run (context H) [("code", .bytes 32 code.bytes)] (ledger s) =
+      .ok result := by
+  obtain ⟨same, closed⟩ := opens
+  have field : (context H).modulus = Noctium.Field.modulus := rfl
+  have hash := hashed H code
+  have lock : (ledger s).cells.lookup "lock" = some (.bytes 32 s.lock.bytes) := rfl
+  have opened : (ledger s).cells.lookup "opened" = some (.bool s.opened) := rfl
+  have fitsCode := fits_code (context H) code
+  have fitsHash := fits_code (context H) (H code)
+  have fitsLock := fits_code (context H) s.lock
+  have fitsLevel := fits_number field small (by decide)
+  have fitsFive := fits_number field (maximum := 255) (value := 5) (by decide) (by decide)
+  have right : ((H code).bytes == s.lock.bytes) = true := by simp [same]
+  accept_entry
+
+theorem switch_rule (H : CodeHash) (hash : Hash) (s : State) (small : s.level ≤ 255)
+    (run : Run) : Runs SwitchOnBytes.circuit (context H) hash (nodes s) run ↔
+      ∃ code, Opens H s code ∧
+        run = ⟨secretTape code, holds (nodes (switched s)), [],
+          publicView (nodes s) (nodes (switched s))⟩ := by
+  have call := exactCall (ctx := context H) (hash := hash) (before := ledger s) (run := run) s rfl
+    (context_law H) rfl (start s small)
+  refine (circuit_rule call
+    (fun code => [("code", .bytes 32 code.bytes)]) (Opens H s) (fun _ => fields (switched s))
+    (fun _ => []) distinct_codes (fun _ => declared _)
+    ?successful ?accepted).trans ?readable
+  case successful => exact succeeds
+  case accepted => exact accepts H s small
+  case readable =>
+    have tape := code_tape (inputs := switchOn.circuit.inputs) (name := "code") rfl
+    simp only [tape]
+    rfl
+
+theorem opens_once (H : CodeHash) (hash : Hash) (s : State) (run : Run) :
+    ¬ Runs SwitchOnBytes.circuit (context H) hash (nodes (switched s)) run := by
+  rw [switch_rule H hash (switched s) (show 5 ≤ 255 by decide) run]
+  rintro ⟨_, opens, _⟩
+  cases opens.2
+
+run_cmd CellTrace.checkAxioms [``exactCall, ``switch_rule, ``opens_once]
+
+end SwitchProof
+```
+
+Read `switch_rule` aloud: the circuit accepts a call exactly when its private input is a code whose hash is the stored lock and the switch is still closed. After it the switch is open, the level is 5 and nothing is returned. `opens_once` follows in three lines.
+
+**An entry without an input** has no code to speak about. Use `Unit` in its place, `()` as its one value, and `no_inputs` instead of `one_code`. This is `Look.lean` for the entry `look`, with step 2 and step 3 in one file:
+
+```lean switch look
+import tests.CellSwitch.State
+import tests.CellSwitch.LookBytes
+
+namespace SwitchProof.Look
+open EitherKeyRules (Run)
+open Noctium.Verification.NativeRelation (Hash bit)
+open CellTrace
+
+def look := Switch.entrypoints[1]'(by decide)
+
+prove_cell_call Switch look against LookBytes.circuit on State using nodes
+  starting start
+
+theorem succeeds {ctx : Noctium.EvalContext} {s : State} (small : s.level ≤ 255) {env results next}
+    (ran : look.run ctx env (ledger s) = .ok (results, next)) :
+    ∃ _sent : Unit, env = [] ∧ True ∧ results.map Prod.snd = [.bool s.opened] ∧
+      (fields s).Fit ∧ (fields s).In next := by
+  obtain rfl := no_inputs rfl ran
+  have opened : (ledger s).cells.lookup "opened" = some (.bool s.opened) := rfl
+  open_entry ran
+  refine ⟨(), rfl, trivial, by rw [outputs_are]; rfl, fit s small, ?_⟩
+  rw [after_is]
+  exact held s
+
+theorem look_rule (ctx : Noctium.EvalContext) (field : ctx.modulus = Noctium.Field.modulus)
+    (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx) (hash : Hash) (s : State)
+    (small : s.level ≤ 255) (run : Run) : Runs LookBytes.circuit ctx hash (nodes s) run ↔
+      run = ⟨[], holds (nodes s), [bit s.opened], publicView (nodes s) (nodes s)⟩ := by
+  have accepts : ∃ result, look.run ctx [] (ledger s) = .ok result := by
+    have opened : (ledger s).cells.lookup "opened" = some (.bool s.opened) := rfl
+    accept_entry
+  have call := exactCall (hash := hash) (before := ledger s) (run := run) s field law rfl
+    (start s small)
+  rw [circuit_rule call
+    (fun _ : Unit => []) (fun _ => True) (fun _ => fields s) (fun _ => [.bool s.opened])
+    (fun _ => rfl) (fun _ => declared s) (succeeds small) (fun _ _ => accepts)]
+  exact ⟨fun ⟨_, _, same⟩ => same, fun same => ⟨(), trivial, same⟩⟩
+
+run_cmd CellTrace.checkAxioms [``exactCall, ``look_rule]
+
+end SwitchProof.Look
+```
+
+**Numbers.** [The gate contract](../../tests/CellGate/Contract.lean) counts visits with these two lines:
+
+```text
+assert boolAnd(eq(persistentHash32(code), expected), before < 1000), "wrong code or gate closed"
+let next := cast(UInt 32, add(before, uint(1)))
+```
+
+`uint(1)` is a number in the contract text. A sum is wider than its parts: the largest `UInt 32` plus 1 is 4294967296, so the sum needs `cast` to fit into a `UInt 32` again. In [its proof](../../tests/CellGate/Proof.lean) `accepts` therefore gives the range three times with `fits_number`: for the old number and for the new one with the maximum 4294967295, and for the sum with 4294967296.
+
+**Asserts.** `accept_entry` needs each condition in the form of the contract. For the assert above that is
+
+```text
+((H code).bytes == s.lock.bytes && decide (s.visits < 1000)) = true
+```
+
+and for `eq(persistentHash32(code), expected)` alone `((H code).bytes == s.lock.bytes) = true`. If your rule says `s.visits ≤ 999`, first prove `s.visits < 1000` with `omega`. In the other direction `open_entry` gives you plain facts: `(H code).bytes = s.lock.bytes` and `s.visits < 1000`.
+
+To show that a wrong code is refused, use `same_code`: two codes with the same private input are the same code. The gate does this in `wrong_code_refused`.
+
+### What it covers
+
+One entry at a time. The contract may have others. The entry takes private inputs only, reads cells first and then writes, and writes each cell at most once. Asserts, `let`, arithmetic and `persistentHash32` are fine. Cells are `Bool`, `UInt`, `Native` or `Bytes32`, and the contract has at most 15 state fields.
+
+Other entries are refused by name:
+
+| Message | What to do |
+| --- | --- |
+| `it stands under a 'when'` | Decide with an assert, or write the old value back. |
+| `only cells and asserts are covered` | An entry that uses a map, counter or list needs another method. |
+| `a second write to this cell`, `it comes after a write` | Compute the last value first and write once at the end. |
+| `public circuit input`, `public circuit output` | Not covered. |
+| `a constant Bytes32 is not covered` | Set it in the constructor. |
+| `an entry that does not use a Bytes32 input is not covered` | Remove the input. |
+| `the circuit has no rows for it` | The bytes do not belong to this source. Write them again. |
+
+A step number counts the reads, writes and asserts of the entry from the top. A `cast` that narrows a number counts as one more step, because it checks the range.
+
+Do not write `open Noctium` in a proof file. It turns words such as `true`, `Bool` and `entry` into contract syntax, and Lean then says only `unexpected token`. Open single names.
 
 [Next, require registration](calls.md)

@@ -271,7 +271,10 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
     products = product_digest(work, node.get("products", ()))
     built = product_digest(ROOT, node.get("tools", ()))
     updates = changed()
-    if fault := board.judge(name, git("rev-parse", "HEAD"), updates, work / "tools/tree-reads"):
+    fault = board.judge(name, git("rev-parse", "HEAD"), updates, work / "tools/tree-reads")
+    if node.get("compares") and (written := sorted(updates.intersection(node["outputs"]))):
+        fault = fault or f"changed records that it only compares: {written[:3]}"
+    if fault:
         quarantine(work, allowed, board.head)
         return "FAILED", f"{fault}, see {log}", seconds
     verify_products(name, ROOT)

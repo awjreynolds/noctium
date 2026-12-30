@@ -53,6 +53,41 @@ fn begin_funding(driver: &mut Driver) -> Arc<Request> {
     driver.request().expect("funding request")
 }
 
+#[test]
+fn both_wallet_requests_carry_the_finalized_snapshot() {
+    let (contract, address) = witness_test_contract();
+    let mut runtime = Some(witness_test_runtime(&address));
+    let mut driver =
+        Driver::start_with_runtime(approval_descriptor(), &mut runtime, contract).unwrap();
+    let expected = signing_snapshot(driver.adapter.policy.clone());
+    assert_ne!(expected.finalized_hash, expected.chain.genesis);
+    let check = |snapshot: &Snapshot| {
+        assert_eq!(snapshot.chain, expected.chain);
+        assert_eq!(snapshot.finalized_hash, expected.finalized_hash);
+        assert_eq!(snapshot.height, expected.height);
+        assert_eq!(snapshot.block.tblock, expected.block.tblock);
+    };
+    let fund = begin_funding(&mut driver);
+    let RequestData::Fund { contract, snapshot } = &fund.data else {
+        panic!("expected funding request");
+    };
+    check(snapshot);
+    let funded = crate::funding::one_intent(
+        "undeployed",
+        crate::funding::CONTRACT_SEGMENT,
+        contract.clone(),
+    );
+    driver
+        .complete(fund.id, ServiceReply::Funded(funded))
+        .unwrap();
+    driver.poll().unwrap();
+    let sign = driver.request().expect("signing request");
+    let RequestData::Sign { snapshot, .. } = &sign.data else {
+        panic!("expected signing request");
+    };
+    check(snapshot);
+}
+
 fn check_wallet_requests(
     mut driver: Driver,
     attempt: &str,

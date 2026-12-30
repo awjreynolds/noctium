@@ -29,6 +29,8 @@ STATED = {
     "OpenZeppelinPort.TokenMinter": ("FirstStates.tokenMinter", SHARED),
     "PrivateClaim": ("FirstStates.privateClaim", SHARED),
     "Token": ("FirstStates.token", SHARED),
+    "Lamp": ("CellFirstStates.lamp", "proofs/CellFirstStates.lean"),
+    "TwoCodeRelease": ("CellFirstStates.two_codes", "proofs/CellFirstStates.lean"),
 }
 OPAQUE = "exception: our source model does not run a constructor with opaque strings"
 FROZEN = "exception: FirstState in proofs/EitherKeyRules.lean, frozen until #2701 is closed"

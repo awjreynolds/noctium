@@ -34,8 +34,134 @@ theorem known_there {ty : Ty} {name other : String} {held : Value} {value : ty.D
     (Expr.ref (ty := ty) name).eval ctx ((other, held) :: env) = .ok value := by
   rwa [Expr.eval, List.lookup_cons, apart, ← Expr.eval]
 
+theorem known_as {ty : Ty} {source : Expr ty} {x y : ty.Denote}
+    (known : source.eval ctx env = .ok x) (same : x = y) : source.eval ctx env = .ok y :=
+  same ▸ known
+
 theorem known_bool {held : Bool} : (Expr.bool held).eval ctx env = .ok held := by
   rw [Expr.eval]
+
+theorem known_boolAnd {left right : Expr .bool} {x y : Bool}
+    (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y) :
+    (Expr.boolAnd left right).eval ctx env = .ok (x && y) := by
+  rw [Expr.eval, first, second]
+  rfl
+
+
+theorem known_uint {m x : Nat} (fits : Fits ctx (.uint m) x) :
+    (Expr.uint m x).eval ctx env = .ok x := by
+  rw [Expr.eval, canonical_eq]
+  exact ite_eq_left fits
+
+theorem known_native {x : Nat} (fits : Fits ctx .native x) :
+    (Expr.native x).eval ctx env = .ok x := by
+  rw [Expr.eval]
+  exact ite_eq_left (fits_native.mp fits)
+
+theorem known_let {ty source : Ty} {name : String} {bound : Expr source} {body : Expr ty}
+    {held : source.Denote} {value : ty.Denote} (first : bound.eval ctx env = .ok held)
+    (next : body.eval ctx ((name, Value.pack source held) :: env) = .ok value) :
+    (Expr.letE name bound body).eval ctx env = .ok value := by
+  rw [Expr.eval, first]
+  exact next
+
+theorem known_copy {ty : Ty} {source : Expr ty} {value : ty.Denote}
+    (known : source.eval ctx env = .ok value) :
+    (Expr.copyValue source).eval ctx env = .ok value := by
+  rwa [Expr.eval]
+
+theorem known_assert {ty : Ty} {condition : Expr .bool} {body : Expr ty} {ok : Bool}
+    {value : ty.Denote} (test : condition.eval ctx env = .ok ok) (good : ok = true)
+    (known : body.eval ctx env = .ok value) :
+    (Expr.assertE condition body).eval ctx env = .ok value := by
+  rw [Expr.eval, test, good]
+  exact known
+
+theorem known_select {ty : Ty} {condition : Expr .bool} {yes no : Expr ty}
+    {chosen : Bool} {x y : ty.Denote} (test : condition.eval ctx env = .ok chosen)
+    (first : yes.eval ctx env = .ok x) (second : no.eval ctx env = .ok y) :
+    (Expr.select condition yes no).eval ctx env = .ok (if chosen then x else y) := by
+  rw [Expr.eval, test, first, second]
+  rfl
+
+theorem known_eq_uint {m : Nat} {left right : Expr (.uint m)}
+    {x y : Nat} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y) :
+    (Expr.eq left right).eval ctx env = .ok (x == y) := by
+  rw [Expr.eval, first, second]
+  rfl
+
+theorem known_eq_native {left right : Expr .native}
+    {x y : Nat} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y) :
+    (Expr.eq left right).eval ctx env = .ok (x == y) := by
+  rw [Expr.eval, first, second]
+  rfl
+
+theorem known_eq_bool {left right : Expr .bool}
+    {x y : Bool} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y) :
+    (Expr.eq left right).eval ctx env = .ok (x == y) := by
+  rw [Expr.eval, first, second]
+  rfl
+
+theorem known_ult {m n : Nat} {left : Expr (.uint m)} {right : Expr (.uint n)}
+    {x y : Nat} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y) :
+    (Expr.ult left right).eval ctx env = .ok (decide (x < y)) := by
+  rw [Expr.eval, first, second]
+  rfl
+
+theorem known_add {left right : Expr .native}
+    {x y : Nat} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y)
+    (nonzero : (ctx.modulus == 0) = false) :
+    (Expr.add left right).eval ctx env = .ok ((x + y) % ctx.modulus) := by
+  rw [Expr.eval, first, second, nonzero]
+  rfl
+
+theorem known_mul {left right : Expr .native}
+    {x y : Nat} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y)
+    (nonzero : (ctx.modulus == 0) = false) :
+    (Expr.mul left right).eval ctx env = .ok ((x * y) % ctx.modulus) := by
+  rw [Expr.eval, first, second, nonzero]
+  rfl
+
+theorem known_sub {left right : Expr .native}
+    {x y : Nat} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y)
+    (nonzero : (ctx.modulus == 0) = false) :
+    (Expr.sub left right).eval ctx env = .ok ((ctx.modulus + x - y) % ctx.modulus) := by
+  rw [Expr.eval, first, second, nonzero]
+  rfl
+
+theorem known_uadd {m n : Nat} {left : Expr (.uint m)} {right : Expr (.uint n)}
+    {x y : Nat} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y)
+    (fits : Fits ctx (.uint (m + n)) (x + y)) :
+    (Expr.uadd left right).eval ctx env = .ok (x + y) := by
+  rw [Expr.eval, first, second]
+  exact ite_eq_left (by simpa [and_assoc] using fits_uint.mp fits)
+
+theorem known_umul {m n : Nat} {left : Expr (.uint m)} {right : Expr (.uint n)}
+    {x y : Nat} (first : left.eval ctx env = .ok x) (second : right.eval ctx env = .ok y)
+    (fits : Fits ctx (.uint (m * n)) (x * y)) :
+    (Expr.umul left right).eval ctx env = .ok (x * y) := by
+  rw [Expr.eval, first, second]
+  exact ite_eq_left (by simpa [and_assoc] using fits_uint.mp fits)
+
+theorem known_cast_uint {m n x : Nat} {source : Expr (.uint m)}
+    (known : source.eval ctx env = .ok x) (fits : Fits ctx (.uint n) x) :
+    (Expr.cast (.uint n) source).eval ctx env = .ok x := by
+  rw [Expr.eval, known]
+  change (if n ≤ ScalarPolicy.maxUint && x ≤ n && decide (x < ctx.modulus) then _ else _) = _
+  exact ite_eq_left (by simpa [and_assoc] using fits_uint.mp fits)
+
+theorem known_cast_native {n x : Nat} {source : Expr .native}
+    (known : source.eval ctx env = .ok x) (fits : Fits ctx (.uint n) x) :
+    (Expr.cast (.uint n) source).eval ctx env = .ok x := by
+  rw [Expr.eval, known]
+  change (if n ≤ ScalarPolicy.maxUint && x ≤ n && decide (x < ctx.modulus) then _ else _) = _
+  exact ite_eq_left (by simpa [and_assoc] using fits_uint.mp fits)
+
+theorem known_cast_field {m x : Nat} {source : Expr (.uint m)}
+    (known : source.eval ctx env = .ok x) (fits : Fits ctx .native x) :
+    (Expr.cast .native source).eval ctx env = .ok x := by
+  rw [Expr.eval, known]
+  exact ite_eq_left (fits_native.mp fits)
 
 theorem known_boolOr {left right : Expr .bool} {x y : Bool} (first : left.eval ctx env = .ok x)
     (second : right.eval ctx env = .ok y) :

@@ -4,6 +4,7 @@ use serde_json::json;
 use std::borrow::Cow;
 use transient_crypto::{
     curve::Fr,
+    hash::transient_hash,
     proofs::{KeyLocation, ProofPreimage},
 };
 
@@ -203,6 +204,72 @@ fn special() {
     use sha2::{Digest, Sha256};
     let zero = Fr::from(0);
     let one = Fr::from(1);
+    for (bit, value) in [("0x00", zero), ("0x01", one)] {
+        for claim in [zero, one] {
+            emit(
+                "literal_bool",
+                vec![("%d", value), ("%claim", claim)],
+                vec![
+                    input("%claim"),
+                    json!({"op":"cond_select","bit":bit,"a":"0x01","b":"0x00","output":"%d"}),
+                    json!({"op":"constrain_eq","a":"%d","b":"%claim"}),
+                ],
+                vec![claim],
+                vec![],
+                vec![],
+            );
+        }
+    }
+    let two = Fr::from(2);
+    let three = Fr::from(3);
+    let wide = Fr::from(u64::MAX) + two;
+    let digest = transient_hash(&[one, two, three]);
+    for claim in [
+        digest,
+        digest + one,
+        transient_hash(&[one, three, two]),
+        transient_hash(&[two, one, three]),
+    ] {
+        emit(
+            "transient_hash",
+            vec![("%x", two), ("%d", digest), ("%claim", claim)],
+            vec![
+                input("%x"),
+                input("%claim"),
+                json!({"op":"transient_hash","inputs":["0x01","%x","0x03"],"output":"%d"}),
+                json!({"op":"constrain_eq","a":"%d","b":"%claim"}),
+            ],
+            vec![two, claim],
+            vec![],
+            vec![],
+        );
+    }
+    for [domain, x, y] in [[one, -one, three], [wide, two, three]] {
+        let digest = transient_hash(&[domain, x, y]);
+        for claim in [digest, digest + one] {
+            emit(
+                "transient_hash",
+                vec![
+                    ("%domain", domain),
+                    ("%x", x),
+                    ("%y", y),
+                    ("%d", digest),
+                    ("%claim", claim),
+                ],
+                vec![
+                    input("%domain"),
+                    input("%x"),
+                    input("%y"),
+                    input("%claim"),
+                    json!({"op":"transient_hash","inputs":["%domain","%x","%y"],"output":"%d"}),
+                    json!({"op":"constrain_eq","a":"%d","b":"%claim"}),
+                ],
+                vec![domain, x, y, claim],
+                vec![],
+                vec![],
+            );
+        }
+    }
     let hash = Sha256::digest([0u8; 32]);
     let lo = hash[..31]
         .iter()

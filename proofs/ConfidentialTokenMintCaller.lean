@@ -422,4 +422,19 @@ theorem success_claim (v : Valid ctx req target digest)
   cases ok
   rfl
 
+theorem mint_allowed (v : Valid ctx req target digest)
+    (route : state.cells.lookup "route" = some (.bytes 32 target))
+    (count : state.trees.lookup "issuanceCount" = some (countCell n)) :
+    (∃ result, run ctx submit req state = .ok result) ↔
+      submit ⟨target, mintSelector, digest⟩ = .ok () ∧ n < 2 ^ 64 - 1 := by
+  constructor
+  · rintro ⟨⟨claim, next⟩, ok⟩
+    obtain ⟨accepted, _, stored, room, _⟩ := run_success ok
+    rw [success_claim v route ok] at accepted
+    rw [count] at stored
+    cases stored
+    exact ⟨accepted, room⟩
+  · rintro ⟨accepted, room⟩
+    exact ⟨_, issued v route accepted count room⟩
+
 end OpenZeppelinPort.ConfidentialTokenMintCaller

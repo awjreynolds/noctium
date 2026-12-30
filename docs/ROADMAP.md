@@ -6,10 +6,10 @@ Noctium is a language and a compiler for contracts on Midnight, written in Lean.
 
 - **Compile.** A contract becomes a circuit (ZKIR) and a ledger plan (Impact). [Compiler stages](compiler.md#the-stages). Limit: no proof covers the whole compiler.
 - **Prove a rule.** You can prove a rule about the contract as you wrote it, like [a token rule](guide/proof.md). Limit: such a proof alone says nothing about the compiled file.
-- **Compare a circuit with its contract.** When this check passes for a circuit file, [a theorem](compiler.md#the-main-theorem) says that file and contract accept the same calls with the same results. It passed for [12 of 50 example operations](compatibility/whole-call-entries.md). Limit: it holds in our model of Midnight, for a [listed set of operations](compatibility/compositions.md#state-effects).
+- **Compare a circuit with its contract.** When this check passes for a circuit file, [a theorem](compiler.md#the-main-theorem) says that file and contract accept the same calls with the same results. It passed for [20 of 52 example operations](compatibility/whole-call-entries.md). Limit: it holds in our model of Midnight, for a [listed set of operations](compatibility/compositions.md#state-effects).
 - **Test.** The [test command](guide/testing.md) runs your calls through the circuit, then changes values as a dishonest caller could. Limit: this is a sample, not a proof.
 - **Run and upgrade.** You can [deploy, call and read](guide/localnet.md) a contract on a local network, and [upgrade](designs/change-live-contract.md) it. The upgrade first names each input and answer that changes for your callers. Limit: the local node runs ledger 10.1.0.0-rc.0, not the target. No real upgrade has shown that warning yet.
-- **Repeat on Linux.** The build passed on [GitHub's machines](development/long-checks.md). Limit: the proofs of the emergency stop have not passed there yet.
+- **Repeat on Linux.** The build passed on [GitHub's machines](development/long-checks.md). So did all eight parts of the check of the emergency stop, with twelve real proofs, in 29 minutes on a machine with nothing on it: commit b177b934d, run 52695111522. Limit: this repeats the proofs. It installs no contract and sends nothing to a network.
 
 ## The emergency stop
 

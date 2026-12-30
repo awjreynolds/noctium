@@ -31,19 +31,19 @@
       "propext"
     ],
     "secondChecker": {
-      "commit": "54da9c4edbb8f012528ed00c355a31dd5f77a39d",
+      "commit": "ce5b802beb031e77f43ecbb59e556ee940b63272",
       "theorem": "EitherKeyProof.rules",
-      "exportSha256": "a5df84c1daa7e7c124aa6b356bd608aeb6b8de95757056056a9a06f528073b64",
-      "declarations": 13715,
+      "exportSha256": "ecc183d9d1f590a7332de53d7ea89db92cac146d1edd91bd1f0003b29a935f78",
+      "declarations": 13733,
       "axioms": "Classical.choice Quot.sound propext"
     }
   },
   "hostile": {
     "record": "docs/development/either-key-hostile.json",
-    "sha256": "76fc9485acf7f8861b8fda2411d9279392cd13cc3d0a2ced8549c7a4d1be74b3",
-    "commit": "82510c76853310790dcf2c8d2a1a72dd01b335c5",
+    "sha256": "5eb4a1a18897ed7f6473076dfe5e52b3d69e99d16bb094a0c4d5d79f36572948",
+    "commit": "441ebc4891d0f938865dec4f6afc4547832e169e",
     "testFiles": {
-      "tests/EitherKey/Hostile.lean": "4e0952dd11e3c624c67b5c89dedd18ade636b07da6dba29f13cecf9f7cdc5d94",
+      "tests/EitherKey/Hostile.lean": "fafcf9425b969b695aee350e05a2d6727336dc9c14d473f69aa24684208a35f1",
       "runtime/examples/hostile_wires/cases.rs": "960cdb776d75e9006c576941e2ffddbf7d1c9348b4f61a6c3bd509c78c0c5826",
       "runtime/examples/hostile_wires/layout.rs": "0e82ce693c3b2f4bc1a46d3c2097bb0ca6d64f2abfc2b65209bdaafa930d9230",
       "runtime/examples/hostile_wires/main.rs": "a8c5d8bd791f9646e08ff480f021857b26676c4063c5e0ed5effdaf72f58760f",

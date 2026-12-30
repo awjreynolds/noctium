@@ -13,6 +13,9 @@ private def exclusive (state : Snapshot DoubleBooking) : Bool :=
 def tests : List Test := [
   property "each booking alone" [alice, bob] fun book => do
     unless exclusive (← call (← DoubleBooking.deploy) (book true)) do throw "double booking",
+  unit "invalid ticket for either booking" do
+    discard (refuse (← DoubleBooking.deploy) "invalid ticket" (DoubleBooking.bookAlice (confirm := true) (ticket := 74)))
+    discard (refuse (← DoubleBooking.deploy) "invalid ticket" (DoubleBooking.bookBob (confirm := true) (ticket := 74))),
   sequences "bookings" DoubleBooking.deploy {
     seed := 42
     runs := 12

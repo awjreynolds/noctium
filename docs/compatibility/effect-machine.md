@@ -181,8 +181,22 @@ fields, empty and normalized values and both flagged length transitions.
 
 ## ZKIR 4.0.0-rc.2
 
+The cases below compare the Lean model with Midnight's calculation of the witness
+(`ProofPreimage::check`). They do not read the constraints of the circuit, which are all that
+binds a dishonest prover. A row that the calculation refuses and the constraints accept would
+not show here.
+
+`Holds` was compared with the constraints for the emergency stop only.
+[hostile_wires](../../runtime/examples/hostile_wires/main.rs) puts false values into the pinned
+circuits of EitherKey and its control contract, and Lean judges the same values. This covers the
+rows of these two circuits. It makes no proof. There is no such result for other row kinds, among them
+`and`, `xor`, `neg`, `less_than`, `constrain_eq`, `transient_hash`, `to_bytes` and the curve and
+curve scalar rows. For them `Holds` rests on reading the pinned source and on
+the cases below. The [proof tests](zkir-overloads.md#proofs) change witnesses for many of these rows and see the
+constraints refuse, but they do not run `Holds`.
+
 [Native](../../runtime/examples/effect_rows.rs) and [Lean](../../scripts/proofs/CompareEffectRows.lean)
-agreed on 2,202 cases across 23 families, with 320 successes and 1,882
+agreed on 2,214 cases across 25 families, with 325 successes and 1,889
 refusals. Each family must include both outcomes. In the assertion and Boolean
 families one case fails only that constraint. Rows outside the bit family must
 decode before the comparison. The driver retains the
@@ -210,7 +224,25 @@ invalid comparison, assertion and conditional input rows into a real claim.
 Curve cases use the identity point and scalar zero for coordinate conversion,
 generator multiplication, multiplication, negation, addition and point equality.
 The persistent hash case uses one zero field and its SHA-256 digest.
-These are fixed oracle examples. They check row wiring and constraints, not
+
+For three field operands, `transient_hash` reads the domain, left and right in
+written order. The destination must equal the canonical field result of
+`ctx.poseidon2 domain left right`. A failed oracle call admits no result.
+ZKIR 4.0.0-rc.2 (57039d9), `zkir/src/ir_vm.rs:574-582`, collects the operands
+as `Vec<Fr>` and stores `IrValue::Native(result)`. Lines 1260-1268 push each
+assigned native in order and call `std.poseidon(layouter, &resolved_inputs)`.
+The source supplies the first field as a literal. Other arities keep the
+general hash interpretation and stay outside whole-call execution.
+
+A literal Boolean supplies a known bit to `cond_select`. Zero selects the
+second alternative and one selects the first. See the same file at 432-437
+and 1206-1214. The comparison tries both bits with distinct alternatives,
+and three hash vectors with correct and incremented claims. The vectors are
+[1, 2, 3], [1, p − 1, 3] and [2^64 + 1, 2, 3], where p is the field modulus.
+For [1, 2, 3] the VM also refuses the digests of [1, 3, 2] and [2, 1, 3].
+
+These are fixed oracle examples. They check row wiring in the calculation, not the
+constraints of the circuit,
 general agreement of cryptographic functions, transcript binding, preprocessing
 or proof verification. See midnight-zkir 57039d9, zkir/src/ir_vm.rs 297–307,
 340–360, 449–470, 498–500 and 619–646.
