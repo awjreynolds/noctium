@@ -16,7 +16,7 @@ SUBJECTS = [
     ("assert", "Validity"), ("paid", "Published"), ("Receipts", "Contract"),
     ("count", "Count"), ("owner", "Owner"), ("credits", "Credit"), ("claims", "Tree"),
     ("constructor", "Setup"), ("beneficiary", "Beneficiary"), ("assert", "Setup guard"),
-    ("submit", "Record the public amount"), ("assert", "Sender guard"),
+    ("submit", "Record the public amount"), ("assert", "Sender guard"), ("assert", "Conditional guard"),
 ]
 SOURCE = """\
 import Noctium
@@ -60,6 +60,8 @@ noctium_contract Receipts where
     write count := paid
   end
   entry repeatCall uses submitInputs where
+    /-- Conditional guard. -/
+    when true assert eq(sender, 1), "unknown sender"
     write count := paid
   end
 end
@@ -112,26 +114,42 @@ class Documentation(unittest.TestCase):
                     self.assertEqual(reply["result"]["contents"]["value"].strip().splitlines()[-1], sentence + ".")
 
     def test_misplaced(self):
-        for target in ["initialize count", "write count", "end\n\n/-- Contract", "/-- Beneficiary"]:
+        marker = "/-- Misplaced. -/"
+        for target in ["initialize count", "write count", "end\n\n/-- Contract", "beneficiary :",
+                       "noctium_contract", "cell count", "count : UInt", None]:
             with self.subTest(target=target):
-                self.assertIn(target, SOURCE)
-                self.contract.write_text(SOURCE.replace(target, "/-- Misplaced. -/\n    " + target, 1))
+                if target:
+                    self.assertIn(target, SOURCE)
+                    text = SOURCE.replace(target, marker + "\n    " + target, 1)
+                else:
+                    text = SOURCE + marker + "\n"
+                self.contract.write_text(text)
                 log = self.command("check", self.contract, status=1)
-                self.assertIn("Put one /-- ... -/ directly before", log)
+                prefix = text.split(marker)[0]
+                lines = prefix.split("\n")
+                site = f"{self.contract}:{len(lines)}:{len(lines[-1])}"
+                self.assertIn(site + ": error: Put one /-- ... -/ directly before", log)
+                self.assertIn("constructor parameter", log)
+                self.assertNotIn("#noctium_", log)
+                self.assertNotIn("expected", log)
 
     def test_report(self):
-        for label, text in [("absent", SOURCE), ("blank", SOURCE.replace(
-                "  entry repeatCall", "  /--   -/\n  entry repeatCall"))]:
-            with self.subTest(label=label):
-                self.contract.write_text(text)
-                report = self.project / (label + ".json")
-                log = self.command("report", self.project, "--output", report)
-                operations = json.loads(report.read_text())["operations"]
-                self.assertEqual(operations["Receipts.submit"]["documentation"], "Record the public amount.")
-                self.assertFalse(operations["Receipts.repeatCall"]["documentation"])
-                self.assertIn("Receipts.submit entry documentation: Record the public amount.\n", log)
-                self.assertIn("Entries without documentation: Receipts.repeatCall\n", log)
-                self.assertNotIn("Receipts.repeatCall entry documentation:", log)
+        third = """  /--   -/
+  entry thirdCall uses submitInputs where
+    write count := paid
+  end
+"""
+        self.contract.write_text(SOURCE.removesuffix("end\n") + third + "end\n")
+        report = self.project / "report.json"
+        log = self.command("report", self.project, "--output", report)
+        operations = json.loads(report.read_text())["operations"]
+        self.assertEqual(operations["Receipts.submit"]["documentation"], "Record the public amount.")
+        self.assertIsNone(operations["Receipts.repeatCall"]["documentation"])
+        self.assertEqual(operations["Receipts.thirdCall"]["documentation"], "")
+        self.assertIn("Receipts.submit entry documentation: Record the public amount.\n", log)
+        self.assertIn("Entries without documentation: Receipts.repeatCall, Receipts.thirdCall\n", log)
+        for name in ["repeatCall", "thirdCall"]:
+            self.assertNotIn(f"Receipts.{name} entry documentation:", log)
 
     def test_generated_entries_do_not_need_source_comments(self):
         shutil.copy(ROOT / "tests/modules/Native.lean", self.contract)
