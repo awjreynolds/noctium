@@ -64,6 +64,19 @@ def other_jobs(root, name):
     return f"{', '.join(sorted(jobs))} runs it" if jobs else "no job runs it"
 
 
+def not_run(root, name):
+    """Say why a file cannot run here, or return None. A file without tests needs a script that starts it."""
+    text = (root / name).read_text()
+    if BUILDS_ALL.search(text):
+        return f"builds the whole library itself, {other_jobs(root, name)}"
+    if name.endswith(".py") and not re.search(r"^\s+def test", text, re.MULTILINE):
+        call = re.compile(rf"(?:python3 (?:-B )?|executable, (?:\"-B\", )?\"){re.escape(name)}\b")
+        starters = [file for file in LISTER["tracked_files"](root) if file.startswith("scripts/") and file.endswith((".py", ".sh"))
+                    and call.search((root / file).read_text())]
+        return f"holds no test, {', '.join(starters)} starts it with arguments" if starters else None
+    return None
+
+
 def prepare(root):
     """Compile the SDK that the Node tests import. The base needs the same, or its tests would all be red."""
     for command in PREPARE:
@@ -155,10 +168,9 @@ def new_failures(here, there):
 def run(root, names, base):
     """Run the files, print one line for each and return whether this change broke none."""
     prepare(root)
-    building = [name for name in names if BUILDS_ALL.search((root / name).read_text())]
-    for name in building:
-        print(f"NOT RUN {name}: builds the whole library itself, {other_jobs(root, name)}")
-    names = [name for name in names if name not in building]
+    left_out = {name: reason for name in names if (reason := not_run(root, name))}
+    print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in left_out.items()), end="")
+    names = [name for name in names if name not in left_out]
     here = each(root, names)
     red = [name for name, (failed, _) in here.items() if failed]
     there = on_base(root, base, red) if base and red else {}

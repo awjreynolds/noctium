@@ -104,6 +104,23 @@ class OtherTests(unittest.TestCase):
             self.git("commit", "-qam", "change")
             self.assertNotIn("NOT RUN", self.outcome(".py")[1])
 
+    def test_a_program_that_a_script_starts_is_no_test(self):
+        self.write(".py", 1, 1)
+        (self.root / "tests/test_a.py").write_text("import argparse\n")
+        self.git("commit", "-qam", "change")
+        found, output = self.outcome(".py")
+        self.assertEqual((found, "has no tests" in output), (False, True), output)
+        for line in ("python3 -B tests/test_a.py report.json", 'run([sys.executable, "tests/test_a.py", "x"])'):
+            (self.root / "scripts/replay.sh").write_text(line + "\n")
+            self.git("add", "-A")
+            self.git("commit", "-qm", "change")
+            found, output = self.outcome(".py")
+            self.assertEqual(found, True, output)
+            self.assertIn("NOT RUN tests/test_a.py: holds no test, scripts/replay.sh starts it with arguments", output)
+        (self.root / "scripts/replay.sh").write_text("# see tests/test_a.py\n")
+        self.git("commit", "-qam", "change")
+        self.assertNotIn("NOT RUN", self.outcome(".py")[1])
+
     def test_a_file_without_its_build_says_so(self):
         for text in ("object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist",
                      "- '/a/.lake/build/lib/lean/A.olean' \n-  'of module A does not exist",
