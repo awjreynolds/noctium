@@ -246,6 +246,8 @@ mod tests {
         }
     }
 
+    type Edit<'a> = &'a dyn Fn(&mut Json);
+
     fn changed(edit: impl Fn(&mut Json)) -> Vec<u8> {
         let mut plan = serde_json::from_slice(plan!("v1", "mint")).unwrap();
         edit(&mut plan);
@@ -254,7 +256,7 @@ mod tests {
 
     #[test]
     fn every_change_of_what_a_caller_sees_is_named() {
-        let edits: [(&dyn Fn(&mut Json), &str); 8] = [
+        let edits: [(Edit<'_>, &str); 8] = [
             (
                 &|plan| plan["circuit"]["inputs"][1]["visibility"] = json!("private"),
                 "mint input to: public became private",
@@ -331,7 +333,7 @@ mod tests {
     #[test]
     fn a_plan_without_readable_inputs_is_refused() {
         for edit in [
-            (&|plan: &mut Json| plan["circuit"]["inputs"] = json!(1)) as &dyn Fn(&mut Json),
+            (&|plan: &mut Json| plan["circuit"]["inputs"] = json!(1)) as Edit<'_>,
             &|plan| plan["circuit"]["inputs"][0]["type"] = json!(1),
             &|plan| plan["circuit"]["inputs"][0]["name"] = Json::Null,
         ] {
