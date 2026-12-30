@@ -19,7 +19,7 @@ EVERYTHING = re.compile(
     r"|rust-toolchain(?:\.toml)?|tsconfig[\w.-]*\.json|pyproject\.toml|ruff\.toml|sgconfig\.yml"
     r"|\.gitattributes|\.gitignore|\.gitmodules|\.cargo/.*)"
     r"|scripts/(?:noctium-dev-env\.sh|cargo-target\.sh|cargo_target\.py|evidence-(?:graph|keep)\.json"
-    r"|evidence-steps\.sh|refresh-evidence\.py|evidence_\w+\.py|impact\.py|run-[^/]*|rehearse-quick[^/]*"
+    r"|evidence-steps\.sh|refresh-evidence\.py|evidence_\w+\.py|impact\.py|run-[^/]*|rehearse-quick[^/]*|pull_request_steps\.py"
     r"|check-(?:unrun-lean\.py|lean\.sh|source\.sh|runtime-suites\.py)|replay-native-220\.py|native_preflight\.py"
     r"|proofs/(?:pin_review\.py|reviewed-inputs\.json))|tests/lean-expected-failures\.json")
 LIBRARY = re.compile(r"Noctium/.*\.lean")

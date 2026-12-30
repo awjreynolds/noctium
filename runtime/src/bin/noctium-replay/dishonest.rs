@@ -1,6 +1,6 @@
 use super::*;
 use noctium_runtime::{
-    Db, Execution, MODULUS, ScalarType,
+    Db, Execution, MODULUS, ScalarType, input_fields,
     zkir::{Identifier, Instruction, IrSource, ir::Operand, ir_types::IrType},
 };
 use num_bigint::BigUint;
@@ -11,6 +11,8 @@ use transient_crypto::{curve::Fr, hash::transient_commit, proofs::ProofPreimage}
 #[path = "statement.rs"]
 mod statement;
 use statement::Verdict;
+#[path = "wires.rs"]
+mod wires;
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -79,18 +81,27 @@ impl Assignment {
         }
     }
 
+    fn values(&self, slot: &Slot) -> &[Fr] {
+        let tape = match slot.tape {
+            Tape::Argument => &self.arguments,
+            Tape::Private => &self.private,
+            Tape::Public => &self.public,
+        };
+        &tape[slot.start..slot.start + slot.width]
+    }
+
     fn get(&self, slot: &Slot) -> Fr {
-        match slot.tape {
-            Tape::Argument => self.arguments[slot.start],
-            Tape::Private => self.private[slot.start],
-            Tape::Public => self.public[slot.start],
-        }
+        self.values(slot)[0]
+    }
+
+    fn with_values(&self, slot: &Slot, values: &[Fr]) -> Self {
+        let mut changed = self.clone();
+        changed.tape(slot.tape)[slot.start..slot.start + slot.width].copy_from_slice(values);
+        changed
     }
 
     fn with(&self, slot: &Slot, value: Fr) -> Self {
-        let mut changed = self.clone();
-        changed.tape(slot.tape)[slot.start] = value;
-        changed
+        self.with_values(slot, &[value])
     }
 }
 
@@ -125,9 +136,13 @@ const NO_EFFECT: &str = "accepted by the source with the same public result";
 const INACTIVE: &str = "skipped ledger read with no public effect";
 const LEDGER: &str = "accepted by the circuit, refused by the ledger";
 const UNJUDGED: &str = "accepted by the circuit, NOT JUDGED";
-const UNUSED: &str = "not part of the circuit";
 const DUPLICATE_UNJUDGED: &str = "duplicate rule not judged";
 const NO_READS: &str = "no statement that the ledger can read";
+const ONE_VALUE: &str = "only one possible value, nothing to change";
+const VALID_ONLY: &str = "tried only with valid values of its type";
+const NO_WIRE: &str = "no wire of the circuit carries it";
+const UNVARIED: &str = "no trial gave its wires another valid value";
+const NO_SOURCE: &str = "no value of the source owns this wire";
 const STATEMENT: &str = "public statement";
 
 #[derive(Default, Serialize)]
@@ -317,14 +332,21 @@ fn owns(source: &str, slot: &str) -> bool {
 fn slots(plan: &Plan, circuit: &CheckedCircuit) -> Result<Vec<Slot>> {
     let mut slots = vec![];
     let mut ends = [0; 3];
-    let mut add = |identifier: &str, tape: Tape, ty: &IrType| {
+    let (shared, own): (Vec<_>, Vec<_>) = plan
+        .circuit
+        .inputs
+        .iter()
+        .cloned()
+        .partition(|input| plan.call_inputs.contains(&input.name));
+    let mut add = |identifier: &str, tape: Tape, ty: &IrType| -> Result<()> {
         let name = identifier.strip_prefix("%input_").unwrap_or(identifier);
         let width = ty.encoded_len();
-        let owner = plan
-            .circuit
-            .inputs
-            .iter()
-            .find(|input| owns(&input.name, name));
+        let inputs = if tape == Tape::Argument {
+            &shared
+        } else {
+            &own
+        };
+        let owner = wires::owner(inputs, name, tape)?;
         let read = plan.reads.iter().find(|read| owns(&read.name, name));
         let source = owner
             .map(|input| &input.name)
@@ -338,6 +360,7 @@ fn slots(plan: &Plan, circuit: &CheckedCircuit) -> Result<Vec<Slot>> {
             largest: None,
         });
         ends[tape as usize] += width;
+        Ok(())
     };
     for input in serde_json::to_value(circuit)?["inputs"]
         .as_array()
@@ -348,12 +371,14 @@ fn slots(plan: &Plan, circuit: &CheckedCircuit) -> Result<Vec<Slot>> {
             input["name"].as_str().context("input name")?,
             Tape::Argument,
             &ty,
-        );
+        )?;
     }
     for instruction in circuit.instructions.iter() {
         match instruction {
-            Instruction::PrivateInput { val_t, output, .. } => add(&output.0, Tape::Private, val_t),
-            Instruction::PublicInput { val_t, output, .. } => add(&output.0, Tape::Public, val_t),
+            Instruction::PrivateInput { val_t, output, .. } => {
+                add(&output.0, Tape::Private, val_t)?
+            }
+            Instruction::PublicInput { val_t, output, .. } => add(&output.0, Tape::Public, val_t)?,
             _ => (),
         }
     }
@@ -377,45 +402,25 @@ fn set_largest(slots: &mut [Slot], name: &str, ty: &str) -> Result<()> {
         .iter_mut()
         .filter(|slot| slot.width == 1 && slot.owner.as_deref().unwrap_or(&slot.name) == name)
         .collect();
-    let count = parts.len();
-    for (index, slot) in parts.iter_mut().enumerate() {
-        slot.largest = match &ty {
-            ScalarType::Bool => Some(1u8.into()),
-            ScalarType::UInt(maximum) => Some(maximum.clone()),
-            _ => match ty.bytes_length() {
-                Some(length) if count == length => Some(255u8.into()),
-                Some(length) => {
-                    let bytes = if index == 0 {
-                        length - 31 * (count - 1)
-                    } else {
-                        31
-                    };
-                    Some((BigUint::from(1u8) << (8 * bytes)) - 1u8)
-                }
-                None => None,
-            },
-        };
+    if parts.is_empty() {
+        return Ok(());
+    }
+    let largest = match &ty {
+        ScalarType::Bool => vec![Some(1u8.into())],
+        ScalarType::UInt(maximum) => vec![Some(maximum.clone())],
+        _ => match ty.bytes_length() {
+            Some(length) => wires::byte_widths(name, length, parts.len())?
+                .into_iter()
+                .map(|bytes| Some((BigUint::from(1u8) << (8 * bytes)) - 1u8))
+                .collect(),
+            None => vec![None; parts.len()],
+        },
+    };
+    ensure!(largest.len() == parts.len(), "'{name}' has too many wires");
+    for (slot, largest) in parts.iter_mut().zip(largest) {
+        slot.largest = largest;
     }
     Ok(())
-}
-
-fn encode(value: &Json, count: usize) -> Result<Vec<Fr>> {
-    if let Some(flag) = value.as_bool() {
-        return Ok(vec![Fr::from(u64::from(flag))]);
-    }
-    if let Some(text) = value.as_str() {
-        return Ok(vec![field(&decimal(text)?)?]);
-    }
-    let bytes: Vec<u8> = serde_json::from_value(value["values"].clone())?;
-    let width = if count == bytes.len() { 1 } else { 31 };
-    let mut chunks = vec![];
-    for chunk in bytes.chunks(width) {
-        chunks.push(field(&BigUint::from_bytes_le(chunk))?);
-    }
-    if width == 31 {
-        chunks.reverse();
-    }
-    Ok(chunks)
 }
 
 impl<'a> Subject<'a> {
@@ -493,6 +498,12 @@ impl<'a> Subject<'a> {
             }
         }
         Ok(full)
+    }
+
+    fn owned(&self, name: &str) -> impl Iterator<Item = &Slot> {
+        self.slots
+            .iter()
+            .filter(move |slot| slot.owner.as_deref() == Some(name))
     }
 
     fn may_balance(&self, slot: &Slot, other: &Slot) -> bool {
@@ -577,6 +588,7 @@ struct Trial<'a> {
     before: QueryContext<Db>,
     tally: &'a mut Tally,
     fresh: bool,
+    varied: BTreeSet<usize>,
 }
 
 impl Trial<'_> {
@@ -716,10 +728,45 @@ impl Trial<'_> {
         Ok(())
     }
 
+    fn wires(&mut self) -> Result<()> {
+        let subject = self.subject;
+        for input in &subject.plan.circuit.inputs {
+            let name = std::slice::from_ref(&input.name);
+            let ty = ScalarType::parse(&input.ty)?;
+            let value = self.call.inputs.get(&input.name).context("input")?;
+            let expected = input_fields(subject.plan, &input.name, value)?.len();
+            let wires: Vec<_> = subject.owned(&input.name).collect();
+            let found: usize = wires.iter().map(|slot| slot.width).sum();
+            if found != expected {
+                self.fault(name, NO_WIRE);
+            } else if wires::has_one_value(&ty) {
+                self.untried(ONE_VALUE, name, &input.name)?;
+            } else if !self.varied(&input.name) {
+                self.fault(name, UNVARIED);
+            } else if ty != ScalarType::Native && wires.iter().any(|slot| slot.largest.is_none()) {
+                self.untried(VALID_ONLY, name, &input.name)?;
+            }
+        }
+        for slot in &subject.slots {
+            if slot.owner.is_none() && slot.tape != Tape::Public {
+                self.fault(std::slice::from_ref(&slot.name), NO_SOURCE);
+            }
+        }
+        Ok(())
+    }
+
+    fn varied(&self, name: &str) -> bool {
+        let slots = self.subject.slots.iter().enumerate();
+        slots
+            .filter(|(_, slot)| slot.owner.as_deref() == Some(name))
+            .any(|(index, _)| self.varied.contains(&index))
+    }
+
     fn reads(&mut self) -> Result<()> {
         let subject = self.subject;
-        for slot in subject.slots.iter().filter(|slot| slot.owner.is_none()) {
-            if slot.tape != Tape::Public || slot.width != 1 {
+        let reads = subject.slots.iter().filter(|slot| slot.owner.is_none());
+        for slot in reads.filter(|slot| slot.tape == Tape::Public) {
+            if slot.width != 1 {
                 self.untried("NOT CHANGED", std::slice::from_ref(&slot.name), &slot.name)?;
                 continue;
             }
@@ -842,28 +889,47 @@ impl Trial<'_> {
         Ok(())
     }
 
-    fn with_inputs(&mut self, change: &Change, names: &[String]) -> Result<Assignment> {
+    fn with_inputs(&self, change: &Change, names: &[String]) -> Result<Option<Assignment>> {
         let mut assignment = self.assignment.clone();
         for name in names {
-            let slots: Vec<_> = self
-                .subject
-                .slots
-                .iter()
-                .filter(|slot| slot.owner.as_ref() == Some(name))
-                .collect();
+            let value = change.inputs.get(name).context("missing changed input")?;
+            let values = input_fields(self.subject.plan, name, value)?;
+            let slots: Vec<_> = self.subject.owned(name).collect();
             if slots.is_empty() {
-                let value = (name, &change.inputs[name]);
-                self.untried(UNUSED, std::slice::from_ref(name), &value)?;
-                continue;
+                return Ok(None);
             }
-            let values = encode(&change.inputs[name], slots.len())?;
-            ensure!(values.len() == slots.len(), "changed input width");
-            for (slot, value) in slots.into_iter().zip(values) {
-                ensure!(slot.width == 1, "changed input width");
-                assignment = assignment.with(slot, value);
+            let mut rest = values.as_slice();
+            for slot in &slots {
+                ensure!(rest.len() >= slot.width, "changed input width");
+                let (own, after) = rest.split_at(slot.width);
+                assignment = assignment.with_values(slot, own);
+                rest = after;
             }
+            ensure!(rest.is_empty(), "changed input width");
+            ensure!(
+                slots
+                    .iter()
+                    .any(|slot| assignment.values(slot) != self.assignment.values(slot)),
+                "the change of '{name}' does not change its wires"
+            );
         }
-        Ok(assignment)
+        Ok(Some(assignment))
+    }
+
+    fn encodes_the_source_call(&self) -> Result<()> {
+        for (name, value) in &self.call.inputs {
+            let slots: Vec<_> = self.subject.owned(name).collect();
+            let given: Vec<_> = slots
+                .iter()
+                .flat_map(|slot| self.assignment.values(slot))
+                .copied()
+                .collect();
+            ensure!(
+                slots.is_empty() || given == input_fields(self.subject.plan, name, value)?,
+                "the wires of '{name}' do not hold its value"
+            );
+        }
+        Ok(())
     }
 
     fn change(&mut self, change: &Change) -> Result<()> {
@@ -876,7 +942,9 @@ impl Trial<'_> {
         let name: Vec<_> = state.chain(inputs.iter().cloned()).collect();
         ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
-        let assignment = self.with_inputs(change, &inputs)?;
+        let Some(assignment) = self.with_inputs(change, &inputs)? else {
+            return Ok(());
+        };
         let source = self.call.execution(plan, &change.inputs, &state).ok();
         if change.refused == Some(false) {
             let call = change.source_call(self.call);
@@ -888,6 +956,11 @@ impl Trial<'_> {
         let before = self.call.context(state);
         if change.state.is_none() {
             let outcome = self.attempt_from(&assignment, &before, &change.before)?;
+            for (index, slot) in self.subject.slots.iter().enumerate() {
+                if self.assignment.values(slot) != assignment.values(slot) {
+                    self.varied.insert(index);
+                }
+            }
             self.judge(&name, change, outcome, source.as_ref());
         }
         let adapted = self.subject.with_ledger_reads(
@@ -973,6 +1046,7 @@ pub(super) fn check(
         before: call.context(state),
         tally,
         fresh: true,
+        varied: BTreeSet::new(),
     };
     let original = trial.assignment.clone();
     let outcome = subject.attempt(&original, &trial.honest.preimage, &trial.before)?;
@@ -983,6 +1057,7 @@ pub(super) fn check(
         trial.unchanged(&statement) && after.state.get_ref() == trial.honest.after.state.get_ref(),
         "the changed-value check does not reproduce the source call"
     );
+    trial.encodes_the_source_call()?;
     trial.tally.calls += 1;
     trial.statement()?;
     trial.reads()?;
@@ -991,6 +1066,7 @@ pub(super) fn check(
     for change in changes {
         trial.change(change)?;
     }
+    trial.wires()?;
     Ok(())
 }
 
@@ -1025,6 +1101,6 @@ pub(super) fn report<'a>(
         faults += tally.faults.len();
     }
     println!("  This is a sample. It does not prove that a circuit is fully constrained.");
-    ensure!(faults == 0, "{faults} changed values passed a circuit");
+    ensure!(faults == 0, "{faults} replay faults");
     Ok(())
 }

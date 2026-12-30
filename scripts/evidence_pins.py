@@ -173,7 +173,10 @@ def assignments(tree):
 
 
 def python_tables(text):
-    """Yield the constants of a program, then each table with its repeated keys and each group of keyword arguments."""
+    """Yield the constants of a program, each table with its repeated keys and each group of keyword arguments.
+
+    The second value tells whether it is a table with a digest under any of its keys, repeated ones too.
+    """
     tree = ast.parse(text)
     names = {}
     for target, value in assignments(tree):
@@ -182,9 +185,9 @@ def python_tables(text):
     yield names, False, []
     for node in ast.walk(tree):
         if isinstance(node, ast.Dict):
-            yield {key: text_of(value, names) for item, value in zip(node.keys, node.values)
-                   if item is not None and (key := text_of(item, names))}, True, repeated(
-                       text_of(item, names) for item in node.keys if item is not None)
+            rows = [(key, text_of(value, names)) for item, value in zip(node.keys, node.values)
+                    if item is not None and (key := text_of(item, names))]
+            yield dict(rows), any(value and HEX.fullmatch(value) for _, value in rows), repeated(key for key, _ in rows)
         elif isinstance(node, ast.Call):
             yield {item.arg: text_of(item.value, names) for item in node.keywords if item.arg}, False, []
 
@@ -218,10 +221,10 @@ class Reader:
     def python(self, holder, text):
         found, broken = set(), []
         for table, keyed, twice in python_tables(text):
-            if keyed and any(value and HEX.fullmatch(value) for value in table.values()):
-                broken += [(key, "the table has this key more than once") for key in twice]
+            if keyed:
                 pairs, faults = self.table(table, FOLDERS.get(holder, ""), False)
                 found, broken = found | pairs, broken + faults
+                broken += [(key, "the table has this key more than once") for key in twice]
             for path, pin in PAIRS.items():
                 if table.get(path) in self.known and table.get(pin):
                     found |= {(table[path], table[pin])} if DIGEST.fullmatch(table[pin]) else set()

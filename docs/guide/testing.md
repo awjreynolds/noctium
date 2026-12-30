@@ -78,13 +78,14 @@ An accepted change is not a fault by itself. The table names the ordinary causes
 | accepted by the source with the same public result | The value has no public effect in this call, for example state the operation does not read. Check whether you expected a rule for it. |
 | accepted by the circuit, refused by the ledger | The circuit accepts the change and the ledger refuses it. The replay makes no proof. |
 | no statement that the ledger can read | Not tried. The runner could not build a statement with matching ledger reads. |
-| duplicate rule not judged | Not tried, or the ledger stopped the trial first. No evidence about the duplicate check of the circuit. |
+| duplicate rule not judged | Not tried. The ledger stopped the trial first, so it says nothing about the duplicate check of the circuit. |
 | skipped ledger read with no public effect | The call skips this read. |
-| not part of the circuit | Not tried. The runner found no circuit input for this value. |
+| only one possible value, nothing to change | Not tried. The type has a single value, such as `Bytes 0` or `UIntRange 1`. |
+| tried only with valid values of its type | Not tried. This counts the missing invalid values: the replay knows no range for this type, such as a curve point. |
 | NOT CHANGED | Not tried. No evidence for this value. |
 | NOT CHECKED or NOT JUDGED | No evidence for this operation or value. A changed input that reaches a time comparison without a clock is NOT JUDGED. |
 
-In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
+In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. It also means that the replay could not test a value: no wire of the circuit carries it, no trial gave its wires another valid value, or a private wire belongs to no value of the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
 ## Add a second test and watch one failure
 
