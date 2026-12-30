@@ -5,6 +5,7 @@ on:
     paths:
       - examples/EitherKey/*.lean
       - examples/DoubleBooking/*.lean
+      - tests/example-tests.sh
       - tests/refused.sh
       - tests/crash-reports.txt
       - Noctium/Testing.lean
@@ -29,20 +30,4 @@ jobs:
           persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
-      - run: lake build noctium Noctium.Testing
-      - run: cargo +1.100.0 build --locked --bin noctium-replay
-        working-directory: runtime
-      - name: Replay both stop codes and refusals
-        shell: bash
-        run: |
-          .lake/build/bin/noctium test examples/EitherKey | tee stop.log
-          grep -F 'PASS compiled circuit replay (7 calls)' stop.log
-          grep -F 'EitherKey.stop compiled replay: 5 accepted, 2 refused' stop.log
-      - name: Check the ticket and reproduce the double booking
-        run: |
-          source tests/refused.sh
-          refused booking.log booking.log .lake/build/bin/noctium test examples/DoubleBooking
-          grep -F 'PASS unit invalid ticket for either booking' booking.log
-          grep -F 'shortened to 2 calls: bookAlice(confirm=true) -> bookBob(confirm=true)' booking.log
-          grep -F 'PASS compiled circuit replay (2 calls)' booking.log
-          grep -F '2 passed, 1 failed' booking.log
+      - run: tests/example-tests.sh
