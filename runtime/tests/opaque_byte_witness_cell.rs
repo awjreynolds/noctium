@@ -168,7 +168,7 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     };
     let control: Json = serde_json::from_slice(&artifact(
         "publish.witness.control.json",
-        "e1a491f07c7d8fd4b163908cf0ad385c6708fd95f1768dd97daa94ce9d676293",
+        "e750fc2183934c5fc3740481616da4813045fe2291b3c8e47a74b2b2801f5129",
     )?)?;
     assert_eq!(
         control["binding"].as_str().unwrap().as_bytes(),
