@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Pull the two pinned images of the local node on a hosted Linux machine, and check the node.
-# The pinned genesis belongs to the arm64 variant of the node, so QEMU runs it on other machines.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 if [[ ${CI:-} != true || $(uname -s) != Linux ]]; then
