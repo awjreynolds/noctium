@@ -12,7 +12,7 @@ FILE = "tests/FirstState.lean"
 class Elaborated(unittest.TestCase):
     def test_lean_accepts_only_a_closed_theorem_about_the_own_constructor(self):
         found = {FILE: CHECK["constructed"]((ROOT / FILE).read_text())}
-        self.assertEqual(found[FILE], ["KeptOwner", "ClosedOwner", "HashedOwner", "PromisedOwner"])
+        self.assertEqual(found[FILE], ["KeptOwner", "ClosedOwner", "HashedOwner", "GivenPoint", "PromisedOwner"])
         answer = CHECK["elaborated"](ROOT, found, {
             "KeptOwner": ("FirstStateTest.kept", FILE),
             "ClosedOwner": ("FirstStateTest.kept", FILE),
