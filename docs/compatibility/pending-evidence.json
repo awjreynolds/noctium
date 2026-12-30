@@ -893,7 +893,7 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "held source awaits reading",
-      "digest": "dcf1b8116863c325ebb095eeb2e41fdc680bed79306c32354c0bad4e098a3545"
+      "digest": "fa05416edba981109054bb72927cef243df97239ad268da5e7a31e7b8dd9303e"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
