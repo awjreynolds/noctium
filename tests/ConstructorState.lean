@@ -102,7 +102,9 @@ private def compareState (name : Lean.Name) (contract : Contract) (args : EvalEn
   let artifact ← Compiler.nativePlanJsonChecked TargetProfile.current name contract.state
     contract.constructor ep plan
   let (snapshot, _) ← (Testing.deployContract contract args []).run #[]
-  let (_, rows) ← (Testing.call snapshot ⟨⟨ep, []⟩, [], [], [], []⟩).run #[]
+  let action : Testing.Action contract :=
+    {request := ⟨ep, []⟩, guards := [], constraints := [], reads := [], stages := []}
+  let (_, rows) ← (Testing.call snapshot action).run #[]
   let some row := rows[0]? | throw "missing deployment"
   return Lean.Json.mkObj [("plan", artifact), ("call", row.json)]
 

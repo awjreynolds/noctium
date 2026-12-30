@@ -17,6 +17,7 @@ A helper is an ordinary function of a contract. This folder checks the source tr
 | `ProgramAnalysis.lean` | The prepared program, purity and the budgets of the call graph |
 | `LoweredValues.lean` | A value as typed expressions, its conversions and its selection |
 | `LoweringState.lean` | Fresh names, guards, ledger effects and witness calls while lowering |
+| `WitnessArguments.lean` | A witness call: its arguments, its private inputs and the recorded request |
 | `ScalarOutputs.lean` | A group of scalar outputs |
 | `TermLowering.lean` | The one recursion that lowers terms, calls and bodies |
 | `../Helpers.lean` | Compiles a helper to a circuit, an entrypoint or a constructor |

@@ -806,6 +806,7 @@ mod bounded_byte_defaults;
 #[cfg(test)]
 use actions::apply_ordered_actions;
 mod actions;
+pub use actions::ConstructorRefusal;
 mod initialization;
 #[cfg(feature = "localnet")]
 pub(crate) use initialization::check_constructor_argument;

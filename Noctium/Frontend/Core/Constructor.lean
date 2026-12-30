@@ -152,6 +152,7 @@ unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nlstate)
       remaining := rest
   let mut initializerTerms : Array (TSyntax `term) := #[]
   let mut mapInsertTerms : Array (TSyntax `term) := #[]
+  let mut sites : Array RuleLocation := #[]
   let mut orderedActionTerms : Array (TSyntax `term) := #[]
   let mut hasOrderedActions : _root_.Bool := _root_.Bool.false
   let mut counterIncrementTerms : Array (TSyntax `term) := #[]
@@ -182,6 +183,11 @@ unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nlstate)
       nominalFieldBindings := result.nominalFieldBindings
       contractRefs := result.contractRefBindings
       traces := result.traces
+      for (i, site) in result.constructorRules do
+        let index := orderedActionTerms.size + i
+        sites := sites.push (← match initializer with
+          | `(nlconstructorinit| assert $_:nlexpr, $message:str) => ruleSite index initializer.raw message
+          | _ => pure (index, site))
       if !result.terms.isEmpty then
         orderedActionTerms := orderedActionTerms ++ result.terms
         hasOrderedActions := Bool.true
@@ -569,6 +575,7 @@ unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nlstate)
   let list := longListTerm contract
   let mapInserts := if hasOrderedActions then #[] else mapInsertTerms
   let actions := if hasOrderedActions then orderedActionTerms else #[]
+  registerRuleSites ((← getCurrNamespace) ++ contract.getId) sites
   `(some (Noctium.Constructor.mk [$parameterTerms,*]
     $(← list ``ConstructorInitializer initializerTerms) $(← list ``ConstructorMapInsert mapInserts)
     $(← list ``ConstructorCounterIncrement counterIncrementTerms)

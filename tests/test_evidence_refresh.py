@@ -437,7 +437,7 @@ class EvidenceRefresh(unittest.TestCase):
         groups = json.loads(gate["KEEP"].read_bytes())
         graph = json.loads(RUN["GRAPH"].read_bytes())
         owners = gate["assignments"](groups, graph)
-        self.assertEqual(len(owners), 1421)
+        self.assertEqual(len(owners), 1422)
         self.assertEqual(owners["docs/guide/limits.md"], "R16-review")
         with self.assertRaisesRegex(ValueError, "distinct KEEP entries"):
             gate["assignments"]({**groups, "page": [p for p in groups["page"] if p != "docs/guide/limits.md"]}, graph)

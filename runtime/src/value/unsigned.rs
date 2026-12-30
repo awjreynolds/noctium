@@ -1,4 +1,5 @@
 use super::Value;
+use crate::preparation_refusal::UnsignedUnderflow;
 use crate::{canonical_unsigned, max_uint, scalars::maximum};
 use anyhow::{Result, bail, ensure};
 
@@ -50,7 +51,7 @@ pub(crate) fn unsigned_arithmetic(
         UnsignedOp::Add => a + b,
         UnsignedOp::Mul => a * b,
         UnsignedOp::Sub => {
-            ensure!(a >= b, "unsigned subtraction underflow");
+            ensure!(a >= b, UnsignedUnderflow);
             a - b
         }
     };

@@ -9,8 +9,11 @@ on:
       - tests/refused.sh
       - tests/crash-reports.txt
       - Noctium/Testing.lean
+      - Noctium/Testing/*.lean
+      - tests/test_replay_*.py
       - runtime/src/bin/noctium-replay.rs
-      - runtime/src/bin/noctium-replay/*.rs
+      - runtime/src/bin/noctium-replay/**
+      - runtime/src/assembly/replay.rs
       - examples/CheckIn/Contract.lean
       - examples/CheckIn/app.ts
       - examples/CheckIn/build.sh
@@ -34,7 +37,7 @@ concurrency:
 jobs:
   examples:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

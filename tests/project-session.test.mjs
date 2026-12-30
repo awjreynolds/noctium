@@ -50,7 +50,7 @@ test("replacement carries current balances and still checks operation identity",
 })
 
 test("audit reports a public revision without copying journal contents", async () => {
-  const { deploymentEvidence } = await import("../scripts/project-report.ts")
+  const { deploymentEvidence } = await import("../scripts/project-deployment.ts")
   const pin = "a".repeat(64)
   const revision = {source:pin, bundle:pin, authority:{threshold:1,committee:[],counter:0},
     transaction:pin, block:{height:"21",hash:pin}}
@@ -70,7 +70,7 @@ test("audit reports a public revision without copying journal contents", async (
 })
 
 test("a report builds only for a text that the session does not know", async () => {
-  const { comparedSource } = await import("../scripts/project-report.ts")
+  const { comparedSource } = await import("../scripts/project-deployment.ts")
   const seen = []
   const compare = answers => bundles => { seen.push(bundles); return answers.shift() }
   const build = async () => ["built"]
@@ -82,7 +82,7 @@ test("a report builds only for a text that the session does not know", async () 
 })
 
 test("a report names another compiler instead of a fresh deployment", async () => {
-  const { answeredSource } = await import("../scripts/project-report.ts")
+  const { answeredSource } = await import("../scripts/project-deployment.ts")
   const answers = rows => () => rows.shift()
   const build = async () => ["built"]
   const reason = "The deployed contract comes from another compiler."
@@ -115,7 +115,8 @@ function* faults(value, path = "record") {
 }
 
 test("each public record field and list entry is checked or changes the report", async () => {
-  const { deploymentEvidence, difference } = await import("../scripts/project-report.ts")
+  const { deploymentEvidence } = await import("../scripts/project-deployment.ts")
+  const { difference } = await import("../scripts/project-report.ts")
   const pin = "b".repeat(64)
   const revisions = [0,1].map(counter => ({source:pin, bundle:pin, transaction:String(counter).repeat(64),
     block:{height:String(21 + counter),hash:pin},authority:{threshold:2,counter,committee:[

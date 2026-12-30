@@ -1,5 +1,6 @@
 import Noctium.PublicView
 import Noctium.Compiler
+import Noctium.Testing.Wallet
 import Noctium.Verification
 
 namespace Noctium
@@ -46,7 +47,20 @@ run_cmd do
 private def entriesOf [Inhabited σ] (ext : SimplePersistentEnvExtension α σ) (env : Environment) : Array α :=
   (Array.range env.header.moduleNames.size).flatMap fun index => ext.getModuleEntries env index
 
-private def ruleSites (env : Environment) (name : Name) (ep : Entrypoint) : Json := Id.run do
+private unsafe def namedRules (env : Environment) (decl : Name) (rows : List Json) : CoreM (List Json) := do
+  let some info := (entriesOf witnessRegistry env).find? (·.declaration == decl)
+    | let sites := (((entriesOf ruleSites env).find? (·.1 == decl)).map Prod.snd).getD []
+      return sites.map fun (_, _, file, line, column) => location ⟨file, line, column⟩
+  let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
+  let steps := (Testing.Wallet.schedule program info.exportName).toOption.getD []
+  let messages := steps.filterMap fun
+    | .check _ message => some message
+    | .request .. => none
+  return rows.filterMap fun row => do
+    guard (messages.contains (← (row.getObjValAs? String "message").toOption))
+    (row.getObjVal? "span").toOption
+
+private unsafe def entrySites (env : Environment) (name : Name) (ep : Entrypoint) : CoreM Json := do
   let own := moduleCircuitDeclName name ep.circuit.name
   let decl := if (entriesOf circuitRegistry env).any (·.declName == own) then own else ep.circuit.name.toName
   let messages := fun target op =>
@@ -61,7 +75,7 @@ private def ruleSites (env : Environment) (name : Name) (ep : Entrypoint) : Json
     match effect with
     | .require .. | .requireAbsent .. => some (location (ep.effectSpans[i]?.getD ep.span))
     | _ => none
-  return Json.mkObj [("circuit", toJson circuit), ("entry", toJson (messages name (some ep.name))),
+  return Json.mkObj [("circuit", toJson circuit), ("named", toJson (← namedRules env decl circuit)), ("entry", toJson (messages name (some ep.name))),
     ("guards", toJson guards), ("declaration", location ep.circuit.span), ("operation", location ep.span)]
 
 private structure Facts where
@@ -103,7 +117,7 @@ private unsafe def values (facts : Facts) : CoreM Json := do
     if facts.env.getModuleIdxFor? name == facts.env.getModuleIdx? facts.module then
       for ep in contract.entrypoints do
         let view := PublicView.operation name ep (some facts.env) (some contract.state)
-        let row := view.report.setObjVal! "sites" (ruleSites facts.env name ep)
+        let row := view.report.setObjVal! "sites" (← entrySites facts.env name ep)
         let doc := docs.findSome? fun (owner, entryName, text) =>
           if owner == name && entryName == ep.name then some text else none
         operations := operations.push (if generated.contains name then row else

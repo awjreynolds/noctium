@@ -171,15 +171,15 @@ private theorem folds : ∃ step : EvalEnv → LedgerState → Effect → Option
       runEffectsWithGuardsAndEnv ctx effects guards env state =
         if guards.all Option.isNone then runEffectsWithEnv ctx effects env state
         else fold step guards effects.zipIdx (env, state) := by
-  refine ⟨?step, ?plain, fun effects guards env state long => ?same⟩
+  refine ⟨fun env state effect guard => runGuardedEffectStep ctx env state effect guard, ?plain,
+    fun effects guards env state long => ?same⟩
   case same =>
     simp only [runEffectsWithGuardsAndEnv, long]
     simp
     rfl
   case plain =>
     intro env state effect
-    change Except.bind (runEffectWithEnv ctx effect env state) (fun (a, b) => .ok (a, b)) = _
-    cases runEffectWithEnv ctx effect env state <;> rfl
+    exact runGuardedEffectStep_unguarded ctx env state effect
 
 theorem run_step {effect : Effect} {effects : List Effect} {guard : Option (Expr .bool)}
     {guards : List (Option (Expr .bool))} (long : guards.length = effects.length) :

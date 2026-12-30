@@ -92,7 +92,7 @@ crash_status=0
 "$cli" check "$scratch/incomplete-command.lean" > "$scratch/stdout" 2> "$scratch/stderr" || crash_status=$?
 [[ $crash_status == 1 ]]
 grep -F 'noctium: error: Lean stopped with exit code' "$scratch/stderr" > /dev/null
-grep -F 'Check the macros and commands that this source defines' "$scratch/stderr" > /dev/null
+grep -F 'Check the Lean toolchain and system resource logs.' "$scratch/stderr" > /dev/null
 
 cat > "$scratch/later-error.lean" <<'LEAN'
 import Noctium.Frontend

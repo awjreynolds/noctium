@@ -178,7 +178,7 @@ impl ConstructorStep {
             }
             ensure!(
                 matches!(evaluate(condition, env)?, Value::Bool(true)),
-                "constructor assertion failed"
+                ConstructorRefusal::Assertion
             );
             return Ok(());
         }
@@ -372,7 +372,7 @@ fn apply_constructor_counter_decrement(
 ) -> Result<()> {
     let value = constructor_counter_value(&slots[slot])?
         .checked_sub(counter_increment_amount(amount, env)?)
-        .ok_or_else(|| anyhow!("constructor Counter underflow"))?;
+        .ok_or_else(|| anyhow!(ConstructorRefusal::CounterUnderflow))?;
     slots[slot] = StateValue::Cell(Sp::new(AlignedValue::from(value)));
     Ok(())
 }
@@ -865,3 +865,20 @@ fn initialize_constructor_map_member_cell(
     slots[cell_slot] = StateValue::Cell(Sp::new(value));
     Ok(())
 }
+
+#[derive(Debug)]
+pub enum ConstructorRefusal {
+    Assertion,
+    CounterUnderflow,
+}
+
+impl std::fmt::Display for ConstructorRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Assertion => "constructor assertion failed",
+            Self::CounterUnderflow => "constructor Counter underflow",
+        })
+    }
+}
+
+impl std::error::Error for ConstructorRefusal {}

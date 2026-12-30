@@ -172,7 +172,9 @@ class TokenGuide(unittest.TestCase):
         "state": ["lean", "sh"],
         "privacy": ["lean", "sh"],
         "checks": ["lean", "sh", "sh"],
-        "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh", "lean deadline", "lean deadline tests"],
+        "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh", "lean deadline", "lean deadline tests",
+                    "lean wallet"],
+        "pairs": ["lean pair", "lean pair tests"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "ballot": ["lean ballot"],
         "allowance": ["lean allowance", "lean allowance tests"],
@@ -192,6 +194,11 @@ class TokenGuide(unittest.TestCase):
         fences = dict(FENCE.findall((ROOT / "docs/guide/owner.md").read_text()))
         self.assertEqual(fences["lean"], (ROOT / "examples/Owned/Contract.lean").read_text())
         self.assertEqual(fences["lean tests"], (ROOT / "examples/Owned/Tests.lean").read_text())
+
+    def test_pair_sources(self):
+        fences = dict(FENCE.findall((ROOT / "docs/guide/pairs.md").read_text()))
+        self.assertEqual(fences["lean pair"], (ROOT / "tests/PairVault/Contract.lean").read_text())
+        self.assertEqual(fences["lean pair tests"], (ROOT / "tests/PairVault/Tests.lean").read_text())
 
     def test_token_proof(self):
         fences = dict(FENCE.findall((ROOT / "docs/guide/proof.md").read_text()))
@@ -274,7 +281,8 @@ class TokenGuide(unittest.TestCase):
                         self.assertTrue((guide / link).is_file(), link)
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
-                    if kind in ("lean ballot", "lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests"):
+                    if kind in ("lean ballot", "lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests",
+                                "lean pair", "lean pair tests", "lean wallet"):
                         continue
                     if name == "owner" and index >= 4:
                         continue
@@ -403,6 +411,16 @@ class NewcomerMessages(unittest.TestCase):
         status, output = check(source.replace("ACTION", "when boolNot(claimed) insertDefault limits[account]\n    if claimed then {\n      insert limits[account][account] := amount\n    } else {\n    }"))
         self.assertEqual(status, 0, output)
 
+    def test_guard_reference(self):
+        guards = (ROOT / "docs/language/guards.md").read_text()
+        self.assertIn("when fresh insertDefault limits[owner]", guards)
+        self.assertIn("if enabled then { insert limits[owner][spender] := amount }", guards)
+
+    def test_call_reference(self):
+        contracts = (ROOT / "docs/language/contracts.md").read_text()
+        self.assertIn("private circuit inputs", contracts)
+        self.assertIn("replays `claimContractCall` only in a [pair test](../guide/pairs.md)", contracts)
+
     def test_first_message(self):
         cases = [
             ("output amount : UInt 16", "output amount : UInt 8", "Expected UInt 8, found UIntRange 511", "cast(UInt 8, value)"),
@@ -517,7 +535,7 @@ class NewcomerMessages(unittest.TestCase):
             self.assertTrue(REFUSED(result), output)
             self.assertIn("FAIL ", result.stdout + result.stderr)
             failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
-            self.assertEqual(failures, ["FAIL unit six claims: input base exceeds limit 255"], output)
+            self.assertEqual(failures, ["FAIL unit six claims: call input 2 'base': use a UInt from 0 through 255."], output)
             self.assertIn("claim(account=7)", output)
 
 
@@ -527,6 +545,7 @@ CAPTURE = """
 #eval show IO Unit from do
   for test in tests do
     let (_, rows) ← IO.ofExcept (test.check.run #[])
+    let rows := rows.filter (!·.isDeployment)
     IO.println ("TRACE " ++ (Lean.Json.arr (rows.map (·.json))).compress)
 """
 
@@ -723,8 +742,8 @@ def tests : List Test := [
         cases = [
             ("warp 1893456000", "warp 1893455998", "cannot go backwards"),
             ("warp 1893455999", "warp (2 ^ 64)", "must fit UInt 64 seconds"),
-            ("refuseDeploy 1700000000", "refuseDeploy 1700000001", "expected deployment refusal"),
-            ("refuseDeploy 1700000000", "refuseDeploy (2 ^ 64)", "input second exceeds limit"),
+            ("refuseDeploy 1700000000", "refuseDeploy 1700000001", "The deployment was accepted."),
+            ("refuseDeploy 1700000000", "refuseDeploy (2 ^ 64)", "constructor input 1 'second': use a UInt"),
         ]
         with linked_repository("clock-") as work:
             (work / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])

@@ -6,35 +6,40 @@ import { assemble, client, compile, profile, write } from "./project-build.ts"
 import { disposable, preflight } from "./project-node.mjs"
 import { parseReplay, sequenceConfig, summary } from "./project-receipts.mjs"
 
-function sequence(project: string, snapshot: string, work: string, artifacts: string, label: string) {
+export function recordSequence(project: string, snapshot: string, work: string, testName?: string) {
   const path = join(work, "calls.json")
-  const env = { ...process.env, LEAN_PATH: work + delimiter + library() }
+  const env = { ...process.env, LEAN_PATH: work + delimiter + library(), NOCTIUM_LOCALNET_TEST: testName }
   execFileSync(lean, ["--root=" + snapshot, "-o", join(work, "Contract.olean"), join(snapshot, "Contract.lean")],
     { env, stdio: "inherit" })
   const tests = join(project, "Tests.lean")
   const input = readFileSync(tests, "utf8") + `
-#eval do
-  let some test := tests.getLast? | throw (IO.userError "expected a localnet test")
+#eval show IO Unit from do
+  let requested ← IO.getEnv "NOCTIUM_LOCALNET_TEST"
+  let test ← IO.ofExcept (Noctium.Testing.localnetTest tests requested)
   let (_, rows) ← IO.ofExcept (test.check.run #[])
-  IO.println ("Localnet test " ++ test.name)
+  let choice := if requested.isSome then "selected by name" else "last of " ++ toString tests.length
+  IO.println ("Localnet test " ++ test.authorName ++ " (" ++ choice ++ ")")
   IO.FS.writeFile ${JSON.stringify(path)} (Lean.Json.arr (rows.map Noctium.Testing.Record.localnetJson)).compress
 `
   execFileSync(lean, ["-D", "Elab.async=false", "--stdin", tests], { input, env, stdio: ["pipe", "inherit", "inherit"] })
-  const calls = parseReplay(readFileSync(path, "utf8"))
-  const config = sequenceConfig(calls, label)
-  const inputRows = JSON.stringify(calls.map(({ message, ...row }) => row))
-  execFileSync(runnerPath, ["replay", artifacts], { input: inputRows, stdio: ["pipe", "inherit", "inherit"] })
-  return { calls, config }
+  return parseReplay(readFileSync(path, "utf8"))
 }
 
-async function deploy(project: string, work: string, save: boolean) {
-  const compiled = await compile(project, work)
+async function deploy(project: string, work: string, save: boolean, testName?: string) {
+  let selected: ReturnType<typeof recordSequence> | undefined
+  const compiled = await compile(project, work, source => {
+    if (testName !== undefined) selected = recordSequence(project, dirname(source), work, testName)
+  })
   const { pins, artifacts, name, operations, sizes, params } = compiled
   if (save && ![name, ...operations.map(op => op.entry.name)].every(part => /^[A-Za-z_][A-Za-z0-9_]*$/.test(part)))
     throw Error("expected a simple project contract name")
   const port = await preflight(work, pins)
   execFileSync(runnerPath, ["check-replay", artifacts], { stdio: "inherit" })
-  const { calls, config } = sequence(project, dirname(compiled.source), work, artifacts, name)
+  const rows = selected ?? recordSequence(project, dirname(compiled.source), work)
+  const calls = rows.filter(row => !("deployed" in row))
+  const config = sequenceConfig(calls, name)
+  const inputRows = JSON.stringify(rows.map(({ message, ...row }) => row))
+  execFileSync(runnerPath, ["replay", artifacts], { input: inputRows, stdio: ["pipe", "inherit", "inherit"] })
   const privateConfig = write(join(work, "call.json"), config)
   const bundles = assemble(work, compiled)
   const [first, ...additionalBundles] = bundles
@@ -59,14 +64,16 @@ async function deploy(project: string, work: string, save: boolean) {
 }
 
 export async function localnet(path: string, args: string[]) {
-  const usage = "Usage: noctium localnet <project> [--save-evidence]\nDeploy the last typed test on a disposable Docker node. Disposable deployments always use locked authority."
+  const usage = "Usage: noctium localnet <project> [--test NAME | --save-evidence]\nDeploy a named typed test or the last test by default on a disposable Docker node. Disposable deployments always use locked authority."
   if (["--help", "-h"].includes(path)) return console.log(usage)
-  if (!path || args.length > 1 || (args.length && args[0] !== "--save-evidence")) throw Error(usage)
+  const save = args.length === 1 && args[0] === "--save-evidence"
+  const testName = args.length === 2 && args[0] === "--test" ? args[1] : undefined
+  if (!path || (args.length && !save && testName === undefined)) throw Error(usage)
   const project = resolve(path)
-  if (args.length && ["keys", "localnet.txt"].some(name => existsSync(join(project, name))))
+  if (save && ["keys", "localnet.txt"].some(name => existsSync(join(project, name))))
     throw Error("saving evidence requires a fresh keys directory and localnet.txt")
   mkdirSync(scratch, { recursive: true })
   const work = mkdtempSync(join(scratch, "localnet-"))
-  try { await deploy(project, work, !!args.length) }
+  try { await deploy(project, work, save, testName) }
   finally { rmSync(work, { recursive: true, force: true }) }
 }

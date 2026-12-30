@@ -18,9 +18,9 @@ def ruleKey? (statement : Lean.Expr) : Option RuleKey := do
   let run := (statement.getArg! 1).consumeMData
   if run.isAppOfArity ``Expr.eval 4 then
     return (.value, ← (run.getArg! 3).getAppFn.constName?)
-  else if run.isAppOfArity ``runEffectWithEnv 4 then
+  else if run.isAppOfArity ``runEffectWithEnv 5 then
     return (.effect, ← (run.getArg! 1).getAppFn.constName?)
-  else if run.isAppOfArity ``runEffectsWithGuardsAndEnv 5 then
+  else if run.isAppOfArity ``runEffectsWithGuardsAndEnv 6 then
     let effects := run.getArg! 1
     guard (effects.isAppOfArity ``List.cons 3)
     return (.guard, ← (effects.getArg! 1).getAppFn.constName?)
