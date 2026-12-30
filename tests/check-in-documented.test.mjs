@@ -26,11 +26,13 @@ async function desk(equal, use) {
     deployed.equalSource = present
     return true
   }
-  const view = () => ({ address, source: deployed.source, equalSource: deployed.equalSource, managed: true,
+  const view = () => ({ address, source: deployed.source, equalSource: deployed.equalSource,
+    otherCompiler: deployed.otherCompiler ?? null, managed: true,
     latestTransaction: transaction, state: { visitor: deployed.visitor } })
   const session = {
     async read({ build }) { await compare(build); return view() },
     async call(_, { build, approve }) {
+      if (deployed.otherCompiler) throw Error(deployed.otherCompiler)
       if (!await compare(build)) throw Error(LOCKED)
       if (await approve({ address, transaction, source: deployed.source, equalSource: deployed.equalSource }) !== true)
         throw Error("Dispatch refused.")
@@ -100,6 +102,15 @@ test("an upgrade in between refuses both apps of the earlier contract", () =>
       for (const run of apps)
         for (const action of ["read", "arrive"]) await assert.rejects(run(action), /Restore Contract.lean/)
     }
+    assert.equal(seen.approvals, 0)
+  }))
+
+test("an app from after a comment names another compiler before approval", () =>
+  desk([documented], async ({ app, edit, seen, deployed }) => {
+    deployed.otherCompiler = "The deployed contract comes from another compiler. Use the recorded compiler."
+    edit(documented)
+    const after = await app(documented)
+    for (const action of ["read", "arrive"]) await assert.rejects(after(action), /comes from another compiler.*Run read/)
     assert.equal(seen.approvals, 0)
   }))
 

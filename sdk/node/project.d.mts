@@ -28,6 +28,7 @@ export interface ProjectView<State = Readonly<Record<string, Scalar | readonly (
   readonly address: string
   readonly source: string
   readonly equalSource: string | null
+  readonly otherCompiler: string | null
   readonly authority: Authority
   readonly transaction: string
   readonly latestTransaction: string

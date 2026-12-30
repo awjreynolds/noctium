@@ -51,6 +51,6 @@ Put one `/-- ... -/` directly above its subject, as in the file above. Use one s
 - Constructor or `assert`: who sets the first values, or which mistake the refusal prevents.
 - Everybody with the source reads your comments. Write no secret, and no promise without a test or a proof.
 - [The report](audit.md) prints the sentence of each entry and lists the entries without one. A `/-- ... -/` at another place is an error.
-- Finish before you deploy. The local network tool also counts a new comment as a changed contract.
+- You can still add a comment after you deploy. [`noctium call`](localnet.md) then builds once and goes on if the contract is the same.
 
 [Next, credit an account](state.md)

@@ -589,13 +589,24 @@ export async function comparedSource(compare: Compare, build: () => Promise<Bund
   try { return compare(await build()) } catch { return null }
 }
 
+export async function answeredSource(ask: (bundles: Bundles) => { equal?: string | null, refusal?: string }, build: () => Promise<Bundles>) {
+  let refusal: string | undefined
+  const equal = await comparedSource(bundles => {
+    const answer = ask(bundles)
+    refusal = answer.refusal
+    return answer.equal ?? null
+  }, build)
+  if (refusal) fail(refusal)
+  return equal
+}
+
 async function equalSource(project: string, work: string) {
   const { assemble, client, compile } = await import("./project-build.ts")
   const { buildForComparison } = await import("./project-session.ts")
-  const compare = (bundles: Bundles) =>
-    JSON.parse(run(client, ["--project-source", sessionDirectory(project), project], process.env, JSON.stringify({ bundles }) + "\n")).equal
+  const ask = (bundles: Bundles) =>
+    JSON.parse(run(client, ["--project-source", sessionDirectory(project), project], process.env, JSON.stringify({ bundles }) + "\n"))
   const stage = mkdtempSync(join(work, "comparison-"))
-  return comparedSource(compare, () => buildForComparison(async () => assemble(stage, await compile(project, stage))))
+  return answeredSource(ask, () => buildForComparison(async () => assemble(stage, await compile(project, stage))))
 }
 
 function localDeployment(project: string) {

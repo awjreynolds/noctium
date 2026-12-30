@@ -1124,7 +1124,10 @@ async fn select(command: &Command, request: &Request) -> Result<Selected, String
                 Some(recorded) => {
                     let bundles = retained_bundles::load(&request.session, &recorded.bundle)?;
                     let contract = Contract::new(bundles)?;
-                    check_present(&contract.bundles, operation, &recorded, &request.project)?;
+                    let given = parse_inputs(&request.inputs)?;
+                    let inputs = || check_inputs(&given, &contract.call_inputs(operation)?);
+                    let project = &request.project;
+                    check_present(&contract.bundles, operation, &recorded, project, inputs)?;
                     (contract, Vec::new(), Some(recorded))
                 }
                 None => return Ok(Selected::no_deployment()),
@@ -1190,7 +1193,7 @@ async fn run_on(
         Some(managed.map_err(|reason| format!("Nothing signed or sent. {reason}"))?)
     };
     let (session, project) = (&request.session, &request.project);
-    let equal_source = present_source(&command, recorded.as_ref(), session, project, || {
+    let present = present_source(&command, recorded.as_ref(), session, project, || {
         host.build()
     })?;
     let node = connect(&network)?;
@@ -1208,7 +1211,7 @@ async fn run_on(
     let live = LiveProject {
         managed,
         source,
-        equal_source,
+        equal_source: present.equal,
         fields: OnceCell::new(),
         changes: OnceCell::new(),
         node,
@@ -1238,7 +1241,9 @@ async fn run_on(
     )
     .await?;
     let fields = live.fields.get().ok_or("The contract state is missing.")?;
-    Ok(report(&view, fields, live.managed.is_some()))
+    let mut shown = report(&view, fields, live.managed.is_some());
+    shown["otherCompiler"] = json!(present.other_compiler);
+    Ok(shown)
 }
 
 fn refusal(reason: impl Into<String>) -> Refusal {

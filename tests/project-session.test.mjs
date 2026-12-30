@@ -81,6 +81,16 @@ test("a report builds only for a text that the session does not know", async () 
   assert.deepEqual(seen, [[], [], ["built"], [], ["built"], []])
 })
 
+test("a report names another compiler instead of a fresh deployment", async () => {
+  const { answeredSource } = await import("../scripts/project-report.ts")
+  const answers = rows => () => rows.shift()
+  const build = async () => ["built"]
+  const reason = "The deployed contract comes from another compiler."
+  await assert.rejects(answeredSource(answers([{ equal: null }, { refusal: reason }]), build), { message: reason })
+  assert.equal(await answeredSource(answers([{ equal: null }, { equal: "equal" }]), build), "equal")
+  assert.equal(await answeredSource(answers([{ equal: null }, { equal: null }]), build), null)
+})
+
 function* faults(value, path = "record") {
   if (!value || typeof value !== "object") return
   const array = Array.isArray(value)
