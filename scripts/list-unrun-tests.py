@@ -68,6 +68,8 @@ def named_patterns(texts):
     if "scripts/check-claim-tests.py" in found:
         from paused_hosts import claim_tests
         found.update(claim_tests())
+    if "scripts/required-checks.py" in found:
+        found.update(runpy.run_path(str(ROOT / "scripts/required-checks.py"))["marked_tests"]())
     return {name for name in found if "test" in name.lower() or name.endswith((".kt", "scripts/release/check-local.sh"))}
 
 

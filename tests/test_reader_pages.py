@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
 TRACKED = CHECK["tracked"](ROOT)
