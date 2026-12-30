@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "7885c77b3669b43fe13d133cd8bbcc9c5ecc60771e06b8cbb11cadbea3472037",
+    "docs/ROADMAP.md": "ea9778c90ac2b3a3d9e7c3c97f1c0a19ded37b2c47be98445528bf35ab814907",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -145,7 +145,7 @@
     "docs/development/sdk-linux-key.md": "f35ca878c8ff65193846f6997d80a67cdc78c63cb4e642558e584cb60d383c13",
     "docs/development/sdk-operation-coverage.md": "f3f22e3cd55ba0947113b912eb359f4452c6f524208ccd5397444d886f9d186c",
     "docs/development/sdk-pair-deployment-replay.md": "ea9c5d6fdbd376271e7149e164b5dfde9444afc4a599f57201d5335741fdd7b9",
-    "docs/development/sdk-scalar-builders.md": "60cddfee0009ac5a6c5d6233a26029faeaa91445603d7dd2260a0671651f789d",
+    "docs/development/sdk-scalar-builders.md": "aafba799d3066d2af0b27b38441355a131463b8a2a1fd6816576c7e152544e61",
     "docs/development/second-authority-rotation.md": "e25d4939a49fd085d0eb54e2dd237f602f4f2a81add67ca1b5e0f59f0d8bc516",
     "docs/development/sequential-state.md": "7146761b8a94ed10c83b151831081a4e1550803db9376061f6ec1b44c1f0687e",
     "docs/development/shielded-coins.md": "94fd404ba8b5101f75fe13b33410e0d2bc80769291441f28034687592846c5e5",
@@ -174,11 +174,11 @@
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
     "docs/guide/localnet.md": "a80760748289b8de8957ba97896bfed1de359384de875c032a2862a3171f3e58",
-    "docs/guide/owner.md": "62a0ed8bc32925a5404e1947b01bf295507dc91259f040b1b4095609a7626e56",
+    "docs/guide/owner.md": "c85e1c062d3bf5dca32d549165f1e7b4b5ae6094852f6cd73804e40a28d2f9ee",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "fbfeba4784af9221ee1ac6d99de3a49be804f478ecb242b364223b6e506d94f8",
+    "docs/guide/proof.md": "c7d90818f0b78aa85f02fb494d74b8e90e4d07d7e91c1abe33220bc651cc9a8c",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "7bce03fb84bf91ae06c9dcff0dcf44554ce8e967eb3ad5c9ec7cd86d77cae894",
+    "docs/guide/testing.md": "b049773ecd05a6b1b61cadc259d33ae4ac260429d0516e587c6715b4915ca21a",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -896,7 +896,7 @@
       "record": "docs/compatibility/zkir-compositions.json",
       "step": "R7-a",
       "reason": "Needs evidence. R6-i3 has no fresh reader check for 23 cited theorems. Recheck the affected claims before accepting the regenerated inventory.",
-      "digest": "72834ef8af2efc2f654ad6080198f92eb2df636bd14939c2d4eed64662f36755"
+      "digest": "ddb8eac71e23a91fd3f9155dd085b927b3e964c1f47747452c6bb008ec1d063b"
     },
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
@@ -2528,7 +2528,7 @@
       "record": "runtime/src/localnet/tests/refusals.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "beef855de26851520c1b3e15137eac68d9e5151f8a22c9560c204b342d8bc3f3"
+      "digest": "361f61c4eb2140d01ff0e24ac4129c608143cc057365517bdc8092f9c5bb6717"
     },
     {
       "record": "runtime/src/localnet/tests/sets.rs",
@@ -6361,7 +6361,7 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "34eabc4a1efa24d6580baff117e36c39643fe8e3125b8f30891fac95f6866912"
+      "digest": "8889465d2fdc9bee6422cf25a60a96ea11f7cfdeb422bc2e65b2648d5ea752c5"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
@@ -6463,7 +6463,7 @@
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
       "reason": "The whole replay passed on 30 December on 0fb01995a, with all 52 cases about field forms. Read the changed script. The row comparison now includes 12 more cases.",
-      "digest": "f45a5f23f8e10cfbb56f46a8bc1dd78043be724dcc899def2708a73e61d9208a"
+      "digest": "b177e6ffe1f8211b36bf6eb590f43659d8e4e6d4ec2f8d0383ea42a818e6191c"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",

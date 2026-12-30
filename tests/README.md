@@ -16,6 +16,7 @@ Run one Lean test with `python3 scripts/check-unrun-lean.py tests/StructuredCell
 | `noctium test` projects | `ReplayArguments/`, `ReplayCollections/`, `ReplayPrivate/`, `DishonestProver/`, `LocalnetToken/` |
 | Typed argument kinds, called by `project-dishonest.py` | `ReplayKinds/` |
 | One contract against [its rules](../examples/README.md#the-rules-of-eitherkey), with cheats that must fail | `EitherKey/`, `EitherKeyBlind/` |
+| Two wrong contracts against the [rules of the two-code release](../examples/TwoPersonBlind/CLAIM.md) | `TwoPerson/` |
 | Theorem checks | [`proof-corpus/`](proof-corpus/README.md), [`operation-policy/`](operation-policy/README.md), [`operation-sequences/`](operation-sequences/README.md) |
 | Exercises and guide examples | [`exercises/`](exercises/README.md), `guide-cases/`, `CellSwitch/`, `CellGate/`, [`CellUnsubscribe/`](CellUnsubscribe/Proof.lean) for a false write and an unchanged second flag, plus `CellLimits/` and `CellRefusals/` for what [`prove_cell_call`](../docs/guide/proof.md) does not find or refuses |
 | Deployed contracts | `layout-migration/`, `staged-layouts/`, `verifier-maintenance/`, `live-outcomes/`, `deployment57-public/` |

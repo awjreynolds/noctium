@@ -1,9 +1,12 @@
 """Check that the tests without a step of their own run, and that only a new failure is red."""
 import contextlib
 import io
+import json
+import os
 from pathlib import Path
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -38,7 +41,7 @@ class OtherTests(unittest.TestCase):
             if name.endswith(form):
                 (self.root / name).write_text(text.format(one=one, two=two))
         self.git("add", "-A")
-        self.git("commit", "-qm", "change")
+        self.git("commit", "-qm", "change", "--allow-empty")
 
     def outcome(self, form, base="HEAD^"):
         name = "tests/test_a.py" if form == ".py" else "tests/a.test.mjs"
@@ -73,24 +76,214 @@ class OtherTests(unittest.TestCase):
         self.git("commit", "-qm", "again", "--allow-empty")
         self.assertTrue(self.outcome(".py")[0])
 
+    def slow(self):
+        """Return an expression that says when it runs and then never ends, and let that be the limit."""
+        self.running = self.root.parent / "running"
+
+        def limited(process):
+            while process.poll() is None:
+                if self.running.is_file():
+                    self.running.unlink()
+                    return None
+                time.sleep(0.01)
+            return process.returncode
+
+        self.enterContext(patch.dict(CHECK["run"].__globals__, limited=limited))
+        return f"[open({str(self.running)!r}, 'w').close(), __import__('time').sleep(600)]"
+
     def test_a_file_that_does_not_end_is_red(self):
         self.write(".py", 1, 1)
-        self.write(".py", "__import__('time').sleep(9)", 1)
-        with patch.dict(CHECK["run"].__globals__, SECONDS=1):
+        self.write(".py", self.slow(), 1)
+        found, output = self.outcome(".py")
+        self.assertEqual((found, CHECK["UNFINISHED"] in output), (False, True), output)
+
+    def test_a_file_that_ended_at_the_limit_runs_again_alone(self):
+        slow, second = self.slow(), self.root.parent / "second"
+        first = f"1 if __import__('os').path.exists({str(second)!r}) else [open({str(second)!r}, 'w').close(), {slow}]"
+        self.write(".py", 1, 1)
+        for one, passed, text in ((first, True, "PASS tests/test_a.py"), (slow, False, "FAIL tests/test_a.py")):
+            self.write(".py", one, 1)
+            found, output = self.outcome(".py", "HEAD~" + ("1" if passed else "2"))
+            self.assertEqual((found, text in output), (passed, True), output)
+            self.assertEqual(output.count("tests/test_a.py ended at the limit and runs again alone"), 1)
+            self.assertEqual(output.count("1 files in"), 2 if passed else 3, output)
+
+    def test_the_limit_is_in_seconds(self):
+        with patch.dict(CHECK["run"].__globals__, SECONDS=0.1):
+            self.assertEqual(CHECK["finished"](["sleep", "600"], self.root)[0], None)
+        self.assertEqual(CHECK["finished"](["sh", "-c", "exit 3"], self.root)[0], 3)
+
+    def test_a_limit_on_one_side_of_a_red_file_is_no_new_failure(self):
+        slow = self.slow()
+        for before, after in (((2, 1), (slow, 1)), ((slow, 1), (2, 1)), ((slow, 1), (slow, 3))):
+            self.write(".py", *before)
+            self.write(".py", *after)
             found, output = self.outcome(".py")
-        self.assertEqual((found, "not finished after 1 s" in output), (False, True), output)
+            self.assertEqual((found, "RED BEFORE tests/test_a.py: not finished in time" in output), (True, True), output)
+
+    def test_a_file_that_builds_the_library_is_not_run_and_named_with_its_job(self):
+        self.write(".py", 1, 1)
+        slow = 'subprocess.run(["lake", "build", "noctium"])\nraise SystemExit(3)\n'
+        jobs = {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root: [("ci:proofs", "python3 -B tests/test_a.py"), ("ci:x", "true")]}}
+        with patch.dict(CHECK["LISTER"], jobs):
+            (self.root / "tests/test_a.py").write_text(slow)
+            self.git("commit", "-qam", "change")
+            found, output = self.outcome(".py")
+            self.assertEqual(found, True, output)
+            self.assertIn("NOT RUN tests/test_a.py: builds the whole library itself, ci:proofs runs it", output)
+            self.assertIn("0 files: 0 passed", output)
+            (self.root / "tests/test_a.py").write_text(slow.replace('"])', '"], cwd=self.root)'))
+            self.git("commit", "-qam", "change")
+            self.assertNotIn("NOT RUN", self.outcome(".py")[1])
+
+    def test_a_program_that_a_script_starts_is_no_test(self):
+        self.write(".py", 1, 1)
+        (self.root / "tests/test_a.py").write_text("import argparse\n")
+        self.git("commit", "-qam", "change")
+        found, output = self.outcome(".py")
+        self.assertEqual((found, "has no tests" in output), (False, True), output)
+        for line in ("python3 -B tests/test_a.py report.json", 'run([sys.executable, "tests/test_a.py", "x"])'):
+            (self.root / "scripts/replay.sh").write_text(line + "\n")
+            self.git("add", "-A")
+            self.git("commit", "-qm", "change")
+            found, output = self.outcome(".py")
+            self.assertEqual(found, True, output)
+            self.assertIn("NOT RUN tests/test_a.py: holds no test, scripts/replay.sh starts it with arguments", output)
+        (self.root / "scripts/replay.sh").write_text("# see tests/test_a.py\n")
+        self.git("commit", "-qam", "change")
+        self.assertNotIn("NOT RUN", self.outcome(".py")[1])
+
+    def test_a_file_without_its_build_says_so(self):
+        for text in ("object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist",
+                     "- '/a/.lake/build/lib/lean/A.olean' \n-  'of module A does not exist",
+                     "No such file or directory: PosixPath('/a/.lake/build/bin/noctium')", "Cannot find module '/a/build/b/app.mjs' imported from /c"):
+            self.assertRegex(text, CHECK["UNBUILT"])
+        for text in ("No such file or directory: '/a/build/experiments/x'", "Cannot find module '/a/scripts/b.mjs'", "module A does not exist"):
+            self.assertNotRegex(text, CHECK["UNBUILT"])
+        broken = "exec('raise ValueError(\"object file \\'/a/.lake/build/A.olean\\' of module A does not exist\")')"
+        for number in (1, 2):
+            self.write(".py", f"[{number}, {broken}]", 1)
+        with patch.dict(CHECK["LISTER"], {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root: []}}):
+            found, output = self.outcome(".py")
+        self.assertEqual(found, True, output)
+        self.assertIn("RED BEFORE tests/test_a.py: 1 failures, none is new, needs a build, no job runs it", output)
+
+    def test_a_new_test_without_its_build_is_not_judged_and_an_old_one_is(self):
+        missing = "object file '/a/.lake/build/A.olean' of module A does not exist"
+        added = {".py": "\n    def test_three(self):\n        self.fail()\n", ".mjs": "test('third', () => assert.fail());\n"}
+        broken = {".py": f'self.fail("{missing}")', ".mjs": f'assert.fail("{missing}")'}
+        jobs = {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root: [("ci:proofs", "python3 -B tests/test_a.py"), ("ci:proofs", "node tests/a.test.mjs")]}}
+        for form, more in added.items():
+            name, new, old = ("tests/test_a.py", "test_three", "test_two") if form == ".py" else ("tests/a.test.mjs", "third", "second")
+            lacks = broken[form]
+            for before, one, two, judged in ((lacks, lacks, 1, False), (lacks, lacks, 2, False), (2, lacks, 1, True), (lacks, 2, 1, True)):
+                with self.subTest(form=form, before=before, one=one, two=two), patch.dict(CHECK["LISTER"], jobs):
+                    self.write(form, before, 1)
+                    self.write(form, one, two)
+                    (self.root / name).write_text((self.root / name).read_text() + more)
+                    self.git("commit", "-qam", "change")
+                    found, output = self.outcome(form, "HEAD^^")
+                    self.assertEqual(found, two == 1 and not judged, output)
+                    before_it, _, failed = output.partition(f"FAIL {name}")
+                    lines = [line for line in before_it.splitlines() if line.startswith("NOT JUDGED")]
+                    self.assertEqual(len(lines), not judged, output)
+                    self.assertTrue(all(line.startswith(f"NOT JUDGED {name}: {new}") and line.endswith("ci:proofs runs it")
+                                        for line in lines), output)
+                    named = failed.partition("Traceback")[0].partition("TAP version")[0]
+                    self.assertEqual((old in named, new in named), (two == 2, judged), output)
+
+    def test_a_new_file_without_its_build_is_not_judged_when_a_job_runs_it(self):
+        self.git("commit", "-qm", "empty", "--allow-empty")
+        lacks = "self.fail(\"object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist\")"
+        job = [("ci:proofs", "python3 -B tests/test_a.py")]
+        for one, jobs, passed, text in (
+                (lacks, job, True, "NOT JUDGED tests/test_a.py: the file is new and needs a build, ci:proofs runs it"),
+                (lacks, [], False, "NO JOB tests/test_a.py: the file is new and needs a build, no job runs it"),
+                (2, job, False, "FAIL tests/test_a.py")):
+            self.write(".py", one, "self.fail('noctium: command not found')")
+            with patch.dict(CHECK["LISTER"], {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root, jobs=jobs: jobs}}):
+                found, output = self.outcome(".py")
+            self.assertEqual((found, text in output), (passed, True), output)
+            self.assertEqual("FAIL tests/test_a.py" in output, not passed, output)
+            self.git("rm", "-q", "tests/test_a.py")
+            self.git("commit", "-qm", "gone")
+            (self.root / "tests").mkdir(exist_ok=True)
+
+    def test_only_a_name_that_the_file_spells_out_can_be_new(self):
+        self.write(".mjs", 1, 1)
+        self.write(".py", 1, 1)
+        judge = CHECK["not_judged"]
+        self.assertEqual(judge(self.root, "HEAD", "tests/a.test.mjs", {"first", "made 1", CHECK["WHOLE"]}), set())
+        for name, text in (("tests/test_a.py", "\n    def setUpClass(cls):\n        pass\n\n    def test_new(self):\n        pass\n"),
+                           ("tests/a.test.mjs", "test('new', () => {});\nfor (const i of [1]) test(`made ${i}`, () => {});\n")):
+            (self.root / name).write_text((self.root / name).read_text() + text)
+        self.assertEqual(judge(self.root, "HEAD", "tests/a.test.mjs", {"first", "made 1", "new"}), {"new"})
+        python = {f"{name} (tests.test_a.A.{name})" for name in ("setUpClass", "test_one", "test_inherited", "test_new")}
+        self.assertEqual(judge(self.root, "HEAD", "tests/test_a.py", python), {"test_new (tests.test_a.A.test_new)"})
 
     def test_what_a_stopped_test_started_ends_too(self):
-        mark = self.root.parent / "mark"
-        start = ("__import__('subprocess').Popen(['sh', '-c', 'while :; do date > \"%s\"; sleep 0.1; done'])" % mark)
-        for wait in (".poll()", ".wait()"):
-            self.write(".py", f"{start}{wait}", 1)
-            with patch.dict(CHECK["run"].__globals__, SECONDS=2):
-                self.outcome(".py", None)
-            self.assertTrue(mark.is_file())
+        slow, mark = self.slow(), self.root.parent / "mark"
+        shell = f'echo $$ > "{mark}.new"; mv "{mark}.new" "{mark}"; exec sleep 600'
+        (self.root / "tests/helper.py").write_text(
+            "import os\nimport subprocess\nimport time\n\n\ndef start():\n"
+            f"    subprocess.Popen(['sh', '-c', {shell!r}])\n    while not os.path.isfile({str(mark)!r}):\n        time.sleep(0.01)\n    return 1\n")
+        for body in ("__import__('helper').start()", f"[__import__('helper').start(), {slow}]"):
+            self.write(".py", body, 1)
+            self.outcome(".py", None)
+            child = int(mark.read_text())
             mark.unlink()
-            time.sleep(0.5)
-            self.assertFalse(mark.exists(), wait)
+            self.assertTrue(self.gone(child), body)
+
+    def gone(self, process):
+        """Say whether a process ends without help. One that does not is stopped here."""
+        for _ in range(500):
+            try:
+                os.kill(process, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.01)
+        os.kill(process, signal.SIGKILL)
+        return False
+
+    def test_after_a_build_only_a_known_file_may_be_red_and_only_while_it_is(self):
+        for one, known, passed, text in ((1, {}, True, "PASS tests/test_a.py"), (2, {}, False, "FAIL tests/test_a.py"),
+                                         (2, {"tests/test_a.py": "old"}, True, "KNOWN RED tests/test_a.py: old"),
+                                         (1, {"tests/test_a.py": "old"}, False, "it is green. Take it off"),
+                                         (1, {"tests/test_gone.py": "old"}, False, "no test file of this run")):
+            self.write(".py", one, 1)
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                found = CHECK["run_built"](self.root, ["tests/test_a.py"], known)
+            self.assertEqual((found, text in output.getvalue()), (passed, True), output.getvalue())
+
+    def test_an_entry_excuses_only_while_its_step_is_open(self):
+        (self.root / "docs/compatibility").mkdir(parents=True)
+        (self.root / CHECK["OPEN"]).write_text(json.dumps({"pending": [{"step": "R1"}]}))
+        (self.root / CHECK["KNOWN"]).write_text(json.dumps({
+            "a": {"step": "R1", "reason": "old"}, "tests/test_a.py": {"step": "R2", "reason": "old"},
+            "d": {"reason": "none"}}))
+        self.assertEqual(CHECK["excused"](self.root), ({"a": "R1 old", "d": "none"}, {"tests/test_a.py"}))
+        for one, text in ((2, "its step is closed. Repair it"), (1, "its step is closed. Take it off")):
+            self.write(".py", one, 1)
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                found = CHECK["run_built"](self.root, ["tests/test_a.py"], {}, {"tests/test_a.py"})
+            self.assertEqual((found, text in output.getvalue()), (False, True), output.getvalue())
+
+    def test_the_red_list_can_only_shrink(self):
+        known = self.root / CHECK["KNOWN"]
+        self.write(".py", 1, 1)
+        for text, added in (({"a": "x", "b": "x"}, []), ({"a": "y"}, []), ({"a": "y", "c": "x"}, ["c"])):
+            known.write_text(json.dumps(text))
+            self.git("add", "-A")
+            self.git("commit", "-qm", "list")
+            self.assertEqual(CHECK["grown"](self.root, "HEAD^"), added)
+        listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())
+        for name, entry in listed.items():
+            self.assertLessEqual({"reason"}, entry.keys(), name)
+            self.assertLessEqual(entry.keys(), {"reason", "step"}, name)
+        self.assertEqual(CHECK["excused"](ROOT)[1], set(), "the step of these files is closed: they must be green and leave the list")
+        self.assertLessEqual(listed.keys(), {*CHECK["chosen"]()})
+        self.assertEqual(runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]["all-tests"][-1],
+                         "python3 -B scripts/run-other-tests.py --built")
 
     def test_without_a_base_every_failure_is_red(self):
         self.write(".py", 2, 1)

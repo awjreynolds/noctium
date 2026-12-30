@@ -13,7 +13,9 @@ ROWS = [
     {"op": "public_input", "output": "%p", "guard": "%x"},
     {"op": "constrain_bits", "val": "%x", "bits": 8},
     {"op": "constrain_bits", "val": "%p", "bits": 8},
-    {"op": "constrain_to_boolean", "val": "%x"},
+    {"op": "private_input", "output": "%q", "guard": None},
+    {"op": "constrain_to_boolean", "val": "%q"},
+    {"op": "copy", "val": "%q", "output": "%u"},
     {"op": "constrain_eq", "a": "%x", "b": "%p"},
     {"op": "less_than", "a": "%x", "b": "0xff", "bits": 8, "output": "%l"},
     {"op": "cond_select", "bit": "%l", "a": "%x", "b": "%p", "output": "%s"},
@@ -52,6 +54,12 @@ class Tables(unittest.TestCase):
     def test_limit_is_raised_by_one_in_little_endian(self):
         self.assertEqual(faults.raised("0xff"), "0001")
         self.assertEqual(faults.raised("0x0001"), "0101")
+
+    def test_an_ignored_boolean_keeps_its_own_rows_and_the_statement(self):
+        rows = [*ROWS, {"op": "impact", "guard": "%q", "inputs": ["%q"]}, {"op": "and", "inputs": ["%q", "%f"], "output": "%z"}]
+        changed = [(old, new) for old, new in zip(rows, faults.boolean_input_ignored(rows), strict=True) if old != new]
+        self.assertEqual([new for _, new in changed], [
+            {"op": "copy", "val": "0x01", "output": "%u"}, {"op": "and", "inputs": ["0x01", "%f"], "output": "%z"}])
 
     def test_only_private_inputs_lose_their_range(self):
         kept = [
