@@ -324,7 +324,7 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 77)
+        self.assertEqual(len(order), 76)
         self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 734)
         self.assertIn("R9d-Private-claim", graph["R6-a"]["after"])
         self.assertEqual(graph["R9d-Private-claim"]["outputs"], [
@@ -404,7 +404,7 @@ class EvidenceRefresh(unittest.TestCase):
         shell = RUN["DRIVER"].read_text()
         check, = (block for block in shell.split('case "$step" in')
                   if "require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256" in block)
-        consumers = {"R8", "R9d-ScalarWitness", "R9d-Staged-upgrade", "R9d-Counters",
+        consumers = {"R8", "R9d-Staged-upgrade", "R9d-Counters",
                      "R9d-All", "R13c", "R14"}
         self.assertEqual(set(check.split(")")[0].strip().split("|")), consumers)
         for name in consumers:

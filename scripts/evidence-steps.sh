@@ -80,7 +80,7 @@ case "$step" in
     export NOCTIUM_PIN_REVIEW="$work/review-pins" ;;
 esac
 case "$step" in
-  R8|R9d-ScalarWitness|R9d-Staged-upgrade|R9d-Counters|R9d-All|R13c|R14)
+  R8|R9d-Staged-upgrade|R9d-Counters|R9d-All|R13c|R14)
     require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256
     printf '%s  %s\n' "$SDK_ARCHIVE_SHA256" "$SDK_ARCHIVE" | shasum -a 256 --check ;;
 esac
@@ -347,11 +347,6 @@ PY
     traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"
     printf '%s  %s\n' 5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d "$D/sdk-module-rebuild-2026-12-18.json" | shasum -a 256 --check
     python3 -B "$T/test_installed_archive.py" --archive "$SDK_ARCHIVE" ;;
-  R9d-ScalarWitness)
-    require_input CHROME
-    mkdir "$work/local"
-    bash "$T/prepare-localnet.sh" "$work/local" "$SDK_ARCHIVE"
-    measure 'publicReceipts' python3 -B "$T/localnet.py" "$work/local" ;;
   R9d-Staged-upgrade)
     require_input SDK_RUNTIME SDK_RUNTIME_SHA256
     printf '%s  %s\n' "$SDK_RUNTIME_SHA256" "$SDK_RUNTIME" | shasum -a 256 --check

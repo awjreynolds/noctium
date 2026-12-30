@@ -24,17 +24,16 @@ class QualificationStages(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
         steps = workflow.split("\n      - ")
         uploads = [i for i, step in enumerate(steps) if "actions/upload-artifact@" in step]
-        self.assertEqual(workflow.count("actions/upload-artifact@"), 3)
-        self.assertEqual(len(uploads), 3)
+        self.assertEqual(workflow.count("actions/upload-artifact@"), 2)
+        self.assertEqual(len(uploads), 2)
         expected = (
             ("Upload the Chrome report", "host-conformance-browser", ["browser.json"]),
             ("Upload the Chrome and indexer record", "indexer-sdk-state", [
                 "indexer-sdk-state/indexer-sdk-state-fixture.json",
                 "indexer-sdk-state/indexer-sdk-state-receipt.json",
             ]),
-            ("Upload the Rust and Chrome recovery record", "k7-host-recovery", ["k7-host-recovery-receipt.json"]),
         )
-        for index in (*uploads, uploads[1] - 1, uploads[2] - 1):
+        for index in (*uploads, uploads[1] - 1):
             self.assertNotRegex(steps[index], r"(?m)^\s*(?:if|continue-on-error):")
         for index, (title, name, files) in zip(uploads, expected, strict=True):
             step = steps[index]
@@ -43,10 +42,9 @@ class QualificationStages(unittest.TestCase):
             value = paths[0] if len(paths) == 1 else "|\n            " + "\n            ".join(paths)
             self.assertEqual(step.split("        with:\n", 1)[1].rstrip(),
                              f"          name: {name}\n          path: {value}\n          if-no-files-found: error")
-        for index, script in zip(uploads[1:], ("record-browser-indexer-state.py", "record-host-recovery.py"), strict=True):
-            step = steps[index - 1]
-            self.assertIn("scripts/localnet/" + script, step)
-            self.assertNotRegex(step, r"\btee\b")
+        recorder = steps[uploads[1] - 1]
+        self.assertIn("scripts/localnet/record-browser-indexer-state.py", recorder)
+        self.assertNotRegex(recorder, r"\btee\b")
 
     def test_workflow_requires_preflight_in_the_selected_policy_before_ledger(self):
         workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()

@@ -14,26 +14,9 @@ python3 -B scripts/localnet/read-recovery-record.py [RECORD]
 
 "Shown" means that the fields of the record support the demand. It does not mean that somebody watched the event. The requirements were written from the text of #1657 before the record and our own checker were read.
 
-## The record of today
+## Which record
 
-[The record](k7-host-recovery-receipt.json) comes from an older build, revision `66f67fc75`. The reader finds 96 checks shown, 75 unconfirmed and none contradicted.
-
-| Demand | Verdict on the supplied record | Evidence or exact missing fields |
-| --- | --- | --- |
-| Circuit size from the bundle | shown | The public verifier key extracted from the deployment fixture hashes to the verifier-key digest in the stored bundle manifest; both size fields in the key are 9. The record and both hosts report 9. This is 512 domain rows, not a count of used gates. |
-| Node rows | unconfirmed | The receipt rows and `nodeStates` agree with the fixture bytes, but there is no independent `nodeTransactions.{rust,browser}.{deployment,call}` with `event`, `outcome`, `height`, `transactionId`, `contractAddress`, `blockHash`, `extrinsicHash`, `extrinsicIndex`, `stateSha256` and `stateBytes`. |
-| Rust approval | unconfirmed | No `rust.approvalRequest.attemptId` and `rust.approvalRequest.contractAddress`. A new record also needs `rust.approval.brokerDecision`, `rust.approval.declinedDecision`, `rust.approval.declinedBroadcasts` and `rust.approval.privateCommitsBeforeFinality`. `approvalDenied: true` alone is not the observable outcome. |
-| Refusal | unconfirmed | Chrome says `alteredStateRefused: true` and `approvalDenied: true`. It needs `browserResult.localnet.alteredStateRefusal.{reason,privateCommits}` and `browserResult.localnet.approval.{brokerDecision,declinedDecision,declinedBroadcasts,privateCommitsBeforeFinality}` as well as the Rust fields above. |
-| Restart | unconfirmed | Rust's submitted and recovered transaction identities agree with its call receipt and one broadcast/private commit is reported. It needs `rust.recovery.journalReloadCount`. Chrome says `workerRestarted: true` and `pendingBeforeRestart: true`, but needs `browserResult.workerBeforeRestart`, `browserResult.workerAfterRestart` and `browserResult.localnet.{submittedSha256,recoveredSha256}`. |
-| Matching final states | shown | Both independently named host rows and both node-state digest/size reports match actual fixture bytes. The decoded cell goes from 0 to 14. Rust source result, Rust private value and Chrome result name 14. It is still the older build. |
-| Two browser workers | unconfirmed | No `browserResult.twoWorkers.workerIds` naming two distinct workers. |
-| One broadcast in the two-worker run | unconfirmed | No `browserResult.twoWorkers.broadcasts`. The single-worker counter cannot substitute for the race. |
-| One private update in the two-worker run | unconfirmed | No `browserResult.twoWorkers.privateCommits`. |
-| Unchanged sealed bytes | unconfirmed | No `browserResult.twoWorkers.{sealedBeforeSha256,sealedAfterSha256}` binding the actual bytes by digest. |
-| Stale writer refusal | unconfirmed | No `browserResult.twoWorkers.staleWriter.{status,reason,expectedRevision,actualRevision}`. |
-| Cached recovery | unconfirmed | No `browserResult.twoWorkers.{submittedSha256,cachedSha256,cachedBroadcasts,cachedPrivateCommits}`. The reader requires the cached transaction to match the submitted call and no further broadcasts or commits. |
-
-No program of this repository writes the two-worker, `approval`, `alteredStateRefusal`, `workerBeforeRestart` or `journalReloadCount` fields at commit `77191826a`. A new record from `record-host-recovery.py` as it is there still ends with exit status 2.
+Without an argument it reads [the record of an older build](k7-host-recovery-receipt.json), revision `66f67fc75`. Many demands are unconfirmed there. The newer results are in [the kept run of the three hosts](../compatibility/host-run.json).
 
 A new record can also name what each host really loaded: `rust.verifierKeySha256`, `browserResult.circuitSha256` and `browserResult.verifierKeySha256`. The manifest alone binds names, not the facts of a run. For a newer bundle give its files with `--manifest PATH --bundle-key PATH`.
 
