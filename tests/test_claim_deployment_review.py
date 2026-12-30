@@ -10,6 +10,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import review_claim_deployment as gate
 
+EVERY_PULL_REQUEST = True
+
 
 class DeploymentReview(unittest.TestCase):
     def setUp(self):
