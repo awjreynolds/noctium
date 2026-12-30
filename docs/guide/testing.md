@@ -8,7 +8,7 @@ In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example,
 
 With `open Noctium.Testing`, write `let hash ← context.persistentHash32 (List.replicate 32 7)` inside a test to get the fingerprint of that code.
 
-Each test must record at least one typed call, refusal or refused deployment. A test with only Lean assertions fails with `This test makes no call. Use call or refuse at least once.` Here `==` compares values. In a contract use `a == b`.
+Each test must record at least one typed call, refusal or refused deployment. A test with only Lean assertions fails with `This test makes no call. Use call or refuse at least once.` As in a contract, `==` compares values.
 
 - `private def` names a helper local to this file. `Nat` means a whole number starting at zero. `claim 7 9 3` passes three arguments in order.
 - A `Snapshot Token` holds the current test state of `Token`. A call or a reader of another contract does not compile with it. `(← Token.deploy)` starts a fresh one from the constructor without contacting a node.

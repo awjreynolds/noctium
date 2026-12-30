@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -21,6 +22,130 @@ class Forms(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         (ROOT / "build").mkdir(exist_ok=True)
+
+    def test_every_form_survives_grouping(self):
+        def messages(records):
+            for _, row in records:
+                for attempt in row["records"]:
+                    for phase in ("compiled", "elaborated"):
+                        for message in attempt[phase] or []:
+                            message[1][0] = ""
+            return records
+
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            work = Path(directory).relative_to(ROOT)
+            script["prepare"](work)
+            for frontend in ("core", "authored"):
+                lines = []
+                for name, parts in FORMS.items():
+                    choices = script["case_lines"](parts, frontend)
+                    line = next(line for line in choices if " read_as " not in line)
+                    lines.append(line.replace(f" {line.split()[1]} ", f" case{len(lines)} ", 1))
+                for start in range(0, len(lines), 40):
+                    batch = lines[start:start + 40]
+                    def run(grouped):
+                        path = work / "groups.lean"
+                        body = []
+                        for line in batch:
+                            prefix, expr = line.split(" := ", 1)
+                            body.append(f"{prefix} := ({expr})" if grouped else f"{prefix} :=  {expr} ")
+                        rows = script["run_cases"](path, "\n".join(body), frontend)
+                        self.assertEqual([line.split()[1] for line in batch], [k for k, _ in rows])
+                        Path(f"{path}.messages").unlink()
+                        shutil.rmtree(f"{path}.out", ignore_errors=True)
+                        return messages(rows)
+                    plain, grouped = run(False), run(True)
+                    for text, before, after in zip(batch, plain, grouped, strict=True):
+                        with self.subTest(text=text):
+                            self.assertEqual(before, after)
+
+    def test_grouping_at_contract_boundaries(self):
+        header = "import Noctium.Frontend\nopen scoped Noctium\nopen Noctium\n"
+        coins = (ROOT / "tests/Coins.lean").read_text().split("  entry deposit uses")[0]
+        mint = coins + """  entry mintTo uses mintInputs where
+    readSelf as own
+    mintCoinTo(disclose(domain), disclose(amount), disclose(nonce), RECIPIENT) as paid
+    return paid
+  end
+end"""
+        split = coins + """  entry split uses splitInputs where
+    read coins[disclose(key)] as coin
+    remove coins[disclose(key)]
+    readSelf as own
+    sendCoin(coin, @own@, @coin_value@) as (part, change)
+    insert coins[disclose(partKey)] := @part@
+    discard change
+  end
+end"""
+        forward = coins + """  entry forward uses forwardInputs arguments [offered, amount, recipient] where
+    receiveCoin(@disclose(offered)@, @anyColor@) as coin
+    sendCoin(coin, contractOrUser(@false@, disclose(recipient)), disclose(amount)) as (sent, change)
+    if @change_isSome@ then {
+      write pot := @change@
+    } else {}
+  end
+end"""
+        fab = header + """
+private def schema : Types.CompositeEnv := {}
+private def scalarType : Types.CompositeType := .scalar .native
+noctium_circuit hashInput where
+  private secret : Native
+  private opening : Native
+  output digest : Native := @assumeFreshOpening(transientCommitFab(schema, scalarType, opening, [secret]))@
+end"""
+        literal = fab.split("  output digest")[0] + """
+  output digest : Bytes32 := disclose(persistentHashFab(schema, scalarType, [@5@]))
+end"""
+        counter = header + """
+noctium_circuit request where
+  public x : Native
+  output ok : Bool := x == @1@
+end
+noctium_contract Adjust where
+  counter hits
+  cell pot : UInt 8
+  entry adjust uses request where
+    increment hits by @5@
+    write pot := @5@
+  end
+end"""
+        typed = (ROOT / "tests/TypedPublicAddress.lean").read_text().split("  entry sendToContractRaw")[0] + "end"
+        sibling = (ROOT / "tests/OrderedSiblingCalls.lean").read_text().split("    return firstObserved")[0] + "  end\nend"
+        cases = [
+            (mint.replace("RECIPIENT", "@own@"), "own address"),
+            (mint.replace("RECIPIENT", "contractOrUser(@true@, @own@)"), "own address"),
+            (split, None),
+            (split.replace("    insert coins[disclose(partKey)] := @part@", ""), "not used on every path"),
+            (forward, None),
+            (forward.replace("    if @change_isSome@ then {\n      write pot := @change@\n    } else {}", "    when @change_isSome@ write pot := @change@"), None),
+            (fab, None), (literal, "a literal here needs its leaf type"),
+            (counter, None), (counter.replace("by @5@", "by @70000@"), None),
+            (counter.replace("x == @1@", "cast(UInt 8, @300@) == uint(1)"), "unsigned constant exceeds its type"),
+            (typed.replace("publicAddressContract(contractRecipient)", "@publicAddressContract(contractRecipient)@"), None),
+            (sibling.replace("target, disclose(callCommitment(", "target, @disclose(callCommitment(")
+             .replace("Expected])))", "Expected]))@)"), None),
+        ]
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            path = Path(directory) / "Groups.lean"
+            def compile_case(source, output):
+                path.write_text(source + "\n")
+                result = subprocess.run([ROOT / ".lake/build/bin/noctium", "compile", path, "--output", output],
+                                        capture_output=True, text=True)
+                message = re.sub(r":\d+:\d+:", ":", result.stdout + result.stderr)
+                return result.returncode, message, script["inventory"](output)
+            for i, (source, reason) in enumerate(cases):
+                with self.subTest(i=i):
+                    self.assertIn("@", source)
+                    plain, grouped = [compile_case(re.sub("@([^@]+)@", replacement, source), path.parent / f"{i}-{n}")
+                                      for n, replacement in enumerate((r" \1 ", r"(\1)"))]
+                    self.assertEqual(plain[0], int(reason is not None), plain[1])
+                    if reason:
+                        self.assertIn(reason, plain[1])
+                        self.assertEqual(plain[1], grouped[1])
+                    else:
+                        self.assertTrue(plain[2])
+                    self.assertEqual(plain[0], grouped[0], grouped[1])
+                    self.assertEqual(plain[2], grouped[2])
 
     def test_grammar(self):
         source = (

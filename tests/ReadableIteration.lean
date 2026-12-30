@@ -114,7 +114,7 @@ noctium_witness_circuit rejectsEmptyTupleShapeEscape using emptyTupleIterationWi
 end
 
 noctium_witness_circuit infersEmptyMapFromElse where
-  output mapped := map([tuple()], fun item => if true then item else 0)
+  output mapped := map([tuple()], fun item => (if true then item else 0))
 end
 
 #guard (Noctium.Witness.compile infersEmptyMapFromElse.__program
@@ -131,8 +131,8 @@ noctium_witness_circuit emptyNativeMapBranch using emptyTupleIterationWire,
     emptyNativeVectorIterationWire where
   public active : Bool
   if active then
-    let mapped := map([witness iterationEmptyTuple()], fun item => item)
-    let forwarded := mapped
+    let mapped := (map([witness iterationEmptyTuple()], fun item => item))
+    let forwarded := (mapped)
     let received := witness acceptEmptyNativeVector(forwarded)
     assert received == 41, "received must be 41"
   end
@@ -264,3 +264,13 @@ noctium_witness_circuit conflictingEmptyViews using emptyTupleIterationWire wher
   end)
   output result : Bool := mapped == tuple()
 end
+
+noctium_witness_circuit groupedMapReturn where
+  output mapped := map([tuple()], fun item => do
+    let a := item
+    return (if true then a else 0)
+  end)
+end
+
+#guard (Noctium.Witness.compile groupedMapReturn.__program
+  "noctium.witness-circuit.groupedMapReturn.v1").isOk

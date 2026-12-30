@@ -89,7 +89,7 @@ noctium_witness_circuit rejectsUndisclosedPrivateSample using sampleWire where
   output equalValue : Bool := left == right
 end
 
-/-- error: eq record operands must have the same nominal type -/
+/-- error: == record operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMixedIdentity using sampleWire, otherSampleWire where
   public left : Payload sampleWire

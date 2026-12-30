@@ -74,7 +74,7 @@ end
     (fun source => source.calls.map (·.name)) ==
       some ["VectorTupleEquality.tupleOperand", "VectorTupleEquality.vectorOperand"]
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsShortTuple using vectorWire, shortTupleWire where
   public left : Payload vectorWire
@@ -82,7 +82,7 @@ noctium_witness_circuit rejectsShortTuple using vectorWire, shortTupleWire where
   output equalValue : Bool := disclose(left == right)
 end
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsBoolElement using vectorWire, boolTupleWire where
   public left : Payload vectorWire

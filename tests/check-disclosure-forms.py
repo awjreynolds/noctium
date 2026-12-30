@@ -7,7 +7,7 @@ lower = source.split("private partial def lowerExpr ", 1)[1].split(
     'throwErrorAt stx "unsupported readable witness expression"', 1
 )[0]
 REFUSED = ("inverse", "typed", "commit", "outputNonce", "indexedNonce", "burnKey",
-           "copyValue", "assumeFreshOpening", "tupleAt", "publicAddress", "foreignOperator")
+           "copyValue", "assumeFreshOpening", "tupleAt", "publicAddress")
 readers = [line for path in sorted(Path("Noctium/Frontend/Surface").glob("*.lean"))
            for line in path.read_text().replace("=>\n", "=>").splitlines()
            if (form := re.search(r"=> *(?:some \(?|\(Control)?\.(\w+)", line)) and form[1] not in REFUSED]

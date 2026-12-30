@@ -68,7 +68,7 @@ noctium_witness_circuit rejectMixedTupleFields where
   output result := disclose(selected)
 end
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectMixedTupleEquality where
   public small : UIntRange 7
@@ -87,7 +87,7 @@ namespace NominalSequenceJoin
 noctium_uint_type Amount := UInt 8
 noctium_uint_type Count := UInt 8
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs in
 noctium_witness_circuit rejectAliasedEquality where
   public amount : Amount

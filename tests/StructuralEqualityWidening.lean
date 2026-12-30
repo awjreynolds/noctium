@@ -49,7 +49,7 @@ end
 #guard (Noctium.Witness.compile compareTuples.__program
   "noctium.witness-circuit.StructuralEqualityWidening.compareTuples.v1").isOk
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsVectorLengthMismatch using vector8Wire, vector3Wire where
   public left : Payload vector8Wire

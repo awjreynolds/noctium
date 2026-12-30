@@ -281,7 +281,7 @@ ONCE = {
                     ["concatBytes(digest, shieldedBurnKey())", "32", "64"]],
     "ite(": [["flag", value, 'bytes32("")'] for value in NOMINAL_BYTES],
     "if": [["flag", 'bytes32("")', value] for value in NOMINAL_BYTES],
-    "eq(": [[value, 'bytes32("")'] for value in NOMINAL_BYTES],
+    "==": [[value, 'bytes32("")'] for value in NOMINAL_BYTES],
 }
 DECLARATION = re.compile(
     r"^scoped syntax(?::\d+)?\s*(?:\(name := \w+\)\s*)?(.*?):\s*nlexpr\s*$", re.M | re.S)
@@ -289,13 +289,13 @@ TOKEN = re.compile(r'"(?P<text>[^"]*)"|(?P<hole>[a-z_0-9A-Z]+)(?::\d+)?(?P<many>
 
 
 REFUSED = {
-    "core": ["<ident> (", "<nlexpr> -", "<nlexpr> ==", "assert( <nlexpr> , <str> )",
+    "core": ["<ident> (", "assert( <nlexpr> , <str> )",
              "assumeFreshOpening(", "callCommitment( <str>", "cast( Payload", "decode(",
              "default( Payload", "deserialize( Payload", "do ", "either(", "elementAt(", "encode(",
              "enumMember(", "enumTag(", "field(", "fold(", "hashToCurveValue(", "if ", "left(",
              "map(", "none(", "packBytes(", "publicAddress", "record(", "right(", "slice(",
              "some(", "tuple(", "vector(", "witness "],
-    "authored": ["<nlexpr> -", "<nlexpr> ==", "assumeFreshOpening(", "callCommitment(",
+    "authored": ["assumeFreshOpening(", "callCommitment(",
                  "copyValue(", "hashToCurveFab(", "inv(", "keccak256Fab(", "persistentCommitFab(",
                  "persistentHashFab(", "publicAddress", "sha512Fab(", "shielded",
                  "transientCommitFab(", "transientHashFab(", "tupleAt("],
@@ -384,6 +384,8 @@ def replaced(texts, index, text):
 
 def spelled(parts, texts):
     """Return the source text of one form with these texts in its holes."""
+    if form_name(parts) == "<nlexpr> - <nlexpr>" and " - " in texts[1]:
+        texts = (texts[0], f"({texts[1]})")
     rest = iter(texts)
     return " ".join(text if hole is None else next(rest) for hole, text in parts)
 

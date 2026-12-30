@@ -157,8 +157,8 @@ end
 ```
 
 ```text
-Example.lean:6:33: error: unexpected token '+'; expected 'end'
-Example.lean:6:33: help: Use add(a, b) in a contract expression instead of a + b.
+Example.lean:6:34: error: Use add instead of '+'.
+help: add(value, 1)
 ```
 
 ```lean reject
@@ -332,13 +332,13 @@ open scoped Noctium
 
 noctium_circuit request where
   public amount : UInt 8
-  output result : UInt 8 := amount - 1
+  output result : UInt 8 := sub(amount, 1)
 end
 ```
 
 ```text
-Example.lean:6:35: error: unexpected token '-' in a contract expression
-Example.lean:6:35: help: Use a - b in a contract expression instead of a - b.
+Example.lean:6:28: error: Unknown function 'sub'.
+help: Write a - b.
 ```
 
 ```console

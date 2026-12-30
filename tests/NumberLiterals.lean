@@ -240,7 +240,7 @@ noctium_witness_circuit untypedMaybeBesideNative where
   output r := if flag then some(x) else some(0)
 end
 
-/-- error: eq aggregate operands must have compatible checked types, found vector of 2 Native and vector of 2 UIntRange 4; a literal has the smallest type for its value; use cast(Native, 1) -/
+/-- error: == aggregate operands must have compatible checked types, found vector of 2 Native and vector of 2 UIntRange 4; a literal has the smallest type for its value; use cast(Native, 1) -/
 #guard_msgs in
 noctium_witness_circuit untypedVector where
   public x : Native

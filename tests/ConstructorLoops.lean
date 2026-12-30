@@ -77,7 +77,7 @@ noctium_contract HiddenCheckpoint where
 end
 
 /--
-@ +5:15...44
+@ +5:15...40
 error: use ite(condition, yes, no) here instead of if condition then yes else no
 -/
 #guard_msgs (positions := true) in

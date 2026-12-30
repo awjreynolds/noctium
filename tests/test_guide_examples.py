@@ -394,6 +394,137 @@ class TokenGuide(unittest.TestCase):
                     self.assertEqual(column, [line for line in first if line and "/--" not in line], name)
 
 
+class SolidityMessages(unittest.TestCase):
+    def test_contract_operators(self):
+        allowed = {
+            'a @= b': 'a == b',
+            'a @=== b': 'a == b',
+            'a == b @== c': 'boolAnd(a == b, b == c)',
+            'a < b @== c': 'boolAnd(a < b, b == c)',
+            'a @+ b': 'add(a, b)',
+            'a @* b': 'mul(a, b)',
+            'a @&& b': 'andThen(a, b)',
+            'a @|| b': 'orElse(a, b)',
+            '@!a': 'boolNot(a)',
+            'a @+= b': 'let updated := add(a, b)',
+            'a@++': 'let updated := add(a, 1)',
+            'a > b @? x : y': 'select(a > b, x, y)',
+            'x@[y]': 'read x[y] as r',
+            '@require(a == b, "text")': 'assert a == b, "text"',
+            '@revert': 'assert false, "reverted"',
+            '@if (a) { }': 'if a then { } else { }',
+            'a@;': 'let r := a',
+            '@// comment': '-- comment',
+            'amount @+ 1': 'add(amount, 1)',
+            'a < b @!= c': 'boolAnd(a < b, b != c)',
+        }
+        division = ("Noctium has no division or remainder operator. Supply q and r as inputs, "
+                    "check r < b and add(mul(q, b), r) == a, and require r == 0 for exact division.")
+        caller = ("In an entry, use readCaller as (present, isContract, caller, user). "
+                  "Check present first, then use caller if isContract or user otherwise.")
+        for marked, message in [
+            ('a @= b', 'Use == to compare two values.'),
+            ('a @=== b', 'Use == to compare two values.'),
+            ('a == @-1', 'Numbers of this type are never negative.'),
+            ('a == b @== c', 'Comparisons do not chain.'),
+            ('a < b @== c', 'Comparisons do not chain.'),
+            ('a @+ b', "Use add instead of '+'."),
+            ('a @* b', "Use mul instead of '*'."),
+            ('a @/ b', division),
+            ('a @% b', division),
+            ('a @&& b', "Use andThen instead of '&&'."),
+            ('a @|| b', "Use orElse instead of '||'."),
+            ('@!a', "Use boolNot instead of '!'."),
+            ('a @+= b', 'Bind the sum to a new name.'),
+            ('a@++', 'Bind the sum to a new name.'),
+            ('a > b @? x : y', "Use select for two evaluated values instead of '?'."),
+            ('a @** b', 'Noctium has no powers. Repeat mul for a fixed exponent.'),
+            ('a @& b', 'Noctium has no bit operations.'),
+            ('x@[y]', 'Read a map into a local name first.'),
+            ('@"text" == "text"', 'Text literals only name an assertion.'),
+            ('@require(a == b, "text")', "Unexpected 'require'."),
+            ('@revert', 'Fail an assertion to stop the call.'),
+            ('@msg.sender', caller),
+            ('@if (a) { }', 'A conditional block needs then and else.'),
+            ('a@;', 'Omit the trailing semicolon.'),
+            ('@// comment', "Start a line comment with '--'."),
+            ('a @!= b', '!= compares UInt 8 with Bytes32. Byte strings have no scalar cast.'),
+            ('h @- h', 'Byte strings have no arithmetic.'),
+            ('a@--b', "'--' starts a comment. Put a space before a comment."),
+            ('flag @!= a', '!= needs matching types, not Bool and UInt 8. Cast one operand to the other type.'),
+            ('h @!= a', '!= compares Bytes32 with UInt 8. Byte strings have no scalar cast.'),
+            ('amount @+ 1', "Use add instead of '+'."),
+            ('a < b @!= c', 'Comparisons do not chain.'),
+            ('a - b @+ c', "Use add instead of '+'."),
+            ('a @+ b - c', "Use add instead of '+'."),
+        ]:
+            with self.subTest(marked=marked):
+                kind = "Bool" if marked in ("a @&& b", "a @|| b", "@!a", "@if (a) { }") else "UInt 8"
+                statement = marked.startswith(("@require", "@revert", "@if", "@//")) or marked in ("a @+= b", "a@++")
+                line = "    " + ("" if statement else "let r := ") + marked
+                source = f"""import Noctium
+open scoped Noctium
+noctium_circuit request where
+  public flag : Bool
+  public amount : UInt 8
+  public a : {kind}
+  public b : {"Bytes32" if marked == "a @!= b" else kind}
+  public c : UInt 8
+  public h : Bytes32
+  public y : UInt 8
+  {"public x : UInt 8" if "[" not in marked else ""}
+end
+noctium_contract Demo where
+  {"map x : UInt 8 => UInt 8" if "[" in marked else ""}
+  entry runDemo uses request where
+"""
+                end = "\n  end\nend\n"
+                status, output = check(source + line.replace("@", "") + end)
+                self.assertEqual(status, 1, output)
+                site = f"Example.lean:{len(source.splitlines()) + 1}:{line.index('@')}"
+                proposal = allowed.get(marked)
+                help_line = f"help: {proposal}\n" if proposal else ""
+                self.assertEqual(output, f"{site}: error: {message}\n" + help_line)
+                if marked == "@msg.sender":
+                    fixed = caller.split("use ", 1)[1].split(".", 1)[0] + '\n    assert present, "caller required"'
+                elif proposal:
+                    fixed = proposal if statement or proposal.startswith(("let ", "read")) else "let r := " + proposal
+                else:
+                    continue
+                status, output = check(source + "    " + fixed + end, "compile")
+                self.assertEqual(status, 0, output)
+
+    def test_division_inputs(self):
+        status, output = check("""import Noctium
+open scoped Noctium
+open Noctium
+
+noctium_circuit divide where
+  public a : UInt 8
+  public b : UInt 8
+  public q : UInt 8
+  public r : UInt 8
+  assert r < b, "bad remainder"
+  assert add(mul(q, b), r) == a, "bad quotient"
+end
+
+noctium_contract Division where
+  entry verify uses divide where
+  end
+end
+
+private def verifyDivision (a q r : Nat) :=
+  divide.run {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "no hash"}
+    [("a", .uint 255 a), ("b", .uint 255 5), ("q", .uint 255 q), ("r", .uint 255 r)]
+
+#guard match verifyDivision 15 3 0 with | .ok _ => Bool.true | _ => Bool.false
+#guard match verifyDivision 17 3 2 with | .ok _ => Bool.true | _ => Bool.false
+#guard match verifyDivision 17 2 2 with | .error "circuit constraint failed" => Bool.true | _ => Bool.false
+#guard match verifyDivision 17 2 7 with | .error "circuit constraint failed" => Bool.true | _ => Bool.false
+""", "compile")
+        self.assertEqual(status, 0, output)
+
+
 class NewcomerMessages(unittest.TestCase):
     contract = FENCE.findall((ROOT / "docs/guide/checks.md").read_text())[0][1]
 
@@ -433,10 +564,8 @@ class NewcomerMessages(unittest.TestCase):
             ("reserve := 100", "reserve := 70000", "unsigned constant exceeds its type", "widen its type"),
             ("  end\nend\n", "  end\n", "Unclosed block.", "Add 'end'"),
             ("  end\n  entry", "  entry", "Unclosed constructor.", "Add 'end'"),
-            ("left - amount", "left - amount", "unexpected token '-'", "Use a - b"),
-            ("missing(balances[account])", "amount == 0", "Unexpected '=='", "Use eq(a, b)"),
             ('assert amount <= left, "reserve too low"', 'require(amount <= 50, "too much")',
-             "Unexpected 'require'", 'Use assert condition, "message"'),
+             "Unexpected 'require'", 'assert amount <= 50, "too much"'),
             ("open scoped Noctium", "", "unexpected identifier", "open scoped Noctium"),
         ]
         for original, mistake, message, help_text in cases:
@@ -449,6 +578,34 @@ class NewcomerMessages(unittest.TestCase):
                 self.assertIn(help_text, "\n".join(lines[:2]), output)
                 self.assertEqual(output.count(": error:"), 1, output)
                 self.assertNotIn("checked ", output)
+
+    def test_operator_messages(self):
+        for old, new, expected in [
+            ("assert amount <= left", "assert amount = left", "Use == to compare two values."),
+            ("assert amount <= left", "assert amount == left == true", "Comparisons do not chain"),
+            ("left - amount", "left--amount", "'--' starts a comment"),
+            ("left - amount", "9--2", "'--' starts a comment"),
+        ]:
+            with self.subTest(new=new):
+                self.assertEqual(self.contract.count(old), 1)
+                status, output = check(self.contract.replace(old, new))
+                self.assertEqual(status, 1, output)
+                self.assertIn(expected, output)
+        status, output = check(self.contract.replace("left - amount", "left --amount"))
+        self.assertEqual(status, 0, output)
+        status, output = check(self.contract.replace("left - amount", "left - amount -- ordinary comment"))
+        self.assertEqual(status, 0, output)
+
+    def test_unknown_functions(self):
+        for original, call, form in [("assert amount <= left", "eq(amount, left)", "a == b"),
+                                     ("write reserve := left - amount", "sub(left, amount)", "a - b")]:
+            with self.subTest(call=call):
+                self.assertEqual(self.contract.count(original), 1)
+                changed = f"{original.rsplit(' ', 3)[0]} {call}"
+                status, output = check(self.contract.replace(original, changed))
+                self.assertEqual(status, 1, output)
+                self.assertIn(f"Unknown function '{call.split('(')[0]}'.\nhelp: Write {form}.", output)
+                self.assertEqual(output.count(": error:"), 1, output)
 
     def test_words_in_assertion_text_are_data(self):
         status, output = check(self.contract.replace("empty claim", "require(x == Uint 16)"))

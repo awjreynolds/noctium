@@ -135,7 +135,7 @@ noctium_witness_circuit plainMix where
   output result : Amount := add(a, p)
 end
 
-/-- error: eq nominal UInt operands must have the same nominal type (Amount and Price) -/
+/-- error: == nominal UInt operands must have the same nominal type (Amount and Price) -/
 #guard_msgs in
 noctium_witness_circuit linkedMix with keepAmount where
   public a : Amount

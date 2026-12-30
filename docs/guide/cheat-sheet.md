@@ -23,7 +23,7 @@
 | Expect refusal | `let b ← refuse a "already claimed" (claim 7 4 1)` | Check the reason and keep state |
 | Close a block | `end` | One for each `where` |
 
-Use `a == b` for equality. Sums grow wider. A cast such as `cast(UInt 8, total)` refuses totals above 255. Keep balances unsigned. Field arithmetic wraps.
+Use `a == b` for equality and `a != b` for inequality. With `a - b`, `UInt` stops on underflow and `Native` wraps modulo the field. Write `add(a, b)` for addition. Sums grow wider: adding two `UInt 8` values gives a result up to 510. A cast such as `cast(UInt 8, total)` refuses totals above 255. Keep balances unsigned.
 
 Start with the first error in [your file](first.md). Read the line and column after the filename. An error on the next declaration often means a missing `end` above. If the first circuit is unknown, check both opening lines.
 

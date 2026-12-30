@@ -3,7 +3,7 @@ import Noctium
 open scoped Noctium
 
 /--
-@ +3:19...31
+@ +3:17...29
 error: reserved refusal name 'missingKey', choose another assertion message
 -/
 #guard_msgs (positions := true) in
@@ -13,7 +13,7 @@ noctium_circuit reservedInCircuit where
 end
 
 /--
-@ +3:19...30
+@ +3:17...28
 error: reserved refusal name 'emptyList', choose another assertion message
 -/
 #guard_msgs (positions := true) in

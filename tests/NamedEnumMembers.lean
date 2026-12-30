@@ -69,7 +69,7 @@ noctium_witness_circuit rejectsMissingMember using recipientWire where
   output selectedTagValue : Native := enumTag(enumMember(recipientWire, Missing))
 end
 
-/-- error: eq enum operands must have the same nominal type -/
+/-- error: == enum operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOtherNominalType using recipientWire, otherRecipientWire where
   public choice : Payload recipientWire
@@ -83,7 +83,7 @@ noctium_witness_circuit compareAcrossModules using recipientWire, sameNameRecipi
   output converted := cast(Payload sameNameRecipientWire, choice)
 end
 
-/-- error: eq enum operands must have the same nominal type -/
+/-- error: == enum operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsReorderedMembers using recipientWire, reorderedRecipientWire where
   public choice : Payload recipientWire

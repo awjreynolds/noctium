@@ -107,7 +107,7 @@ private def longerStatusWire : Wire.Codec := {
   }]}
 }
 
-/-- error: eq enum operands must have the same nominal type -/
+/-- error: == enum operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsAnotherName using statusWire, renamedStatusWire where
   public wire : Bytes 4
@@ -115,7 +115,7 @@ noctium_witness_circuit rejectsAnotherName using statusWire, renamedStatusWire w
   output mismatch : Bool := decoded == enumMember(renamedStatusWire, Done)
 end
 
-/-- error: eq enum operands must have the same nominal type -/
+/-- error: == enum operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsAnotherMember using statusWire, longerStatusWire where
   public wire : Bytes 4
