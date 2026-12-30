@@ -45,7 +45,7 @@ theorem rejects_distinct : ¬ TwoPersonRules.FirstState names RejectZero := by
   intro first
   have apart : one ≠ zero := fun same =>
     absurd (congrArg Bytes32.bytes same) (by decide)
-  obtain ⟨made, ran, _⟩ := (first rejectsZero rfl id one zero).2 apart
+  obtain ⟨made, ran, _⟩ := (first rejectsZero rfl id (context id) one zero).2 apart
   have fitsA := fits_code (context id) one
   have fitsB := fits_code (context id) zero
   have checked (state : Noctium.LedgerState) : rejectsZero.runActions (context id)

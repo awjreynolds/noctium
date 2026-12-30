@@ -6,7 +6,7 @@ open Noctium (Contract EvalEnv LedgerState Value)
 open Noctium.Verification.ArtifactBytes (Bytes)
 open Noctium.Verification.NativeRelation (Hash Scalar bit)
 open Noctium.EffectCall (Machine)
-open EitherKeyRules (Bytes32 CodeHash context Run secretTape)
+open EitherKeyRules (Bytes32 CodeHash within Run secretTape)
 
 variable {n : Names} {c : Contract} {H : CodeHash} {A B : Bytes32} {bytes : Bytes}
 
@@ -51,11 +51,11 @@ theorem Follows.released_iff {α β : Type} {input : Bytes32 → α} {answer : B
 inductive SourceAttempts (n : Names) (c : Contract) (H : CodeHash) (A B : Bytes32) :
     List (EvalEnv × Option (List Value)) → LedgerState → Prop where
   | initial {made} : Constructed n c H A B made → SourceAttempts n c H A B [] made
-  | accepted {events before call args outputs after} : SourceAttempts n c H A B events before →
-      call ∈ c.entrypoints → call.run (context H) args before = .ok (outputs, after) →
+  | accepted {events before call around args outputs after} : SourceAttempts n c H A B events before →
+      call ∈ c.entrypoints → call.run (within H around) args before = .ok (outputs, after) →
       SourceAttempts n c H A B ((args, some (outputs.map Prod.snd)) :: events) after
-  | refused {events before call args reason} : SourceAttempts n c H A B events before →
-      call ∈ c.entrypoints → call.run (context H) args before = .error reason →
+  | refused {events before call around args reason} : SourceAttempts n c H A B events before →
+      call ∈ c.entrypoints → call.run (within H around) args before = .error reason →
       SourceAttempts n c H A B ((args, none) :: events) before
 
 theorem SourceAttempts.follows {events after} (calls : SourceAttempts n c H A B events after)
@@ -71,16 +71,16 @@ theorem SourceAttempts.follows {events after} (calls : SourceAttempts n c H A B 
     obtain ⟨history, s, stores, follows⟩ := ih
     obtain ⟨ne, ha, hb, _⟩ := flags follows.series
     obtain ⟨code, t, value, rfl, ⟨who, fits, rfl, rfl⟩, told, stored⟩ :=
-      rules.success _ inside H s _ _ _ _ stores (by rwa [ha, hb]) ran
+      rules.success _ inside H _ s _ _ _ _ stores (by rwa [ha, hb]) ran
     rw [told]
     exact ⟨_, _, stored, follows.next code fits⟩
-  | @refused _ before call args reason _ inside ran ih =>
+  | @refused _ before call around args reason _ inside ran ih =>
     obtain ⟨history, s, stores, follows⟩ := ih
     obtain ⟨ne, ha, hb, _⟩ := flags follows.series
     by_cases formed : ∃ code, args = arguments n code
     · obtain ⟨code, rfl⟩ := formed
       refine ⟨_, s, stores, .refused code follows fun who fits => ?_⟩
-      obtain ⟨_, ok⟩ := (rules.accepts _ inside H s before _ stores (by rwa [ha, hb])).mpr
+      obtain ⟨_, ok⟩ := (rules.accepts _ inside H around s before _ stores (by rwa [ha, hb])).mpr
         ⟨code, who, rfl, fits⟩
       rw [ran] at ok
       contradiction

@@ -1,12 +1,15 @@
 """Run every Python and Node test file that no other step of a pull request runs.
 
-  run-other-tests.py [--base REV] [--list]
+  run-other-tests.py [--base REV] [--list] [--built]
 
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
 that fails here and not there is a fault of this change. The rest is named as RED BEFORE. When a file lacks
 its build on both sides, a test that the base does not have is NOT JUDGED. A file that builds the whole
 library itself is NOT RUN, because the limit is too short for that.
+
+After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
+be red, with the reason. The list can only shrink: a file that is green must leave it, and a new entry is refused.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +19,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
 import signal
 import subprocess
 import sys
@@ -35,6 +39,8 @@ PREPARE = (("npm", "ci", "--prefix", SDK, "--ignore-scripts", "--no-audit", "--n
 FAILED = re.compile(r"^(?:FAIL|ERROR): (.*?\))|^\s*not ok \d+ - (.*)$", re.MULTILINE)
 WHOLE = "the whole file"
 SECONDS = 120
+BUILT_SECONDS = 1500
+KNOWN = "tests/known-red-tests.json"
 UNFINISHED = "not finished in time"
 SLOWEST = 10
 BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
@@ -65,17 +71,21 @@ def other_jobs(root, name):
     return f"{', '.join(sorted(jobs))} runs it" if jobs else "no job runs it"
 
 
+def program(root, name):
+    """Say which script starts a file without tests, or return None."""
+    if not name.endswith(".py") or re.search(r"^\s+def test", (root / name).read_text(), re.MULTILINE):
+        return None
+    call = re.compile(rf"(?:python3 (?:-B )?|executable, (?:\"-B\", )?\"){re.escape(name)}\b")
+    starters = [file for file in LISTER["tracked_files"](root) if file.startswith("scripts/") and file.endswith((".py", ".sh"))
+                and call.search((root / file).read_text())]
+    return f"holds no test, {', '.join(starters)} starts it with arguments" if starters else None
+
+
 def not_run(root, name):
     """Say why a file cannot run here, or return None. A file without tests needs a script that starts it."""
-    text = (root / name).read_text()
-    if BUILDS_ALL.search(text):
+    if BUILDS_ALL.search((root / name).read_text()):
         return f"builds the whole library itself, {other_jobs(root, name)}"
-    if name.endswith(".py") and not re.search(r"^\s+def test", text, re.MULTILINE):
-        call = re.compile(rf"(?:python3 (?:-B )?|executable, (?:\"-B\", )?\"){re.escape(name)}\b")
-        starters = [file for file in LISTER["tracked_files"](root) if file.startswith("scripts/") and file.endswith((".py", ".sh"))
-                    and call.search((root / file).read_text())]
-        return f"holds no test, {', '.join(starters)} starts it with arguments" if starters else None
-    return None
+    return program(root, name)
 
 
 def prepare(root):
@@ -86,6 +96,14 @@ def prepare(root):
             raise ValueError(f"{' '.join(command)} failed\n{done.stdout[-2000:]}")
 
 
+def limited(process):
+    """Wait for a process and return its exit code, or None at the limit."""
+    try:
+        return process.wait(SECONDS)
+    except subprocess.TimeoutExpired:
+        return None
+
+
 def finished(command, root):
     """Run a command with a limit. Return its exit code, or None at the limit, and its output.
 
@@ -93,10 +111,7 @@ def finished(command, root):
     """
     with tempfile.TemporaryFile("w+") as log:
         process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        try:
-            code = process.wait(SECONDS)
-        except subprocess.TimeoutExpired:
-            code = None
+        code = limited(process)
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
@@ -206,15 +221,52 @@ def run(root, names, base):
     return not new
 
 
+def grown(root, base):
+    """Return the entries of the red list that the base does not have. A base without the list has no say."""
+    shown = subprocess.run(["git", "show", f"{base}:{KNOWN}"], cwd=root, capture_output=True, text=True, check=False)
+    known = json.loads((root / KNOWN).read_text())
+    return sorted(known.keys() - json.loads(shown.stdout).keys()) if shown.returncode == 0 else []
+
+
+def run_built(root, names, known):
+    """Run every file after a build. Only a file of the list may be red, and only while it is red."""
+    prepare(root)
+    programs = {name: reason for name in names if (reason := program(root, name))}
+    print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in programs.items()), end="")
+    here = each(root, [name for name in names if name not in programs])
+    wrong = [f"FAIL {name}: it is in {KNOWN} and no test file of this run" for name in sorted(known.keys() - here.keys())]
+    for name, (failed, output) in here.items():
+        if failed and name in known:
+            print(f"KNOWN RED {name}: {known[name]}")
+        elif failed:
+            wrong.append("\n  ".join([f"FAIL {name}", *sorted(failed)]) + f"\n{output[-4000:]}")
+        elif name in known:
+            wrong.append(f"FAIL {name}: it is green. Take it off {KNOWN}")
+        else:
+            print(f"PASS {name}")
+    print(*wrong, f"{len(here)} files, {len(known)} known red, {len(wrong)} wrong", sep="\n")
+    return not wrong
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", metavar="REV", help="compare each red file with this revision")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
+    parser.add_argument("--built", action="store_true", help="after a build, run all files without a base")
     arguments = parser.parse_args()
     names = chosen()
     if arguments.list:
         print(*names, sep="\n")
         return 0
+    if arguments.built:
+        global SECONDS
+        SECONDS = BUILT_SECONDS
+        if chrome := shutil.which("google-chrome"):
+            os.environ.setdefault("CHROME", chrome)
+        return 0 if run_built(ROOT, names, json.loads((ROOT / KNOWN).read_text())) else 1
+    if added := grown(ROOT, arguments.base) if arguments.base else []:
+        print(f"FAIL {KNOWN} may only shrink. New: {', '.join(added)}")
+        return 1
     return 0 if run(ROOT, names, arguments.base) else 1
 
 
