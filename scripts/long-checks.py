@@ -52,6 +52,11 @@ SUITES = {
     ],
     "random-contracts": ["lake build noctium Noctium:shared", JUDGE, GENERATOR],
     "stop-proof": ["bash scripts/proofs/replay-either-key.sh --kernel"],
+    "published-theorems": [
+        "lake build noctium",
+        "python3 -B scripts/proofs/published-statements.py",
+        "python3 -B scripts/proofs/test-published-statements.py",
+    ],
     "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],
 }
 COMMIT = re.compile(r"[0-9a-f]{40}")
