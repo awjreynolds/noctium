@@ -6352,6 +6352,18 @@
       "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
     },
     {
+      "record": "pin:scripts/record-pins/private-claim.json#docs/development/private-claim-ledger-review-2026-12-18.json@02aa8d53c7da",
+      "step": "R9d-deployment",
+      "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
+      "digest": "02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885"
+    },
+    {
+      "record": "pin:tests/check-private-claim-current.py#docs/development/private-claim-ledger-review-2026-12-18.json@000000000000",
+      "step": "R9d-deployment",
+      "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
