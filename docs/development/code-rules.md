@@ -194,6 +194,8 @@ A local `main` can be old, and then the comparison is wrong. The list of known h
 
 From `runtime/`, run `cargo clippy --locked --workspace --all-features --lib --bins`. The Rust function length job runs this command on pull requests changing Rust files. Clippy counts up to 100 lines of code per function, excluding blank lines and comments. Clippy checks production libraries and binaries and skips test targets. The job then runs `cargo +1.100.0 check --locked --workspace --all-features --all-targets`, so a test that does not compile stops the pull request.
 
+[check-clippy.sh](../../scripts/check-clippy.sh) refuses every Clippy warning. It checks production with all rules, then all targets with all rules except the length of a function.
+
 Keep an exception on the function with `#[expect(clippy::too_many_lines, reason = "...")]`. Give the reason for keeping the operation together. An unused expectation fails the build.
 
 ## Known hits

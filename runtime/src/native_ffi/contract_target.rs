@@ -1,5 +1,5 @@
 #[cfg(feature = "localnet")]
-use super::buffers::decode_tagged;
+use super::buffers::{RawInput, decode_tagged};
 use super::buffers::{encoded, entropy, input, output};
 use super::registry::{Work, registry, release};
 use super::slots::ContractTargetSlot;
@@ -252,22 +252,17 @@ pub(super) fn check_deployment_checkpoint(
 
 #[cfg(feature = "localnet")]
 fn restore_deployment_target(
-    begin: ContractTargetBegin,
-    staged_verifier: Option<StagedVerifierRestore>,
-    policy: &crate::client::NetworkPolicy,
-    transaction_id: &str,
-    contract_address: &str,
-    state_config: *const u8,
-    state_config_len: usize,
-    coins: *const u8,
-    coins_len: usize,
+    checked: CheckedRestore,
+    state_config: RawInput,
+    coins: RawInput,
     attempt_id: &str,
 ) -> Result<(crate::proof::WitnessContractTarget, Vec<u8>, PathBuf), i32> {
+    let begin = checked.target;
     let bundles = verify_contract_bundle_set(&begin)?;
     let (contract_name, operations) = contract_set_details(&bundles);
-    let mut rng = unsafe { entropy(coins, coins_len)? };
-    let state_config = unsafe { input(state_config, state_config_len, MAX_BYTES)? };
-    let target = if let Some(staged) = staged_verifier {
+    let mut rng = unsafe { entropy(coins.pointer, coins.length)? };
+    let state_config = unsafe { input(state_config.pointer, state_config.length, MAX_BYTES)? };
+    let target = if let Some(staged) = checked.staged_verifier {
         let bootstrap_key = decode_bootstrap_verifier(&staged.bootstrap_key_hex)?;
         let prior = verify_contract_bundle(&staged.prior, &begin.profile)?;
         crate::proof::WitnessContractTarget::from_staged_verifier_replacement_config(
@@ -298,9 +293,9 @@ fn restore_deployment_target(
     .map_err(|_| INVALID_RESPONSE)?;
     check_deployment_checkpoint(
         &attempt.transaction(),
-        policy,
-        transaction_id,
-        contract_address,
+        &checked.client.policy,
+        &checked.transaction_id,
+        &checked.contract_address,
     )?;
     let target = target
         .restore_deployment(&attempt, begin.ttl, &mut rng)
@@ -344,24 +339,22 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
         {
             return Err(INVALID_ARGUMENT);
         }
-        let begin = checked.target;
-        let staged_verifier = checked.staged_verifier;
-        validate_contract_target_begin(&begin)?;
+        validate_contract_target_begin(&checked.target)?;
         let attempt_id = std::str::from_utf8(unsafe {
             input(deployment_attempt_id, deployment_attempt_id_len, 256)?
         })
         .map_err(|_| INVALID_ARGUMENT)?;
         let _work = Work::reserve()?;
         let (target, metadata, journal_directory) = restore_deployment_target(
-            begin,
-            staged_verifier,
-            &checked.client.policy,
-            &checked.transaction_id,
-            &checked.contract_address,
-            state_config,
-            state_config_len,
-            coins,
-            coins_len,
+            checked,
+            RawInput {
+                pointer: state_config,
+                length: state_config_len,
+            },
+            RawInput {
+                pointer: coins,
+                length: coins_len,
+            },
             attempt_id,
         )?;
         let target = Arc::new(target);

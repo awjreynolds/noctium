@@ -135,7 +135,7 @@ impl Session {
             }
             Task::Finish => self.finish_control()?,
             Task::Branch(yes, no, rest, index, env, control, result, condition) => {
-                self.choose_block(yes, no, rest, index, env, control, result, condition)?
+                self.choose_block([yes, no, rest], index, env, control, result, condition)?
             }
             Task::Stage(capability, key, ty) => self.stage_private_value(capability, key, ty)?,
         }
@@ -1225,9 +1225,7 @@ impl Session {
 
     fn choose_block(
         &mut self,
-        yes: Arc<Block>,
-        no: Arc<Block>,
-        rest: Arc<Block>,
+        [yes, no, rest]: [Arc<Block>; 3],
         index: usize,
         env: Env,
         control: bool,
