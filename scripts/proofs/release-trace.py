@@ -27,7 +27,6 @@ CONTRACT = "examples/TwoPersonBlind/Contract.lean"
 PLAN_FILE = "tests/fixtures/whole-call/TwoCodeRelease.approve.impact.json"
 VERIFIER_FILE = "tests/fixtures/release-state/verifier-key.bin"
 PARTS = tuple(f"proofs/CircuitBytes{part}.lean" for part in ("Front", "Back"))
-CIRCUIT = "846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1"
 LOCAL, BY_NODE = "before the proof", "by the node, StaleState/ReadMismatch/104"
 ORDERS = {"AB": ("A", "B", ("A", "B")), "BA": ("B", "A", ("A", "A"))}
 ACCEPTED = ("2", "5")
@@ -140,7 +139,6 @@ def proved(root):
 def repository(root):
     """Read what this checkout says about the release."""
     circuit = proved(root)
-    require(digest(circuit) == CIRCUIT, "the theorem names another circuit")
     files = {name: digest((root / name).read_bytes()) for name in (CONTRACT, PLAN_FILE)}
     nodes = {f"{NODE}@{row['images'][NODE]}": {key: row[key] for key in ("version", "ledger")}
              for row in read(root / "midnight-releases.json")["releases"]
@@ -148,7 +146,8 @@ def repository(root):
     target = read(root / f"profiles/{PROFILE}-target.json")
     return {"key": (root / VERIFIER_FILE).read_bytes(), "nodes": nodes, "fixed": {
         "operation": "TwoCodeRelease.approve", "files": files,
-        "circuit": {"file": "TwoCodeRelease.approve.zkir", "bytes": len(circuit), "sha256": CIRCUIT},
+        "circuit": {"file": "TwoCodeRelease.approve.zkir", "bytes": len(circuit),
+                    "sha256": digest(circuit)},
         "target": {key: target[key] for key in ("ledger", "zkir")}}}
 
 
@@ -205,8 +204,8 @@ def main():
     else:
         raise SystemExit(__doc__)
     heights = [str(run["calls"]["5"]["height"]) for run in trace["live"]["runs"].values()]
-    print(f"PASS two fresh contracts with the circuit {CIRCUIT} released after both codes, in "
-          f"blocks {' and '.join(heights)}")
+    print(f"PASS two fresh contracts with the circuit {trace['circuit']['sha256']} "
+          f"released after both codes, in blocks {' and '.join(heights)}")
     print("Not checked: " + "; ".join(unchecked))
 
 

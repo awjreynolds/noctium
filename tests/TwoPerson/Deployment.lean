@@ -1,4 +1,5 @@
 import examples.TwoPersonBlind.Contract
+import proofs.CircuitBytes
 import proofs.TwoPersonRules
 import tests.EitherKey.Attempt
 
@@ -50,8 +51,7 @@ def main (args : List String) : IO Unit := do
   let circuit := bytes.data.toList
   let [call] := TwoCodeRelease.entrypoints | throw (IO.userError "expected approve")
   let digest := Noctium.EntryPointHash.sha256Hex bytes
-  unless digest == "846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1" &&
-      circuit == (← IO.ofExcept (emitted TwoCodeRelease call)) &&
+  unless circuit == CircuitBytes.circuit && circuit == (← IO.ofExcept (emitted TwoCodeRelease call)) &&
       Noctium.EffectCall.check TwoCodeRelease.state call circuit do
     throw (IO.userError "unexpected approve circuit")
   let tape := (← IO.FS.readBinFile secrets).data.toList.map UInt8.toNat
