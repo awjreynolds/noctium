@@ -1407,7 +1407,7 @@ mod tests;
 
 #[path = "built_contract.rs"]
 mod built;
-pub use built::BuiltBundle;
+pub use built::{BuiltBundle, compared_source};
 use built::{built_bundles, equal_source, source_digest};
 
 #[path = "project_preview.rs"]

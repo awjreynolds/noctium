@@ -1,10 +1,16 @@
 use super::*;
 
-const MAY_DIFFER: [&[&str]; 8] = [
+const CONTROL: &str = "witness/entrypoint.control.json";
+
+const MAY_DIFFER: [&[&str]; 12] = [
     &["manifest", "entries", "source/Contract.lean", "sha256"],
     &["manifest", "entries", "source/Contract.lean", "size"],
     &["manifest", "entries", "schema/noctium.json", "sha256"],
     &["manifest", "entries", "schema/noctium.json", "size"],
+    &["manifest", "entries", CONTROL, "sha256"],
+    &["manifest", "entries", CONTROL, "size"],
+    &["control", "functions", "**", "span", "line"],
+    &["control", "functions", "**", "span", "column"],
     &[
         "metadata",
         "contracts",
@@ -52,6 +58,18 @@ fn blank(value: &mut Value, path: &[&str]) {
     match path {
         [] if value.is_u64() || value.is_string() => *value = Value::Null,
         [] => {}
+        ["**", rest @ ..] => {
+            blank(value, rest);
+            let (items, fields) = match value {
+                Value::Array(items) => (Some(items), None),
+                Value::Object(fields) => (None, Some(fields)),
+                Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => (None, None),
+            };
+            let items = items.into_iter().flatten();
+            for item in items.chain(fields.into_iter().flat_map(|fields| fields.values_mut())) {
+                blank(item, path);
+            }
+        }
         ["*", rest @ ..] => {
             for item in value.as_array_mut().into_iter().flatten() {
                 blank(item, rest);
@@ -72,7 +90,7 @@ fn exact_numbers(value: &Value) -> Result<()> {
         Value::Number(number) => require(
             number.is_u64() || number.is_i64(),
             "invalid_json",
-            "compiler metadata holds a number that cannot be compared exactly",
+            "compiler output holds a number that cannot be compared exactly",
         ),
         Value::Array(items) => items.iter().try_for_each(exact_numbers),
         Value::Object(fields) => fields.values().try_for_each(exact_numbers),
@@ -80,8 +98,9 @@ fn exact_numbers(value: &Value) -> Result<()> {
 }
 
 /// Returns all content of one bundle, without the fields that may differ.
-fn comparable(mut manifest: Value, metadata: Value) -> Result<Value> {
+fn comparable(mut manifest: Value, metadata: Value, control: Value) -> Result<Value> {
     exact_numbers(&metadata)?;
+    exact_numbers(&control)?;
     let entries = manifest["entries"]
         .as_array()
         .ok_or_else(|| error("invalid_manifest", "bundle manifest lacks entries"))?;
@@ -96,8 +115,14 @@ fn comparable(mut manifest: Value, metadata: Value) -> Result<Value> {
             "bundle entry path occurs twice",
         )?;
     }
+    require(
+        by_path.contains_key(CONTROL) == control.is_object(),
+        "invalid_manifest",
+        "bundle control plan was not read",
+    )?;
     manifest["entries"] = Value::Object(by_path);
-    let mut content = serde_json::json!({"manifest": manifest, "metadata": metadata});
+    let mut content =
+        serde_json::json!({"manifest": manifest, "metadata": metadata, "control": control});
     for path in MAY_DIFFER {
         blank(&mut content, path);
     }
@@ -112,7 +137,11 @@ impl ContractBundleSet {
             for (name, bundle) in set.iter() {
                 let manifest = json(&manifest_bytes(bundle.manifest())?)?;
                 let metadata = json(bundle.file(Role::Metadata)?)?;
-                operations.push((name.to_owned(), comparable(manifest, metadata)?));
+                let control = match role_entry(bundle.manifest(), Role::WitnessControl) {
+                    Ok(_) => json(bundle.file(Role::WitnessControl)?)?,
+                    Err(_) => Value::Null,
+                };
+                operations.push((name.to_owned(), comparable(manifest, metadata, control)?));
             }
             Ok(operations)
         };

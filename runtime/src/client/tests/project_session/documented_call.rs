@@ -101,3 +101,55 @@ fn a_restart_keeps_the_note_and_cancels_an_attempt_that_was_not_sent() {
         assert_eq!(chain.inner.sent.borrow().len(), 2);
     }
 }
+
+#[test]
+fn a_report_accepts_only_a_known_or_equal_text_and_writes_nothing() {
+    use crate::localnet::live_project::{BuiltBundle, compared_source};
+    let bundles = crate::bundles::Fixture::new();
+    let assembled = |folder: &str| -> BuiltBundle {
+        let mut recipe = bundles.recipe();
+        for file in &mut recipe.files {
+            if file.role == crate::artifacts::Role::Source {
+                file.name = "Contract.lean".into();
+            }
+        }
+        crate::bundles::assemble(recipe, &bundles.path(folder)).unwrap();
+        let manifest = fs::read(bundles.path(folder).join("manifest.json")).unwrap();
+        serde_json::from_value(serde_json::json!({
+            "bundle": bundles.path(folder), "manifestSha256": digest(&manifest)
+        }))
+        .unwrap()
+    };
+    let p = Project::new();
+    let session = p.0.join("journal");
+    let compare = |built| compared_source(&session, &p.0, built);
+    assert_eq!(compare(Vec::new()), None);
+    assembled("recorded");
+    let mut chain = Fixture::new();
+    chain.retention = Some(Retention::new(&p.0, bundles.path("recorded")));
+    p.run(DEPLOY, &chain).unwrap();
+    assert_eq!(compare(Vec::new()), Some(digest(b"first")));
+
+    let before = p.listing();
+    let text = digest(DOCUMENTED.as_bytes());
+    for project in [bundles.path("Contract.lean"), p.0.join("Contract.lean")] {
+        fs::write(project, DOCUMENTED).unwrap();
+    }
+    assert_eq!(compare(Vec::new()), None);
+    assert_eq!(compare(vec![assembled("documented")]), Some(text.clone()));
+    fs::write(bundles.path("Contract.lean"), "another text").unwrap();
+    assert_eq!(compare(vec![assembled("stale")]), None);
+    assert_eq!(p.listing(), before);
+
+    fs::remove_file(session.join(chain.bundle())).unwrap();
+    chain.equal_source = Some(text.clone());
+    chain
+        .inner
+        .unaccepted
+        .set(Some(|| crate::client::Observation::Pending));
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    assert_eq!(compare(Vec::new()), None);
+    chain.inner.unaccepted.set(None);
+    p.run(READ, &chain).unwrap();
+    assert_eq!(compare(Vec::new()), Some(text));
+}

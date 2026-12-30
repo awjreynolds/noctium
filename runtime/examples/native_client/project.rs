@@ -76,6 +76,14 @@ pub(super) fn network(project: &Path) -> anyhow::Result<()> {
     finish(live_project::check_network(project).map(|()| None))
 }
 
+pub(super) fn source(session: &Path, project: &Path) -> anyhow::Result<()> {
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line)?;
+    let build: Build = serde_json::from_str(&line).map_err(|_| anyhow!("invalid build"))?;
+    let equal = live_project::compared_source(session, project, build.bundles);
+    Ok(say(&json!({"equal": equal}))?)
+}
+
 pub(super) fn command() -> anyhow::Result<()> {
     let mut line = Zeroizing::new(String::new());
     std::io::stdin().lock().read_line(&mut line)?;

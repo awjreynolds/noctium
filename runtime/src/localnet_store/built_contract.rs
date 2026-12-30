@@ -1,6 +1,10 @@
 use crate::{
     artifacts::{self, ContractBundleSet},
-    localnet::{project_session::Recorded, store::hash},
+    localnet::{
+        project_session::{Recorded, recorded_bundle},
+        retained_bundles,
+        store::hash,
+    },
 };
 use serde::Deserialize;
 use std::{
@@ -68,6 +72,17 @@ pub(super) fn equal_source(
     let (built, _) = built_bundles(&build()).ok()?;
     let same = contract.same_contract(&built).ok()?;
     (same && source_digest(&built).ok()? == present).then_some(present)
+}
+
+/// Returns the digest of Contract.lean only for a known text or a build equal to the record.
+pub fn compared_source(session: &Path, project: &Path, built: Vec<BuiltBundle>) -> Option<String> {
+    let recorded = recorded_bundle(session, true).ok()??;
+    let contract = retained_bundles::load(session, &recorded.bundle).ok()?;
+    let present = hash(&std::fs::read(project.join("Contract.lean")).ok()?);
+    if !recorded.unsettled && !recorded.needs_comparison(&present) {
+        return Some(present);
+    }
+    equal_source(&recorded, &contract, project, || built)
 }
 
 #[cfg(test)]

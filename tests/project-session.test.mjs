@@ -60,6 +60,23 @@ test("audit reports a public revision without copying journal contents", async (
   assert.throws(() => deploymentEvidence(deployment,"b".repeat(64)), /Deployment source differs/)
   assert.throws(() => deploymentEvidence({...deployment,revisions:[]},pin), /invalid deployment record/)
   assert.equal(deploymentEvidence(null,pin).choice,"missing")
+  const text = "b".repeat(64)
+  assert.equal(deploymentEvidence(deployment,text,text).equalSource,text)
+  assert.equal(Object.hasOwn(deploymentEvidence(deployment,pin,null),"equalSource"),false)
+  for (const other of [null, undefined, pin, "c".repeat(64)])
+    assert.throws(() => deploymentEvidence(deployment,text,other), /^Error: Deployment source differs/)
+})
+
+test("a report builds only for a text that the session does not know", async () => {
+  const { comparedSource } = await import("../scripts/project-report.ts")
+  const seen = []
+  const compare = answers => bundles => { seen.push(bundles); return answers.shift() }
+  const build = async () => ["built"]
+  assert.equal(await comparedSource(compare(["known"]), async () => { throw Error("built") }), "known")
+  assert.equal(await comparedSource(compare([null, "equal"]), build), "equal")
+  assert.equal(await comparedSource(compare([null, null]), build), null)
+  assert.equal(await comparedSource(compare([null, "never"]), async () => { throw Error("failed") }), null)
+  assert.deepEqual(seen, [[], [], ["built"], [], ["built"], []])
 })
 
 function* faults(value, path = "record") {
