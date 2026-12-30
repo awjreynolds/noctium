@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -78,6 +79,18 @@ class OtherTests(unittest.TestCase):
         with patch.dict(CHECK["run"].__globals__, SECONDS=1):
             found, output = self.outcome(".py")
         self.assertEqual((found, "not finished after 1 s" in output), (False, True), output)
+
+    def test_what_a_stopped_test_started_ends_too(self):
+        mark = self.root.parent / "mark"
+        start = ("__import__('subprocess').Popen(['sh', '-c', 'while :; do date > \"%s\"; sleep 0.1; done'])" % mark)
+        for wait in (".poll()", ".wait()"):
+            self.write(".py", f"{start}{wait}", 1)
+            with patch.dict(CHECK["run"].__globals__, SECONDS=2):
+                self.outcome(".py", None)
+            self.assertTrue(mark.is_file())
+            mark.unlink()
+            time.sleep(0.5)
+            self.assertFalse(mark.exists(), wait)
 
     def test_without_a_base_every_failure_is_red(self):
         self.write(".py", 2, 1)

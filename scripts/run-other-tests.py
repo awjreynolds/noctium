@@ -14,9 +14,11 @@ import os
 from pathlib import Path
 import re
 import runpy
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 from code_rules.paused_workflow_gaps import load as paused_gaps
 import paused_hosts
@@ -30,7 +32,7 @@ PREPARE = (("npm", "ci", "--prefix", SDK, "--ignore-scripts", "--no-audit", "--n
            (f"{SDK}/node_modules/.bin/tsc", "-p", f"{SDK}/tsconfig.json"))
 FAILED = re.compile(r"^(?:FAIL|ERROR): (.*?\))|^\s*not ok \d+ - (.*)$", re.MULTILINE)
 WHOLE = "the whole file"
-SECONDS = 240
+SECONDS = 120
 
 
 def chosen(root=ROOT):
@@ -57,6 +59,26 @@ def prepare(root):
             raise ValueError(f"{' '.join(command)} failed\n{done.stdout[-2000:]}")
 
 
+def finished(command, root):
+    """Run a command with a limit. Return its exit code, or None at the limit, and its output.
+
+    Everything that it started ends with it. A build that lives on would write into a folder that is removed.
+    """
+    with tempfile.TemporaryFile("w+") as log:
+        process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = process.wait(SECONDS)
+        except subprocess.TimeoutExpired:
+            code = None
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        process.wait()
+        log.seek(0)
+        return code, log.read()
+
+
 def python_command(root, name, report):
     """Return the command for a Python file, and what says whether its result is a fault."""
     runner = runpy.run_path(str(root / "scripts/run-python-tests.py"))
@@ -75,19 +97,28 @@ def failures(root, name):
     with tempfile.TemporaryDirectory() as folder:
         command, fault = python_command(root, name, Path(folder) / "report.json") if name.endswith(".py") else (
             ["node", "--test", "--test-reporter=tap", name], lambda code: WHOLE if code else None)
-        try:
-            done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                  check=False, timeout=SECONDS)
-        except subprocess.TimeoutExpired:
-            return {f"not finished after {SECONDS} s"}, ""
-        if not (found := fault(done.returncode)):
-            return set(), done.stdout
-    return {python or node for python, node in FAILED.findall(done.stdout)} or {found}, done.stdout
+        code, output = finished(command, root)
+        if code is None:
+            return {f"not finished after {SECONDS} s"}, output
+        if not (found := fault(code)):
+            return set(), output
+    return {python or node for python, node in FAILED.findall(output)} or {found}, output
 
 
 def each(root, names):
+    """Run the files side by side, name the slowest and return the outcome of each."""
+    def timed(name):
+        started = time.monotonic()
+        outcome = failures(root, name)
+        return outcome, time.monotonic() - started
+
+    started = time.monotonic()
     with ThreadPoolExecutor(os.cpu_count()) as pool:
-        return dict(zip(names, pool.map(lambda name: failures(root, name), names), strict=True))
+        found = dict(zip(names, pool.map(timed, names), strict=True))
+    slowest = sorted(names, key=lambda name: -found[name][1])[:5]
+    print(f"{len(names)} files in {time.monotonic() - started:.0f} s in {root.name}. Slowest:",
+          *(f"{name} {found[name][1]:.0f} s" for name in slowest), sep="\n  ", flush=True)
+    return {name: outcome for name, (outcome, _) in found.items()}
 
 
 def on_base(root, base, names):
