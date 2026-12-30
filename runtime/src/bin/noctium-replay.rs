@@ -164,7 +164,7 @@ fn replay_accepts_direct_and_guarded_events_but_reports_unknown_steps() {
 }
 
 #[test]
-fn replay_accepts_ordered_scalar_pushes_and_inserts_but_reports_unknown_steps() {
+fn replay_accepts_pushes_inserts_and_assertions_but_reports_unknown_steps() {
     let plan = serde_json::json!({"constructor":{"actions":[
         {"kind":"step","effect":{"op":"pushFront"}},
         {"kind":"step","effect":{"op":"insert"}},

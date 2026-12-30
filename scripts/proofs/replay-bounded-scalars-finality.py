@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import secrets
 import shutil
@@ -169,7 +170,9 @@ def wait_for_genesis(endpoint=URL):
         if block == "0x" + GENESIS:
             return
         if block is not None:
-            raise RuntimeError("disposable node returned an unexpected genesis")
+            found = block if re.fullmatch("0x[0-9a-f]{64}", str(block)) else "no block hash"
+            raise RuntimeError("disposable node returned an unexpected genesis: "
+                               f"received {found}, expected 0x{GENESIS}")
         # Substrate also returns JSON null before block zero becomes available.
         if attempt < 59:
             time.sleep(1)
