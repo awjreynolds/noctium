@@ -25,6 +25,7 @@ import quick_commands
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ("scripts/check-markdown-links.py", "scripts/check-reader-pages.py")
+NOTES = ("scripts/proofs/stop-trace.py", "stale")
 MARK = re.compile(r"^EVERY_PULL_REQUEST = True$", re.M)
 NEAR_MARK = re.compile(r"^\s*EVERY_PULL_REQUEST\b", re.M)
 RULES = "scripts/check-code-rules.py"
@@ -70,6 +71,12 @@ def run_script(root, *command):
     return ("FAIL" if done.returncode else "PASS"), " ".join(command), done.stdout
 
 
+def run_notes(root):
+    """Run the program whose output asks for work before the step to main. A note is not red."""
+    state, label, output = run_script(root, *NOTES)
+    return ("NOTE" if state == "PASS" and output else state), label, output
+
+
 def run_git(root, *command):
     done = git(root, *command)
     return ("FAIL" if done.returncode else "PASS"), f"git {' '.join(command)}", done.stdout + done.stderr
@@ -104,11 +111,12 @@ def run_command(root, command):
 
 
 def links(root, base):
-    """Return the work of the job `links`: the page scripts and every marked test."""
+    """Return the work of the job `links`: the page scripts, the notes and every marked test."""
     marked = marked_tests(root)
     lost = lost_tests(root, base, marked) if base else []
     refused = [lambda name=name: ("FAIL", f"{name} lost its mark EVERY_PULL_REQUEST", "") for name in lost]
     return refused + [lambda name=name: run_script(root, name) for name in SCRIPTS] + [
+        lambda: run_notes(root)] + [
         lambda name=name: run_test(root, name) for name in marked]
 
 
@@ -192,6 +200,8 @@ def run(root, jobs, base):
         print(state, label)
         if state == "FAIL":
             print("".join(output.splitlines(keepends=True)[-SHOWN:]), end="")
+        if state == "NOTE":
+            print(output, end="")
     left = [job for job in JOBS if job not in jobs]
     print("".join(f"NOT RUN {job}: not asked for\n" for job in left), end="")
     if any(state == "FAIL" for state, _, _ in outcomes):

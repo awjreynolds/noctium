@@ -1,6 +1,7 @@
 import copy
 from functools import reduce
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -8,6 +9,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 from record_faults import accepted_changes, places, refuse_every_change
 
@@ -318,7 +320,7 @@ class Repository(unittest.TestCase):
             return refusal(TRACE["check"], self.root, trace)
 
         self.assertIsNone(answer(run, checked))
-        self.assertIn(f"made at {run[:9]}, and proofs/EitherKeyView.lean changed below",
+        self.assertIn(f"proofs/EitherKeyView.lean is another file than in commit {run[:9]}",
                       answer(run, run))
         self.edit(TRACE["CONTRACT"], "already stopped", "stopped already")
         changed = self.commit()
@@ -328,7 +330,7 @@ class Repository(unittest.TestCase):
 
 
 class SharedDefinitions(unittest.TestCase):
-    """A change below a recorded theorem is refused with every record to renew."""
+    """A change below a recorded theorem gives a note with every record to renew."""
 
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
@@ -352,10 +354,6 @@ class SharedDefinitions(unittest.TestCase):
         for name in TRACE["RESTS"]:
             self.write(name, json.dumps({"commit": commit}))
 
-    def test_no_record_of_this_checkout_is_stale(self):
-        reasons = [TRACE["stale"](ROOT, record) for record in TRACE["RESTS"]]
-        self.assertFalse(any(reasons), "\n".join(filter(None, reasons)))
-
     def test_every_file_below_a_theorem_is_seen(self):
         theorems = {theorem for theorem, _ in TRACE["RESTS"].values()}
         for record, (theorem, _) in TRACE["RESTS"].items():
@@ -372,18 +370,28 @@ class SharedDefinitions(unittest.TestCase):
 
     def test_the_reason_names_every_record_and_its_command(self):
         self.write("Noctium/Low.lean", "def low := 2\n")
-        text = "\n".join(TRACE["stale"](self.root, record) for record in TRACE["RESTS"])
+        with mock.patch.dict(os.environ, GITHUB_ACTIONS="false"):
+            text = "\n".join(TRACE["notes"](self.root))
         for named in ("tests/either-key-vocabulary.txt", *TRACE["RESTS"], TRACE["TRACE"],
                       "examples/TwoPersonBlind/CLAIM.md",
                       "replay-either-key.sh --kernel --record", "stop-trace.py write",
-                      "replay-cell-calls.sh --kernel --record"):
+                      "replay-cell-calls.sh --kernel --record",
+                      "Renew once, before the step from next to main"):
             self.assertIn(named, text)
+        with mock.patch.dict(os.environ, GITHUB_ACTIONS="true"):
+            lines = TRACE["notes"](self.root)
+        self.assertEqual(len(lines), len(TRACE["RESTS"]))
+        start = "::warning title=Renew before the step to main::"
+        shown = [line.removeprefix(start) for line in lines]
+        self.assertFalse(any(line.startswith("::") or "\n" in line for line in shown), lines)
+        self.assertEqual("\n".join(shown).replace("%0A", "\n").replace("%25", "%"), text)
+        self.assertEqual(TRACE["annotation"]("5%\r\n"), f"{start}5%25%0D%0A")
 
     def test_a_commit_that_this_clone_does_not_have_is_refused(self):
         self.record("8" * 40)
         for record in TRACE["RESTS"]:
             self.assertIn(f"{record}: git cannot compare with commit {'8' * 40}",
-                          TRACE["stale"](self.root, record))
+                          refusal(TRACE["stale"], self.root, record))
 
     def test_the_command_for_the_page_writes_the_commit_of_the_record(self):
         page = "examples/TwoPersonBlind/CLAIM.md"

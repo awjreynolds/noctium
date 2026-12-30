@@ -2,10 +2,12 @@
 """Join the accepted rule, the proof, the hostile values and the live run of the emergency stop.
 
   stop-trace.py              check docs/development/stop-trace.json, without a network
+  stop-trace.py stale        name each record to renew before the step from next to main
   stop-trace.py write LIVE   write it from the record of replay-either-key-localnet.sh
 """
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -238,30 +240,42 @@ def stale(root, record):
     files = [*IMPORTS["below"](root, theorem), *IMPORTS["SETTINGS"]]
     compared = subprocess.run(["git", "-C", str(root), "diff", "--name-only", commit, "--", *files],
                               check=False, capture_output=True, text=True)
-    if compared.returncode:
-        return f"{record}: git cannot compare with commit {commit}: {compared.stderr.strip()}"
+    require(not compared.returncode,
+            f"{record}: git cannot compare with commit {commit}: {compared.stderr.strip()}")
     changed = compared.stdout.splitlines()
     if not changed:
         return None
     more = f" and {len(changed) - SHOWN} more" if len(changed) > SHOWN else ""
     return "\n".join((
         f"{record} was made at {commit[:9]}, and {', '.join(changed[:SHOWN])}{more} changed below "
-        f"{theorem} after that. Commit the change, renew in this order and read the difference:",
+        f"{theorem} after that. Renew once, before the step from next to main: commit first, run "
+        "these in this order and read the difference:",
         *(f"  {names}\n    {command}" for names, command in renewals)))
+
+
+def annotation(text):
+    """Return a text as one warning line that GitHub shows on the pull request."""
+    escaped = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return f"::warning title=Renew before the step to main::{escaped}"
+
+
+def notes(root):
+    """Return a note for each record whose theorem rests on files that changed."""
+    found = [text for record in RESTS if (text := stale(root, record))]
+    return [*map(annotation, found)] if os.environ.get("GITHUB_ACTIONS") == "true" else found
 
 
 def check(root, trace):
     """Refuse a trace that this repository does not give. Return what was not checked."""
     compare(repository(root), trace)
     files, hostile = trace["files"], trace["hostile"]
+    proofs = {name: files[name] for name in FILES if name != CONTRACT}
     commits = {}
     for commit, held in ((trace["commit"], {CONTRACT: files[CONTRACT]}),
-                         (trace["theorem"]["secondChecker"]["commit"], {}),
+                         (trace["theorem"]["secondChecker"]["commit"], proofs),
                          (hostile["commit"], hostile["testFiles"])):
         commits[commit] = commits.get(commit, {}) | held
     absent = [commit for commit, held in commits.items() if not at_commit(root, commit, held)]
-    if trace["theorem"]["secondChecker"]["commit"] not in absent:
-        require(not (reason := stale(root, KERNEL)), reason)
     return [*UNCHECKED, *(f"commit {commit}, which this clone does not have" for commit in absent)]
 
 
@@ -274,12 +288,13 @@ def new_trace(root, live):
 
 
 def main():
+    if sys.argv[1:] == ["stale"]:
+        sys.stdout.writelines(f"{note}\n" for note in notes(ROOT))
+        return
     if len(sys.argv) == 3 and sys.argv[1] == "write":
         trace, unchecked = new_trace(ROOT, read(Path(sys.argv[2])))
         (ROOT / TRACE).write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n")
     elif len(sys.argv) == 1:
-        reasons = [reason for record in RESTS if (reason := stale(ROOT, record))]
-        require(not reasons, "\n".join(reasons))
         trace = read(ROOT / TRACE)
         unchecked = check(ROOT, trace)
     else:
