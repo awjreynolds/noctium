@@ -157,7 +157,7 @@ run_cmd
     "{\"vals\": [\"%input_before\"], \"op\": \"output\"}"
     "accounts: return"
   let output := "{\"vals\": [\"%v73\"], \"op\": \"output\"}"
-  let extra := "{\"op\": \"cond_select\", \"bit\": \"0x00\", \"a\": \"0x01\", \"b\": \"0x00\", \"output\": \"%extra\"},"
+  let extra := "{\"op\": \"cond_select\", \"bit\": \"%input_before\", \"a\": \"0x01\", \"b\": \"0x00\", \"output\": \"%extra\"},"
   expect output (extra ++ output)
     "a circuit constraint the proof does not cover: cond_select producing %extra"
 
