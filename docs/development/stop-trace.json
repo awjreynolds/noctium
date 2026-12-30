@@ -7,7 +7,7 @@
   },
   "files": {
     "examples/EitherKey/Contract.lean": "7550a410234385af308967f2df9e064bf3cb5e726dbd76ec5487ed56038d94c3",
-    "proofs/EitherKeyRules.lean": "1a7794dc7495b29f9ce0659f73d7d8e7e3950be7a26ca77136c36a041a393b71",
+    "proofs/EitherKeyRules.lean": "5c55910d038fcdc131bd7884f23fd9abd77eb15f4dfcec6f09ccce25efb655fa",
     "proofs/EitherKeySource.lean": "bbd673643b138d96b2e55c40d4012b771e33065485ff59afe0739b3ff73f2a69",
     "proofs/EitherKeyBytes.lean": "6e7cc6b49c2bfe384f6c5b7ac8cf1dfaaf4b10cf02b398134954516b92809ec6",
     "proofs/EitherKeyBytesFront.lean": "133ab6f7f05aeb5c74a86208bd5cf17fd2da4c4df2946a8d276ae3345889573e",
@@ -27,7 +27,7 @@
       "propext"
     ],
     "secondChecker": {
-      "commit": "d763b7a1a586d057502f96ed5dcee0e10ce53d37",
+      "commit": "f9afe7a8eeb556f9479f1d70b56dcb946de4dd76",
       "theorem": "EitherKeyProof.rules",
       "exportSha256": "a5df84c1daa7e7c124aa6b356bd608aeb6b8de95757056056a9a06f528073b64",
       "declarations": 13715,
