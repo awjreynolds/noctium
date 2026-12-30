@@ -52,7 +52,7 @@ REFUSAL = "^EitherKey.*: (another (number|record|result)|[a-z]+ differ from the 
 
 
 class AcceptedClaim(unittest.TestCase):
-    ACCEPTED = "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
+    ACCEPTED = "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"
 
     def test_the_accepted_text_stands_unchanged_above_the_note(self):
         text = (ROOT / "examples/EitherKey/CLAIM.md").read_text()

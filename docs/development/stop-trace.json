@@ -69,11 +69,12 @@
     "Codes must be 32 random bytes. A short code can be guessed. A stolen code works. So does any other code with one of the two fingerprints.",
     "A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive.",
     "The sender, the time, the fee and failed attempts can be visible. A valid call may not get through.",
+    "The contract does not check the two fingerprints it is given. If they are equal, only one code works. If nobody has a code for them, nobody can stop the contract.",
     "Nothing is claimed for another contract or for a public network. It is a demonstration."
   ],
   "claim": {
     "file": "examples/EitherKey/CLAIM.md",
-    "sha256": "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
+    "sha256": "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"
   },
   "commit": "710bd5913aa34cdb43e100f71f5b70b4addb7e31",
   "node": {

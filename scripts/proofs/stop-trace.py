@@ -28,7 +28,7 @@ FILES = (CONTRACT, *(f"proofs/EitherKey{part}.lean" for part in (
 PLAN_FILES = ("proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean",
               "scripts/proofs/check-either-key-plan.sh")
 ACCEPTED = "examples/EitherKey/CLAIM.md"
-CLAIM = "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
+CLAIM = "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"
 VERIFIER = "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LITERAL = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
