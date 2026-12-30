@@ -897,13 +897,12 @@ impl Trial<'_> {
             &before,
         )?;
         let Some(adapted) = adapted else {
-            let reason = if change.duplicate {
-                DUPLICATE_UNJUDGED
+            let tried = (&change.inputs, &change.before);
+            return if change.duplicate {
+                self.untried(DUPLICATE_UNJUDGED, &name, &tried)
             } else {
-                NO_READS
+                self.untried(NO_READS, &name, &tried)
             };
-            self.untried(reason, &name, &(&change.inputs, &change.before))?;
-            return Ok(());
         };
         let outcome = self.attempt_from(&adapted, &before, &change.before)?;
         let accepted = matches!(outcome, Outcome::Accepted(..));

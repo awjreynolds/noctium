@@ -207,8 +207,7 @@ private partial def authoredAssertionDiagnostics (stx : Syntax) : CommandElabM (
     | `(noctium_witness_statement| assert $_:nlexpr, $message:str $[as $_:ident]?) => some message
     | _ => none
   if let some message := message? then
-    if ["missingKey", "emptyList", "counterUnderflow"].contains message.getString then
-      throwErrorAt message "reserved refusal name '{message.getString}', choose another assertion message"
+    Frontend.refuseReservedName message
     let span ← spanValue stx
     let nested ← stx.getArgs.toList.filterMapM fun child =>
       if child.isAtom then pure none else some <$> authoredAssertionDiagnostics child
@@ -1146,7 +1145,6 @@ private partial def lowerReadableStatement (programName path : String)
       term := .unit
       before := conditionValue.before ++ [.branch (.at span conditionValue.term) yesBody.statements noBody.statements]
       signatures := noBody.witnesses}
-    -- Keep the continuation outside the branch so subsequent effects lower once.
     let (term, lowered) ← (lowerConditionalArm statement programName body.env arm).run {
       exprState with
       composites := noBody.composites

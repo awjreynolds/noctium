@@ -323,3 +323,7 @@ class Artifacts(unittest.TestCase):
                             continue
                         self.assertTrue(REFUSED(bad), bad.stdout)
                         self.assertIn("source mismatch" if isinstance(redirect, tuple) else "FAIL changed starting taken", bad.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

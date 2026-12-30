@@ -78,7 +78,7 @@ An accepted change is not a fault by itself. The table names the ordinary causes
 | accepted by the source with the same public result | The value has no public effect in this call, for example state the operation does not read. Check whether you expected a rule for it. |
 | accepted by the circuit, refused by the ledger | The circuit accepts the change and the ledger refuses it. The replay makes no proof. |
 | no statement that the ledger can read | Not tried. The runner could not build a statement with matching ledger reads. |
-| duplicate rule not judged | The ledger stopped the trial. This gives no evidence about the circuit’s duplicate check. |
+| duplicate rule not judged | Not tried, or the ledger stopped the trial first. No evidence about the duplicate check of the circuit. |
 | skipped ledger read with no public effect | The call skips this read. |
 | not part of the circuit | Not tried. The runner found no circuit input for this value. |
 | NOT CHANGED | Not tried. No evidence for this value. |

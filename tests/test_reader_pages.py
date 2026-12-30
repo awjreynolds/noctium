@@ -578,6 +578,14 @@ class ReaderPages(unittest.TestCase):
             self.index("proofs", extra=["proofs/NewTopic.lean"]),
         )
 
+    def test_every_guide_page_is_on_the_list_of_a_test(self):
+        guide = runpy.run_path(str(ROOT / "tests/test_guide_examples.py"))
+        own = guide["PAGES_WITH_OWN_TEST"]
+        listed = {*guide["TokenGuide"].pages, *own}
+        self.assertEqual({page.stem for page in (ROOT / "docs/guide").rglob("*.md")}, listed)
+        for test in own.values():
+            self.assertTrue((ROOT / test).is_file(), test)
+
     def test_a_new_directory_without_a_readme(self):
         with patch.object(Path, "is_file", lambda path: path.parent.name != "sdk"):
             self.assertEqual(self.index("sdk"), "sdk: no README.md")

@@ -236,7 +236,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: quick
     runs-on: ubuntu-24.04
-    # The Lean job already used 54 of its 75 minutes, so these checks run beside it.
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -295,7 +294,7 @@ jobs:
           node tests/project-report.ts
           python3 -B tests/project-review-pack.py
           python3 -B tests/test_guide_examples.py
-          PYTHONPATH=tests python3 -B -m unittest -v test_replay_preparation
+          python3 -B tests/test_replay_preparation.py
           python3 -B tests/test_site_lemma.py
           python3 -B tests/test_package_bindings.py
       - name: Replay the frozen theorem corpus and claim policy record
