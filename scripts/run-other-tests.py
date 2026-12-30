@@ -1,6 +1,6 @@
 """Run every Python and Node test file that no other step of a pull request runs.
 
-  run-other-tests.py [--base REV] [--list] [--built]
+  run-other-tests.py [--base REV [--changed]] [--list] [--built]
 
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
@@ -8,7 +8,9 @@ that fails here and not there is a fault of this change. A file that ends at the
 its build on both sides, a test that the base does not have is NOT JUDGED, and so is a new file that a workflow job
 runs by name. A file that ends at the limit while it waits for
 a build, and that a workflow job runs by name, is NOT JUDGED and does not run again. A file that builds the whole
-library itself is NOT RUN, because the limit is too short for that.
+library itself is NOT RUN, because the limit is too short for that. A file that ends well without one passed
+test is NOT RUN too. --changed takes only the files that are new
+or changed since the base.
 
 After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
 be red, with the reason. The list can only shrink: a file that is green must leave it, and a new entry is refused.
@@ -72,7 +74,7 @@ def chosen(root=ROOT):
     scripts = LISTER["SUITES"]["called_scripts"](root, steps)
     texts = [("", text) for _, text in steps]
     texts += [("", (root / name).read_text()) for name in scripts if name.endswith(".sh")]
-    patterns = LISTER["named_patterns"](texts)
+    patterns = LISTER["named_patterns"](texts, root)
     paused = set(paused_gaps(root)["files"])
     found = [name for kind in KINDS for name in LISTER["tracked_files"](root)
              if re.search(LISTER["KINDS"][kind], name) and name not in paused and not paused_hosts.paused(name)
@@ -85,7 +87,7 @@ def chosen(root=ROOT):
 def other_jobs(root, name):
     """Name the workflow jobs that run a file, for a file that this program cannot judge."""
     jobs = {job for job, text in LISTER["SUITES"]["workflow_steps"](root)
-            if any(fnmatch(name, pattern) for pattern in LISTER["named_patterns"]([("", text)]))}
+            if any(fnmatch(name, pattern) for pattern in LISTER["named_patterns"]([("", text)], root))}
     return f"{', '.join(sorted(jobs))} {ELSEWHERE}" if jobs else NO_JOB
 
 
@@ -179,6 +181,19 @@ def failures(root, name):
     return {python or node for python, node in FAILED.findall(output)} or {found}, output
 
 
+def idle(root, name, output):
+    """Return whether no test passed in a file that ended well."""
+    if name.endswith(".py"):
+        return "*" in runpy.run_path(str(root / "scripts/run-python-tests.py"))["NOT_RUN"].get(name, {})
+    passed = int(re.findall(r"^# pass (\d+)$", output, re.MULTILINE)[-1])
+    return passed == len(re.findall(rf"^ok \d+ - {re.escape(name)}$", output, re.MULTILINE))
+
+
+def ended_well(root, name, output):
+    """Return the line for a file without a failure."""
+    return f"NOT RUN {name}: no test passed" if idle(root, name, output) else f"PASS {name}"
+
+
 def each(root, names):
     """Run the files side by side, name the slowest and return the outcome of each."""
     def timed(name):
@@ -265,13 +280,14 @@ def run(root, names, base):
     broken |= {name: broken[name] - tests for name, tests in unjudged.items()}
     added = {name: other_jobs(root, name) for name in red if base and name not in there and UNBUILT.search(here[name][1])}
     broken |= {name: set() for name, job in added.items() if job != NO_JOB}
+    well = {name: ended_well(root, name, here[name][1]) for name in names if name not in red and name not in waited}
     for name in names:
         if name in waited:
             print(f"NOT JUDGED {name}: it ended at the limit while it waited for a build, {waited[name]}")
         elif name in added:
             print(f"{'NOT JUDGED' if not broken[name] else 'NO JOB'} {name}: the file is new and needs a build, {added[name]}")
         elif name not in red:
-            print(f"PASS {name}")
+            print(well[name])
         elif not broken[name]:
             limit = UNFINISHED in here[name][0] | there[name][0]
             reason = f", needs a build, {other_jobs(root, name)}" if UNBUILT.search(here[name][1]) else ""
@@ -284,7 +300,7 @@ def run(root, names, base):
             print(f"FAIL {name}", *sorted(tests), sep="\n  ")
             print(here[name][1][-4000:])
     new = [name for name, tests in broken.items() if tests]
-    print(f"{len(names)} files: {len(names) - len(red) - len(waited)} passed, {len(red) + len(waited) - len(new)} red before or not judged, {len(new)} broken here")
+    print(f"{len(names)} files: {sum(line.startswith("PASS") for line in well.values())} passed, {len(red) + len(waited) - len(new)} red before or not judged, {len(new)} broken here")
     return not new
 
 
@@ -339,21 +355,33 @@ def run_built(root, names, known, closed=frozenset()):
         elif name in known:
             wrong.append(f"FAIL {name}: it is green. Take it off {KNOWN}")
         else:
-            print(f"PASS {name}")
+            print(ended_well(root, name, output))
     print(*wrong, f"{len(here)} files, {len(known)} known red, {len(wrong) - len(lacking)} wrong, "
           f"{len(lacking)} not prepared", sep="\n")
     return not wrong
 
 
+def changed(root, names, base):
+    """Return the files that are new or changed since the base."""
+    done = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base, "HEAD")
+    if done.returncode:
+        raise ValueError(f"git cannot compare with {base}: {done.stderr.strip()}")
+    found = set(done.stdout.split("\0"))
+    return [name for name in names if name in found]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", metavar="REV", help="compare each red file with this revision")
+    parser.add_argument("--changed", action="store_true", help="only the files that differ from the base")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
     parser.add_argument("--built", action="store_true", help="after a build, run all files without a base")
     arguments = parser.parse_args()
-    names = chosen()
+    if arguments.changed and not arguments.base:
+        parser.error("--changed needs --base")
+    names = changed(ROOT, chosen(), arguments.base) if arguments.changed else chosen()
     if arguments.list:
-        print(*names, sep="\n")
+        print("".join(f"{name}\n" for name in names), end="")
         return 0
     if arguments.built:
         global SECONDS

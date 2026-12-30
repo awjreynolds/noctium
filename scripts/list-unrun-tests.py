@@ -19,7 +19,7 @@ OTHERS = "scripts/run-other-tests.py"
 KINDS = {
     "project": r"^(?:tests/(?:project-[^/]+|installed-paths)\.(?:sh|ts|mjs|py)|scripts/release/check-local\.sh)$",
     "python": r"(?:^|/)test_[^/]+\.py$",
-    "node": r"\.test\.(?:mjs|js|ts)$",
+    "node": r"\.test\.(?:mjs|cjs|js|ts)$",
     "swift": r"^sdk/swift/.*Tests\.swift$|^tests/device/ios/Tests/.*\.swift$",
     "kotlin": r"^sdk/(?:android/tests|bridge)/.*\.kt$",
 }
@@ -27,8 +27,8 @@ SHELL_LIST = re.compile(r"(\S*)\{([^{}\s]+)\}(\S*)")
 
 
 def tracked_files(root=ROOT):
-    return subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True,
-                          check=True).stdout.splitlines()
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True).stdout
+    return [name for name in listed.split("\0") if name]
 
 
 def reached_texts(root=ROOT):
@@ -53,7 +53,7 @@ def words(text):
             yield word if item is None else f"{found[1]}{item}{found[3]}"
 
 
-def named_patterns(texts):
+def named_patterns(texts, root=ROOT):
     """Return the file names and patterns that the texts pass to a program."""
     found = set()
     for base, text in texts:
@@ -70,12 +70,12 @@ def named_patterns(texts):
         from paused_hosts import claim_tests
         found.update(claim_tests())
     if "scripts/required-checks.py" in found:
-        found.update(runpy.run_path(str(ROOT / "scripts/required-checks.py"))["marked_tests"]())
+        found.update(runpy.run_path(str(ROOT / "scripts/required-checks.py"))["marked_tests"](root))
     return {name for name in found if "test" in name.lower() or name.endswith((".kt", "scripts/release/check-local.sh"))}
 
 
 def unrun_files(root=ROOT):
-    patterns = named_patterns(reached_texts(root))
+    patterns = named_patterns(reached_texts(root), root)
     if OTHERS in SUITES["called_scripts"](root, SUITES["workflow_steps"](root)):
         patterns.update(runpy.run_path(str(root / OTHERS))["chosen"](root))
     swift = any("swift test" in text for _, text in reached_texts(root))

@@ -26,6 +26,9 @@ if __name__ == "__main__":
 '''
 
 
+FLOW = "jobs:\n  one:\n    steps:\n      - run: python3 -B -m unittest {}\n"
+
+
 class JoinNext(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -224,6 +227,60 @@ class JoinNext(unittest.TestCase):
         for branch in ("next", "work"):
             self.change(branch, table=lambda table: table["pending"][0].update(reason=f"by {branch}"))
         self.refused(f"both sides changed {OPEN}")
+
+    def test_a_join_that_loses_the_step_of_a_test_file(self):
+        flow, new = ".github/workflows/ci.yml", "tests/test_ab.py"
+        self.git("switch", "-q", "next")
+        self.write({"tests/test_a.py": "", flow: FLOW.format("tests/test_a*.py")})
+        self.commit("one step for all")
+        self.git("branch", "-f", "work", "next")
+        self.change("next", (flow, "test_a*", "test_a"))
+        self.write({new: ""})
+        self.git("switch", "-q", "work")
+        self.commit("a new test")
+        self.refused(f"{new}: the workflow step that runs it is in ")
+        self.git("merge", "-q", "--no-edit", "next")
+        done = subprocess.run([sys.executable, "-B", ROOT / "scripts/join-next.py", "--lost", "HEAD", "--since", "next"],
+                              cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertEqual(done.stdout.count("LOST "), 1, done.stdout)
+
+    def test_the_step_of_another_file_is_no_move(self):
+        flow, names = ".github/workflows/ci.yml", ("tests/test_a.py", "tests/test_b.py")
+        self.git("switch", "-q", "next")
+        self.write({name: "" for name in names})
+        self.commit("two tests")
+        self.git("branch", "-f", "work", "next")
+        self.write({flow: FLOW.format(names[0])})
+        self.commit("a step")
+        self.git("switch", "-q", "work")
+        self.git("merge", "-q", "--no-ff", "--no-commit", "next")
+        self.write({flow: FLOW.format(names[1])})
+        self.commit("join")
+        done = subprocess.run([sys.executable, "-B", ROOT / "scripts/join-next.py", "--lost", "HEAD", "--since", "next"],
+                              cwd=self.root, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout.count(f"LOST {names[0]}: ")), (1, 1), done.stdout + done.stderr)
+
+    def test_a_page_with_an_accent_in_its_name(self):
+        page = "docs/guide/café.md"
+        self.git("switch", "-q", "next")
+        self.write({page: "# Café\n\nFirst.\n"})
+        self.read()
+        self.commit("a page")
+        self.git("branch", "-f", "work", "next")
+        for branch in ("next", "work"):
+            self.change(branch, (page, "First.", f"First, by {branch}."))
+        self.refused(f'{page}: both sides changed "First."')
+
+    def test_a_step_that_one_side_removed(self):
+        flow, name = ".github/workflows/ci.yml", "tests/test_ab.py"
+        self.git("switch", "-q", "next")
+        self.write({"tests/test_a.py": "", name: "", flow: FLOW.format("tests/test_a*.py")})
+        self.commit("one step for all")
+        self.git("branch", "-f", "work", "next")
+        self.change("next", (flow, "test_a*", "test_a"))
+        self.change("work", (PAGE, "Third.", "Third, by work."))
+        self.accepted()
 
     def test_uncommitted_changes_and_nothing_to_join(self):
         done, _ = self.join()
