@@ -5765,6 +5765,14 @@
       "reason": "RangeDedupArtifactPilot.echo before range deduplication. Apply Backend.Zkir.lowerPrunedEntrypoint with .disabled to the pruned entrypoint in tests/RangeDedupKernelArtifacts.lean and write the pretty-printed relation with a final newline. Ordinary compilation removes duplicate bounds.",
       "sha256": "434345d3d0dcd99723ae20d9eb1eea31fbc3327eba0d18dd43f16d1fc9ebcdfa"
     },
+    "tests/fixtures/two-code-release/TwoCodeRelease.approve.impact.json": {
+      "reason": "Built by the compiler of commit 77191826a from the contract TwoCodeRelease with SHA-256 5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f. The contract is not proved and no claim about it is accepted. Its source comes with its own pull request, and then becomes the source of this entry.",
+      "sha256": "793767d30da905ba4ed598687f17567dee062ac5dbd295a46a643a495f2c9efc"
+    },
+    "tests/fixtures/two-code-release/TwoCodeRelease.approve.zkir": {
+      "reason": "Built by the compiler of commit 77191826a from the contract TwoCodeRelease with SHA-256 5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f. The contract is not proved and no claim about it is accepted. Its source comes with its own pull request, and then becomes the source of this entry.",
+      "sha256": "846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1"
+    },
     "tests/zkir321/boolean-deserialization-contract.zkir": {
       "reason": "Hand-written ZKIR that qualifies the native backend without the compiler.",
       "sha256": "2ba6b7019d33f01e6c11d0324b02f1a7323933877e4819ec24786636117b5b56"

@@ -10,11 +10,11 @@ FIXTURES = ROOT / "tests/fixtures/two-code-release"
 CIRCUIT = "TwoCodeRelease.approve.zkir"
 PLAN = "TwoCodeRelease.approve.impact.json"
 RECORD = json.loads((ROOT / "docs/development/two-code-release-evaluator.json").read_bytes())
-CIRCUIT_SHA, PLAN_SHA = RECORD["circuitSha256"], RECORD["planSha256"]
-CONTRACT_SHA = "5bdba030a76d68ef74760c6ef75aa5bd9c0dc7783dac44ea54d2c5e43b7b5e4f"
+CIRCUIT_SHA, PLAN_SHA, CONTRACT_SHA = (
+    RECORD[name] for name in ("circuitSha256", "planSha256", "contractSha256"))
 BASE_COMMIT = "77191826a673a860c8ebd38560d1d2a208fd5bb4"
 DISCLAIMER = "This contract is not proved and no claim about it is accepted."
-MODULUS = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001
+MODULUS = 0xd201000000010000**4 - 0xd201000000010000**2 + 1
 CODES = {"A": bytes([3])*32, "B": bytes([2])*32, "wrong": bytes([9])*32}
 FINGERPRINTS = tuple(hashlib.sha256(CODES[c]).digest() for c in ("A", "B"))
 EXPECTED = {
