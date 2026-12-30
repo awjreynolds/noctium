@@ -168,6 +168,17 @@ fn partial_checkpoint_restores_receipt_and_staged_writes_without_resubmission_or
         });
         assert_eq!(tx.check_receipt(&partial.receipt), Err(Error::Receipt));
         tx.check_partial_receipt(&partial).unwrap();
+        let mut extra = partial.clone();
+        extra
+            .receipt
+            .secondary_states
+            .insert("f".repeat(64), vec![9]);
+        assert_eq!(tx.check_partial_receipt(&extra), Err(Error::Receipt));
+        assert_eq!(
+            tx.classify_partial(extra, &partial.receipt.contract_state)
+                .err(),
+            Some(Error::Receipt)
+        );
         for alter in [
             |p: &mut PartialReceipt| p.receipt.transaction_id = "f".repeat(64),
             |p: &mut PartialReceipt| p.receipt.contract_state.push(3),

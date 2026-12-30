@@ -156,6 +156,13 @@ private def ignoredResult : Check Unit := do
 #guard reason (do discard (callLeft (← till) (Till.wide (key 7) 20 11))) ==
   "Till.wide makes a contract call claim, use callPair or refusePair"
 
+private def outputsAfterSingleCall : Check Unit := do
+  let p ← callPair (← till) (Till.exact (key 7) 20 11) (paid 20)
+  let p ← callRight p (Coins.pay (key 8) 3)
+  if p.left.lastCall.isSome then throw "stale outputs"
+
+#guard ((outputsAfterSingleCall.recorded { calls := #[] }).toOption.map (·.1.isOk)) == some true
+
 private def mixed : Check Unit := do
   let p ← callPair (← initial) (deposit 20 11) (leg 11 (move 1 3 20))
   discard (call p.right (move 1 3 1))
@@ -187,7 +194,8 @@ def main (args : List String) : IO Unit := do
     one (Till.hashed (key 7) 20 11) 20
     throw "late"
   let (outcome, state) ← Hash.resolve session fun hashes => thrown.recorded { calls := #[], hashes }
-  unless !outcome.isOk && state.calls.size == 3 do throw (IO.userError "a thrown test lost its steps")
+  let reason := match outcome with | .error message => message | .ok _ => "accepted"
+  unless reason == "late" && state.calls.size == 3 do throw (IO.userError "a thrown test lost its steps")
   for (label, check) in cases do
     let (outcome, state) ← Hash.resolve session fun hashes => check.recorded { calls := #[], hashes }
     if let .error message := outcome then throw (IO.userError s!"{label}: {message}")

@@ -25,7 +25,9 @@ CONTEXT = branches(definition("proofs/EffectCallCompile.lean", "contextual"))
 SHAPES = definition("proofs/EffectCallValues.lean", "shapeOf")
 ENCODINGS = definition("proofs/EffectCallValues.lean", "encodeValue")
 PAYLOAD = definition("proofs/EffectCallPieces.lean", "locatePayload")
-HELPERS = definition("Noctium/Frontend/Core.lean", "expandTokenHelperSyntax")
+HASHES = "Noctium/Frontend/Surface/Hashes.lean"
+READ_HASHES = definition(HASHES, "readHashes")
+LOWER_HASH = definition("Noctium/Frontend/Core/Expression/Hashes.lean", "lowerHash")
 
 LOWERED = set("""
 Do_Return_End Map([_],Fun_=>_) Fold(_,[_],Fun_=>_) AssertThenAssertUnit_(_) Cast(Payload_,_)
@@ -80,10 +82,20 @@ def event_status(width):
 
 def expression_status(form):
     if form in ("NativeToken()", "TokenType(_,_)"):
-        expansion = 'bytes32("")' if form == "NativeToken()" else "persistentHashVector32(["
-        rule = "bytes32Literal" if form == "NativeToken()" else "persistentHashVector32"
-        branch = HELPERS.split("nlexpr| " + form[0].lower() + form[1:].split("(")[0] + "(")[1]
-        require(expansion in branch.split("\n  |")[0] and rule in EXPRESSIONS, form)
+        native = form == "NativeToken()"
+        name = "nativeToken" if native else "tokenType"
+        syntax = "nativeToken()" if native else "tokenType($domain, $address)"
+        parsed = ".nativeToken" if native else "(.tokenType (read domain) (read address))"
+        args = "" if native else " domain address"
+        sources = "" if native else " domain.source address.source"
+        expansion = 'bytes32("")' if native else 'persistentHashVector32([bytes32("midnight:derive_token"), $domain, $address])'
+        rule = "bytes32Literal" if native else "persistentHashVector32"
+        parsed_rows = [line for line in READ_HASHES.splitlines() if f"nlexpr| {name}(" in line]
+        lowered_rows = [line for line in LOWER_HASH.splitlines() if line.startswith(f"    | .{name} ")]
+        require(parsed_rows == [f"  | `(nlexpr| {syntax}) => some {parsed}"], form)
+        require(lowered_rows == [f"    | .{name}{args} => do raw <$> lower (readTree (← {name}Source{sources}))"], form)
+        body = definition(HASHES, name + "Source").partition(":=")[2].strip()
+        require(body == f"`(nlexpr| {expansion})" and rule in EXPRESSIONS, form)
         return "After"
     if form in LOWERED:
         return "After"

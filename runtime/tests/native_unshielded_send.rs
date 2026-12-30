@@ -30,10 +30,12 @@ fn unshielded_send_credits_only_the_current_contract() -> anyhow::Result<()> {
     let color = HashOutput(std::array::from_fn(|index| (index + 1) as u8));
     let token = TokenType::Unshielded(UnshieldedTokenType(color));
 
-    for (is_contract, recipient_byte, self_credit) in
-        [(true, 9, true), (true, 23, false), (false, 9, false)]
-    {
-        let recipient = HashOutput([recipient_byte; 32]);
+    for (is_contract, recipient, self_credit) in [
+        (true, own.0, true),
+        (true, HashOutput([23; 32]), false),
+        (false, own.0, false),
+        (false, HashOutput(std::array::from_fn(|i| i as u8)), false),
+    ] {
         let inputs = BTreeMap::from([
             ("color".into(), json!({"kind": "bytes", "values": color.0})),
             ("amount".into(), json!("7")),
@@ -114,10 +116,12 @@ fn unshielded_send_preserves_full_width_and_recipient_tag() -> anyhow::Result<()
     let color = HashOutput(std::array::from_fn(|index| (index + 1) as u8));
     let token = TokenType::Unshielded(UnshieldedTokenType(color));
 
-    for (is_contract, recipient_byte, self_credit) in
-        [(true, 9, true), (true, 23, false), (false, 9, false)]
-    {
-        let recipient = HashOutput([recipient_byte; 32]);
+    for (is_contract, recipient, self_credit) in [
+        (true, own.0, true),
+        (true, HashOutput([23; 32]), false),
+        (false, own.0, false),
+        (false, HashOutput(std::array::from_fn(|i| i as u8)), false),
+    ] {
         let inputs = BTreeMap::from([
             ("color".into(), json!({"kind": "bytes", "values": color.0})),
             ("amount".into(), json!(u128::MAX.to_string())),

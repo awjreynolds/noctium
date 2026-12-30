@@ -164,7 +164,10 @@ def successfulReplay : Bool := Id.run do
   let .ok report := replayInvocation {} 4096 nativeContext source claimInputs | return false
   return report.execution.result == .success (.scalar (.native 14)) &&
     source.observation.cursor == 5 && source.observation.tape.length == 5 &&
-    source.observation.journal.length == 2 && report.execution.journal.isEmpty &&
+    source.observation.journal == [
+      ("claim/cache", .scalar (.native 1)), ("claim/cache", .scalar (.native 14))] &&
+    source.observation.stagedState.lookup "claim/cache" == some (.scalar (.native 14)) &&
+    report.execution.journal.isEmpty &&
     report.completeInputs.length == 7 &&
     report.completeInputs.any (fun input => input.name == "seed" &&
       input.visibility == .private && input.value == .scalar (.native 7))

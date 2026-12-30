@@ -31,7 +31,7 @@ noctium test Faucet
 cd Faucet
 ```
 
-Repeat the `export` line in each new terminal, including your editor’s terminal. After `new`, run `noctium test Faucet`. Leave `Brief.json` until [review](audit.md). On page 8 you’ll lock the code used to check proofs. The local client accepts no other choice.
+Repeat the `export` line in each new terminal, including your editor’s terminal. After `new`, run `noctium test Faucet`. Leave `Brief.json` until [review](audit.md). On page 8 you’ll lock the code used to check proofs. The `localnet` command, which starts a disposable node, accepts no other choice.
 
 The starter tracks a shared price, initially 5. `PASS build` means Lean built the project contract. The compiler emits files in a temporary directory. “Not a deployable contract bundle” means these files describe computations and state for local checks. Deployment needs more, including keys.
 

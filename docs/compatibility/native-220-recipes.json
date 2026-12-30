@@ -5702,6 +5702,21 @@
     "tests/composite-values/fixtures/aggregate.zkir": {
       "program": "Noctium/Backend/AggregateFixture.lean"
     },
+    "runtime/tests/fixtures/standalone-rows/321": {
+      "source": "tests/StandaloneRows.lean",
+      "roles": [],
+      "files": [
+        "Range.move.impact.json",
+        "Range.move.zkir",
+        "Stored.keep.impact.json",
+        "Stored.keep.zkir",
+        "Subtract.take.impact.json",
+        "Subtract.take.zkir",
+        "Widened.migrate.impact.json",
+        "Widened.migrate.zkir",
+        "noctium.json"
+      ]
+    },
     "tests/fixtures/artifact-manifest-interface": {
       "source": "tests/ArtifactManifestInterface.lean",
       "roles": [],

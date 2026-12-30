@@ -132,7 +132,8 @@ def testsSource (call : Entrypoint) (plan : HostPlan) : _root_.Bool :=
   let expected := required (opening call) (conditional call)
   match arrayField plan.file "guards" with
   | .ok written => written.size = expected.length &&
-      (written.toList.zip expected).all fun (test, assertion) => assertion.all (· == test)
+      (written.toList.zip expected).all fun (test, assertion) =>
+        assertion.all (sameJson ArtifactBytes.maxDepth · test)
   | .error _ => Bool.false
 
 /-- The plans that the compiler writes for this call of the source. A plan names the standalone
@@ -446,31 +447,51 @@ def Builds (contract : Lean.Name) (ctor : Option Constructor) (decls : List Stat
   ∃ env, env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
     BuildsWith contract ctor decls call circuit impact ctx hash state xs env out
 
-/-- An accepted circuit has a source call, and the host follows the plan for that call. -/
-theorem accepted_builds (checked : check decls call circuit = Bool.true)
-    (planned : checkPlan contract ctor decls call circuit impact = Bool.true)
+/-- The plan can be read, asserts what the source asserts and agrees with the decoded circuit. -/
+def checkAgreed (decls : List StateDecl) (call : Entrypoint)
+    (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
+  match circuitRows circuit, hostPlan call impact with
+  | .ok steps, .ok plan => match compileParts steps decls call with
+    | some p => testsSource call plan && agreesPlan steps call p.final plan
+    | none => Bool.false
+  | _, _ => Bool.false
+
+/-- What `BuildsWith` says about the run of the plan. It does not compare the plan file with what
+the compiler writes. -/
+def FollowedBy (decls : List StateDecl) (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes)
+    (ctx : EvalContext) (hash : Hash) (state : LedgerState) (xs : List Node) (out : Outcome) :
+    Prop :=
+  ∃ env, env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
+    ∃ steps w plan final, circuitRows circuit = .ok steps ∧
+      Satisfies ctx hash steps w out.streams ∧ hostPlan call impact = .ok plan ∧
+      CalledWith decls call ctx state env out ∧
+      (∃ made next log, call.circuit.run ctx env = .ok made ∧
+        observe ctx (conditional call) (made ++ env) (entering state) = .ok (final, next, log)) ∧
+      Follows plan ctx (view call plan final) (published w steps) out ∧
+      execute (published w steps) (holding [] xs state.events) =
+        some ⟨[(Bool.true, .array out.state)], out.events, 0⟩ ∧
+      testsSource call plan = Bool.true
+
+theorem accepted_followed (checked : check decls call circuit = Bool.true)
+    (agreed : checkAgreed decls call circuit impact = Bool.true)
     (encoded : encodeState decls state = some xs)
     (native : Accepted circuit ctx hash xs state.events out) :
-    Builds contract ctor decls call circuit impact ctx hash state xs out := by
+    FollowedBy decls call circuit impact ctx hash state xs out := by
   obtain ⟨checked, scene⟩ := check_in checked
   obtain ⟨steps, w, p, env, final, decoded, compiled, sat, ran, answer, behind⟩ :=
     to_behind_in checked scene encoded native
-  unfold checkPlan at planned
-  rw [decoded] at planned
-  split at planned <;> try contradiction
-  rename_i file same parsed
+  unfold checkAgreed at agreed
+  rw [decoded] at agreed
+  split at agreed <;> try contradiction
+  rename_i plan same read_
   cases same
-  simp only [compiled, checkParsed] at planned
-  split at planned <;> try contradiction
-  rename_i plan read_
-  have read_ : hostPlan call impact = .ok plan := by rw [hostPlan, parsed]; exact read_
-  simp only [agreesPlan, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at planned
-  obtain ⟨⟨describes, asks⟩, ⟨⟨⟨⟨⟨zeros, reads⟩, tests⟩, rows⟩, returns⟩, outputs⟩, constraints⟩ :=
-    planned
+  simp only [compiled, agreesPlan, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+    at agreed
+  obtain ⟨asks, ⟨⟨⟨⟨⟨zeros, reads⟩, tests⟩, rows⟩, returns⟩, outputs⟩, constraints⟩ := agreed
   have bound := bound_host (call := call) behind.bound fun name inside =>
     silent_sound sat.constraints (zeros name inside)
   refine ⟨env, behind.order, steps, w, plan, final, decoded, sat, read_, behind.called,
-    behind.seen, ?_, ran, asks, describes⟩
+    behind.seen, ?_, ran, asks⟩
   exact {
     reads := by rw [reads_sound sat.modulus sat.constraints bound reads, sat.publicInputs]
     outputs := fun made inside =>
@@ -480,6 +501,37 @@ theorem accepted_builds (checked : check decls call circuit = Bool.true)
     tests := fun test inside => asserted_sound sat.modulus sat.constraints bound (tests test inside)
     constraints := fun test inside =>
       asserted_sound sat.modulus sat.constraints bound (constraints test inside) }
+
+private theorem planned_parts
+    (planned : checkPlan contract ctor decls call circuit impact = Bool.true) :
+    checkAgreed decls call circuit impact = Bool.true ∧
+      ∃ plan, hostPlan call impact = .ok plan ∧
+        describesSource contract ctor decls call plan = Bool.true := by
+  unfold checkPlan at planned
+  split at planned <;> try contradiction
+  rename_i steps file decoded parsed
+  split at planned <;> try contradiction
+  rename_i p compiled
+  unfold checkParsed at planned
+  split at planned <;> try contradiction
+  rename_i plan read_
+  have read_ : hostPlan call impact = .ok plan := by rw [hostPlan, parsed]; exact read_
+  simp only [Bool.and_eq_true] at planned
+  refine ⟨?_, plan, read_, planned.1.1⟩
+  simp only [checkAgreed, decoded, read_, compiled, planned.1.2, planned.2, Bool.and_self]
+
+/-- An accepted circuit has a source call, and the host follows the plan for that call. -/
+theorem accepted_builds (checked : check decls call circuit = Bool.true)
+    (planned : checkPlan contract ctor decls call circuit impact = Bool.true)
+    (encoded : encodeState decls state = some xs)
+    (native : Accepted circuit ctx hash xs state.events out) :
+    Builds contract ctor decls call circuit impact ctx hash state xs out := by
+  obtain ⟨agreed, written, first, describes⟩ := planned_parts planned
+  obtain ⟨env, order, steps, w, plan, final, decoded, sat, read_, called, seen, follows, ran,
+    asks⟩ := accepted_followed checked agreed encoded native
+  cases first.symm.trans read_
+  exact ⟨env, order, steps, w, written, final, decoded, sat, first, called, seen, follows, ran,
+    asks, describes⟩
 
 /-- A successful source call has an accepted circuit, and the host follows its plan. -/
 theorem called_builds (checked : check decls call circuit = Bool.true)

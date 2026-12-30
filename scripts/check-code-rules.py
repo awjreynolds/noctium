@@ -23,7 +23,7 @@ import tempfile
 
 from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
-from code_rules.families import family_hits
+from code_rules.families import family_hits, walk_hits
 from code_rules.hits import Hit
 from code_rules.internal_modules import LISTED as INTERNAL, internal_hits, widened
 from code_rules.lean import all_file_hits
@@ -41,6 +41,13 @@ CHECK = "scripts/check-code-rules.py"
 KNOWN = "scripts/code_rules/known-hits.json"
 RUST_REFUSALS = "scripts/bare-refusals.json"
 SHOWN = 12
+APPROVED = {
+    ("runtime/examples/hostile_wires/planting.rs", "stand-in"): (
+        2,
+        "MockProver evaluates the gates, lookups and copies of the unchanged pinned circuit on "
+        "chosen cell values. It makes no proof and stands in for nothing.",
+    ),
+}
 COUPLING = {
     "wrong-import": "It runs against the layers in docs/development/code-rules.md. Move the shared part.",
     "stale-import-exception": f"No such import breaks a direction. Take it out of {EXCEPTIONS}.",
@@ -90,6 +97,7 @@ RULES = {
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
     "family-import": "A family file uses its own family and the shared file. Move the helper there.",
+    "syntax-walk": "Read the expression with readTree and match on its form.",
     "internal-reach": "Only its folder and the listed users may use an internal module.",
     "stale-internal-user": "Take the entry out of scripts/code_rules/internal-modules.json.",
     "oversized-file": "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
@@ -118,6 +126,7 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found += coupling_hits(root, files)
     found += internal_hits(root, files)
     found += family_hits(root, files)
+    found += walk_hits(root, files)
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:
@@ -229,6 +238,16 @@ def listed(text: str) -> Counter[str]:
     return total
 
 
+def approved(base_list: str, now_list: str) -> Counter[str]:
+    """Return the hits of each rule that APPROVED allows and the merge base does not list yet."""
+    before, now = json.loads(base_list), json.loads(now_list)
+    total: Counter[str] = Counter()
+    for (path, rule), (count, _) in APPROVED.items():
+        found = min(count, now.get(path, {}).get(rule, 0))
+        total[rule] += max(0, found - before.get(path, {}).get(rule, 0))
+    return total
+
+
 def divided_files(root: Path) -> dict[str, list[str]]:
     """Return the parts of each divided file, by the file that they come from."""
     return json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
@@ -262,6 +281,7 @@ def raised(root: Path, base: str) -> list[str]:
     old_check = output(["git", "show", f"{start}:{CHECK}"], root, (0,))
     now_list = (root / KNOWN).read_text()
     now = listed(now_list)
+    before += approved(base_list, now_list)
     if not (root / LIST).exists():
         problems = []
     else:

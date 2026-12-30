@@ -153,6 +153,19 @@ def Call.trials (call : Call) (before : LedgerState) (duplicates : List (String 
   duplicates.map (fun (field, start) => probe "duplicate" field start) ++
     refusals.map (fun start => probe "refusalStart" (changedFields before start) start) ++ given ++ stored
 
+abbrev Evaluated := EvalEnv × LedgerState × Array PendingCallClaim
+
+def Trial.json (trial : Trial) (result : Except String Evaluated) : Except String Lean.Json := do
+  let (outputs, after, _) := result.toOption.getD ([], trial.start, #[])
+  let refused : Lean.Json := match result with
+    | .ok _ => .bool Bool.false
+    | .error reason => (classify reason).code.changed
+  return Lean.Json.mkObj ([
+    ("names", Lean.toJson trial.names), ("state", Lean.toJson trial.field),
+    ("inputs", ← valuesJson trial.inputs), ("before", ← stateJson trial.start),
+    ("after", ← stateJson after), ("outputs", ← valuesJson outputs), ("refused", refused)] ++
+    trial.mark.toList.map fun mark => (mark, .bool Bool.true))
+
 def Trial.judge (trial : Trial) («entry» : Entrypoint) (ctx : EvalContext) (session : Hash.Session) :
     IO (Lean.Json × Array PendingCallClaim) := do
   let result ← Hash.resolve session fun table =>
@@ -160,17 +173,7 @@ def Trial.judge (trial : Trial) («entry» : Entrypoint) (ctx : EvalContext) (se
       let ctx := Hash.supply ctx table
       Native.validatePoints ctx trial.inputs
       Entrypoint.evaluate «entry» ctx trial.inputs trial.start
-  let (outputs, after, claims) := result.toOption.getD ([], trial.start, #[])
-  let refused : Lean.Json := match result with
-    | .ok _ => .bool Bool.false
-    | .error reason => (classify reason).code.changed
-  let row := Lean.Json.mkObj ([
-    ("names", Lean.toJson trial.names), ("state", Lean.toJson trial.field),
-    ("inputs", ← IO.ofExcept (valuesJson trial.inputs)),
-    ("before", ← IO.ofExcept (stateJson trial.start)), ("after", ← IO.ofExcept (stateJson after)),
-    ("outputs", ← IO.ofExcept (valuesJson outputs)), ("refused", refused)] ++
-    trial.mark.toList.map fun mark => (mark, .bool Bool.true))
-  return (row, claims)
+  return (← IO.ofExcept (trial.json result), (result.toOption.map (·.2.2)).getD #[])
 
 def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
     (sample : Option (List LedgerState)) (session : Hash.Session) : IO (DuplicateChecks × List Lean.Json) := do

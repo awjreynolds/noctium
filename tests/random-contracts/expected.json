@@ -1,0 +1,41 @@
+{
+ "seeds": 100,
+ "known": {
+  "r12": [
+   "487c5c613a6527ab"
+  ],
+  "r17": [
+   "be9fa6190bff25f3"
+  ],
+  "r27": [
+   "30403ff716108de6"
+  ],
+  "r30": [
+   "be9fa6190bff25f3"
+  ],
+  "r32": [
+   "be9fa6190bff25f3"
+  ],
+  "r69": [
+   "42e9c349283394c4"
+  ],
+  "r78": [
+   "42e9c349283394c4"
+  ],
+  "r82": [
+   "be9fa6190bff25f3"
+  ],
+  "r92": [
+   "be9fa6190bff25f3"
+  ]
+ },
+ "atLeast": {
+  "compiled": 98,
+  "acceptedCalls": 290,
+  "refusedCalls": 250,
+  "decidedByText": 3000,
+  "changesRefused": 19000,
+  "formsReached": 130,
+  "instructionsReached": 30
+ }
+}

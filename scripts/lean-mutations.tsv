@@ -179,7 +179,7 @@ vmroot6	#guard match nestedWrite.nestRoot 226 with	false
 vmroot7	#guard (groups 15).map (·.map literals) == some [	false
 vmroot8	#guard (groups 15).map (·.map literals) == some [	false
 vmroot9	#guard match nestedWrite.nestRoot 226 with	false
-vmroot10	#guard (groups 15).map (·.map literals) == some [	false
+vmroot10	#guard refusal 3374 == some "a contract has 3376 ledger fields; the limit is 3375"	false
 vmroot11	#guard (nestedError [.insert 13]).isNone	false
 vmroot12	#guard nestedError [.insert 14] ==	false
 vmroot13	#guard (refusal 3373).isNone	false
@@ -301,7 +301,7 @@ frontCoreMsg22	#guard_msgs (substring := true) in noctium_circuit rejectsBytesTo
 frontCoreMsg23	#guard_msgs in noctium_circuit oversizedCircuitDefault where	error: invalid declaration
 frontCoreMsg24	#guard_msgs in run_cmd do let payload := mkIdent `payload	error: invalid declaration
 frontCoreMsg25	#guard_msgs in noctium_circuit invalidLazyBooleanType where	error: invalid declaration
-frontCoreMsg26	#guard_msgs in noctium_circuit invalidSha512Input where	error: invalid declaration
+frontCoreMsg26	#guard_msgs in noctium_circuit invalidSha512Input where	error: invalid declaration requires a Bytes expression
 frontCoreMsg27	#guard_msgs in noctium_circuit invalidKeccakInput where	error: invalid declaration
 frontCoreMsg28	#guard_msgs in noctium_circuit oversizedEd25519Message where	error: invalid declaration
 frontCoreMsg29	#guard_msgs in noctium_circuit oversizedPadding where	error: invalid declaration
@@ -514,23 +514,23 @@ frontDirectMsg9	#guard errorContains (trace (exported [ {id := ⟨0, 0⟩, name 
 frontDirectMsg10	#guard match trace (assertionProgram 1 [.assert varyingCondition]) traceContext "main" [⟨.native, 1⟩] with	false
 frontConstructorMsg1	#guard_msgs in noctium_contract NarrowCounterSnapshot where	error: invalid declaration
 frontConstructorMsg2	#guard_msgs in initialize_set_keys TooManySetKeys registered 65	error: invalid declaration
-frontCallArgMsg1	#guard recordArgument	false
-frontCallArgMsg2	#guard recordArgument	false
-frontCallArgMsg3	#guard recordArgument	false
-frontCallArgMsg4	#guard recordArgument	false
-frontCallArgMsg5	#guard recordArgument	false
-frontCallArgMsg6	#guard recordArgument	false
-frontCallArgMsg7	#guard recordArgument	false
-frontCallArgs1	#guard recordArgument	false
-frontCallArgs2	#guard recordArgument	false
-frontCallArgs3	#guard recordArgument	false
-frontCallArgs4	#guard recordArgument	false
-frontCallArgs5	#guard recordArgument	false
-frontCallArgs6	#guard recordArgument	false
-frontCallRecord1	#guard recordArgument	false
+frontCallArgMsg1	#guard_msgs in run_cmd do	error: spread amount: expected 'argument 'order' takes each field by name', found 'invalid declaration\n'
+frontCallArgMsg2	#guard_msgs in run_cmd do	error: unknown amount: expected 'argument 'order' has unknown field 'amountx'', found 'invalid declaration\n'
+frontCallArgMsg3	#guard_msgs in run_cmd do	error: doubled amount: expected 'argument 'order' repeats field 'amount'', found 'invalid declaration\n'
+frontCallArgMsg4	#guard_msgs in run_cmd do	error: missing amount: expected 'argument 'order' misses field 'amount'', found 'invalid declaration\n'
+frontCallArgMsg5	#guard_msgs (substring := true) in noctium_contract ListedOrder where	error: invalid declaration
+frontCallArgMsg6	#guard_msgs (substring := true) in noctium_contract CountedCaller where	error: invalid declaration
+frontCallArgMsg7	#guard_msgs (substring := true) in noctium_contract MixedListCaller where	error: invalid declaration
+frontCallArgs1	#guard_msgs (substring := true) in noctium_contract MixedRecordCaller where	accepted
+frontCallArgs2	#guard_msgs (substring := true) in noctium_contract CountedCaller where	accepted
+frontCallArgs3	#guard_msgs in run_cmd do	error: unknown amount: expected 'argument 'order' has unknown field 'amountx'', found 'argument 'order' misses field 'amount'. Expected fields: amount, fee, approved\n'
+frontCallArgs4	#guard_msgs in run_cmd do	error: doubled amount: expected 'argument 'order' repeats field 'amount'', found ''
+frontCallArgs5	#guard_msgs (substring := true) in noctium_contract DottedCaller where	accepted
+frontCallArgs6	#guard_msgs (substring := true) in noctium_implements WrappedOrderTarget implements Checkout	accepted
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements OrderTarget implements SwappedCheckout	accepted
 frontCallRecord2	#guard recordArgument	false
 frontCallRecord3	#guard recordArgument	false
 planCallRecord1	#guard recordArgument	false
-planCallRecord2	#guard recordArgument	false
+planCallRecord2	#guard emptyRecordRefused	false
 planCallRecord3	#guard recordArgument	false
 planCallRecord4	#guard recordArgument	false

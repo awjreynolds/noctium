@@ -82,7 +82,7 @@ Filtering changes which accepted calls come first, so the four-call sample per o
 
 ## Values that a dishonest prover changes
 
-The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. The compiled circuit or the ledger must refuse each change, or the result must be one that `Contract.lean` allows. Midnight’s ledger code then judges each changed public statement that it can read.
+The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. For each change the runner can judge, the circuit or the ledger must refuse it, or the result must be the one that `Contract.lean` gives for the changed values. Some changes get no verdict.
 
 The first line counts different changes. The number of trials can be higher, because several trials sometimes end in the same change. Each reason names only values that really changed. For example, `amount (5, with others 24)` means 5 changes to `amount` alone and 24 together with other values. A group change appears under each value involved, so don’t add those counts.
 
@@ -92,15 +92,15 @@ An accepted change is not a fault by itself. There are four ordinary causes. The
 | --- | --- |
 | another call that the source accepts | The change gives a different, valid call. |
 | accepted by the source with the same public result | The value has no public effect in this call, for example state the operation does not read. Check whether you expected a rule for it. |
-| accepted by the circuit, refused by the ledger | The circuit accepts the change, but the ledger refuses it because it holds a different value. The replay makes no proof. |
-| no statement that the ledger can read | The number does not fit the stored type, or the ledger stops before the first read. |
+| accepted by the circuit, refused by the ledger | The circuit accepts the change and the ledger refuses it. The replay makes no proof. |
+| no statement that the ledger can read | The runner could not build a statement with matching ledger reads. |
 | duplicate rule not judged | The ledger stopped the trial. This gives no evidence about the circuit’s duplicate check. |
 | skipped ledger read with no public effect | The call skips this read. |
 | only one possible value, nothing to change | The type has a single value, such as `Bytes 0` or `UIntRange 1`. |
 | tried only with valid values of its type | The replay knows no range for this type, such as a curve point. It didn't try an invalid value. |
 | NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. A changed input reaching a time comparison without a clock is NOT JUDGED. |
 
-In this part, `FAIL` means that the circuit accepts something that the source refuses. It also means that the replay could not test a value: no wire of the circuit carries it, no trial gave its wires another valid value, or a private wire belongs to no value of the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
+In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. It also means that the replay could not test a value: no wire of the circuit carries it, no trial gave its wires another valid value, or a private wire belongs to no value of the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
 ## Add a second test and watch one failure
 

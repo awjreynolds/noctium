@@ -51,19 +51,28 @@ example (hash : Hash) (witness : Assignment) (value : Operand) (width : Nat)
 
 example (hash : Hash) (witness : Assignment) (a b : Operand) (width : Nat)
     (result : String)
-    (holds : Instruction.Holds hash witness (.lessThan a b width result))
-    (aBound : (a.read witness).val < 2 ^ width)
-    (bBound : (b.read witness).val < 2 ^ width) :
+    (holds : Instruction.Holds hash witness (.lessThan a b width result)) :
     witness result = bit (decide ((a.read witness).val < (b.read witness).val)) :=
-  less_than_sound hash witness a b width result holds aBound bBound
+  less_than_sound hash witness a b width result holds
 
-/-- Outside the documented range precondition, LessThan adds no arbitrary
-behavior. The validator must establish both bounds before relying on its result. -/
+/-- The circuit of a one-bit comparison bounds both operands to four bits. -/
+example (hash : Hash) (witness : Assignment) (destination : String) :
+    ¬Instruction.Holds hash witness
+      (.lessThan (.immediate (scalar 16)) (.immediate (scalar 0)) 1 destination) :=
+  fun holds => absurd holds.1.1 (Nat.lt_irrefl _)
+
+/-- Without a range row, the circuit of a three-bit comparison fixes the result for 8 and 9. -/
 example (hash : Hash) (witness : Assignment) (destination : String) :
     Instruction.Holds hash witness
-      (.lessThan (.immediate (scalar 2)) (.immediate (scalar 0)) 1 destination) := by
-  intro aBound
-  have impossible : ¬ (scalar 2).val < 2 ^ 1 := by decide
-  exact False.elim (impossible aBound)
+      (.lessThan (.immediate (scalar 8)) (.immediate (scalar 9)) 3 destination) ↔
+      witness destination = one :=
+  ⟨fun holds => holds.2, fun result =>
+    ⟨⟨show (8 : Nat) < 16 by decide, show (9 : Nat) < 16 by decide⟩, result⟩⟩
+
+example (hash : Hash) (witness : Assignment) (destination : String)
+    (result : witness destination = zero) :
+    ¬Instruction.Holds hash witness
+      (.lessThan (.immediate (scalar 8)) (.immediate (scalar 9)) 3 destination) :=
+  fun holds => zero_ne_one (result.symm.trans holds.2)
 
 end ScalarRangeRelationTests

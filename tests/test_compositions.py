@@ -313,6 +313,7 @@ class EffectCallRows(unittest.TestCase):
         self.write("scripts/noctium-dev-env.sh", 'PATH="$PWD/bin:$PATH"\n')
         self.write("scripts/proofs/mint-source-closure.sh", (
             "isolated_lean() {\n"
+            "  echo \"$* | $(ls \"${EFFECT_CALL_ARTIFACTS:-/dev/null}\")\" >> lean-calls\n"
             "  if [[ -n ${EFFECT_CALL_ROWS:-} ]]; then echo row > \"$EFFECT_CALL_ROWS\"; fi\n}\n"))
         self.write("tests/CompositionInventory.lean", "import Noctium.IR\n")
         self.write("scripts/check-compositions.py", (
@@ -345,6 +346,22 @@ class EffectCallRows(unittest.TestCase):
         result = self.replay()
         self.assertIn("checked row", result.stdout, result.stderr)
         self.assertFalse(self.kept.exists())
+
+    def test_only_the_kernel_option_runs_the_kernel_proof(self):
+        proof = "scripts/proofs/OwnedKernel.lean"
+        for options, runs in (((), 0), (("--kernel",), 1)):
+            with self.subTest(options=options):
+                (self.root / "lean-calls").unlink(missing_ok=True)
+                result = self.replay(*options)
+                self.assertIn("checked row", result.stdout, result.stderr)
+                calls = (self.root / "lean-calls").read_text().splitlines()
+                self.assertEqual([call for call in calls if proof in call],
+                                 [f"-D warningAsError=true {proof} | a.zkir"] * runs)
+                self.assertEqual("NOT RUN: the kernel evaluation" in result.stderr, runs == 0)
+
+    def test_the_kernel_option_keeps_the_rows(self):
+        self.replay("--kernel", str(self.kept))
+        self.assertEqual(self.kept.read_text(), "row\n")
 
     def test_a_file_that_exists_or_a_relative_path_is_refused(self):
         self.kept.write_text("old")

@@ -17,6 +17,12 @@ theorem zero_ne_one : zero ≠ one := by decide
 theorem bit_canonical (b : _root_.Bool) : (bit b).val = 0 ∨ (bit b).val = 1 := by
   cases b <;> simp [bit, zero, one]
 
+def comparisonBits (bits : Nat) : Nat := max (bits + bits % 2) 4
+
+theorem comparison_bounded {value bits : Nat} (small : value < 2 ^ bits) :
+    value < 2 ^ comparisonBits bits :=
+  Nat.lt_of_lt_of_le small (Nat.pow_le_pow_right (by decide) (by unfold comparisonBits; omega))
+
 abbrev Assignment := String → Scalar
 abbrev Hash := List Scalar → Scalar
 

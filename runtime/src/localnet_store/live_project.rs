@@ -1,6 +1,6 @@
 use super::{
     project_session::{
-        self, Anchor, Command, Deployment, Network, PreparationFailure, PrivateState,
+        self, Anchor, Authority, Command, Deployment, Network, PreparationFailure, PrivateState,
         ProjectAdapter, Quote, View,
     },
     retained_bundles,
@@ -34,6 +34,8 @@ use crate::{
     witness_execution::WitnessExecution,
 };
 use rand::{SeedableRng, rngs::StdRng};
+#[cfg(all(test, unix))]
+pub(crate) use retained_bundles::{load as load_retained, save as save_retained};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{
@@ -140,6 +142,7 @@ struct LiveProject<Host> {
     managed: Option<NodeIdentity>,
     source: Option<String>,
     fields: OnceCell<Fields>,
+    changes: OnceCell<Json>,
     node: Node,
     network: Network,
     session: PathBuf,
@@ -402,6 +405,10 @@ impl Prepared {
                 check_inputs(&inputs, &contract.call_inputs(name)?)?;
                 vec![contract.operation(name)?.k]
             }
+            Command::Upgrade => {
+                check_inputs(&inputs, &BTreeMap::new())?;
+                contract.operations.values().map(|op| op.k).collect()
+            }
             Command::Deploy { .. } => {
                 let mut expected = contract.constructor_inputs()?;
                 let cells = contract.private_cells()?;
@@ -523,6 +530,7 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
             .map_err(|_| "The local node has no state of this contract.")?;
         let revision = deployment.revisions.last().ok_or("No revision.")?;
         let bundles = retained_bundles::load(&self.session, &revision.bundle)?;
+        WitnessContractTarget::check_revision(&bundles, &bytes, &revision.authority.native()?)?;
         let fields = Contract::new(bundles)
             .and_then(|contract| public_fields(&contract, &bytes))
             .map_err(|_| "Cannot read the contract state.")?;
@@ -550,6 +558,9 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
             (Command::Deploy { authority, .. }, None) => {
                 self.deploy(prepared, authority, &journal).await
             }
+            (Command::Upgrade, Some(deployment)) => {
+                self.upgrade(prepared, deployment, &journal).await
+            }
             (Command::Call(operation), Some(deployment)) => {
                 self.call(prepared, operation, deployment, &journal).await
             }
@@ -563,15 +574,25 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
         })
     }
     fn approve(&self, quote: Quote<'_>) -> bool {
-        let quote = json!({
-            "account": quote.account,
-            "authority": quote.authority,
-            "transaction": quote.transaction,
-            "dust": quote.dust.to_string(),
-            "cap": quote.cap.to_string(),
-        });
-        approved_for(&self.host, self.managed.as_ref(), &quote)
+        approved_for(
+            &self.host,
+            self.managed.as_ref(),
+            &public_quote(quote, self.changes.get()),
+        )
     }
+}
+
+fn public_quote(quote: Quote<'_>, changes: Option<&Json>) -> Json {
+    json!({
+        "account": quote.account,
+        "address": quote.address,
+        "source": quote.source,
+        "authority": quote.authority,
+        "changes": changes,
+        "transaction": quote.transaction,
+        "dust": quote.dust.to_string(),
+        "cap": quote.cap.to_string(),
+    })
 }
 
 impl<Host> LiveProject<Host> {
@@ -582,16 +603,10 @@ impl<Host> LiveProject<Host> {
     async fn deploy(
         &self,
         prepared: &Prepared,
-        authority: &project_session::Authority,
+        authority: &Authority,
         journal: &PrivateState<'_>,
     ) -> Result<(SubmissionAttempt, host::Runtime), Refusal> {
-        let bundles = prepared.contract.reload(&prepared.sources)?;
-        for (name, bundle) in bundles.iter() {
-            let k = prepared.contract.operation(name).map_err(internal)?.k;
-            bundle
-                .check_keys(prepared.proving.circuit(k)?)
-                .map_err(internal)?;
-        }
+        let bundles = checked_bundles(prepared)?;
         let snapshot = self.node.sync().map_err(internal)?;
         let ttl = Self::expires(&snapshot);
         let mut rng = StdRng::from_entropy();
@@ -667,18 +682,17 @@ impl<Host> LiveProject<Host> {
             .attempt(&deployment.last_attempt)
             .await
             .map_err(internal)?;
-        let target = WitnessContractTarget::from_saved_deployment(
+        let revision = deployment.revisions.last().ok_or(Refusal::Internal)?;
+        let target = WitnessContractTarget::project_revision(
             bundles,
-            &deployment
-                .revisions
-                .first()
-                .ok_or(Refusal::Internal)?
-                .bundle,
+            &revision.bundle,
             &original,
+            &latest,
+            revision.authority.native().map_err(internal)?,
             ttl,
             &mut rng,
         )
-        .map_err(internal)?;
+        .map_err(refusal)?;
         let current = committed_state(&target, &latest, &deployment.latest, &snapshot)?;
         let operation = prepared.contract.operation(name).map_err(internal)?;
         let parameters = prepared.proving.circuit(operation.k)?;
@@ -940,8 +954,10 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
         |anchor: &Anchor| json!({"height": anchor.height.to_string(), "hash": anchor.hash});
     json!({
         "address": deployment.address,
+        "source": deployment.revisions.last().map(|revision| &revision.source),
         "authority": deployment.revisions.last().map(|revision| &revision.authority),
         "transaction": deployment.transaction,
+        "latestTransaction": view.latest_transaction,
         "deployed": anchor(&deployment.origin),
         "latest": anchor(&deployment.latest),
         "finalized": anchor(&deployment.finalized),
@@ -998,7 +1014,7 @@ async fn select(
     request: &Request,
 ) -> Result<(String, Option<Prepared>), String> {
     let (contract, sources) = match command {
-        Command::Deploy { .. } => built_contract(&request.bundles)?,
+        Command::Upgrade | Command::Deploy { .. } => built_contract(&request.bundles)?,
         Command::Call(_) => match project_session::recorded_bundle(&request.session)? {
             Some(identity) => {
                 let bundles = retained_bundles::load(&request.session, &identity)?;
@@ -1021,8 +1037,11 @@ async fn run_on(
     connect: impl FnOnce(&Network) -> Result<Node, String>,
 ) -> Result<Json, String> {
     let arguments: Vec<_> = request.arguments.iter().map(String::as_str).collect();
-    let command = Command::parse(&arguments)?;
     let network = Network::load(&request.project)?;
+    if let ["verify-report", address, owner] = arguments.as_slice() {
+        return verify_report(&request, &host, &network, address, owner, connect).await;
+    }
+    let command = Command::parse(&arguments)?;
     let (identity, prepared) = select(&command, &request).await?;
     let managed = host.node().and_then(|node| node.check(&network));
     let managed = if command == Command::Read {
@@ -1047,6 +1066,7 @@ async fn run_on(
         managed,
         source,
         fields: OnceCell::new(),
+        changes: OnceCell::new(),
         node,
         network,
         session: request.session.clone(),
@@ -1066,6 +1086,157 @@ async fn run_on(
     Ok(report(&view, fields, live.managed.is_some()))
 }
 
+fn refusal(reason: impl Into<String>) -> Refusal {
+    Refusal::Assertion(reason.into())
+}
+
+fn compatible(prior: &Contract, next: &Contract) -> Result<(), String> {
+    for (left, right, action) in [(prior, next, "removed"), (next, prior, "added")] {
+        for name in left.operations.keys() {
+            if !right.operations.contains_key(name) {
+                return Err(format!(
+                    "Operation {name} {action}. Restore the operation list or use deploy --new."
+                ));
+            }
+        }
+    }
+    for (name, old) in prior.bundles.iter() {
+        let new = next
+            .bundles
+            .operation(name)
+            .ok_or("Missing operation. Rebuild the project.")?;
+        let invalid = |_| "Missing compiled plan. Rebuild the project.";
+        for role in [Role::Plan, Role::Metadata] {
+            upgrade::compare_plans(
+                old.file(role).map_err(invalid)?,
+                new.file(role).map_err(invalid)?,
+            )?;
+        }
+        if old.file(Role::Profile).map_err(invalid)? != new.file(Role::Profile).map_err(invalid)? {
+            return Err("Target profile changed. Restore the target or use deploy --new.".into());
+        }
+    }
+    if prior.private_cells()? != next.private_cells()? {
+        return Err(
+            "Private names or types changed. Restore the private declarations or use deploy --new."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+fn checked_bundles(prepared: &Prepared) -> Result<ContractBundleSet, Refusal> {
+    let bundles = prepared.contract.reload(&prepared.sources)?;
+    for (name, bundle) in bundles.iter() {
+        let k = prepared.contract.operation(name).map_err(internal)?.k;
+        bundle
+            .check_keys(prepared.proving.circuit(k)?)
+            .map_err(|_| refusal("Verifier differs from its circuit. Rebuild the project."))?;
+    }
+    Ok(bundles)
+}
+
+impl<Host> LiveProject<Host> {
+    async fn upgrade(
+        &self,
+        prepared: &Prepared,
+        deployment: &Deployment,
+        journal: &PrivateState<'_>,
+    ) -> Result<(SubmissionAttempt, host::Runtime), Refusal> {
+        let revision = deployment.revisions.last().ok_or(Refusal::Internal)?;
+        let prior = Contract::new(
+            retained_bundles::load(&self.session, &revision.bundle).map_err(refusal)?,
+        )
+        .map_err(refusal)?;
+        compatible(&prior, &prepared.contract).map_err(refusal)?;
+        let next = checked_bundles(prepared)?;
+        let original = journal
+            .attempt(&deployment.attempt)
+            .await
+            .map_err(internal)?;
+        let latest = journal
+            .attempt(&deployment.last_attempt)
+            .await
+            .map_err(internal)?;
+        let mut rng = StdRng::from_entropy();
+        let snapshot = self.node.sync().map_err(internal)?;
+        let ttl = Self::expires(&snapshot);
+        let target = WitnessContractTarget::project_revision(
+            prior.bundles,
+            &revision.bundle,
+            &original,
+            &latest,
+            revision.authority.native().map_err(refusal)?,
+            ttl,
+            &mut rng,
+        )
+        .map_err(refusal)?;
+        let current = committed_state(&target, &latest, &deployment.latest, &snapshot)?;
+        let (intent, expected, changes) = target
+            .project_update(
+                current,
+                &snapshot,
+                &next,
+                ttl,
+                &Authority::owner(),
+                &mut rng,
+            )
+            .map_err(refusal)?;
+        let action = crate::native_client::proofless_maintenance(&intent).map_err(internal)?;
+        let bound = self
+            .bind(TransactionSource::Action(&action), &prepared.proving)
+            .await?;
+        if bound.expected_state() != expected {
+            return Err(refusal(
+                "The predicted update changed. Check the deployment and retry.",
+            ));
+        }
+        self.changes.set(changes).map_err(internal)?;
+        let id = attempt_id();
+        let namespace = namespace(&deployment.address);
+        let base = journal.revision(&namespace).map_err(internal)?;
+        let runtime = host::Runtime::new(
+            Context::for_initial_writes(&namespace, &base, &id),
+            &BTreeMap::new(),
+            deployment.address.clone(),
+            "__noctium_maintenance".into(),
+        )
+        .map_err(internal)?;
+        finish(bound, &id, runtime)
+    }
+}
+
+async fn verify_report(
+    request: &Request,
+    host: &impl ProjectHost,
+    network: &Network,
+    address: &str,
+    owner: &str,
+    connect: impl FnOnce(&Network) -> Result<Node, String>,
+) -> Result<Json, String> {
+    if !crate::client::canonical_hash(address) {
+        return Err("Invalid contract address. Check the report.".into());
+    }
+    let authority: Authority =
+        serde_json::from_str(owner).map_err(|_| "Invalid report authority.")?;
+    let authority = authority.native()?;
+    let (contract, sources) = built_contract(&request.bundles)?;
+    let prepared = Prepared::new(contract, &Command::Upgrade, request, sources).await?;
+    let bundles = checked_bundles(&prepared)
+        .map_err(|_| "Cannot derive the reported verifier keys. Rebuild the project.")?;
+    host.node()?.check(network)?;
+    let node = connect(network)?;
+    wait_for_current_block(&node)?;
+    let head = node
+        .finalized_contract_state(address)
+        .map_err(node_message)?;
+    WitnessContractTarget::check_revision(&bundles, &head.bytes, &authority)?;
+    Ok(json!({"height":head.height.to_string(),"hash":head.block_hash}))
+}
+
 #[cfg(test)]
 #[path = "live_project_tests.rs"]
 mod tests;
+
+#[path = "project_upgrade.rs"]
+mod upgrade;

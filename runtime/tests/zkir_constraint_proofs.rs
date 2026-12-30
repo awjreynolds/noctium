@@ -5,14 +5,30 @@
 mod zkir_cases;
 
 use futures::executor::block_on;
+use midnight_circuits::instructions::{
+    AssignmentInstructions, PublicInputInstructions, RangeCheckInstructions,
+};
+use midnight_circuits::types::AssignedNative;
+use midnight_curves::Fq;
+use midnight_proofs::{
+    circuit::{Layouter, Value},
+    plonk,
+};
+use midnight_zk_stdlib::{KZG, Relation, ZkStdLib, optimal_k, setup_pk, setup_vk};
 use noctium_runtime::zkir::{
     Identifier, IrSource, Preprocessed, ir_instructions::encode::decode_offcircuit,
     ir_types::IrType,
 };
+use num_bigint::BigUint;
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeSet, env, fs, io, sync::Arc};
+use std::{
+    collections::BTreeSet,
+    env, fs, io,
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::Arc,
+};
 use transient_crypto::{
     curve::Fr,
     proofs::{
@@ -642,4 +658,139 @@ fn a_proof_accepts_values_that_the_executor_refuses() {
     let case = asserted_two();
     let zero = replaced(case.supplied, |case| case.inputs[0].1 = native(&[0]));
     assert!(!proves(&case.honest, &zero), "assertion of zero");
+}
+
+fn ordered(bits: u32, left: u64, right: u64) -> Case {
+    let less = if left < right { "0x01" } else { "0x00" };
+    natives(
+        &[left, right],
+        vec![
+            json!({"op": "less_than", "a": "%i0", "b": "%i1", "bits": bits, "output": "%less"}),
+            json!({"op": "constrain_eq", "a": "%less", "b": less}),
+        ],
+    )
+}
+
+const COMPARISON_BOUNDS: [(u32, u32); 5] = [(1, 4), (3, 4), (4, 4), (5, 6), (8, 8)];
+
+#[test]
+#[ignore = "requires the pinned K14 parameters in NOCTIUM_NATIVE_K14_SRS"]
+fn the_prover_of_a_comparison_stops_at_the_circuit_bound() {
+    for (bits, bound) in COMPARISON_BOUNDS {
+        let limit = 1u64 << bound;
+        let attempt = |left: u64, right: u64| {
+            let honest = ordered(bits, u64::from(left > right), u64::from(left < right));
+            let supplied = ordered(bits, left, right);
+            catch_unwind(AssertUnwindSafe(|| proves(&honest, &supplied)))
+        };
+        for (left, right) in [(limit - 1, 0), (0, limit - 1)] {
+            assert!(
+                attempt(left, right).unwrap(),
+                "{bits} bits: {left} and {right}"
+            );
+        }
+        for (left, right) in [(limit, 0), (0, limit)] {
+            let stopped = attempt(left, right).unwrap_err();
+            let stopped = stopped.downcast_ref::<String>().unwrap();
+            let expected = format!("to an AssignedBounded less than 2^{bound}!");
+            assert!(stopped.ends_with(&expected), "{bits} bits: {stopped}");
+        }
+    }
+}
+
+#[derive(Clone)]
+struct ComparisonOperandBound(u32);
+
+impl Relation for ComparisonOperandBound {
+    type Instance = Fq;
+    type Witness = ();
+    type Error = plonk::Error;
+
+    fn format_instance(value: &Fq) -> Result<Vec<Fq>, plonk::Error> {
+        Ok(vec![*value])
+    }
+
+    fn circuit(
+        &self,
+        library: &ZkStdLib,
+        layouter: &mut impl Layouter<Fq>,
+        value: Value<Fq>,
+        _: Value<()>,
+    ) -> Result<(), plonk::Error> {
+        let value: AssignedNative<Fq> = library.assign(layouter, value)?;
+        library.constrain_as_public_input(layouter, &value)?;
+        library.assert_lower_than_fixed(layouter, &value, &(BigUint::from(1u32) << self.0))
+    }
+
+    fn write_relation<W: io::Write>(&self, output: &mut W) -> io::Result<()> {
+        output.write_all(&self.0.to_le_bytes())
+    }
+
+    fn read_relation<R: io::Read>(input: &mut R) -> io::Result<Self> {
+        let mut bits = [0; 4];
+        input.read_exact(&mut bits)?;
+        Ok(Self(u32::from_le_bytes(bits)))
+    }
+}
+
+#[test]
+#[ignore = "requires the pinned K14 parameters in NOCTIUM_NATIVE_K14_SRS"]
+fn the_constraint_on_a_comparison_operand_refuses_the_bound() {
+    let (parameters, _) = Parameters::read();
+    for bound in COMPARISON_BOUNDS
+        .map(|(_, bound)| bound)
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+    {
+        let relation = ComparisonOperandBound(bound);
+        let k = u8::try_from(optimal_k(&relation)).unwrap();
+        let parameters = block_on(parameters.get_params(k)).unwrap();
+        let verifier = setup_vk::<_, KZG>(parameters.as_ref(), &relation);
+        let prover = setup_pk(&relation, &verifier);
+        let limit = 1u64 << bound;
+        for (value, accepted) in [
+            (0, true),
+            (limit - 1, true),
+            (limit, false),
+            (limit + 1, false),
+        ] {
+            let value = Fr::from(value).0;
+            let attempt = catch_unwind(AssertUnwindSafe(|| {
+                midnight_zk_stdlib::prove::<_, TranscriptHash, KZG>(
+                    parameters.as_ref(),
+                    &prover,
+                    &relation,
+                    &value,
+                    (),
+                    OsRng,
+                )
+            }));
+            let proof = match attempt {
+                Ok(proof) => proof,
+                Err(stopped) => {
+                    let stopped = stopped.downcast_ref::<String>().unwrap();
+                    assert!(stopped.ends_with("not found in lookup table"), "{stopped}");
+                    assert!(!accepted, "{bound} bits: {value:?}");
+                    continue;
+                }
+            };
+            match proof {
+                Ok(proof) => {
+                    assert!(accepted, "{bound} bits: {value:?}");
+                    midnight_zk_stdlib::verify::<ComparisonOperandBound, TranscriptHash, KZG>(
+                        &parameters.as_ref().verifier_params(),
+                        &verifier,
+                        &value,
+                        None,
+                        &proof,
+                    )
+                    .unwrap();
+                }
+                Err(plonk::Error::ConstraintSystemFailure) => {
+                    assert!(!accepted, "{bound} bits: {value:?}");
+                }
+                Err(error) => panic!("the proof failed for another reason: {error:?}"),
+            }
+        }
+    }
 }

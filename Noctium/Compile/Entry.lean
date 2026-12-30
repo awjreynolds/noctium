@@ -20,6 +20,7 @@ structure EntrySource where
   entrypoint : Entrypoint
   migration? : Option Migration := none
   witness? : Option Witness.Compiled := none
+  standaloneFile : Bool
   inputViews : List CallInputView := []
 
 structure Owner where
@@ -60,8 +61,9 @@ def entrySource (request : Request) (source : Source) (resolved : Resolved) (own
   let circuit? := resolved.circuits.find? (·.name == declaration)
   let inputViews := if standalone?.isSome then [] else (circuit?.map (·.inputViews)).getD []
   let {state, constructor, ..} := owner.contract
+  let standaloneFile := request.emits .standalone && circuit?.isSome
   return {owner := owner.name, declaration, state, constructor, entrypoint
-          migration? := owner.migration?, witness?, inputViews}
+          migration? := owner.migration?, witness?, standaloneFile, inputViews}
 
 structure EntryOutput where
   files : Array File
@@ -105,7 +107,7 @@ private def planDocument (request : Request) (source : EntrySource)
   let entry := source.entrypoint
   let document ← orRefuse "invalid native plan metadata: " <|
     nativePlanJsonChecked request.profile source.owner source.state source.constructor entry plan
-      (request.emits .standalone) source.inputViews source.declaration
+      source.standaloneFile source.inputViews source.declaration
   let document := match source.migration? with
     | some migration => withPriorState migration document
     | none => document

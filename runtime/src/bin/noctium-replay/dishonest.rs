@@ -61,6 +61,7 @@ impl Change {
             outputs: self.outputs.clone(),
             invalid_point: false,
             refused: false,
+            any_constraint: false,
             preparation_refusal: None,
             refusal_site: None,
             changes: None,
@@ -174,6 +175,8 @@ pub(super) struct Tally {
     refused: usize,
     #[serde(rename = "notRefused")]
     left: BTreeMap<&'static str, BTreeMap<String, Kept>>,
+    outcomes: BTreeMap<&'static str, usize>,
+    untried: BTreeMap<&'static str, usize>,
     #[serde(skip)]
     faults: BTreeSet<String>,
     #[serde(skip)]
@@ -678,6 +681,11 @@ impl Trial<'_> {
         if !self.fresh {
             return;
         }
+        *self.tally.outcomes.entry(reason).or_default() += 1;
+        self.name(reason, names);
+    }
+
+    fn name(&mut self, reason: &'static str, names: &[String]) {
         let names = distinct(names);
         let group = names.len() > 1;
         let left = self.tally.left.entry(reason).or_default();
@@ -698,7 +706,10 @@ impl Trial<'_> {
         change: &impl Serialize,
     ) -> Result<()> {
         self.fresh = self.tally.seen.insert(identity(reason, &[], change)?);
-        self.keep(reason, names);
+        if self.fresh {
+            *self.tally.untried.entry(reason).or_default() += 1;
+            self.name(reason, names);
+        }
         Ok(())
     }
 

@@ -5,7 +5,7 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command Surface
 open Noctium.Helpers
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 
 private def lowerPayload (site : Syntax) (binding : String) (type : Types.CompositeType)
     (value : Lowered) (operands : Types.CompiledType → Helpers.Term → Except String α) :
@@ -82,8 +82,8 @@ private def lowerValueToCurve (context : LowerContext) (source : Source) : ExprM
   pure {value with
     before, type := .scalar result, term := .bytes operation (operands.map Prod.snd)}
 
-def lowerHash (context : LowerContext) (site : TSyntax `nlexpr) :
-    Hash (TSyntax `nlexpr) → ExprM Lowered
+def lowerHash (context : LowerContext) (site : Tree) :
+    Hash Tree → ExprM Lowered
   | .poseidon2 domain left right => do
     let left ← coerce site (← lowerAs context left .native) .native
     let right ← coerce site (← lowerAs context right .native) .native
@@ -102,9 +102,9 @@ def lowerHash (context : LowerContext) (site : TSyntax `nlexpr) :
   | .persistentPoint value => lowerBytesOperation context site .persistentHashPoint [value]
   | .transientValue value => lowerTransientValue context value
   | .valueToCurve value => lowerValueToCurve context value
-  | .nativeToken => do context.lower (← nativeTokenSource) none Bool.false
+  | .nativeToken => do context.lower (readTree (← nativeTokenSource)) none Bool.false
   | .tokenType domain address => do
-    context.lower (← tokenTypeSource domain address) none Bool.false
+    context.lower (readTree (← tokenTypeSource domain.source address.source)) none Bool.false
   | .typed .. | .commit .. | .outputNonce _ | .indexedNonce .. | .burnKey =>
     throwErrorAt site "unsupported readable witness expression"
 

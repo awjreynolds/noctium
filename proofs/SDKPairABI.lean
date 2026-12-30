@@ -1,5 +1,6 @@
 import proofs.SDKScalarABI
 import proofs.SDKPairArgumentsFrame
+import Noctium.Witness.StageErasure
 
 /-! The generated pair codec projects named JSON properties and checks the
 ordered structure fields. The frame also checks the provider route and binds

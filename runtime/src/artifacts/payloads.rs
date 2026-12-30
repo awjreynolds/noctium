@@ -233,7 +233,7 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         plan_bytes,
         circuit_bytes,
     )?;
-    validate_circuit_registration(&metadata, &plan)?;
+    validate_circuit_registration(&metadata, &plan, entrypoint)?;
     validate_witness_payloads(payloads, &metadata, &plan, &circuit, circuit_name)?;
     validate_native_bundle_files(payloads)
 }
@@ -457,7 +457,7 @@ fn validate_call_returns(
         .map_err(|reason| error("plan_mismatch", reason.to_string()))
 }
 
-fn validate_circuit_registration(metadata: &Value, plan: &Value) -> Result<()> {
+fn validate_circuit_registration(metadata: &Value, plan: &Value, entrypoint: &Value) -> Result<()> {
     let circuits = metadata["circuits"]
         .as_array()
         .ok_or_else(|| error("plan_mismatch", "metadata lacks circuit schemas"))?;
@@ -468,15 +468,7 @@ fn validate_circuit_registration(metadata: &Value, plan: &Value) -> Result<()> {
             "plan names a circuit schema that the compiler metadata lacks",
         )
     } else {
-        require(
-            circuits
-                .iter()
-                .filter(|value| **value == plan["circuit"])
-                .count()
-                == 1,
-            "plan_mismatch",
-            "plan circuit schema differs from compiler metadata",
-        )
+        super::circuit_row::check(circuits, plan, entrypoint)
     }
 }
 

@@ -30,8 +30,8 @@ fn two_domains_bind_shielded_mint_totals_and_disabled_arm() -> anyhow::Result<()
         directory.join("ShieldedMintTotals.accumulate.zkir"),
     )?)?;
     assert_eq!(circuit.k(), 9);
-    let domain = HashOutput([3; 32]);
-    let other_domain = HashOutput([4; 32]);
+    let domain = HashOutput(std::array::from_fn(|i| i as u8));
+    let other_domain = HashOutput(std::array::from_fn(|i| (31 - i) as u8));
     let context = QueryContext::new(
         create_state(&plan, &BTreeMap::new())?,
         ContractAddress(HashOutput([9; 32])),

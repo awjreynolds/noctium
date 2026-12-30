@@ -4,7 +4,7 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command Surface
 open Noctium.Helpers
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 
 private def zeroSourceLeaf (site : Syntax) : Ty → ExprM Helpers.Term
   | .native => pure (.native 0)

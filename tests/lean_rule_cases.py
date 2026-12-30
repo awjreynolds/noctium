@@ -70,13 +70,14 @@ class LeanRules(unittest.TestCase):
                     start = text.index(f"def {name}")
                     end = text.index("\n\n", start)
                     last = text.rindex("\n", 0, end)
-                    broken = text[:last] + "\n    | _ => default" + text[last:]
+                    arm = "| some _, _" if name == "appendEffectWithActivity" else "| _"
+                    broken = text[:last] + f"\n    {arm} => default" + text[last:]
                     target = Path(directory, path)
                     target.parent.mkdir(parents=True)
                     target.write_text(broken)
                     found = [hit for hit in LEAN.file_hits((Path(directory), path))
                              if hit.rule == "silent-default"]
-                    self.assertEqual([hit.text for hit in found], [f"{name}: | _"])
+                    self.assertEqual([hit.text for hit in found], [f"{name}: {arm}"])
 
     def test_the_opcode_rule_reads_every_part_of_impact(self):
         parts = sorted((ROOT / "Noctium/Backend/Impact").glob("*.lean"))

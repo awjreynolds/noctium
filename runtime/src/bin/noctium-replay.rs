@@ -15,6 +15,8 @@ use std::{
 };
 use transient_crypto::proofs::Zkir;
 
+#[path = "noctium-replay/circuit.rs"]
+mod circuit;
 #[path = "noctium-replay/deployment.rs"]
 mod deployment;
 #[path = "noctium-replay/dishonest.rs"]
@@ -149,6 +151,9 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
                 | "listPushFront"
                 | "listPopFront"
                 | "listReset"
+                | "counterLessThan"
+                | "counterRaiseTo"
+                | "counterLowerTo"
                 | "emitEvent"
                 | "blockTimeCompare"
         ) {
@@ -491,6 +496,8 @@ struct Call {
     #[serde(default, rename = "invalidPoint")]
     invalid_point: bool,
     refused: bool,
+    #[serde(default, rename = "anyConstraint")]
+    any_constraint: bool,
     #[serde(rename = "preparationRefusal")]
     preparation_refusal: Option<PreparationRefusal>,
     #[serde(rename = "refusalSite")]
@@ -738,10 +745,7 @@ fn replay(
         "source preparation refusal mismatch. The source stops before the circuit, but the compiled plan continues. Rebuild and report a repeated mismatch."
     );
     let env = env.map_err(|error| input_failure(&error))?;
-    if execution
-        .circuit_refused(circuit)
-        .context(Failure::DirectCheck)?
-    {
+    if circuit::refuses(circuit, &execution.preimage, call.any_constraint)? {
         call.check_refusal()
             .map_err(|error| match execution.assertion_site() {
                 Some((file, line, column)) => anyhow::anyhow!("{error} at {file}:{line}:{column}"),

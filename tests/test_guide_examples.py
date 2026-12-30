@@ -175,7 +175,7 @@ class TokenGuide(unittest.TestCase):
                     "lean pair", "lean pair tests"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "allowance": ["lean allowance", "lean allowance tests"],
-        "proof": ["lean import", "lean append", "sh"],
+        "proof": ["lean import", "lean append", "sh", "lean token"],
         "calls": ["lean", "sh"],
         "localnet": ["sh", "sh"],
         "audit": ["json", "sh"],
@@ -194,6 +194,10 @@ class TokenGuide(unittest.TestCase):
         fences = dict(FENCE.findall((ROOT / "docs/guide/testing.md").read_text()))
         self.assertEqual(fences["lean pair"], (ROOT / "tests/PairVault/Contract.lean").read_text())
         self.assertEqual(fences["lean pair tests"], (ROOT / "tests/PairVault/Tests.lean").read_text())
+
+    def test_token_proof(self):
+        fences = dict(FENCE.findall((ROOT / "docs/guide/proof.md").read_text()))
+        self.assertEqual(fences["lean token"], (ROOT / "examples/Token/Proof.lean").read_text())
 
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
@@ -253,6 +257,8 @@ class TokenGuide(unittest.TestCase):
                         self.assertIn("noctium node start", body)
                         continue
                     if name in ("localnet", "audit") and not trial:
+                        continue
+                    if kind == "lean token":
                         continue
                     if kind == "json":
                         (work / "Brief.json").write_text(body)

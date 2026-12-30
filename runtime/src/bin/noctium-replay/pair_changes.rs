@@ -1,5 +1,9 @@
 use super::*;
 use crate::dishonest::{Change, Tally};
+use onchain_runtime::{
+    error::TranscriptRejected,
+    vm_error::OnchainProgramError::{ExpectedCell, ReadMismatch},
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -216,7 +220,11 @@ impl Trials<'_> {
                 call.scope.caller = None;
             }
         }
-        let Operation { plan, circuit, .. } = made.operation;
+        let Operation {
+            plan,
+            circuit: compiled,
+            ..
+        } = made.operation;
         match change.refused {
             None => return Ok(Leg::Unjudged),
             Some(false) => (),
@@ -224,7 +232,7 @@ impl Trials<'_> {
                 let before = replay_state(plan, &call.before)?;
                 if let Ok(run) = call.execution(plan, &call.inputs, &before) {
                     ensure!(
-                        run.preimage.check(circuit.as_ir()).is_err(),
+                        circuit::refuses(compiled, &run.preimage, true)?,
                         "the circuit accepts it, but the source refuses it"
                     );
                 }
@@ -232,16 +240,20 @@ impl Trials<'_> {
                 if same_values {
                     let context = call.context(replay_state(plan, &call.before)?);
                     let cost = &offline_parameters().cost_model.runtime_cost_model;
-                    let verdict = context.query(&made.execution.program, None, cost);
-                    ensure!(
-                        verdict.is_err(),
-                        "the source refuses it, but the ledger accepts it"
-                    );
+                    let Err(refusal) = context.query(&made.execution.program, None, cost) else {
+                        bail!("the source refuses it, but the ledger accepts it")
+                    };
+                    let other_read = "ledger refuses it for another reason than a read";
+                    let TranscriptRejected::Execution(ReadMismatch { .. } | ExpectedCell(_)) =
+                        refusal
+                    else {
+                        bail!(other_read)
+                    };
                 }
                 return Ok(Leg::Refused);
             }
         }
-        let execution = replay(&call, plan, circuit)?
+        let execution = replay(&call, plan, compiled)?
             .context("the source accepts it, but the circuit refuses it")?;
         let call = offer(&call, made.operation, &execution, opening)?;
         Ok(Leg::Made(Box::new(call)))

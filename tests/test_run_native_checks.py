@@ -11,7 +11,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import native_preflight as preflight
@@ -50,6 +50,17 @@ class NativePreflight(unittest.TestCase):
         self.assertEqual(list(groups.get("emitted", {})), ["nominal_field_witness"])
         self.assertFalse(checks)
         self.assertFalse(outputs)
+
+    def test_a_binary_with_its_own_tests_is_a_suite(self):
+        suite = "--bin noctium-replay"
+        source = ROOT / "runtime/src/bin/noctium-replay/state_layout_limits_tests.rs"
+        rows = runner["replay"]["Inventory"]()
+        _, _, groups = preflight.select(runner, rows, {source})
+        self.assertIn(suite, groups["emitted"])
+        ran = {"ok": True, "code": 0, "passed": 1, "tests": {"a": "ok"}, "seconds": 1, "log": source}
+        with patch.dict(runner["replay"], run_program=Mock(return_value=ran)):
+            runner["run_suite"](Mock(inventory=rows), suite, {"env": {}}, [])
+            self.assertEqual(runner["replay"]["run_program"].call_args.args[3], ["--bin", "noctium-replay"])
 
     def test_localnet_node_code_selects_every_native_row(self):
         rows = runner["replay"]["Inventory"]()

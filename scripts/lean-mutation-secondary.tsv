@@ -104,8 +104,7 @@ vmguards8	#guard match lower boundaryState guardedRead with	false
 vmguards8	#guard match lower boundaryState boundaryEntry with	false
 vmgas1,vmgas2,vmgas3,vmgas4,vmgas5	#guard match previewProgram [Op.checkpoint] (mapSkips ++ listSkips ++ [none] ++ mapSkips) with	false
 vmroot2,vmroot3	#guard Impact.rootPath 16 1 == [1, 0]	false
-vmroot3	#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==	false
-vmroot3,vmroot7,vmroot8,vmroot10	#guard match nestedWrite.nestRoot 226 with	false
+vmroot3,vmroot7,vmroot8	#guard match nestedWrite.nestRoot 226 with	false
 zkops1,zkbytes3	#guard emitted (do discard (lowerExpr (.add (.native 3) (.native 5)))	false
 zkops1,zkbytes3	#guard emitted (lowerExpr (chunk 1)) r#"[	false
 zkops1,zkops4,zkops5,zkops11	#guard emitted (lowerLedgerRead {name := "balance", ty := .native, guard := some (.ref "enabled")})	false
@@ -268,6 +267,7 @@ frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNomina
 frontCoreMsg44	#guard_msgs (substring := true) in noctium_circuit rejectsNominalDefaultReturn where	error: invalid declaration
 frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsMixedAliasBinding where	error: invalid declaration
 frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsFieldAndNominalUIntMix where	error: invalid declaration
+frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit retainsNominalUIntChecksInsideFieldExpression where	error: invalid declaration
 frontCoreMsg46	#guard_msgs (substring := true) in noctium_contract RejectForeignFieldErasure where	error: invalid declaration
 frontCoreMsg46	#guard_msgs (substring := true) in noctium_circuit rejectsImplicitOutputCast where	error: invalid declaration
 frontCoreMsg55	#guard_msgs in spend_to either recipient false	error: invalid declaration
@@ -399,10 +399,24 @@ frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 1 [.a
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 0 [	false
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 16_777_216 [.evaluate (.native 1)]) with	false
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 1024 [.forRange "inner" 0 1024 [.assert varyingCondition]]) with	false
-vmops1,vmops2,vmops3,vmops4,vmops5,vmops6,vmops8,vmwire1,vmwire10,vmwire2,vmwire3,vmwire5,vmwire6	run_meta do let expected := include_str "../runtime/tests/fixtures/impact-vm-groups.json"	replay fixture differs from the groups written by Op.fieldGroups
+vmops1,vmops2,vmops3,vmops4,vmops5,vmops6,vmops8,vmwire1,vmwire10,vmwire2,vmwire3,vmwire5,vmwire6,vmops10	run_meta do let expected := include_str "../runtime/tests/fixtures/impact-vm-groups.json"	replay fixture differs from the groups written by Op.fieldGroups
 vmops6	run_meta do let written ← writable ``Op.fieldGroups	30 opcode families, expected 31
 vmops9	#guard evaluatedGroups [.checkpoint, .listReset 1 [], .mapRemove 7 [], .dup] ==	false
 zkbytes3	#guard emitted (lowerLedgerOperations {operations := [.dup]})	false
 zkbytes3	#guard emitted (lowerLedgerOperations {operations := [.insert 15]})	false
 frontCoreMsg56	#guard_msgs (substring := true) in noctium_contract WrongShieldedPublicAddress where	error: invalid declaration
 frontAuthorMsg44	#guard_msgs (substring := true) in noctium_witness_circuit rejectsOtherPayload using limitsWire, otherWire where	error: invalid declaration
+frontCallArgMsg6	#guard_msgs (substring := true) in noctium_contract MixedRecordCaller where	error: invalid declaration
+frontCallArgMsg6	#guard_msgs (substring := true) in noctium_contract DottedCaller where	error: invalid declaration
+frontCallArgs1	#guard_msgs (substring := true) in noctium_contract MixedListCaller where	error: argument 'order' is one record. Write 'call target.pay({amount := value, tip := value})'
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements NestedOrderTarget implements Checkout	accepted
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements TupleOrderTarget implements Checkout	error: entry 'pay' does not match interface 'Checkout'. Return 'receipt' with direct scalar or opaque fields
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements MarkedOrderTarget implements Checkout	accepted
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements WrappedOrderTarget implements Checkout	accepted
+vmroot1,vmroot3	#guard Impact.rootPath 3375 3374 == [14, 14, 14]	false
+vmroot1,vmroot6,vmroot13,vmroot3,vmroot7	#guard rootWrite 3375 3374 == some [[0x71] ++ key 14 ++ key 14, [0x10, 1] ++ key 14,	false
+vmroot6,vmroot3,vmroot7,vmroot8	#guard rootWrite 257 256 == some [[0x71] ++ key 1 ++ key 14, [0x10, 1] ++ key 14,	false
+vmroot3	#guard Impact.rootPath 257 255 == [1, 14, 13]	false
+vmroot3	#guard Impact.rootPath 257 256 == [1, 14, 14]	false
+vmroot3	#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==	false
+frontCallRecord3	#guard_msgs in run_cmd do	error: type amount: expected 'argument 'order', field 'amount': Noctium expression type mismatch', found 'argument 'order', field 'fee': Noctium expression type mismatch. Expected UInt 8, found Bool.\nhelp: Supply a UInt 8 expression here.\nExpected fields: amount, fee, approved\n'

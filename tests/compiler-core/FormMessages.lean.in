@@ -7,7 +7,7 @@ elab "planted_information " place:ident command:command : command => do
   Lean.Elab.Command.elabCommand command
 
 elab "planted_case " name:ident command:command : command => do
-  FormCases.report name [← FormCases.caseRecord name command]
+  FormCases.report name [← FormCases.caseRecord name 0 command]
 
 planted_case plain noctium_circuit plain where
   output answer : Bool := true

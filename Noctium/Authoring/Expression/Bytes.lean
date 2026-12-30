@@ -7,7 +7,7 @@ open Lean Elab Command Surface
 open Noctium.Helpers
 
 private def bytesOf (context : LowerContext) (site : Syntax) (message : String)
-    (source : TSyntax `nlexpr) : ExprM (Nat × Lowered) := do
+    (source : Tree) : ExprM (Nat × Lowered) := do
   let value ← context.lower source none Bool.false
   let .scalar (.bytes length) := value.type | throwErrorAt site message
   pure (length, value)
@@ -27,7 +27,7 @@ private def lowerLiteral (site : Syntax) (length : Nat) (text : TSyntax `str) :
     throwErrorAt site "byte literal exceeds the materialization budget"
   applyBytes site (.bytesLiteral length (bytes ++ List.replicate (length - bytes.length) 0)) []
 
-private def lowerByte (context : LowerContext) (site : Syntax) (source : TSyntax `nlexpr)
+private def lowerByte (context : LowerContext) (site : Syntax) (source : Tree)
     (index : Nat) : ExprM Lowered := do
   let (length, value) ← bytesOf context site "byteAt requires a fixed byte-string value" source
   unless length ≤ Types.defaultLimits.maxBytesLength do
@@ -37,7 +37,7 @@ private def lowerByte (context : LowerContext) (site : Syntax) (source : TSyntax
   pure (mergeLowered (.scalar (.uint 255)) (.bytesAt value.term index) [value])
 
 private def lowerConcat (context : LowerContext) (site : Syntax)
-    (left right : TSyntax `nlexpr) : ExprM Lowered := do
+    (left right : Tree) : ExprM Lowered := do
   let left ← context.lower left none Bool.false
   let right ← context.lower right none Bool.false
   let (.scalar (.bytes leftLength), .scalar (.bytes rightLength)) := (left.type, right.type)
@@ -45,7 +45,7 @@ private def lowerConcat (context : LowerContext) (site : Syntax)
   applyBytes site (.concatBytes leftLength rightLength) [left, right]
 
 private def lowerConversion (context : LowerContext) (site : Syntax)
-    (conversion : ByteConversion) (source : TSyntax `nlexpr) : ExprM Lowered := do
+    (conversion : ByteConversion) (source : Tree) : ExprM Lowered := do
   match conversion with
   | .toNative => lowerBytesOperation context site .degradeToNative [source]
   | .fromNative =>
@@ -63,7 +63,7 @@ private def lowerConversion (context : LowerContext) (site : Syntax)
     let .scalar type := value.type | throwErrorAt site "toBytes32 does not accept Unit"
     applyBytes site (.toBytes32 type) [value]
 
-private def lowerSerialize (context : LowerContext) (site : Syntax) (source : TSyntax `nlexpr)
+private def lowerSerialize (context : LowerContext) (site : Syntax) (source : Tree)
     (length : Nat) : ExprM Lowered := do
   let value ← context.lower source none Bool.false
   let (type, term) ← match value.type with
@@ -77,7 +77,7 @@ private def lowerSerialize (context : LowerContext) (site : Syntax) (source : TS
     | _ => throwErrorAt site "serialize requires a scalar, fixed bytes, or fieldless enum"
   applyBytes site (.serialize type length) [{value with term}]
 
-private def lowerEncode (context : LowerContext) (site source : TSyntax `nlexpr)
+private def lowerEncode (context : LowerContext) (site source : Tree)
     (length : Nat) : ExprM Lowered := do
   let value ← context.lower source none Bool.false
   if value.type == .scalar .native then rejectNominalFieldErasure source "toBytes" value
@@ -89,8 +89,8 @@ private def lowerEncode (context : LowerContext) (site source : TSyntax `nlexpr)
   let result ← applyBytes site (.encode target length) [{value with term := .cast target value.term}]
   pure (checkedAs s!"checked byte fit {sourceText site}" result)
 
-private def lowerDeserialize (context : LowerContext) (site : TSyntax `nlexpr)
-    (target : TSyntax `nltype) (source : TSyntax `nlexpr) : ExprM Lowered := do
+private def lowerDeserialize (context : LowerContext) (site : Tree)
+    (target : TSyntax `nltype) (source : Tree) : ExprM Lowered := do
   let {type, nominalUInt, nominalField, ..} ← readSourceScalarType target
   let (length, value) ← bytesOf context site "deserialize requires fixed bytes" source
   let result ← applyBytes site (.deserialize type length) [value]
@@ -105,8 +105,8 @@ private def lowerDeserialize (context : LowerContext) (site : TSyntax `nlexpr)
     term, nominalField, nominalUInt
     generatedValidity := s!"checked wire decode {sourceText site}" :: result.generatedValidity}
 
-private def lowerDecode (context : LowerContext) (site : TSyntax `nlexpr) (decoder : Decoder)
-    (target : TSyntax `nltype) (source : TSyntax `nlexpr) : ExprM Lowered := do
+private def lowerDecode (context : LowerContext) (site : Tree) (decoder : Decoder)
+    (target : TSyntax `nltype) (source : Tree) : ExprM Lowered := do
   let decoded := fun (operation : Ty → Nat → BytesOp) => do
     let type ← readTy target
     let (length, value) ← bytesOf context site "byte decoding requires a Bytes expression" source
@@ -116,8 +116,8 @@ private def lowerDecode (context : LowerContext) (site : TSyntax `nlexpr) (decod
   | .canonical => return checkedAs s!"checked byte decode {sourceText site}" (← decoded .fromBytes)
   | .reducing => decoded .reduceBytes
 
-def lowerBytes (context : LowerContext) (site : TSyntax `nlexpr) :
-    ByteForm (TSyntax `nlexpr) → ExprM Lowered
+def lowerBytes (context : LowerContext) (site : Tree) :
+    ByteForm Tree → ExprM Lowered
   | .digestLiteral text => do
     let bytes := text.getString.toUTF8.data.toList.map UInt8.toNat
     if bytes.length > 32 then throwErrorAt site "Bytes32 string literal exceeds 32 UTF-8 bytes"

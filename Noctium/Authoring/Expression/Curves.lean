@@ -7,7 +7,7 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command Surface
 open Noctium.Helpers
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 
 private def applyCurve (site : Syntax) (operation : CurveOp) (values : List Lowered) :
     ExprM Lowered := do
@@ -219,8 +219,8 @@ private def lowerEthereumAddress (context : LowerContext) (site source : Source)
     before := bound [(key, name)] ++ [.assert (.at span nonIdentity)]
     generatedValidity := s!"non-identity key for {sourceText site}" :: key.generatedValidity}
 
-def lowerCurve (context : LowerContext) (site : TSyntax `nlexpr) :
-    Curve (TSyntax `nlexpr) → ExprM Lowered
+def lowerCurve (context : LowerContext) (site : Tree) :
+    Curve Tree → ExprM Lowered
   | .jubjubUnary operation value => lowerJubjub context site (jubjubUnary operation) [value]
   | .jubjubBinary operation left right =>
     lowerJubjub context site (jubjubBinary operation) [left, right]

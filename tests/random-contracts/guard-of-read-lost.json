@@ -1,0 +1,62 @@
+{
+ "fault": "guard-of-read-lost",
+ "cases": [
+  {
+   "before": {
+    "f0": []
+   },
+   "constructor": {},
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "entries": []
+     }
+    }
+   },
+   "inputs": {
+    "a0": "1"
+   },
+   "operation": "e0"
+  },
+  {
+   "before": {
+    "f0": []
+   },
+   "constructor": {},
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "entries": []
+     }
+    }
+   },
+   "inputs": {
+    "a0": "1"
+   },
+   "operation": "e0"
+  },
+  {
+   "before": {
+    "f0": []
+   },
+   "constructor": {},
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "entries": []
+     }
+    }
+   },
+   "inputs": {
+    "a0": "0"
+   },
+   "operation": "e0"
+  }
+ ]
+}

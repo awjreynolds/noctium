@@ -5,7 +5,7 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command
 open Noctium.Helpers
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 private abbrev Aggregate := Source × Lowered × Types.CompositeType
 
 private def commonResultType? (left right : ResultType) : Option (ResultType × _root_.Bool) := do
@@ -66,7 +66,7 @@ private def equalScalars (site leftSource rightSource : Source) (left right : Lo
   let (_, left, right) ← joinScalars site leftSource rightSource left right
   pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
 
-def lowerEqual (context : LowerContext) (site leftSource rightSource : TSyntax `nlexpr) :
+def lowerEqual (context : LowerContext) (site leftSource rightSource : Surface.Tree) :
     ExprM Lowered := do
   let left ← context.lower leftSource none Bool.true
   let right ← context.lower rightSource none Bool.true
@@ -78,7 +78,7 @@ def lowerEqual (context : LowerContext) (site leftSource rightSource : TSyntax `
     throwErrorAt site "eq aggregate operands must have compatible checked types"
   | _, _ => equalScalars site leftSource rightSource left right
 
-def lowerSelect (context : LowerContext) (site condition yesSource noSource : TSyntax `nlexpr) :
+def lowerSelect (context : LowerContext) (site condition yesSource noSource : Surface.Tree) :
     ExprM Lowered := do
   let condition ← context.lower condition none Bool.false
   let condition ← coerce site condition .bool
@@ -111,7 +111,7 @@ private def checkArms (site : Syntax) (yes no : Lowered) : ExprM Unit := do
   | _, _ => pure ()
 
 def lowerConditional (context : LowerContext) (expected : Option ResultType)
-    (site condition yesSource noSource : TSyntax `nlexpr) : ExprM Lowered := do
+    (site condition yesSource noSource : Surface.Tree) : ExprM Lowered := do
   let predicate ← context.lower condition none Bool.false
   let predicate ← coerce condition predicate .bool
   let (yes, no) ← lowerArms context expected yesSource noSource

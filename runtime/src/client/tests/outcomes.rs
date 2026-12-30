@@ -132,6 +132,15 @@ fn a_guaranteed_part_is_a_call_prefix_or_a_token_movement() {
         });
         bare.actions = vec![ContractAction::Call(Sp::new(action))].into();
         assert!(!has_guaranteed_part(with(bare.clone())));
+        let mut pair = bare.clone();
+        pair.actions = bare
+            .actions
+            .iter_deref()
+            .chain(intent.actions.iter_deref())
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        assert!(has_guaranteed_part(with(pair)));
     }
     // Only the localnet feature links the crate that names a shielded offer.
     #[cfg(feature = "localnet")]

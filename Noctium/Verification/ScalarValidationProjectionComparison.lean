@@ -382,13 +382,9 @@ theorem accepted_lessThan_projection_step
   have rightProjection := argument_decoded_meaning
     ScalarParserAgreement.producer_immediate_success invariant rightAccepted decodedFields.2.1
     rightScalarType
-  have leftBound : (left.read witness).val < 2 ^ bits := by
-    exact Nat.lt_of_le_of_lt leftProjection.bound (by simpa [widthAgreement] using leftRange)
-  have rightBound : (right.read witness).val < 2 ^ bits := by
-    exact Nat.lt_of_le_of_lt rightProjection.bound (by simpa [widthAgreement] using rightRange)
   have outputEquation : witness output =
       bit (decide ((left.read witness).val < (right.read witness).val)) :=
-    holds leftBound rightBound
+    holds.2
   have resultMeaning : interpret hash inputs
       (.binary (toString "less_than:" ++ producerBits.repr) leftFact.term rightFact.term) =
       some (witness output) := by

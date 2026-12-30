@@ -29,7 +29,7 @@
   {"prefix": "frontCallRecord", "module": "Frontend/Core", "suite": "GroupedCallArguments", "changes": [
     ["actual.argumentRecord == expected.argumentFields.map Prod.fst", "_root_.Bool.true"],
     ["argumentGroup := $argumentGroup,", "argumentGroup := $(if argumentGroup.raw.isMissing then argumentGroup else resultGroup),"],
-    ["method.argumentFields.zip sources", "method.argumentFields.zip sources.reverse"]
+    ["method.argumentFields.zip sources", "method.argumentFields.zip (match sources with | [a, b, c] => [b, a, c] | other => other)"]
   ]},
   {"prefix": "planCallRecord", "module": "Backend/PlanJson", "suite": "GroupedCallArguments", "changes": [
     ["!name.isEmpty", "name != \"?\"", "site.argumentGroup.all fun name => «HERE»"],

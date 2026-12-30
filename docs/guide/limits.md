@@ -2,7 +2,7 @@
 
 > Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
-A token transfer, a vault limit or a registry lookup needs no special workaround for unsigned comparisons, stored enums or local variables. The [whole-call check](../compiler.md#run-the-check) still refuses calls that compare with `<` or `<=`. The limits below matter when your contract relies on another proof, another contract or an application outside the circuit.
+A token transfer, a vault limit or a registry lookup needs no special workaround for unsigned comparisons, stored enums or local variables. The [whole-call check](../compatibility/compositions.md#state-effects) covers unsigned comparisons when the circuit limits both numbers to the width of the comparison. The limits below matter when your contract relies on another proof, another contract or an application outside the circuit.
 
 ## Count votes from a separate proof
 
@@ -16,7 +16,7 @@ For one record argument, write each field by name: `call target.pay({amount := a
 
 ## Exchange bytes with an application
 
-Compact runtime 0.23.0 [encodes 300 as four bytes](../../tests/compact/application-interface.mjs), `00 00 2c 01`, for a 16-bit unsigned value in format 0.0. Noctium has circuit serialization, but no standalone TypeScript SDK pair for this format. Pass typed values to the circuit or maintain a separate encoder and test both directions. Noctium rejects nonzero padding even where Compact accepts those bytes.
+Compact runtime 0.23.0 [encodes 300 as four bytes](../../tests/compact/application-interface.mjs), `00 00 2c 01`, for a 16-bit unsigned value in format 0.0. A Noctium circuit can write and read such bytes. So can the [TypeScript SDK](../../sdk/typescript/README.md#sign-or-hash-a-contract-value), for booleans, unsigned numbers, field values, fixed byte strings, and records of booleans and numbers. For other types, pass typed values to the circuit or maintain a separate encoder and test both directions. Noctium rejects nonzero padding even where Compact accepts those bytes.
 
 ## Edit and debug source
 

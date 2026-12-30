@@ -695,6 +695,7 @@
       "docs/compatibility/zkir-compositions.json"
     ],
     "overlap": [
+      "tree",
       "cargo",
       "lake"
     ],

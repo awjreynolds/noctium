@@ -1,4 +1,4 @@
-import Proof
+import OwnedAccounting
 import proofs.EffectCallPlan
 
 namespace Noctium.OwnedCalls
@@ -21,9 +21,8 @@ theorem transfer_bytes (checked : check Mine.state transfer circuit = Bool.true)
       ∀ who, who ≠ a → who ≠ b → balance book' who = balance book who := by
   refine ⟨accepted_builds checked planned encoded native, ?_⟩
   obtain ⟨env, called⟩ := to_called checked encoded native
-  obtain ⟨made, final, results, next, log, ran, _, _, _, _, after, _⟩ := id called
-  obtain ⟨a, b, n, book', moves⟩ := transferMoves sound ran
-  exact ⟨env, next, a, b, n, book', called, after, moves⟩
+  obtain ⟨next, a, b, n, book', moved⟩ := OwnedAccounting.transfer_called sound called
+  exact ⟨env, next, a, b, n, book', called, moved⟩
 
 theorem mint_bytes (checked : check Mine.state mint circuit = Bool.true)
     (planned : checkPlan `Mine Mine.constructor Mine.state mint circuit impact = Bool.true)
@@ -37,10 +36,8 @@ theorem mint_bytes (checked : check Mine.state mint circuit = Bool.true)
       Sound next book' (issued + n) := by
   refine ⟨accepted_builds checked planned encoded native, ?_⟩
   obtain ⟨env, called⟩ := to_called checked encoded native
-  obtain ⟨made, final, results, next, log, ran, _, _, _, _, after, _⟩ := id called
-  obtain ⟨s, owner, given, hashed, stored⟩ := mintAuthorized ran
-  obtain ⟨book', n, asked, kept⟩ := mintSound sound ran
-  exact ⟨env, next, s, owner, n, book', called, after, given, hashed, stored, asked, kept⟩
+  obtain ⟨next, s, owner, n, book', minted⟩ := OwnedAccounting.mint_called sound called
+  exact ⟨env, next, s, owner, n, book', called, minted⟩
 
 theorem transfer_run_bytes (checked : check Mine.state transfer circuit = Bool.true)
     (planned : checkPlan `Mine Mine.constructor Mine.state transfer circuit impact = Bool.true)

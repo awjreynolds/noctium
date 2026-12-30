@@ -853,3 +853,36 @@ noctium_contract ProposedTypedResult where
     claimContractCall(route, callCommitment("update", 1, [7], [7]))
   end
 end
+
+noctium_field_type MixedAmount := Field
+
+noctium_circuit referenceBesideField where
+  private amount : MixedAmount
+  private peer : ContractRef TypedRefUpdate
+  output result : ContractRef TypedRefUpdate := disclose(let kept := amount in peer)
+end
+
+/-- error: contract reference must match the declared interface -/
+#guard_msgs in
+noctium_circuit erasedReferenceBesideField where
+  private amount : MixedAmount
+  private peer : ContractRef TypedRefUpdate
+  output result : Bytes32 := disclose(let kept := amount in peer)
+end
+
+/-- error: contract reference must match the declared interface -/
+#guard_msgs in
+noctium_circuit erasedReferenceInLet where
+  private amount : MixedAmount
+  private peer : ContractRef TypedRefUpdate
+  let bytes : Bytes32 := let kept := amount in peer
+  output result : Bytes32 := disclose(bytes)
+end
+
+/-- error: unsupported operation on a typed contract reference -/
+#guard_msgs in
+noctium_circuit referenceInAssertion where
+  private amount : MixedAmount
+  private peer : ContractRef TypedRefUpdate
+  assert let kept := amount in eq(peer, peer), "same"
+end

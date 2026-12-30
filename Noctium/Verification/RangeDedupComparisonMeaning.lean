@@ -187,12 +187,8 @@ theorem lessThanStepMeaning {hash : Hash} {inputs witness : Assignment}
       exact fieldParsed) decodedFields.2.2.1
   have leftMeaning := argument_decoded_meaning invariant leftAccepted decodedFields.1
   have rightMeaning := argument_decoded_meaning invariant rightAccepted decodedFields.2.1
-  have leftBound : (a.read witness).val < 2 ^ bits := by
-    exact Nat.lt_of_le_of_lt leftMeaning.bound (by simpa [widthEq] using leftRange)
-  have rightBound : (b.read witness).val < 2 ^ bits := by
-    exact Nat.lt_of_le_of_lt rightMeaning.bound (by simpa [widthEq] using rightRange)
   have outputEquation : witness output =
-      bit (decide ((a.read witness).val < (b.read witness).val)) := holds leftBound rightBound
+      bit (decide ((a.read witness).val < (b.read witness).val)) := holds.2
   have resultTermMeaning : interpret hash inputs
       (.binary (toString "less_than:" ++ producerBits.repr) left.term right.term) =
       some (witness output) := by

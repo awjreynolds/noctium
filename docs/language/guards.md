@@ -2,7 +2,7 @@
 
 [Language reference and check labels](../language.md#whole-call-check)
 
-Use `when` with the actions listed below and a Boolean expression. A false guard skips the action. A skipped read binds a default. Use the same guard before relying on its result. The check refuses a guard which reduces to a Boolean literal.
+Use `when` with the actions listed below and a Boolean expression. A false guard skips the action. A skipped read binds a default. Use the same guard before relying on its result. The whole-call check refuses an action whose guard is the literal true or false, also when the literal comes through `let` or `disclose`. It accepts a guard that the circuit computes, such as `eq(1, 1)`.
 
 For a nested allowance map, create the inner map only for a new owner. Use `when fresh insertDefault limits[owner]` where `fresh` means the owner key is absent. The special initializer `insert limits[owner] := emptyMap` has no direct `when` form.
 

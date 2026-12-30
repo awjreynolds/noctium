@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source tests/refused.sh
 mkdir -p build/experiments
+lake build Noctium.Verification.EntryTactic
 owned=$(mktemp -d "$PWD/build/experiments/owned.XXXXXXXX")
 trap 'rm -rf -- "$owned"' EXIT
 report="$owned/report"

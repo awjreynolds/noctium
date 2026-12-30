@@ -190,7 +190,7 @@ def run_suite(runner, suite, entry, options):
               *(word for test in entry.get("skip", {}) for word in ("--skip", test))]
     recipes = runner.inventory.recipes["targets"]
     recipe = entry if "env" in entry else recipes.get(suite, {"env": {}})
-    target = [suite] if suite == "--lib" else ["--test", suite]
+    target = suite.split() if suite.startswith("--") else ["--test", suite]
     try:
         inputs = {name: runner.value(value, name) for name, value in recipe["env"].items()}
         with environment(inputs):

@@ -234,29 +234,6 @@ def conditionalSwapHash? : List Term → Option Term
     else none
   | _ => none
 
-theorem conditionalSwapHash_shape (terms : List Term) (result : Term)
-    (recognized : conditionalSwapHash? terms = some result) :
-    ∃ condition left right,
-      terms = [.select condition left right, .select condition right left] ∧
-        result = .unary "transient_hash_conditional_swap" (.select condition left right) := by
-  unfold conditionalSwapHash? at recognized
-  split at recognized
-  next condition left right otherCondition otherLeft otherRight =>
-    split at recognized
-    next mirrored =>
-      have comparisons : ((condition == otherCondition) = true ∧ (left == otherRight) = true) ∧
-          (right == otherLeft) = true := by simpa only [Bool.and_eq_true] using mirrored
-      have conditionEq : condition = otherCondition := eq_of_beq comparisons.1.1
-      have leftEq : left = otherRight := eq_of_beq comparisons.1.2
-      have rightEq : right = otherLeft := eq_of_beq comparisons.2
-      cases conditionEq
-      cases leftEq
-      cases rightEq
-      cases recognized
-      exact ⟨condition, left, right, rfl, rfl⟩
-    next => contradiction
-  next => contradiction
-
 abbrev AliasEnvironment := List (String × Term)
 
 structure Normalized where
@@ -509,12 +486,20 @@ def encodedBytesChunkTerm (length : Nat) (bytes : Term) (index : Nat) : Term :=
   if length == 32 then encodedHashChunkTerm bytes index
   else .unary s!"encode_bytes:{length}:{index}" bytes
 
+def packedChunks (length : Nat) (terms : List Term) : List Term :=
+  (List.range (bytesChunkCount length)).map fun index =>
+    packByteTerms ((terms.drop (index * 31)).take 31)
+
+def encodedChunks (length : Nat) (term : Term) : Except String (List Term) :=
+  if opaqueBytes32Value term then
+    pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
+  else .error "byte normalization lost byte identity"
+
 /-- Low-to-high canonical chunks, with legacy Bytes32 term identities retained. -/
 def bytesChunksTerm (length : Nat) : Term → Except String (List Term)
   | .bytes terms => do
     unless terms.length == length do throw "byte source term has wrong length"
-    pure ((List.range (bytesChunkCount length)).map fun index =>
-      packByteTerms ((terms.drop (index * 31)).take 31))
+    pure (packedChunks length terms)
   | .select condition yes no => do
     let yes ← bytesChunksTerm length yes
     let no ← bytesChunksTerm length no
@@ -527,15 +512,8 @@ def bytesChunksTerm (length : Nat) : Term → Except String (List Term)
       unless chunks.length == bytesChunkCount length do
         throw "byte source chunk count does not match its length"
       pure chunks
-    else
-      let term := .unary opcode (.hash chunks)
-      if opaqueBytes32Value term then
-        pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
-      else .error "byte normalization lost byte identity"
-  | term =>
-    if opaqueBytes32Value term then
-      pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
-    else .error "byte normalization lost byte identity"
+    else encodedChunks length (.unary opcode (.hash chunks))
+  | term => encodedChunks length term
 
 def reassembledBytes32? : List Term → Option Term
   | [.unary "encode_bytes32_low31" lowSource, .unary "encode_bytes32_highByte" highSource] =>
@@ -547,6 +525,10 @@ def bytesFromChunksTerm (length : Nat) (chunks : List Term) : Term :=
   else if length == 32 then
     (reassembledBytes32? chunks).getD (.unary "bytes32_from_chunks" (.hash chunks))
   else .unary s!"bytes_from_chunks:{length}" (.hash chunks)
+
+def selectedTerm : Ty → Term → Term
+  | .bytes length, .bytes terms => bytesFromChunksTerm length (packedChunks length terms)
+  | _, term => term
 
 def bytesFromChunksTerm32 (low31 highByte : Term) : Term :=
   bytesFromChunksTerm 32 [low31, highByte]
@@ -1122,7 +1104,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     let condition ← normalize env condition
     let yes ← normalize env yes
     let no ← normalize env no
-    pure {requireSourceType ty (selectTerm condition.term yes.term no.term)
+    pure {requireSourceType ty (selectedTerm ty (selectTerm condition.term yes.term no.term))
       (condition.bounds ++ yes.bounds ++ no.bounds) with
       assertions := condition.assertions ++ yes.assertions ++ no.assertions}
   | .poseidon2 domain left right => do

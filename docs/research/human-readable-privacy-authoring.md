@@ -1,5 +1,7 @@
 # Human-readable privacy authoring in Noctium
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 Research date: 2026-11-17. Read-only investigation of the working tree at `68247f92292ebaf2dd9cce58637ab83145b710ed`, plus pinned upstream sources. This report proposes authoring syntax. No new syntax, compiler support, proof, or native qualification was implemented during this investigation.
 
 Post-review implementation: [the private state counter](../../examples/PrivateStateCounter.lean)

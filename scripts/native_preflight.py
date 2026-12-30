@@ -84,6 +84,12 @@ def check_sources(root):
         raise ValueError("\n".join(wrong))
 
 
+def program_source(root, program):
+    """Return the root file of a suite: a binary with its tests, or a file of runtime/tests."""
+    name = program.removeprefix("--bin ")
+    return root / ("runtime/tests" if name == program else "runtime/src/bin") / f"{name}.rs"
+
+
 def select(native, inventory, changed):
     replay = native["replay"]
     root = replay["ROOT"]
@@ -100,9 +106,10 @@ def select(native, inventory, changed):
     chosen = {}
 
     def affected(program, recipe, reads):
-        return (shared or root / f"runtime/tests/{program}.rs" in changed
-                or any(p.is_relative_to(root / f"runtime/tests/{folder}")
-                       for folder in (program, "common") for p in changed)
+        source = program_source(root, program)
+        return (shared or source in changed
+                or any(p.is_relative_to(folder)
+                       for folder in (source.with_suffix(""), root / "runtime/tests/common") for p in changed)
                 or changed & replay["recipe_reads"](recipe) or selected.keys() & set(reads))
 
     groups = {}
@@ -113,14 +120,14 @@ def select(native, inventory, changed):
             if program == "--lib":
                 reads = set().union(*(inventory.committed(name) for name in entry["only"]))
             else:
-                reads = set(replay["committed_artifacts"](root / f"runtime/tests/{program}.rs"))
+                reads = set(replay["committed_artifacts"](program_source(root, program)))
             if affected(program, recipe, reads):
                 groups.setdefault(group, {})[program] = reads
     for group in ("proofs", "keyed"):
         for program, entry in native["group_entries"](registry, group).items():
             if program == "--lib":
                 continue
-            reads = replay["committed_artifacts"](root / f"runtime/tests/{program}.rs")
+            reads = replay["committed_artifacts"](program_source(root, program))
             if not reads or not affected(program, {}, reads):
                 continue
             for name, places in inventory.locations.items():

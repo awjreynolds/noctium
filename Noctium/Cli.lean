@@ -28,6 +28,7 @@ The target is a release candidate and unqualified.\n\
        noctium localnet <project> [--test NAME | --save-evidence]\n\
        noctium node start | stop | status\n\
        noctium deploy [--new] --authority locked | <threshold> <key>...\n\
+       noctium upgrade --authority 1 dev-owner\n\
        noctium call <operation>\n\
        noctium read"
 
@@ -368,7 +369,7 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
       let script := (install.map (fun i => (i.root / "scripts/project-report.ts").toString)).getD "scripts/project-report.ts"
       hostCommand node (script :: args)
     catch e => error e.toString
-  | "node" :: _ | "deploy" :: _ | "call" :: _ | "read" :: _ => sessionCommand args install
+  | "node" :: _ | "deploy" :: _ | "upgrade" :: _ | "call" :: _ | "read" :: _ => sessionCommand args install
   | ["test", "-h"] | ["test", "--help"] =>
     IO.println testUsage
     return 0

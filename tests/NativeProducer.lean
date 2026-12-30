@@ -344,6 +344,10 @@ example : Descriptor := {
 #guard rejected (Native.validate {expected with inputs := [{identifier := "%x", visibility := .«private», ty := .uint 510}]}
   (program [input, bits "%x" 9, output]))
     "typed source range/Boolean requirement is absent from native constraints"
+#guard rejected (Native.validate {expected with bounds := [(.constant 255, 199)]} (program [input, output]))
+  "constant violates native range/equality constraint"
+#guard rejected (Native.validate {expected with bounds := [(.input "%x", 199)]} (program [input, output]))
+  "typed source range/Boolean requirement is absent from native constraints"
 #guard accepted (Native.validate {expected with inputs := [{identifier := "%x", visibility := .«private», ty := .uint 510}]}
   (program [input, bits "%x" 9, less "%x" "0xff01" "%bounded" 9, assertion "%bounded", output]))
 #guard rejected (check [op "inv" [("a", toJson ("0x00" : String)), ("output", toJson ("%inverse" : String))]])

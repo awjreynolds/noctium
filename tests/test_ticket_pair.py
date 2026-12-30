@@ -3,6 +3,8 @@ import copy
 import json
 from pathlib import Path
 import runpy
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -30,6 +32,61 @@ class TicketPairTests(unittest.TestCase):
                            ("auditedSteps", 9), ("alteredRecordsRefused", 4), ("steps", 16), ("saleHeight", -1)):
             with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, "live summary"):
                 check(REPLAY["RECORD"], summary | {key: value})
+
+    def test_only_verified_live_stdout_reaches_copy_and_pin(self):
+        driver = (ROOT / "scripts/evidence-steps.sh").read_text()
+        capture = driver[driver.index("capture() {"):driver.index("publish() {")]
+        step = driver.split("  R9d-Ticket-pair)\n", 1)[1].split(" ;;", 1)[0]
+        command = """set -eo pipefail
+work=$2
+P=scripts/proofs
+proof() {
+    if [[ $2 == --live ]]; then
+        cat "$work/stdout"
+        return "$status"
+    fi
+    echo "$2" >> "$work/actions"
+}
+record_pins() { echo "$*" >> "$work/actions"; }
+status=$3
+""" + capture + step
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            fresh = work / "ticket.json"
+            fresh.write_bytes(RAW + b"\n")
+            dest, actions = work / "published", work / "actions"
+            summary = {"liveLedgerRun": True, "recordSha256": REPLAY["digest"](fresh),
+                       "auditedSteps": 10, "alteredRecordsRefused": 5, **REPLAY["validate"](self.report)}
+
+            def deliver(raw, status=0):
+                (work / "stdout").write_text(raw)
+                return subprocess.run(["bash", "-c", command, "ticket", dest, work, str(status)],
+                                      cwd=ROOT, capture_output=True, text=True)
+
+            valid = json.dumps(summary)
+            faults = [("failed producer", valid, 7), ("extra", json.dumps(summary | {"extra": 1}), 0),
+                      ("integer true", json.dumps(summary | {"liveLedgerRun": 1}), 0),
+                      ("old receipt", json.dumps(summary | {"recordSha256": REPLAY["digest"](REPLAY["RECORD"])}), 0)]
+            for key in summary:
+                faults.extend([(key + " missing", json.dumps({k: v for k, v in summary.items() if k != key}), 0),
+                               (key + " wrong", json.dumps(summary | {key: False}), 0),
+                               (key + " duplicate", '{"' + key + '":false,' + valid[1:], 0)])
+            for name, raw, status in faults:
+                with self.subTest(name=name):
+                    dest.unlink(missing_ok=True)
+                    actions.unlink(missing_ok=True)
+                    result = deliver(raw, status)
+                    self.assertFalse(dest.exists())
+                    self.assertFalse(actions.exists())
+                    self.assertEqual(result.returncode, status or 1, result.stderr)
+                    if not status:
+                        self.assertIn("duplicate JSON key" if "duplicate" in name else "live summary", result.stderr)
+            dest.unlink(missing_ok=True)
+            actions.unlink(missing_ok=True)
+            result = deliver(valid)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(dest.read_bytes(), fresh.read_bytes())
+            self.assertEqual(actions.read_text().splitlines(), ["write ticket-pair", "--check", "--audit"])
 
     def row(self, step):
         return next(row for row in self.report["steps"] if row["step"] == step)

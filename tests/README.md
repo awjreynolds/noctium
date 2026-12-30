@@ -1,6 +1,6 @@
 # Tests
 
-Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Python test with `python3 -B tests/test_reader_pages.py`. Build the compiler first with `lake build`. A Lean test passes when Lean reports no error. Tests may import anything in the repository.
+Run one Lean test with `python3 scripts/check-unrun-lean.py tests/StructuredCells.lean`, and one Python test with `python3 -B tests/test_reader_pages.py`. Build the compiler first with `lake build`. The runner checks the expected errors and warnings for each Lean test. Tests may import anything in the repository.
 
 | Subject | Files |
 | --- | --- |
@@ -10,10 +10,12 @@ Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Pytho
 | 1. Elaborate | `modules/`, `helpers/`, `generics/`, `composite-types/`, `composite-values/` |
 | 2. Validate and disclose | `disclosure/`, `component-disclosure/` |
 | 2 to 8. The compile function | `compiler-core/` |
-| 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/` |
+| 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/`, `compiler-core/` |
+| [Random contracts](../docs/designs/random-contracts.md) | `RandomContracts/`, `random-contracts/` |
 | Comparison with Compact | `compact/` |
 | `noctium test` projects | `ReplayArguments/`, `ReplayCollections/`, `ReplayPrivate/`, `PairVault/`, `DishonestProver/`, `LocalnetToken/` |
 | Typed argument kinds, called by `project-dishonest.py` | `ReplayKinds/` |
+| One contract against [its rules](../examples/README.md#the-rules-of-eitherkey), with cheats that must fail | `EitherKey/`, `EitherKeyBlind/` |
 | Theorem checks | [`proof-corpus/`](proof-corpus/README.md), [`operation-policy/`](operation-policy/README.md), [`operation-sequences/`](operation-sequences/README.md) |
 | Exercises and guide examples | [`exercises/`](exercises/README.md), `guide-cases/` |
 | Deployed contracts | `layout-migration/`, `staged-layouts/`, `verifier-maintenance/`, `live-outcomes/`, `deployment57-public/` |
