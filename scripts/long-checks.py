@@ -32,8 +32,6 @@ GENERATOR = (
     "python3 -B -c 'import sys; sys.path.insert(0, \"scripts\"); "
     "import random_contracts; random_contracts.build()'"
 )
-PARAMETER_FOLDER = "build/verified-params"
-PARAMETERS = f"python3 -B scripts/proving_parameters.py --fetch {PARAMETER_FOLDER}"
 RESULT_LINK = "build/experiments/long-checks"
 FAULTS = "python3 -B scripts/lean-mutations.py --reserve 5"
 FAULT_LIBRARY = "build/experiments/fault-library"
@@ -54,7 +52,7 @@ SUITES = {
         " --all-features",
     ],
     "random-contracts": ["lake build noctium Noctium:shared", JUDGE, GENERATOR],
-    "stop-proof": [PARAMETERS, "bash scripts/proofs/replay-either-key.sh --kernel"],
+    "stop-proof": ["bash scripts/proofs/replay-either-key.sh --kernel"],
     "published-theorems": [
         "lake build noctium",
         "python3 -B scripts/proofs/published-statements.py",
@@ -258,8 +256,6 @@ def run(args):
     link_results(args.out)
     Path(SEED_REPORT).unlink(missing_ok=True)
     env, started = environment(), time.monotonic()
-    if PARAMETERS in SUITES[args.suite]:
-        env["MIDNIGHT_PP"] = str(Path(PARAMETER_FOLDER).resolve())
     with Peak() as peak:
         for row in commands:
             print(f"== {row['command']}", flush=True)
