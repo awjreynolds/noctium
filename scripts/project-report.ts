@@ -293,7 +293,7 @@ function registeredRules(facts) {
 
 type Operations = Record<string, {
   planSha256: string, circuitSha256: string, sourceRules: string[], verifierKeySha256: string,
-  policyDescriptions: Record<string, string>, compiled: Counts, pairs?: PairCounts
+  documentation?: string | null, policyDescriptions: Record<string, string>, compiled: Counts, pairs?: PairCounts
 }>
 
 const missed = "Rules without a test"
@@ -749,6 +749,16 @@ async function main([project, action, file, ...rest]: string[]) {
       console.log("Refused deployments: " + report.suite.refusedDeployments)
       console.log("Calls checked by the circuit: " + report.suite.calls + ", refused before the circuit: " + report.suite.refusedBeforeCircuit)
       for (const result of report.suite.pairs ?? []) printPairs(result)
+    }
+    if (report.operations !== missing) {
+      const undocumented: string[] = []
+      for (const [name, row] of Object.entries(report.operations)) {
+        if (row.documentation === undefined) continue
+        const sentence = row.documentation?.trim().replace(/\s+/g, " ")
+        if (sentence) console.log(name + " entry documentation: " + sentence)
+        else undocumented.push(name)
+      }
+      if (undocumented.length) console.log("Entries without documentation: " + undocumented.join(", "))
     }
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
