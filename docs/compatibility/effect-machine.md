@@ -189,10 +189,10 @@ not show here.
 `Holds` was compared with the constraints for the emergency stop only.
 [hostile_wires](../../runtime/examples/hostile_wires/main.rs) puts false values into the pinned
 circuits of EitherKey and its control contract, and Lean judges the same values. This covers the
-rows of these two circuits. It makes no proof. No such comparison exists for the other row kinds:
+rows of these two circuits. It makes no proof. There is no such result for other row kinds, among them
 `and`, `xor`, `neg`, `less_than`, `constrain_eq`, `transient_hash`, `to_bytes` and the curve and
-curve scalar rows. For them `Holds` rests on reading the pinned source. The
-[proof tests](zkir-overloads.md#proofs) change witnesses for many of these rows and see the
+curve scalar rows. For them `Holds` rests on reading the pinned source and on
+the cases below. The [proof tests](zkir-overloads.md#proofs) change witnesses for many of these rows and see the
 constraints refuse, but they do not run `Holds`.
 
 [Native](../../runtime/examples/effect_rows.rs) and [Lean](../../scripts/proofs/CompareEffectRows.lean)
