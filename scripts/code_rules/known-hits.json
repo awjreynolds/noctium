@@ -1514,7 +1514,7 @@
 "sdk/typescript/test/test_inspect_bridge.py": {"comment": 1},
 "sdk/typescript/test/test_installed_archive.py": {"comment": 3},
 "sdk/typescript/test/test_replay_build.py": {"comment": 1},
-"sdk/typescript/test/test_replay_graph.py": {"comment": 2},
+"sdk/typescript/test/test_replay_graph.py": {"comment": 1},
 "sdk/typescript/test/transaction-host.mjs": {"comment": 4},
 "sdk/typescript/test/transaction-surface.mjs": {"comment": 4},
 "sdk/typescript/test/transaction-surface.sh": {"comment": 1},
