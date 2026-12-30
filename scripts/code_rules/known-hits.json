@@ -56,7 +56,7 @@
 "Noctium/Helpers/Specialization/SignatureArtifact.lean": {"outside-kernel": 3},
 "Noctium/Helpers/Specialization/TypeIdentity.lean": {"outside-kernel": 1},
 "Noctium/Helpers/Specialization/TypeInstances.lean": {"comment": 4, "outside-kernel": 3},
-"Noctium/Helpers/TermLowering.lean": {"comment": 9, "outside-kernel": 7, "oversized-file": 50408, "private-doc": 1},
+"Noctium/Helpers/TermLowering.lean": {"comment": 9, "outside-kernel": 7, "oversized-file": 50407, "private-doc": 1},
 "Noctium/Helpers/Trace.lean": {"comment": 3, "outside-kernel": 4},
 "Noctium/Helpers/Wire.lean": {"comment": 7, "outside-kernel": 2, "private-doc": 2},
 "Noctium/IR/EntrypointValidation.lean": {"comment": 2, "private-doc": 1},

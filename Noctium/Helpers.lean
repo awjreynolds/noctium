@@ -100,9 +100,12 @@ private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (p
   }
   circuit.validate capabilities
   Disclosure.circuit circuit
-  let rules := body.unitRules.filterMap fun (tail, message, span) => do
-    guard (outputValues.isEmpty && tail < circuit.constraints.length)
-    return (circuit.constraints.length - tail - 1, message, span)
+  let ruleEnd := match declaration.result with
+    | .unit => circuit.constraints.length
+    | .scalar _ | .composite _ => circuit.constraints.length - outputConstraints.length
+  let rules := body.ruleTails.filterMap fun (tail, message, span) => do
+    guard (tail < ruleEnd)
+    return (ruleEnd - tail - 1, message, span)
   pure {circuit, calls := lowering.witnessCalls, steps := lowering.reversedSteps.reverse, rules}
 
 def witnessSteps (program : Program) (entryName : String) : Except Diagnostic (List WitnessStep) := do

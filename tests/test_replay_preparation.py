@@ -73,8 +73,8 @@ def faults(value):
 
 class ReplayPreparation(unittest.TestCase):
     def test_wallet_positions(self):
-        for payload in [False, True]:
-            with self.subTest(payload=payload), linked_repository("positions-") as work:
+        for payload, outputs in [(True, True), (False, False), (True, False)]:
+            with self.subTest(payload=payload, outputs=outputs), linked_repository("positions-") as work:
                 wire = """private def oneWire : Noctium.Helpers.Wire.Codec := {
   payload := .structure "Pair"
   frameBytes := 1
@@ -92,6 +92,10 @@ noctium_contract Probe where
   entry run uses wall where end
 end
 """)
+                if outputs:
+                    contract = work / "Contract.lean"
+                    pair = "  output result.first : UInt 8 := x\n  output result.second : UInt 8 := y\n"
+                    contract.write_text(contract.read_text().replace("end\nnoctium_contract", pair + "end\nnoctium_contract"))
                 extra = " 1" if payload else ""
                 (work / "Tests.lean").write_text(f"""import Contract
 import Noctium.Testing
@@ -114,6 +118,48 @@ def tests := [unit "wallet positions" do
                 wrong = shell("noctium test", work)
                 self.assertTrue(REFUSED(wrong), wrong.stdout)
                 self.assertIn("expected refusal: rule B, actual: rule A", wrong.stdout + wrong.stderr)
+
+    def test_wallet_branches(self):
+        for outputs in [False, True]:
+            with self.subTest(outputs=outputs), linked_repository("branches-") as work:
+                pair = "  output result.first : UInt 8 := x\n  output result.second : UInt 8 := y\n" if outputs else ""
+                (work / "Contract.lean").write_text("""import Noctium.Frontend
+open scoped Noctium
+noctium_witness_circuit wall where
+  public choice : Bool
+  public x : UInt 8
+  public y : UInt 8
+  assert x < 100, "rule before"
+  if choice then
+    assert eq(x, 1), "rule yes one"
+    assert eq(y, 2), "rule yes two"
+  else
+    assert eq(x, 3), "rule no"
+  end
+  assert y < 50, "rule after"
+""" + pair + """end
+noctium_contract Probe where
+  entry run uses wall where end
+end
+""")
+                (work / "Tests.lean").write_text("""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Probe
+def tests := [unit "wallet branches" do
+  let s ← Probe.deploy
+  discard (refuse s "rule before" (Probe.run true 100 2))
+  discard (refuse s "rule yes one" (Probe.run true 5 2))
+  discard (refuse s "rule yes two" (Probe.run true 1 5))
+  discard (refuse s "rule no" (Probe.run false 5 2))
+  discard (refuse s "rule after" (Probe.run false 3 50))
+  discard (call (← Probe.deploy) (Probe.run false 3 7))
+  discard (call (← Probe.deploy) (Probe.run true 1 2))]
+""")
+                result = shell("noctium test", work)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("2 accepted, 5 refused by the circuit", output)
 
     def test_duplicate_summary(self):
         with linked_repository("summary-") as work:

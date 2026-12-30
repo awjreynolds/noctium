@@ -675,7 +675,7 @@ mutual
         let condition ← lowerTerm program declaration.id.scope env declaration.span source
         if (← get).ledgerMode then appendLedgerConstraints declaration.span condition.constraints
         let conditionExpr ← liftD (boolExpr declaration.span condition)
-        if let some rule := message then recordCheck conditionExpr rule
+        if let some rule := message then recordRule conditionExpr rule
         if (← get).ledgerMode then do
           appendLedgerEffect declaration.span (.require conditionExpr)
           let body ← lowerBodyWith program declaration env rest continuation

@@ -48,13 +48,18 @@ def Internal.assertBody (body condition : Lowered) (check : Expr .bool)
     (message : Option String) (source : Term) (direct : Bool) : Lowered := Id.run do
   if let .composite _ := body.ty then
     let rule := if direct then check else Expr.eq check (.bool true)
-    return {body with constraints := condition.constraints ++ [rule] ++ body.constraints}
-  let mut rules := body.unitRules
+    let named := match message, source with
+      | some text, .at span _ => [(body.constraints.length, text, span)]
+      | _, _ => []
+    return {body with
+      ruleTails := named ++ body.ruleTails
+      constraints := condition.constraints ++ [rule] ++ body.constraints}
+  let mut rules := body.ruleTails
   if let (.unit, some text, .at span _, ⟨.bool, rest⟩) := (body.ty, message, source, body.scalar) then
     rules := ((unitConstraints rest).length, text, span) :: rules
   return {body with
     scalar := ⟨body.scalar.ty, .assertE check body.scalar.value⟩
-    unitRules := rules
+    ruleTails := rules
     constraints := condition.constraints ++ body.constraints}
 
 structure Internal.LowerState where
@@ -123,7 +128,7 @@ def Internal.closeGuard (types : TypeEnv) (guard : Expr .bool)
 def Internal.closedScalar (state : LowerState) (value : Scalar) : Scalar :=
   ⟨value.ty, closeBindings state.types state.localBindings value.value⟩
 
-def Internal.recordCheck (condition : Expr .bool) (message : String) : LowerM Unit := do
+def Internal.recordRule (condition : Expr .bool) (message : String) : LowerM Unit := do
   let state ← get
   unless state.recordSteps do return
   let checked := closeGuard state.types (.select state.guard condition (.bool true)) state.localBindings
