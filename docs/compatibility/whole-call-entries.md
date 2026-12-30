@@ -24,7 +24,7 @@ Lean's kernel confirms five of the 20 accepted entries in separate proofs:
 | `EitherKey.stop` | [`checked`](../../proofs/EitherKeyKernel.lean#L14) | `bash scripts/proofs/replay-either-key.sh --kernel` |
 | `Mine.mint` | [`mint_checked`](../../scripts/proofs/OwnedKernel.lean#L13) | `bash scripts/proofs/replay-effect-calls.sh --kernel` |
 | `Mine.transfer` | [`transfer_checked`](../../scripts/proofs/OwnedKernel.lean#L21) | `bash scripts/proofs/replay-effect-calls.sh --kernel` |
-| `TwoCodeRelease.approve` | [`checked`](../../proofs/TwoPersonBlindCircuit.lean#L8) | `bash scripts/proofs/replay-cell-calls.sh --kernel` |
+| `TwoCodeRelease.approve` | [`checked`](../../proofs/TwoPersonBlindCircuit.lean#L11) | `bash scripts/proofs/replay-cell-calls.sh --kernel` |
 | `Lamp.inspect` | [`checked`](../../proofs/CellLamp.lean#L11) | `python3 scripts/check-unrun-lean.py proofs/CellLamp.lean` |
 
 Hosted CI runs the kernel check for `Lamp.inspect`. For the other 15 accepted

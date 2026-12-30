@@ -32,9 +32,12 @@ export NOCTIUM_PROOF_JOBS=4 LEAN_NUM_THREADS=1
 # shellcheck source=scripts/proofs/mint-source-closure.sh
 source scripts/proofs/mint-source-closure.sh --proof-only proofs.CellCall proofs.CircuitBytes \
   proofs.TwoPersonCells proofs.TwoPersonBlindSource proofs.TwoPersonBlindHistory \
-  proofs.TwoPersonAttempts >&2
+  proofs.TwoPersonAttempts proofs.EitherKeySource >&2
 for source in proofs/TwoPersonBlindCircuit.lean proofs/TwoPersonBlind.lean \
   tests/TwoPersonCalls.lean tests/TwoPersonAttempts.lean \
+  tests/EitherKey/NoCaller.lean tests/EitherKey/EarlierRules.lean \
+  tests/TwoPerson/NoSender.lean tests/TwoPerson/MoreReads.lean \
+  tests/TwoPerson/EarlierRules.lean tests/TwoPerson/WrongPairs.lean \
   tests/CellGate/Contract.lean tests/CellGate/EnterBytesFront.lean \
   tests/CellGate/EnterBytesBack.lean tests/CellGate/EnterBytes.lean \
   tests/CellGate/State.lean tests/CellGate/Circuit.lean tests/CellGate/Proof.lean \

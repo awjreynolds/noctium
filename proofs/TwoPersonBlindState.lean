@@ -4,7 +4,7 @@ import Noctium.Verification.EntryAccept
 
 namespace TwoPersonBlind
 open TwoPersonRules
-open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape View viewOf Run)
+open EitherKeyRules (Bytes32 CodeHash within bytesCell flagCell secretTape View viewOf Run)
 open Noctium.Verification
 open Noctium (Constructor Effect Entrypoint EvalContext EvalEnv Expr LedgerState StateDecl Ty Value
   runEffectWithEnv runEffectsWithEnv_singleton runEffectsWithGuardsAndEnv updateAssoc)
@@ -15,6 +15,10 @@ def names : Names := ⟨"fingerprintA", "fingerprintB", "approvedA", "approvedB"
 def cellNames : List String := ["fingerprintA", "fingerprintB", "approvedA", "approvedB"]
 
 variable {H : CodeHash} {s : State} {before after : LedgerState}
+
+theorem hashed (H : CodeHash) (around : EvalContext) (code : Bytes32) :
+    (within H around).persistentHash32 code.bytes = .ok (H code).bytes :=
+  CellTrace.hashed H code
 
 theorem same_code {a b : Bytes32} : a.bytes = b.bytes ↔ a = b :=
   ⟨Bytes32.ext, congrArg _⟩
