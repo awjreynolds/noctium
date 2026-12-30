@@ -30,7 +30,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 
 Each part uploads `result.json` and `details.json`, kept for 3 days. They hold the commit, the suite, the part, each command with its exit code and minutes, and the memory. `peakMemoryMiB` is the most memory that the whole machine used, read once a second. `largestProcessMiB` is the peak of the largest single process. A command that did not run or did not finish has the exit code `null`.
 
-The last job is green only when every part ran every command with exit code 0. For `random-contracts` each seed must also stand in exactly one part and have a verdict. For `planted-faults` each part also uploads `faults.json`, and a last step prints one row for each fault and names every fault that no test caught or that did not run.
+The last job is green only when every part ran every command with exit code 0. For `random-contracts` each seed must also stand in exactly one part and have a verdict. For `planted-faults` each part also uploads `faults.json`, and a last step prints one row for each fault and names every fault that no test caught or that did not run. It accepts finished parts of an earlier run of the same sources.
 
 Logs and results are public. So the output of `random-contracts.py` is not shown, and a failure is named by its seed and a digest of its message. Repeat the seed on your own machine to read it:
 
