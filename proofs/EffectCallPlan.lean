@@ -136,14 +136,14 @@ def testsSource (call : Entrypoint) (plan : HostPlan) : _root_.Bool :=
         assertion.all (sameJson ArtifactBytes.maxDepth · test)
   | .error _ => Bool.false
 
-/-- The plans that the compiler writes for this call of the source. A plan names the standalone
-circuit file only when the build writes one. -/
+/-- The plan that the compiler writes for this call of the source in a build without standalone
+circuit files. Nothing when the compiler refuses the call, the state or the constructor. -/
 def writtenPlans (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
     (call : Entrypoint) : List Json :=
   let call := Passes.pruneEntrypoint call
   match Backend.Impact.lower decls call with
-  | .ok lowered => [Bool.true, Bool.false].map fun standalone =>
-      Compiler.nativePlanJson TargetProfile.current contract decls ctor call lowered standalone
+  | .ok lowered => (Compiler.nativePlanJsonChecked TargetProfile.current contract decls ctor call
+      lowered (standaloneFile := Bool.false)).toOption.toList
   | .error _ => []
 
 /-- The file is a plan that the compiler writes for this call of the source, in every field. -/

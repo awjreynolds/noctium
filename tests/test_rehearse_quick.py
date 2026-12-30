@@ -48,7 +48,7 @@ class Reading(unittest.TestCase):
                        or "||" in job["if"] for step in job["steps"])
         self.assertEqual(len(reading.steps), expected)
         self.assertEqual({step.job.split(":")[0] for step in reading.steps},
-                         {"ci.yml", "evidence-pins.yml", "factory-checks.yml", "links.yml", "midnight-versions.yml",
+                         {"ci.yml", "evidence-pins.yml", "links.yml", "midnight-versions.yml",
                           "pages.yml", "rust-function-length.yml"})
         commands = reader.commands(reading.steps, ROOT)
         for name in QUICK["SLOW"]:

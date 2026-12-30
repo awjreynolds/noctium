@@ -2,16 +2,10 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "160c68cf0f7e96dc339a2efaa5ad94da52e72b3e3be7dc20251db5b362ca43bd",
-    "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
-    "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
-    "docs/agents/human-decisions.md": "627931d04be8a0fdfc6c8faedefd3d2dcb138712b28e956a0bcf41a7e0f40463",
-    "docs/agents/implementer.md": "8c7cd3128ac54f4997fe8b47659a5afae2925d63e01b5ee0e6cd5cfa60c47306",
-    "docs/agents/issue-tracker.md": "0b060aec0c1cef88a36daa36d6a10d18b69b6f7d661cee6b5f5d3343ab18ba55",
-    "docs/agents/orchestrator.md": "42128316a7f1506ce6484dd69b3556dfdbcd4a6196dd355d67f732daa1605c94",
-    "docs/agents/pr-verifier-fixer.md": "52c7302cd84a81c8a838250bb9a0763c36e96b1cb6a1cc47aa675df78a0661f0",
-    "docs/agents/security-review.md": "ceabde33ba4ec2bb48234269b9da0bcdce24f064958fa35f1911ecfa74697dc5",
-    "docs/agents/versions.md": "90b640b5640e631dc0984059ad408577c3049b85a102b6b96a624d6cc89104c1",
+    "docs/ROADMAP.md": "aa76a32cf63e375f7b15124fbc0eea4dea4989e47541d977a95239eb42bbcec9",
+    "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
+    "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
+    "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
     "docs/compatibility/GOAL.md": "cc451dab0a18757ef2880967d76bb7b16b558b5f55dd3822fb8326946eb33537",
     "docs/compatibility/compact-parity.md": "7c2253dbb2f51e09cb739bc7c6114c652296334d725ccab57c8e3b389b985705",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
@@ -180,9 +174,9 @@
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
     "docs/guide/localnet.md": "a80760748289b8de8957ba97896bfed1de359384de875c032a2862a3171f3e58",
-    "docs/guide/owner.md": "0b06f16106753f51824775d348ffefeaa381e9730139a2b9102f4cf6531803bb",
+    "docs/guide/owner.md": "62a0ed8bc32925a5404e1947b01bf295507dc91259f040b1b4095609a7626e56",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "8e13fa178cd8bd469f5228d606d1319e523e37f479370994b8aeb77da7392f3f",
+    "docs/guide/proof.md": "ebfd8057df5c12b3eb0695bf6d26a82af1877c95567b8deaf13ba5f501b5a9a6",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
     "docs/guide/testing.md": "4b4f6917837776d097394a5c1f0ffdeb31c803bf28c224b9d92c6968cda95576",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
@@ -2072,7 +2066,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "78a7fcb39b4f14f590e715ee2892f903e40026b67bdf561947367c22f062955f"
+      "digest": "97c3d50bed785cd8891e6bd85d7be6b3f9b02be3fb94d44e58e0fbeb32241baf"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -6367,13 +6361,13 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "a648d9a6152dcd7e15e4d7fc1280f9c5d1dd0dfad43f81b9adc785c78e8552d4"
+      "digest": "34eabc4a1efa24d6580baff117e36c39643fe8e3125b8f30891fac95f6866912"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
       "reason": "Batch 25 adds the two grouped call compositions with record arguments, and #2720 adds the plan of EitherKey.stop. Run the native comparison with them.",
-      "digest": "febb9e53b24ebbc54e3fac0fcb77fdf9827872da55221fc9ab7dc817b1ff4bc1"
+      "digest": "0cf6c0f1f9bcbf387e8757c8bcbc34123a4ea1895cb9537482413c0d58c92089"
     },
     {
       "record": "docs/designs/code-map.md",
@@ -6427,7 +6421,7 @@
       "record": "docs/research/engineering-readiness.md",
       "step": "R16-review",
       "reason": "Its link to Entrypoint follows the divided IR. Read it again.",
-      "digest": "08cfeac4a467ee705c8da13e32507d0d9731ab6eae2bbbdc370895bd2075f04c"
+      "digest": "c4deec62c9ed371074972cdeb2621aa6f2248149b846265ea935652cbcaf520e"
     },
     {
       "record": "docs/research/human-readable-privacy-authoring.md",
@@ -6445,7 +6439,7 @@
       "record": "docs/review/core-promises.txt",
       "step": "R16-review",
       "reason": "Four functions of the ZKIR lowering moved to the parts of Backend/Zkir. Read the list against the new files.",
-      "digest": "7a1d311db2e594bebd364eff4ad2b8c8b05b2c3e478ff3d0cc3281a45c75b151"
+      "digest": "656bd89d7c7341a30f35b2e803c2058d7b8a227756de6ef2b76367cd5c51dfe9"
     },
     {
       "record": "docs/review/reading-path.md",
@@ -6468,7 +6462,7 @@
     {
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
-      "reason": "The whole replay passed on 30 December on ae1615db3, with 46 cases about field forms. It now has 52. The 6 new ones passed. Read the changed script.",
+      "reason": "The whole replay passed on 30 December on 0fb01995a, with all 52 cases about field forms. Read the changed script.",
       "digest": "d6ab4d68ae2150a9ff265d7736481b8d7b44131024004fa857d0c345be25a375"
     },
     {
