@@ -9,7 +9,7 @@ Noctium is a language and a compiler for contracts on Midnight, written in Lean.
 - **Compare a circuit with its contract.** When this check passes for a circuit file, [a theorem](compiler.md#the-main-theorem) says that file and contract accept the same calls with the same results. It passed for [12 of 50 example operations](compatibility/whole-call-entries.md). Limit: it holds in our model of Midnight, for a [listed set of operations](compatibility/compositions.md#state-effects).
 - **Test.** The [test command](guide/testing.md) runs your calls through the circuit, then changes values as a dishonest caller could. Limit: this is a sample, not a proof.
 - **Run and upgrade.** You can [deploy, call and read](guide/localnet.md) a contract on a local network, and [upgrade](designs/change-live-contract.md) it. The upgrade first names each input and answer that changes for your callers. Limit: the local node runs ledger 10.1.0.0-rc.0, not the target. No real upgrade has shown that warning yet.
-- **Repeat on Linux.** The build passed on [GitHub's machines](development/long-checks.md). Limit: the proofs of the emergency stop have not passed there yet.
+- **Repeat on Linux.** The build passed on [GitHub's machines](development/long-checks.md). So did the proofs of the emergency stop, with twelve real proofs, at commit cc3710b50 in [run 52686223754](https://github.com/awjreynolds/noctium/actions/runs/52686223754). Limit: that run left out the comparison and the theorem of its ledger plan file. Nothing was sent to a network.
 
 ## The emergency stop
 
