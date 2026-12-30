@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { checkPair } from "./either-key-pair.mjs"
-import { checkout } from "../project-checkout.ts"
+import { auditRows, checkPair, stops } from "./either-key-pair.mjs"
+import { installedParameters, operationSizes, parameters, profile } from "../project-build.ts"
+import { checkoutCompiler, checkoutPins } from "../project-checkout.ts"
 import { bin, root, runnerPath } from "../project-host.ts"
-import { operationSizes, parameters } from "../project-localnet.ts"
 import { disposable, preflight } from "../project-node.mjs"
 import { sequenceConfig, summary, supported } from "../project-receipts.mjs"
 
@@ -19,9 +19,8 @@ function write(file, data) {
   return path(file)
 }
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
-const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const target = "profiles/" + profile + "-target.json"
-const { pins, compilerDigest } = checkout(target)
+const pins = checkoutPins()
 const compiled = path("compiled")
 const bundle = path("bundle")
 const params = path("params")
@@ -58,7 +57,7 @@ if (mode === "prepare") {
     const input = JSON.stringify(sequence(code, index).map(({ message, ...row }) => row))
     execFileSync(runnerPath, ["replay", compiled], { input, stdio: ["pipe", "inherit", "inherit"] })
   }
-  parameters(pins, [sizes.get("stop").k], params)
+  parameters(pins, [sizes.get("stop").k], params, await installedParameters())
   const files = [
     ["source", "Contract.lean", join(root, "examples/EitherKey/Contract.lean")],
     ["metadata", "noctium.json", join(compiled, "noctium.json")],
@@ -67,7 +66,7 @@ if (mode === "prepare") {
     ["toolchain", "native-zkir.json", join(process.env.NOCTIUM_CHECKOUT, "build/zkir/build-manifest.json")],
     ...operations[0].files.map(([role, file]) => [role, file, join(compiled, file)])
   ]
-  const recipe = write("recipe.json", { schemaVersion: 2, compilerDigest,
+  const recipe = write("recipe.json", { schemaVersion: 2, compilerDigest: checkoutCompiler(target),
     files: files.map(([role, name, input]) => ({ role, name, input })) })
   const { manifestSha256 } = keys("assemble", recipe, bundle)
   assert(circuit.equals(readFileSync(join(bundle, "circuit/entrypoint.zkir"))))
@@ -77,12 +76,17 @@ if (mode === "prepare") {
     authority: { committee: [], counter: 0, threshold: 1 }, cells: before, fields: lean.fields }
   console.log("Offline expectations", hash(readFileSync(write("expected.json", expected))), JSON.stringify(expected))
 } else if (mode === "live") {
-  assert.equal(hash(readFileSync(path("expected.json"))), process.argv[4])
+  assert.equal(hash(Buffer.concat(["expected.json", "readback.json"].map(file => readFileSync(path(file))))), process.argv[4])
+  const readback = read("readback.json")
   const expected = read("expected.json")
   assert(circuit.equals(readFileSync(join(bundle, "circuit/entrypoint.zkir"))))
   assert.equal(expected.circuitSha256, lean.digest)
   assert.deepEqual(expected.fields, lean.fields)
   assert.deepEqual(expected.cells, before)
+  assert.equal(readback.verifier, expected.operations[0].verifierSha256)
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim()
+  assert.equal(git("status", "--porcelain"), "", "the record names a commit, so commit or remove every change first")
+  const commit = git("rev-parse", "HEAD")
   const port = await preflight(work, pins)
   await disposable(pins, port, endpoint => {
     const reports = codes.map((code, index) => {
@@ -97,16 +101,16 @@ if (mode === "prepare") {
       const lines = execFileSync(join(bin, "examples/native_client"), [config],
         { encoding: "utf8", timeout: 540000, stdio: ["ignore", "pipe", "inherit"] })
       const rows = lines.trim().split("\n").map(line => JSON.parse(line))
-      const audits = rows.filter(row => row.audit)
-      assert.deepEqual(audits.map(row => row.audit), ["Deploy", "Call"])
-      assert.deepEqual(rows.filter(row => row.race), [
-        { race: "StaleState/ReadMismatch/104", address: audits[1].address, state: audits[1].state }
-      ])
+      const audits = auditRows(rows)
       const text = summary(rows.filter(row => !row.audit && !row.race), calls, sizes)
       console.log(index ? "B" : "A", text, JSON.stringify(audits))
       return audits
     })
-    checkPair(reports, lean.fields)
+    checkPair(reports, lean.fields, readback)
+    write("live.json", { commit, node: pins.node, profile, contractSha256: hash(readFileSync(join(bundle, "source/Contract.lean"))),
+      circuitSha256: hash(circuit), circuitBytes: circuit.length,
+      planSha256: hash(readFileSync(join(bundle, "plan/entrypoint.impact.json"))), manifestSha256: expected.manifestSha256,
+      expected: { verifierSha256: readback.verifier, stateSha256: readback.state }, stops: stops(reports) })
     console.log("PASS two fresh addresses, same initial state, identical transcript partitions and fields")
   }, { volume: true })
 } else throw Error("expected prepare or live")
