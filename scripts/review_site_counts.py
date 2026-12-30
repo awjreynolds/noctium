@@ -36,7 +36,7 @@ def proposal(work, head):
     if set(reviewed) != set(measured) or any(measured[p] != reviewed[p] for p in reviewed.keys() - PAGES):
         raise ValueError("unreviewed site change outside the native figures")
     data = old[REVIEWED]
-    for page in sorted(PAGES):
+    for page in sorted(PAGES & reviewed.keys()):
         pin = reviewed[page].encode()
         if data.count(pin) != 1:
             raise ValueError("ambiguous reviewed page digest")

@@ -165,9 +165,26 @@ class Site(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "claim without reviewed row on first/index.html") as caught:
                 BUILD()
         text = str(caught.exception)
-        self.assertRegex(text, r'how-it-works/index.html. Read the change of docs/compiler.md, then write '
-                               r'"how-it-works/index.html": "[0-9a-f]{64}" in site/reviewed.json')
-        self.assertEqual(len(text.splitlines()), 4)
+        self.assertRegex(text, r'how-it-works/index.html. Read the change of docs/compiler.md and run its '
+                               r'changed commands, then write "how-it-works/index.html": "[0-9a-f]{64}" in site/reviewed.json')
+        self.assertEqual(len(text.splitlines()), 2)
+
+    def test_text_that_only_the_markdown_version_shows(self):
+        pages, commands = SITE["sources"]()
+        plain = SITE["render"]()
+        pages["clients"] += "\n\n[unused]: https://example.invalid/claim\n"
+        with patch.dict(SITE, sources=lambda counts: (pages, commands)):
+            changed = SITE["render"]()
+            shown = [re.sub(r"\?v=\w+", "", files["clients/index.html"]) for files in (changed, plain)]
+            self.assertEqual(*shown)
+            with self.assertRaisesRegex(ValueError, "claim without reviewed row on clients/index.html"):
+                BUILD()
+
+    def test_each_page_has_one_digest(self):
+        record = json.loads((SITE["SITE"] / "reviewed.json").read_text())
+        self.assertEqual([name for name in record if name.endswith((".sh", ".md.txt"))], [])
+        self.assertEqual({name for name in SITE["render"]() if name.endswith(".html")},
+                         {name for name in record if name.endswith(".html")})
 
     def test_claim_without_row(self):
         rows = SITE["register"]()
@@ -200,7 +217,7 @@ class Site(unittest.TestCase):
         pages["testing"] = pages["testing"].replace("noctium test\n", "noctium publish\n", 1)
         commands.add("noctium publish")
         with patch.dict(SITE, sources=lambda counts: (pages, commands)):
-            with self.assertRaisesRegex(ValueError, "untested command change on testing"):
+            with self.assertRaisesRegex(ValueError, "claim without reviewed row on testing"):
                 BUILD()
 
     def test_inline_command(self):
