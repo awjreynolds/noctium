@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import tempfile
@@ -157,8 +158,10 @@ class NativeWithdrawals(unittest.TestCase):
 
     def test_quick_checkout_includes_native_run_ancestors(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        checkout = workflow.split("  quick:\n", 1)[1].split("      - name:", 1)[0]
-        self.assertIn("          fetch-depth: 0\n", checkout)
+        parts = re.split(r"\n  quick-\w+:\n", workflow.split("\n  quick:\n")[0])[1:]
+        self.assertEqual(len(parts), 3)
+        for part in parts:
+            self.assertIn("          fetch-depth: 0\n", part.split("      - run:", 1)[0])
 
     def test_quick_rehearsal_uses_the_merged_base(self):
         quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
@@ -166,7 +169,7 @@ class NativeWithdrawals(unittest.TestCase):
 
     def test_quick_job_keeps_its_full_history(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        job = workflow[workflow.index("\n  quick:\n"):workflow.index("\n  review-workflow:\n")]
+        job = workflow[workflow.index("\n  quick-rules:\n"):workflow.index("\n  review-workflow:\n")]
         self.assertNotRegex(job, r"git fetch|--depth")
 
     def test_merged_base_requires_a_new_withdrawal(self):
