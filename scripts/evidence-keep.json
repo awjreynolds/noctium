@@ -277,6 +277,7 @@
     "docs/development/zkir-missing-overloads.md",
     "docs/development/zkir-optimization-readiness.md",
     "docs/guide/README.md",
+    "docs/guide/allowance.md",
     "docs/guide/audit.md",
     "docs/guide/calls.md",
     "docs/guide/cheat-sheet.md",
