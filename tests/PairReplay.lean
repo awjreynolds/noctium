@@ -88,6 +88,7 @@ private def wide := 4294967296
 
 private def tills : List (String × Check Unit) :=
   [("exact amount", one (Till.exact (key 7) 20 11) 20),
+   ("hashed amount", one (Till.hashed (key 7) 20 11) 20),
    ("no amount", one (Till.positive (key 4) (key 7) 20 false 11) 20),
    ("no clock", one (Till.timed (key 4) (key 7) 20 false 11) 20),
    ("clock", do warp 200; one (Till.timed (key 4) (key 7) 20 true 11) 20),
@@ -182,6 +183,11 @@ private def lateFailure : Check Unit := do
 def main (args : List String) : IO Unit := do
   let [runner] := args | throw (IO.userError "expected the replay runner")
   let session ← hashSession runner
+  let thrown : Check Unit := do
+    one (Till.hashed (key 7) 20 11) 20
+    throw "late"
+  let (outcome, state) ← Hash.resolve session fun hashes => thrown.recorded { calls := #[], hashes }
+  unless !outcome.isOk && state.calls.size == 3 do throw (IO.userError "a thrown test lost its steps")
   for (label, check) in cases do
     let (outcome, state) ← Hash.resolve session fun hashes => check.recorded { calls := #[], hashes }
     if let .error message := outcome then throw (IO.userError s!"{label}: {message}")

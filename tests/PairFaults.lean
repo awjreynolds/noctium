@@ -36,8 +36,10 @@ end
 noctium_contract Till where
   sealed cell coins : Bytes32
   map credits : Bytes32 => UInt 64
+  cell mark : Native
   constructor(address : Bytes32) where
     initialize coins := address
+    initialize mark := 0
   end
   entry exact uses wideInputs where
     read coins as target
@@ -49,6 +51,12 @@ noctium_contract Till where
     read coins as target
     claimContractCall(target, disclose(callCommitment(Coins, "pay", opening, [user, cast(UInt 32, select(amount <= 4294967295, amount, uint(1)))], [])))
     insert credits[user] := amount
+  end
+  entry hashed uses wideInputs where
+    read coins as target
+    assert amount <= 4294967295, "limit"
+    write mark := poseidon2(17, cast(Native, amount), 1)
+    claimContractCall(target, disclose(callCommitment(Coins, "pay", opening, [user, cast(UInt 32, select(amount <= 4294967295, amount, uint(1)))], [])))
   end
   entry chosen uses tillInputs where
     claimContractCall(target, disclose(callCommitment(Coins, "pay", opening, [user, amount], [])))

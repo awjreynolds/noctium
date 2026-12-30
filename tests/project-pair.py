@@ -26,7 +26,7 @@ ORDERS = {label: f"accepted, {verdict}, accepted" for label, verdict in ORDERS.i
     "shopping": f"accepted, {CLAIM}, refused before the circuit, accepted, accepted",
     "two deployments": "accepted, accepted", "two claims": CLAIM,
     "single call": "accepted, accepted"} | dict.fromkeys(
-        ("exact amount", "no amount", "no clock", "clock", "wide amount", "chosen coins"), "accepted")
+        ("exact amount", "hashed amount", "no amount", "no clock", "clock", "wide amount", "chosen coins"), "accepted")
 FAULTS = {
     "credit without a claim": "pair 2: Vault.silent made no contract call claim",
     "credit alone": "pair 2: Vault.silent made no contract call claim",
@@ -48,12 +48,12 @@ COUNT_NAMES = ("refusedByLedger", "valid", "withoutCall", "notTried")
 ARGUMENTS, DIRECT = "child arguments from the changed claim", "child without the parent"
 ADDRESS, TIME = "child address from the changed claim", "block time"
 COUNTS = {
-    "exact amount": ((37, 21, 0, 0), {ARGUMENTS: (13, 13), DIRECT: (1, 1)}),
-    "wide amount": ((42, 26, 0, 0), {ARGUMENTS: (18, 18), DIRECT: (1, 1)}),
-    "chosen coins": ((54, 41, 0, 0), {ADDRESS: (2, 2), ARGUMENTS: (24, 24), DIRECT: (1, 1)}),
-    "no amount": ((51, 38, 3, 0), {ADDRESS: (2, 2), ARGUMENTS: (21, 21), DIRECT: (1, 1)}),
-    "no clock": ((54, 40, 0, 1), {ADDRESS: (2, 2), ARGUMENTS: (24, 24), DIRECT: (1, 1)}),
-    "clock": ((54, 44, 0, 0), {TIME: (4, 3), ADDRESS: (2, 2), ARGUMENTS: (24, 24), DIRECT: (1, 1)})}
+    "exact amount": ((41, 25, 0, 0), {ARGUMENTS: (15, 15), DIRECT: (1, 1)}),
+    "wide amount": ((46, 30, 0, 0), {ARGUMENTS: (20, 20), DIRECT: (1, 1)}),
+    "chosen coins": ((58, 45, 0, 0), {ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
+    "no amount": ((53, 40, 5, 0), {ADDRESS: (2, 2), ARGUMENTS: (21, 21), DIRECT: (1, 1)}),
+    "no clock": ((58, 44, 0, 1), {ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
+    "clock": ((58, 48, 0, 0), {TIME: (4, 3), ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)})}
 WITHDRAWAL = {"calls": 1, "tried": 2325, "refused": 2285}
 SECRETS = {"left": ("opening", "secret"), "right": ("secret", "sender", "receiver", "amount")}
 
@@ -285,6 +285,10 @@ VARIANTS = {
     "anyone withdraws": (
         {'assert eq(persistentHash32(secret), user), "wrong user"': 'assert amount > 0, "zero"'}, {},
         "expected refusal: Vault.withdraw: wrong user, actual: accepted"),
+    "subtraction without a guard": (
+        {"when disclose(amount <= held) insert balances[disclose(holder)]": "insert balances[disclose(holder)]"},
+        {"(deposit 11 ": "(deposit 95 ", "(pull 11)": "(pull 95)"},
+        "pair 5: Token.transferFrom: preparation failed: ...Guard the write with `when amount <= held`"),
     "withdraw without a debit": (
         {"insert credits[user] := sub(old, amount)": "insert credits[user] := old"}, {},
         "wrong credit"),
@@ -351,10 +355,14 @@ def public(directory, runner):
     assert evidence["calls"] == 2 and evidence["replay"] == "pass"
     assert [row["test"] for row in evidence["pairs"]] == ["deposit and withdraw"]
 
+    (project / "Contract.lean").write_text(replaced(contract, {"entry deposit": "entry approve"}))
+    (project / "Tests.lean").write_text(replaced(tests, {"Vault.deposit": "Vault.approve"}))
+    test(found=("2 passed, 0 failed", "Vault.approve + Token.transferFrom: 1 accepted"))
     for label, (source, suite, reason) in VARIANTS.items():
         (project / "Contract.lean").write_text(replaced(contract, source))
         (project / "Tests.lean").write_text(replaced(tests, suite))
-        test(reject=FAIL + reason, absent=(PASS,), found=(f"{alone}\n1 passed, 1 failed",))
+        start, _, rest = reason.partition("...")
+        test(reject=FAIL + start, absent=(PASS,), found=(rest, f"{alone}\n1 passed, 1 failed"))
         print("public refusal:", label, flush=True)
     for text in seen:
         for marker in markers():
