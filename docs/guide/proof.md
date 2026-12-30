@@ -60,6 +60,7 @@ Use `payoutCap` as a pattern for your own rule. Here the faucet pays at most 100
 
 ```lean token
 import Contract
+import Noctium.Verification.EntryAcceptTactic
 import Noctium.Verification.EntryTactic
 
 namespace Token.Accounting
@@ -86,10 +87,62 @@ theorem debitMoves {ctx : EvalContext} {inputs outputs : EvalEnv} {before after 
   · simp [balance, amountOf, after_is, lookup_update]
   · simp [balance, after_is, balances_map, lookup_update, apart]
 
+def Balances (ctx : EvalContext) (state : LedgerState) : Prop :=
+  ∃ rows, state.maps.lookup "balances" = some rows ∧ TypedRows ctx .native (.uint 4294967295) rows
+
+theorem balancesStart {ctx : EvalContext} {owner supply : Nat} (field : ctx.modulus = Field.modulus)
+    (ownerFits : owner < Field.modulus) (supplyFits : supply ≤ 4294967295) :
+    Balances ctx {maps := [("balances", [(.native owner, amountOf supply)])]} := by
+  refine ⟨_, rfl, fun row inside => ?_⟩
+  cases List.mem_singleton.mp inside
+  have wide : 4294967295 < Field.modulus := by decide +kernel
+  exact ⟨owner, supply, rfl, fits_native.mpr (field ▸ ownerFits),
+    fits_uint.mpr ⟨by decide, supplyFits, by omega⟩⟩
+
+theorem balancesKept {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
+    (balances : Balances ctx before) (h : debit.run ctx inputs before = .ok (outputs, after)) :
+    Balances ctx after := by
+  open_entry h
+  obtain ⟨rows, found, typed⟩ := balances
+  cases found.symm.trans balances_map
+  refine ⟨_, by rw [after_is, setMap_maps]; rfl, fun row inside => ?_⟩
+  rcases List.mem_cons.mp inside with rfl | inside
+  · exact ⟨account_value, available_value - amount_value, rfl, (ref_ok account_given).2,
+      fits_uint.mpr ⟨by decide, by omega, by omega⟩⟩
+  · exact typed row (List.mem_filter.mp inside).1
+
+theorem debitAllowed {ctx : EvalContext} {before : LedgerState} {account amount : Nat}
+    (field : ctx.modulus = Field.modulus) (balances : Balances ctx before) :
+    (∃ result, debit.run ctx [("account", .native account), ("amount", amountOf amount)] before =
+      .ok result) ↔ ∃ held, balance before account = some (amountOf held) ∧ amount ≤ held := by
+  constructor
+  · rintro ⟨⟨outputs, after⟩, ran⟩
+    obtain ⟨_, _, held, same, paid, stored, enough, _⟩ := debitMoves ran
+    cases same
+    cases paid
+    exact ⟨held, stored, enough⟩
+  · rintro ⟨held, stored, enough⟩
+    obtain ⟨rows, balances_map, typed⟩ := balances
+    have found : rows.lookup (.native account) = some (amountOf held) := by
+      simpa [balance, balances_map] using stored
+    have known : (rows.lookup (Value.pack .native account)).isSome = _root_.Bool.true :=
+      congrArg Option.isSome found
+    obtain ⟨_, _, inside, _⟩ := List.lookup_eq_some_iff.mp found
+    obtain ⟨key, value, row, account_fits, held_fits⟩ :=
+      typed (.native account, amountOf held) (by rw [inside]; simp)
+    change (Value.native account, amountOf held) = (Value.native key, amountOf value) at row
+    cases row
+    have small := fits_uint.mp held_fits
+    have amount_fits : Fits ctx (.uint 4294967295) amount := fits_uint.mpr (by omega)
+    have rest_fits : Fits ctx (.uint 4294967295) (held - amount) := fits_uint.mpr (by omega)
+    accept_entry
+
 end Token.Accounting
 ```
 
-Read the rule before the proof. It covers every accepted call from any state. The account and the amount come from the inputs. The account held at least the amount, and holds that much less afterwards. No other account changes. To understand it, open `balance` and `amountOf` above it. A refused call has no effect, so the rule leaves it out.
+Read the rule before the proof. It covers every accepted call from any state. The account and the amount come from the inputs. The account held at least the amount, and holds that much less afterwards. No other account changes. To understand it, open `balance` and `amountOf` above it. It says nothing about the calls that are refused.
+
+`debitMoves` leaves one question open. A token that refuses every debit satisfies it too. `debitAllowed` closes this: a debit succeeds exactly when the account is known and holds at least the amount. Every other debit is refused, and a refused call leaves no new state. The theorem needs a table of balances with an account and a 32-bit number in each row. `balancesStart` says that the first state has such a table, `balancesKept` that each accepted debit leaves one.
 
 `open_entry h` follows the accepted call step by step and gives each fact a name from the contract:
 
@@ -107,7 +160,7 @@ Then your proof uses these names. Lean shows every fact that is left when a proo
 
 `open_entry` stops when it meets a step without a proved theorem. The message names the step, such as `step 2 of 2, 'counterRead' of 'visits' as 'seen'`, and says which theorem is missing. It covers `read`, `member`, `insert`, `write` and `assert` on cells and maps, unsigned and Native arithmetic without `inv`, comparisons, 32-byte account keys and `persistentHash32`. Counters, lists, sets, trees, records, events and coins have no theorem here. The rule says nothing about the compiled circuit.
 
-A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. It covers cells, maps, asserts, guarded cell reads, comparisons, casts and arithmetic without `inv`, and names the fact or the rule that is missing.
+A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. A `when` condition may also follow from a fact, such as `known` above. It covers cells, maps, asserts, guarded steps, comparisons, casts and arithmetic without `inv`, and names the fact or the rule that is missing.
 
 The idea comes from clean, a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
 
