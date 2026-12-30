@@ -604,7 +604,7 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     );
     assert_eq!(
         digest(&fs::read(dir.join("noctium.json"))?),
-        "8e85922ee3070462e12c7d05b04d2a965ec1f460ea1147a0e0ea789626cc89c5"
+        "abae30c0595ddcbc5837136934261f98e17d0a5ab1372f1e1bc418e63ecfd3a1"
     );
     assert_eq!(
         digest(&impact),

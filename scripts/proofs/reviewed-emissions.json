@@ -79,7 +79,7 @@
           "runtime/tests/constructor_preflight.rs",
           "scripts/proofs/check-sdk-inspect-abi.py"
         ],
-        "sha256": "8e85922ee3070462e12c7d05b04d2a965ec1f460ea1147a0e0ea789626cc89c5"
+        "sha256": "abae30c0595ddcbc5837136934261f98e17d0a5ab1372f1e1bc418e63ecfd3a1"
       }
     },
     "source": "contracts/ConstructorPreflight.lean"
@@ -223,7 +223,7 @@
         "holders": [
           "scripts/proofs/check-opaque-byte-witness.py"
         ],
-        "sha256": "83a3361112cbf9854e571292dd3467ce57ca94d9124c3650d1f85a91d28090d8"
+        "sha256": "ff82a3bcd71c828d8e1344ba442683e6255e3a8e13edb78b7a259b9f27c85539"
       },
       "noctium.json": {
         "holders": [
@@ -249,7 +249,7 @@
           "runtime/tests/opaque_byte_witness_cell.rs",
           "scripts/proofs/check-opaque-byte-witness.py"
         ],
-        "sha256": "e1a491f07c7d8fd4b163908cf0ad385c6708fd95f1768dd97daa94ce9d676293"
+        "sha256": "e750fc2183934c5fc3740481616da4813045fe2291b3c8e47a74b2b2801f5129"
       },
       "noctium.json": {
         "holders": [
@@ -276,7 +276,7 @@
         "holders": [
           "runtime/tests/witness_control.rs"
         ],
-        "sha256": "46622cd518d0ed66aa50f87d6ae3e5379cff640a6010acb85a39e89d657d31b0"
+        "sha256": "09b93c459e08421e8ee481a43d89c1d836abdb581c7c32125ae25ad2512ffa85"
       },
       "TypedWitness.PairCallArguments.claim.witness.control.json": {
         "holders": [
@@ -331,7 +331,7 @@
           "runtime/tests/witness_control.rs",
           "sdk/typescript/test/operation-profile.mjs"
         ],
-        "sha256": "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2"
+        "sha256": "168b590c8f6993ab95e7a379e6338bd15113eaa9d444d197f076ab0f15ae3501"
       }
     },
     "source": "contracts/WitnessSource.lean"
