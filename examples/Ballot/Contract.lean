@@ -1,7 +1,21 @@
 import Noctium
 open scoped Noctium
 
-/-! One vote. The secret, the salt and the choice stay private.
+/-! A yes or no vote of two members with a deadline.
+
+Who may call: before the deadline, whoever knows the secret of a member votes once for that member.
+From the deadline, anyone with both openings (each salt and choice) may count, and only once.
+
+What an observer learns: the root, the deadline, who voted, the commitments and the count of yes
+votes. A choice stays hidden behind its commitment only while its salt is random and secret. A count
+of 0 or 2 publishes both choices, and after a count of 1 each voter knows the choice of the other.
+
+What can go wrong: one voter can stop the count for ever, by no vote, a lost salt or an opening that
+is held back. There is no reset and no second deadline. The constructor cannot see the current time:
+a deadline in the past deploys and allows no vote. It cannot see behind the root: two equal members
+deploy too, and then no count succeeds. -/
+
+/-- One vote: the secret, the salt and the choice stay private.
 The voter hash, the hash of the other member and the commitment are public. -/
 noctium_circuit voteArgs where
   private secret : Bytes32
@@ -12,7 +26,7 @@ noctium_circuit voteArgs where
   public commitment : Bytes32
 end
 
-/-! The opening of both votes. The two hashes and the total are public.
+/-- The opening of both votes: the two voter hashes and the total are public.
 Whoever proves the count learns both choices and both salts. -/
 noctium_circuit tallyArgs where
   public left : Bytes32
@@ -24,26 +38,19 @@ noctium_circuit tallyArgs where
   public total : UInt 8
 end
 
-/-! A yes or no vote of two members with a deadline. Each member votes at most once.
-Public: the root, the deadline, who voted, the commitments and the count of yes votes.
-A choice stays hidden behind its commitment only while its salt is random and secret. A count of
-0 or 2 publishes both choices, and after a count of 1 each voter knows the choice of the other.
-One voter can stop the count for ever: by no vote, a lost salt or an opening that is held back.
-There is no reset and no second deadline. -/
+/-- A yes or no vote of two members with a deadline. Each member votes at most once. -/
 noctium_contract Ballot where
-  /- SHA-256 of the two voter hashes, left then right. Fixed. -/
+  /-- SHA-256 of the two voter hashes, left then right. Fixed. -/
   sealed cell root : Bytes32
-  /- First Unix second at which a vote is refused and the count is allowed. Fixed. -/
+  /-- First Unix second at which a vote is refused and the count is allowed. Fixed. -/
   sealed cell cutoff : UInt 64
-  /- One commitment for each voter: SHA-256 of the voter hash, the salt and the choice. -/
+  /-- One commitment for each voter: SHA-256 of the voter hash, the salt and the choice. -/
   map votes : Bytes32 => Bytes32
-  /- False until the count succeeds, then true for ever. -/
+  /-- False until the count succeeds, then true for ever. -/
   cell counted : Bool
-  /- Number of yes votes, from 0 to 2. It means nothing while `counted` is false. -/
+  /-- Number of yes votes, from 0 to 2. It means nothing while `counted` is false. -/
   cell yesCount : UInt 8
-  /- Refuses a deadline that is no date in seconds. It cannot see the current time: a deadline in
-  the past deploys and allows no vote. It cannot see behind the root: two equal members deploy too,
-  and then no count succeeds. -/
+  /-- Fixes the root and the deadline. Refuses a deadline that is no date in seconds. -/
   constructor(rootHash : Bytes32, second : UInt 64) where
     assert second > 1700000000, "deadline too early"
     assert second < 100000000000, "deadline too late"
@@ -52,9 +59,10 @@ noctium_contract Ballot where
     initialize counted := false
     initialize yesCount := 0
   end
-  /- Stores the commitment of one member. Refuses a block at or after the deadline, a wrong secret,
+  /-- Whoever knows the secret of a member may store one commitment for that member before the
+  deadline, and may repeat a refused vote. Refuses a block at or after the deadline, a wrong secret,
   a voter outside the root, a second vote, a choice above 1, and a commitment that the salt and the
-  choice do not open. A refused vote can be repeated. -/
+  choice do not open. -/
   entry vote uses voteArgs where
     read cutoff as deadline
     blockTimeBefore(deadline) as live
@@ -67,9 +75,9 @@ noctium_contract Ballot where
     assert eq(persistentHashVector32([voter, salt, toBytes(choice, 32)]), commitment), "commitment"
     insert votes[voter] := commitment
   end
-  /- Publishes the number of yes votes. Anyone with both openings may call it. Refuses a block before
-  the deadline, equal or swapped members, a second count, a missing vote, a wrong opening and a
-  wrong total. -/
+  /-- Anyone with both openings may publish the number of yes votes, once, from the deadline.
+  Refuses a block before the deadline, equal or swapped members, a second count, a missing vote,
+  a wrong opening, a choice above 1 and a wrong total. -/
   entry tally uses tallyArgs where
     read cutoff as deadline
     blockTimeAtOrAfter(deadline) as due

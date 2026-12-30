@@ -38,7 +38,7 @@ def withoutDocumentation (source : Syntax) : Syntax :=
 namespace Frontend.Core.Internal
 
 private def misplacedDocumentation {α : Type} (comment : Syntax) : CommandElabM α :=
-  throwErrorAt comment "Put one /-- ... -/ directly before a contract, circuit, cell, map, tree, constructor, constructor parameter, entry, input, output or assert. Move or remove this comment."
+  throwErrorAt comment "Put one /-- ... -/ directly before a contract, circuit, cell or other state, constructor, constructor parameter, entry, input, output or assert. Move or remove this comment."
 
 @[command_elab orphanDocumentation] def elabOrphanDocumentation : CommandElab := fun stx =>
   misplacedDocumentation (stx[0].getArgs[1]?.getD stx[0][0])
@@ -52,11 +52,11 @@ private def memberSite (kind : Name) (item : Syntax) : Option Syntax := do
     if effect[0].isToken "when" && effect[2].isToken "assert" then return effect[2]
     guard (effect[0].isToken "assert")
     return effect[0]
-  let first := item[0].getAtomVal
-  if first == "assert" || first == "constructor" then return item[0]
-  if first == "sealed" && ["cell", "map", "tree"].contains item[1].getAtomVal then return item[2]
-  guard (["cell", "map", "tree", "merkleTree", "historicMerkleTree", "entry",
-    "private", "public", "output"].contains first)
+  if kind == ``documentedState then
+    if item[0].isToken "constructor" then return item[0]
+    return item[if item[0].isToken "sealed" then 2 else 1]
+  if item[0].isToken "assert" then return item[0]
+  guard (["entry", "private", "public", "output"].contains item[0].getAtomVal)
   return item[1]
 
 private def documentMembers (owner : Name) (source : Syntax) : CommandElabM Unit := do
