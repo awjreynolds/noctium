@@ -2,7 +2,7 @@
 
 Noctium is a compiler, written in Lean 4, for smart contracts on Midnight. You write a contract in Lean and can prove rules about it. By default, the compiler writes a circuit (ZKIR) and a ledger plan (Impact) for each ledger entrypoint.
 
-- **No audit.** Use test data only.
+- **No independent audit.** Use test data only.
 - **No main network.** Target: Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2, for local networks only.
 - **No proof of Midnight.** Its circuits, proof system and ledger are assumed to work.
 - **Research.** One maintainer works on it with AI assistants.
