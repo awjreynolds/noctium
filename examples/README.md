@@ -178,7 +178,7 @@ and replay result in the test output. The report command stops without writing a
 ## What is in this directory
 
 - `BoundedScalars.lean`, `Disclosure.lean`, `StandardEvents.lean`: one feature each
-- `SharedPrice/`, `Token/`, `Owned/`, `DoubleBooking/`: projects with tests
+- `SharedPrice/`, `Token/`, `Owned/`, [`Escrow/`](Escrow/README.md), `DoubleBooking/`: projects with tests
 - `EitherKey/`: a stop that works once, with either of two codes. See [its rules](#the-rules-of-eitherkey)
 - [`CheckIn/`](CheckIn/README.md): a small web app on one contract. The same page runs in Node and in Chrome
 - `NoctiumPrivateClaim.lean`, `PrivateClaim.lean`: a private claim, for teaching and as pinned by its proofs
