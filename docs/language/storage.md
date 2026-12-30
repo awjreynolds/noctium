@@ -24,7 +24,7 @@ A tree declaration nests ledger containers. Each arrow adds a level. Use a brack
 | [`list history : struct Change { enabled : Bool size : UInt 16 }`](../../tests/LanguageExamples.lean#L51) | Declare a list of records. Use the word list. | After | <!-- nlstate nlstate__:Struct_{_} -->
 | [`list queue : Native`](../../tests/SourceFormCoverage.lean#L33) | Declare a list of values. Use the word list. | After | <!-- nlstate nlstate__:_ -->
 | [`numberedSet rounds : Native`](../../tests/SourceFormCoverage.lean#L31) | Assign numbers to set members. Use keepingNumber only here. | No | <!-- nlstate nlstateNumberedSet_:_ -->
-| [`set tags : Native`](../../tests/SourceFormCoverage.lean#L30) | Store distinct members. The declared element type must match. | After | <!-- nlstate nlstateSet_:_ -->
+| [`set tags : Native`](../../tests/SourceFormCoverage.lean#L30) | Store distinct members of the declared type. In tests, `Token.tags s key` returns a Bool for contract Token and snapshot s. | After | <!-- nlstate nlstateSet_:_ -->
 | [`sealed tree deepScores : Native => Native => Native`](../../tests/SourceFormCoverage.lean#L497) | Fix a nested map at deployment. Entry updates fail. | After | <!-- nlstate nlstateSealedTree_:_=>_=>_ -->
 
 ## Paths and values

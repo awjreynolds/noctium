@@ -22,7 +22,7 @@ Use member before reading a key which might be absent. A read binds a name for l
 | [`readCaller as (present, isContract, caller, user)`](../../tests/ContractRefAddress.lean#L106) | Read caller presence, kind, contract and user. Use distinct destinations. | No | <!-- nleffect nleffectReadCallerAs(_,_,_,_) -->
 | [`when enabled readCaller as (present, fromContract, contractId, userId)`](../../tests/SourceFormCoverage.lean#L101) | If enabled, read caller presence, kind, contract and user. Use distinct destinations. | No | <!-- nleffect nleffectWhen_ReadCallerAs(_,_,_,_) -->
 | [`assert known, "known must hold"`](../../contracts/EffectCallCases.lean#L48) | Require a Boolean. False stops the call. | Rule | <!-- nleffect nleffectAssert_,_ -->
-| [`assert missing(votes[active]), "votes already contains this key"`](../../contracts/EffectCallLedger.lean#L49) | Require an absent key. A stored zero counts as present. | Rule | <!-- nleffect nleffectAssertMissing(_[_]),_ -->
+| [`assert missing(votes[active]), "votes already contains this key"`](../../contracts/EffectCallLedger.lean#L49) | Require an absent key. A stored zero counts as present. Test the refusal with `refuse s "duplicate" action` when the assertion says `"duplicate"`. | Rule | <!-- nleffect nleffectAssertMissing(_[_]),_ -->
 | [`counterLessThan total against limit as isBelow`](../../contracts/EffectCallLedger.lean#L29) | Compare a counter with an exclusive limit. Requires a counter path. | Rule | <!-- nleffect nleffectCounterLessThan_Against_As_ -->
 
 ## Counters and defaults

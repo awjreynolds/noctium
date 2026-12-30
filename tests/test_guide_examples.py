@@ -416,6 +416,11 @@ class NewcomerMessages(unittest.TestCase):
         self.assertIn("when fresh insertDefault limits[owner]", guards)
         self.assertIn("if enabled then { insert limits[owner][spender] := amount }", guards)
 
+    def test_call_reference(self):
+        contracts = (ROOT / "docs/language/contracts.md").read_text()
+        self.assertIn("private circuit inputs", contracts)
+        self.assertIn("replays `claimContractCall` only in a [pair test](../guide/pairs.md)", contracts)
+
     def test_first_message(self):
         cases = [
             ("output amount : UInt 16", "output amount : UInt 8", "Expected UInt 8, found UIntRange 511", "cast(UInt 8, value)"),

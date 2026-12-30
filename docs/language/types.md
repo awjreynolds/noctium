@@ -9,7 +9,7 @@ Write a type after a colon. UInt uses a bit width. UIntRange uses an exclusive b
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
 | [`Age`](../../tests/NumberedMembers.lean#L67) | Use a declared type by name. Unknown names fail. | After | <!-- nltype nominalUIntTypeName -->
-| [`UInt 64`](../../tests/LanguageExamples.lean#L21) | A misspelling such as Uint 8 fails. Use UInt 8. | Refused | <!-- nltype unknownSizedType -->
+| [`UInt 64`](../../tests/LanguageExamples.lean#L21) | Reject `Uint 64`. The link shows the correction. | Refused | <!-- nltype unknownSizedType -->
 | [`Native`](../../tests/LanguageExamples.lean#L11) | Field element. Literals must be below the field modulus. | Rule | <!-- nltype nltypeNative -->
 | [`Bool`](../../tests/LanguageExamples.lean#L31) | Truth value. Numeric inputs need an explicit conversion. | Rule | <!-- nltype nltypeBool -->
 | [`UInt 64`](../../tests/LanguageExamples.lean#L21) | Unsigned integer with this many bits. Maximum width 248. | Rule | <!-- nltype nltypeUInt_ -->
