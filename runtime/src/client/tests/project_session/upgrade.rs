@@ -67,7 +67,7 @@ fn project_upgrade_needs_the_development_owner_and_explicit_authority() {
     assert_eq!(chain.preparations.get(), 1);
     let p = Project::new();
     let chain = Fixture::new();
-    let signer = base_crypto::schnorr::SigningKey::sample(&mut StdRng::seed_from_u64(1));
+    let signer = base_crypto::schnorr::SigningKey::sample(StdRng::seed_from_u64(1));
     let mut bytes = Vec::new();
     serialize::Serializable::serialize(&signer.verifying_key(), &mut bytes).unwrap();
     p.run(

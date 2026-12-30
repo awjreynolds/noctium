@@ -28,8 +28,6 @@ const KEY = 'cache/last';
 const NETWORK_ID = 'undeployed';
 const MAX_DUST = '10000000000000000000000';
 const SCRIPT = fileURLToPath(import.meta.url);
-// Only these stage codes cross the worker and recovery-process boundaries.
-// Assertion failures can contain private values, even when the message is fixed.
 const failures = new Set([
   'node_setup_failed', 'node_deployment_failed', 'node_witness_failed', 'node_provider_refusal_failed',
   'node_signing_failed', 'node_submission_failed', 'node_finality_failed',
@@ -77,7 +75,6 @@ function readJson(bytes) {
   return JSON.parse(bytes.toString('utf8'));
 }
 
-// Project only the public fields consumed by the independent ledger audit.
 function finalityReceipt({event, transactionId, contractAddress, height, blockHash,
   finalizedHeight, finalizedHash, extrinsicHash, extrinsicIndex, contractStateSha256}) {
   for (const value of [height, finalizedHeight]) {
@@ -190,7 +187,6 @@ async function driveClaimWitness(witness, context, input, calls, onRefusal, sign
   assert.deepEqual(calls, expected);
 }
 
-// The witness still owns the current state until proof preparation starts.
 async function prepareClaimClient(witness, context, input, options) {
   const {signal, SdkError, onCancelled, onRefusal, restoreState, start, seed} = options;
   const calls = [];
@@ -260,7 +256,6 @@ function developmentAttempt(client, localnet, attemptId, contractAddress, event,
   });
 }
 
-// Let the shared host classify failures in post-submit checks and detachment.
 function qualifiedSubmission(handle, attemptId, transaction, inspect) {
   let receipt, inspected = false;
   return {
@@ -272,7 +267,6 @@ function qualifiedSubmission(handle, attemptId, transaction, inspect) {
       },
     },
     async close() {
-      // The host retries a failed close. Inspect once, then only release the handle.
       if (inspected) return handle.close();
       inspected = true;
       try { return await inspect(readJson(handle.advance()), receipt); }
@@ -281,7 +275,6 @@ function qualifiedSubmission(handle, attemptId, transaction, inspect) {
   };
 }
 
-// Bind a refused signing request to its Rust failure before retrying the call.
 async function checkSigningRefusal(client, localnet, attemptId, contractAddress, scratch, statePath, signal) {
   const snapshot = () => {
     const bytes = readFileSync(statePath);
@@ -289,6 +282,7 @@ async function checkSigningRefusal(client, localnet, attemptId, contractAddress,
   };
   const before = snapshot();
   const beforeSigning = ['chain.snapshot.v1', 'funding.native.v1'];
+  let submissions = 0;
   let resolved = 0, refusedRequestId, failureReported = false;
   const guarded = {
     advance: () => client.advance(),
@@ -297,6 +291,7 @@ async function checkSigningRefusal(client, localnet, attemptId, contractAddress,
       return client.command(name);
     },
     resolve(pending, host, options) {
+      if (readJson(pending).operation === 'chain.submit.v1') submissions++;
       assert.ok(resolved < beforeSigning.length && readJson(pending).operation === beforeSigning[resolved],
         'unexpected host request during signing refusal');
       resolved++;
@@ -331,10 +326,9 @@ async function checkSigningRefusal(client, localnet, attemptId, contractAddress,
     failed.status === 'step_error' && failed.error === 'noctium_client_Approval' && failed.busy === false &&
     failed.transactionId === undefined && failed.receipt === undefined);
   assert.equal(snapshot(), before, 'signing refusal changed the durable journal');
+  return submissions;
 }
 
-// Abort on a later turn. Keep the progress Promise pending while checking
-// the durable outcome, so awaiting the callback forever cannot pass.
 function heldProgress(phase, attemptId, status) {
   const controller = new AbortController();
   const events = [];
@@ -373,8 +367,6 @@ function heldProgress(phase, attemptId, status) {
   };
 }
 
-// The C ABI permits one deployment per target. Give the cancelled deployment
-// its own target and private store, leaving the main deployment untouched.
 async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfiguration,
   clientDescriptorBytes, localnetConfig, seed, srs, scratch}) {
   const journalDirectory = join(scratch, 'cancelled-client');
@@ -410,7 +402,6 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
       resolve(pending, host, options) {
         const {operation} = readJson(pending);
         resolved.push(operation);
-        // A crossed identity may reach the read-only snapshot only.
         if (refused.size < 5) assert.equal(operation, 'chain.snapshot.v1');
         assert.ok(['chain.snapshot.v1', 'funding.native.v1', 'approval.sign.v1', 'journal.persist.v1']
           .includes(operation));
@@ -434,8 +425,6 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
       },
       checkpoint: async () => { ++checkpoints; throw Error('unexpected checkpoint'); },
     });
-    // Cross the expected identity one field at a time. Rust supplies the
-    // original funding request and consumes the failure on each retry.
     const different = hex => (hex[0] === '0' ? '1' : '0') + hex.slice(1);
     for (const crossed of [{attemptId: different(id)}, {event: 'Call'},
       {contractAddress: different(contractAddress)}, {intentSha256: undefined},
@@ -491,8 +480,6 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
   }
 }
 
-// Only the installed development worker sees opaque service handles. Apply the
-// real operation in Rust, discard its reply and leave the client pending.
 function discardReply(addon, client, pending, localnet) {
   assert.ok(client.advance().equals(pending));
   const token = addon.clientRequest(client.active());
@@ -504,7 +491,6 @@ function discardReply(addon, client, pending, localnet) {
   }
 }
 
-// The next persist must come from the driver, never from this wrapper.
 function lostAcknowledgements(client, addonPath, journalDirectory, namespace, attemptId, scratch) {
   const addon = createRequire(import.meta.url)(addonPath);
   const path = join(journalDirectory, 'state.json');
@@ -520,7 +506,6 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
       assert.ok(stored.phase === phase && stored.revision === revision);
       record = Buffer.from(stored.bytes);
       const value = readJson(record);
-      // DirectoryJournal maps the private Persisted phase to Prepared.
       assert.ok(value.phase === (phase === 'Prepared' ? 'Persisted' : phase) &&
         value.identity.attemptId === attemptId && value.identity.transactionId === transactionId &&
         value.identity.baseRevision === 'r1' && digest(record) === stored.digest);
@@ -541,7 +526,6 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
         if (request.operation === 'chain.submit.v1') {
           assert.ok(++broadcasts === 1 && persists === 3, 'unexpected second broadcast');
           inspect('Submitted', 2);
-          // Retain the real predecessor on a private copy for a delayed recovery.
           const copy = join(scratch, 'delayed-journal');
           mkdirSync(copy, {mode: 0o700});
           copyFileSync(path, join(copy, 'state.json'), constants.COPYFILE_EXCL);
@@ -581,8 +565,6 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
   };
 }
 
-// Replay the two real snapshots on a disposable directory. Both Submitted and
-// Uncertain admit acceptance, so a phase guard alone cannot reject this write.
 async function delayedPersist(client, localnet, scratch, current, identity, contractAddress) {
   const {attemptId, transactionId} = identity;
   const path = join(scratch, 'delayed-journal', 'state.json');
@@ -610,7 +592,6 @@ async function delayedPersist(client, localnet, scratch, current, identity, cont
       }
       assert.ok(loaded && !expected);
       if (operation === 'journal.persist.v1') {
-        // Advance only the copy to the real Uncertain@3. Rust still expects 2.
         copyFileSync(current, path);
         expected = snapshot();
       } else assert.equal(operation, 'chain.observe.v1');
@@ -628,7 +609,7 @@ async function delayedPersist(client, localnet, scratch, current, identity, cont
   const pending = client.command('reload');
   assert.equal(readJson(pending).operation, 'journal.load.v1');
   const restored = readJson(client.resolve(pending, localnet));
-  assert.ok(restored.status === 'step_done' && restored.phase === 'Uncertain' &&
+  assert.ok(restored.status === 'step_done' && restored.phase === (process.env.NOCTIUM_ACK_MODE === 'lost' ? 'Uncertain' : 'Submitted') &&
     restored.attemptId === attemptId && restored.transactionId === transactionId &&
     restored.durableAcknowledged === true && snapshot() === expected);
 }
@@ -638,7 +619,6 @@ function readJournal(path) {
   try { return readJson(bytes); } finally { zero(bytes); }
 }
 
-// The addon binds an opaque reply to its request before Rust consumes it.
 function resolveTerminalRetry(addon, client, localnet, pending, crossedId) {
   assert.ok(client.advance().equals(pending));
   const {abiVersion, requestId, operation, capability, schema, profile} = readJson(pending);
@@ -649,7 +629,6 @@ function resolveTerminalRetry(addon, client, localnet, pending, crossedId) {
   function release(token) {
     if (token === undefined) return;
     try { addon.serviceFree(token); } catch (error) {
-      // A successful resume already revoked both tokens.
       if (error.status !== 2) throw error;
     }
   }
@@ -681,8 +660,6 @@ async function retryCrossedTerminal({addon, client, localnet, probe, failed, ori
     return {pending, requestId: request.requestId};
   }
 
-  // Model a stale acknowledgement in the already-open, isolated journal. The
-  // native addon generates the typed reply from these exact terminal bytes.
   const terminal = terminalWritten.attempts[attemptId];
   assert.ok(terminal.phase === 'Committed' && terminal.revision === predecessor + 1);
   const stale = {...terminalWritten, attempts: {
@@ -744,7 +721,6 @@ function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, t
             assert.ok(!drop && request.operation === 'journal.persist.v1' &&
               request.requestId === terminalRequest.requestId);
             unchanged();
-            // Apply only the terminal persist, then drop its typed acknowledgement.
             discardReply(addon, client, pending, localnet);
             terminalWritten = journal();
             const stored = terminalWritten.attempts[attemptId];
@@ -798,8 +774,6 @@ function privateCommitLoss(addonPath, journalDirectory, namespace, {attemptId, t
       const {finalizedHeight, finalizedHash, ...included} = failed.receipt;
       inclusion = included;
       unchanged();
-      // A failed step blocks detach. Reload the pending durable record without
-      // acknowledging the commit, then close both handles before recovery.
       const pending = client.command('reload');
       assert.equal(readJson(pending).operation, 'journal.load.v1');
       const loaded = readJson(client.resolve(pending, localnet));
@@ -854,13 +828,10 @@ async function writePrivate(path, bytes) {
   }
 }
 
-// Opt in during the lost-acknowledgement live replay.
 function crashAfterAcceptedFollowup() {
   return process.env.NOCTIUM_ACK_MODE === 'lost' && process.env.NOCTIUM_CRASH_AFTER_ACCEPTANCE === '1';
 }
 
-// The main thread flushes the checkpoint evidence before ending the process.
-// A timeout here would let finally blocks close the writer before termination.
 function holdAcceptedWriter(result) {
   const latch = new Int32Array(new SharedArrayBuffer(4));
   parentPort.postMessage({ok: true, kill: true, result});
@@ -1059,7 +1030,6 @@ async function runRecoveredContinuation({Witness, SdkError, target, client, loca
     }, id, crashOptions || progress?.options);
     if (progress) {
       const status = await progress.interrupted(submit());
-      // The host preserves the interrupted submission error even if detaching fails.
       followup.close();
       return checkInterrupted(status);
     }
@@ -1105,7 +1075,6 @@ async function recoverFinalizedFollowup({restoreTarget, localnet, publicInfo, de
       }
       try {
         let casRequests = 0;
-        // Restrict native commands to observing and committing the retained call.
         const recoveryClient = {
           advance: () => handle.advance(),
           command(command) {
@@ -1171,8 +1140,6 @@ async function recoverFinalizedFollowup({restoreTarget, localnet, publicInfo, de
 
 const refusals = ['crossedIdRefused', 'noRecordRefused', 'staleStateRefused', 'changedParametersRefused'];
 
-// Recovery must refuse another transaction ID and an unknown attempt without touching the
-// journal. A call proved against an older state must stop before it asks for funding.
 async function checkRefusedAttempts({Client, Localnet, Witness, SdkError, runContinuation, restoreTarget,
   localnet, localnetConfig, seed, publicInfo, descriptorBytes, scratch, journalPath, identity, ttl, srs}) {
   const {namespace, contractAddress, metadata, deploymentReceipt} = publicInfo;
@@ -1306,8 +1273,6 @@ function restartJournal(record, journal, attemptId, interrupted) {
   assert.equal(journal.attempts[attemptId]?.phase, interrupted ? 'AwaitingCas' : 'Committed');
   if (!interrupted) return undefined;
   assert.ok(!Object.hasOwn(journal.receipts, attemptId));
-  // The writer already checked every earlier entry against the first committed call.
-  // Reconstruct the same baseline without writing a second copy of private state.
   const attempts = {...journal.attempts};
   delete attempts[attemptId];
   return {...journal, attempts};
@@ -1392,12 +1357,18 @@ async function runRecovery(scratch) {
   let stalePrivateRevisionRejected = false;
   let continueFromRecovery = false;
   try {
-    if (process.env.NOCTIUM_ACK_MODE === 'lost') {
+    const lost = process.env.NOCTIUM_ACK_MODE === 'lost';
+    {
       failure = 'node_conflict_failed';
-      const current = join(localnetConfig.journalDirectory, 'state.json');
-      const state = readJson(await readFile(current));
+      const current = lost ? join(localnetConfig.journalDirectory, 'state.json') : join(scratch, 'advanced.json');
+      const state = readJson(await readFile(lost ? current : join(delayedDirectory, 'state.json')));
       const original = state.attempts[identity.attemptId];
-      assert.ok(original.phase === 'Uncertain' && original.revision === 3 && !state.receipts[identity.attemptId]);
+      assert.ok(original.phase === (lost ? 'Uncertain' : 'Submitted') &&
+        original.revision === (lost ? 3 : 2) && !state.receipts[identity.attemptId]);
+      if (!lost) {
+        original.revision++;
+        await writePrivate(current, jsonBytes(state));
+      }
       delayed = Localnet.open(jsonBytes({...localnetConfig, journalDirectory: delayedDirectory}), Buffer.from(seed));
       let earlier;
       try {
@@ -1405,7 +1376,6 @@ async function runRecovery(scratch) {
         await delayedPersist(earlier, delayed, scratch, current, identity, publicInfo.contractAddress);
         staleJournalRevisionRejected = true;
       } finally { earlier?.close(); }
-      // Model another writer on a copy. Leave the real recovery journal untouched.
       const journalDirectory = join(scratch, 'stale-journal');
       await mkdir(journalDirectory, { mode: 0o700 });
       const ns = state.namespaces[publicInfo.namespace];
@@ -1443,6 +1413,8 @@ async function runRecovery(scratch) {
       assert.ok(isDeepStrictEqual(retried.namespaces, conflict.namespaces), 'retry changed private state');
       stalePrivateRevisionRejected = true;
       failure = 'node_recovery_failed';
+    }
+    if (lost) {
       commitLoss = privateCommitLoss(addonPath, localnetConfig.journalDirectory, publicInfo.namespace, identity);
       const firstHost = Localnet.open(configBytes, Buffer.from(seed));
       let firstClient;
@@ -1611,7 +1583,6 @@ async function runRecovery(scratch) {
     assert.equal(retriedCommit.privateCommitted, true);
     assert.equal(retriedCommit.privateAcknowledged, true);
     assert.equal(retriedCommit.durableAcknowledged, true);
-    // Reobservation can advance the head. All inclusion and effect fields remain exact.
     const {finalizedHeight, finalizedHash, ...included} = interruptedReceipt;
     const {finalizedHeight: later, finalizedHash: laterHash, ...retried} = retriedCommit.receipt;
     assert.deepEqual(retried, included);
@@ -1672,7 +1643,6 @@ async function runRecovery(scratch) {
     client = undefined;
     target.close();
     target = undefined;
-    // The first recovery process must exit before the next host opens this journal.
     await checkpointFollowup(followupReceipt);
     return {...result, followupReceipt};
   } finally {
@@ -1806,6 +1776,7 @@ async function runQualification() {
     const refusedAttempt = attemptId();
     const cancelledAttempt = attemptId();
     assert.equal(new Set([deployId, cancelledAttempt, refusedAttempt, callAttempt]).size, 4);
+    let declinedBroadcasts;
     const providerCalls = [];
     const statePath = join(localnetConfig.journalDirectory, 'state.json');
     const targetStatePath = join(targetJournalDirectory, 'state.json');
@@ -1899,7 +1870,7 @@ async function runQualification() {
           });
           callClient = prepared.client;
           failure = 'node_signing_failed';
-          await checkSigningRefusal(callClient, localnet, callAttempt, targetMetadata.contractAddress, scratch,
+          declinedBroadcasts = await checkSigningRefusal(callClient, localnet, callAttempt, targetMetadata.contractAddress, scratch,
             statePath, signal);
           signingRefused = true;
           providerCalls.push(...prepared.calls);
@@ -1907,7 +1878,21 @@ async function runQualification() {
           failure = 'node_submission_failed';
           if (dropAck) loss = lostAcknowledgements(callClient, addonPath, localnetConfig.journalDirectory,
             namespace, callAttempt, scratch);
-          const call = developmentAttempt(loss?.client ?? callClient, localnet, callAttempt, targetMetadata.contractAddress,
+          const normal = {
+            advance: () => callClient.advance(),
+            command: name => callClient.command(name),
+            recoveryContext: () => callClient.recoveryContext(),
+            reportServiceFailure: pending => callClient.reportServiceFailure(pending),
+            resolve(pending, host, options) {
+              if (readJson(pending).operation === 'chain.submit.v1') {
+                const copy = join(scratch, 'delayed-journal');
+                mkdirSync(copy, {mode: 0o700});
+                copyFileSync(statePath, join(copy, 'state.json'), constants.COPYFILE_EXCL);
+              }
+              return callClient.resolve(pending, host, options);
+            },
+          };
+          const call = developmentAttempt(loss?.client ?? normal, localnet, callAttempt, targetMetadata.contractAddress,
             'Call', scratch);
           const attempt = qualifiedSubmission(callClient, callAttempt, call, async (status, receipt) => {
             if (!receipt && (!dropAck || status.phase !== 'Uncertain')) return false;
@@ -1974,8 +1959,8 @@ async function runQualification() {
     assert.equal(recovered.recoveredInFreshProcess, true);
     assert.equal(recovered.recoveredTargetReused, true);
     assert.equal(recovered.committedProgressInterrupted, true);
-    assert.equal(recovered.stalePrivateRevisionRejected, dropAck);
-    assert.equal(recovered.staleJournalRevisionRejected, dropAck);
+    assert.equal(recovered.stalePrivateRevisionRejected, true);
+    assert.equal(recovered.staleJournalRevisionRejected, true);
     assert.equal(recovered.lostPrivateCommitAcknowledgementRecovered, dropAck);
     if (!dropAck) {
       assert.ok(BigInt(recovered.receipt.finalizedHeight) > BigInt(acknowledgedHead),
@@ -2008,7 +1993,7 @@ async function runQualification() {
       providerCalls,
       stagedWitnessCancelled,
       stagedWitnessRefused,
-      signingRefused,
+      signingRefused, declinedBroadcasts,
       ...Object.fromEntries(refusals.map(refusal => [refusal, recovered[refusal]])),
       alteredArtifactRejected: artifactRejection,
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
@@ -2017,8 +2002,10 @@ async function runQualification() {
       committedProgressInterrupted: recovered.committedProgressInterrupted,
       recoveredInFreshProcess: recovered.recoveredInFreshProcess,
       recoveredTargetReused: recovered.recoveredTargetReused,
-      stalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
-      staleJournalRevisionRejected: recovered.staleJournalRevisionRejected,
+      stalePrivateRevisionRejected: dropAck && recovered.stalePrivateRevisionRejected,
+      staleJournalRevisionRejected: dropAck && recovered.staleJournalRevisionRejected,
+      ...(!dropAck && {normalStalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
+        normalStaleJournalRevisionRejected: recovered.staleJournalRevisionRejected}),
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,

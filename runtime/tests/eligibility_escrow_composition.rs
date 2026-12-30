@@ -235,8 +235,7 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
             1_800_000_000,
             &mut OsRng,
         )
-        .err()
-        .expect("replayed pair accepted");
+        .expect_err("replayed pair accepted");
         assert_eq!(error.to_string(), expected.to_string());
     }
 

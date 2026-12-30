@@ -1,4 +1,4 @@
-use super::buffers::{chain_input, decode_tagged, entropy, input, output};
+use super::buffers::{RawInput, chain_input, decode_tagged, entropy, input, output};
 use super::registry::{Work, registry, release};
 use super::slots::{CompositionOwner, CompositionOwnerSlot};
 use super::status::{
@@ -142,13 +142,10 @@ fn load_owner_material(
 fn build_composition_owner(
     begin: CompositionOwnerBegin,
     material: OwnerMaterial,
-    inputs: *const u8,
-    inputs_len: usize,
-    contract_state: *const u8,
-    contract_state_len: usize,
+    inputs: RawInput,
+    contract_state: RawInput,
     chain_parameters: ledger::structure::LedgerParameters,
-    coins: *const u8,
-    coins_len: usize,
+    coins: RawInput,
 ) -> Result<PreparedOwner, i32> {
     let address_bytes: [u8; 32] = hex::decode(&begin.contract_address)
         .map_err(|_| INVALID_ARGUMENT)?
@@ -156,7 +153,11 @@ fn build_composition_owner(
         .map_err(|_| INVALID_ARGUMENT)?;
     let address = ContractAddress(HashOutput(address_bytes));
     let state: ContractState<crate::Db> = decode_tagged(unsafe {
-        input(contract_state, contract_state_len, MAX_CONTRACT_STATE_BYTES)?
+        input(
+            contract_state.pointer,
+            contract_state.length,
+            MAX_CONTRACT_STATE_BYTES,
+        )?
     })?;
     if !material
         .bundle
@@ -168,9 +169,9 @@ fn build_composition_owner(
     let mut snapshot = LedgerState::<crate::Db>::new(begin.network_id);
     snapshot.parameters = Sp::new(chain_parameters);
     snapshot.contract = snapshot.contract.insert(address, state.clone());
-    let mut rng = unsafe { entropy(coins, coins_len)? };
+    let mut rng = unsafe { entropy(coins.pointer, coins.length)? };
     let mut source_inputs: BTreeMap<String, Json> =
-        serde_json::from_slice(unsafe { input(inputs, inputs_len, MAX_BYTES)? })
+        serde_json::from_slice(unsafe { input(inputs.pointer, inputs.length, MAX_BYTES)? })
             .map_err(|_| INVALID_ARGUMENT)?;
     let execution = crate::prepare(
         &material.plan,
@@ -300,13 +301,19 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
         let prepared = build_composition_owner(
             begin,
             material,
-            inputs,
-            inputs_len,
-            contract_state,
-            contract_state_len,
+            RawInput {
+                pointer: inputs,
+                length: inputs_len,
+            },
+            RawInput {
+                pointer: contract_state,
+                length: contract_state_len,
+            },
             chain_parameters,
-            coins,
-            coins_len,
+            RawInput {
+                pointer: coins,
+                length: coins_len,
+            },
         )?;
         register_composition_owner(prepared, out_owner, out_offer)
     })
