@@ -176,7 +176,7 @@ function selectedReplay() {
   assert.doesNotMatch(log, /DoubleBooking.bookBob .*cancelled/)
   check("selected.json")
   console.log("PASS five source acceptances, one compiled refusal and one untouched operation")
-  writeFileSync(file("Tests.lean"), source.slice(0, source.indexOf('  sequences "bookings"'))
+  writeFileSync(file("Tests.lean"), source.slice(0, source.indexOf('  unit "invalid ticket'))
     .replace("[alice, bob]", "[alice]") + "]\n")
   const mixed = output("mixed.json")
   assert.match(mixed, /DoubleBooking.bookAlice .*invalid ticket/)
@@ -281,18 +281,18 @@ function failedSuites() {
     '    read alice as taken\n    assert eq(taken, false), "already booked"\n    write bob := true'))
   output("fixed.json")
   const suite = read("fixed.json").suite
-  assert.equal(suite.calls, 10)
+  assert.equal(suite.calls, 12)
   assert.equal(suite.replay, "pass")
-  assert.deepEqual(suite.tests[1].sequence, { seed: 42, runs: 12, depth: 8, attemptedRuns: 12, accepted: 30, refused: 66,
+  assert.deepEqual(suite.tests[2].sequence, { seed: 42, runs: 12, depth: 8, attemptedRuns: 12, accepted: 30, refused: 66,
     failure: null, shortSequence: [] })
   check("fixed.json")
-  for (const key of Object.keys(suite.tests[1].sequence)) {
+  for (const key of Object.keys(suite.tests[2].sequence)) {
     const altered = read("fixed.json")
-    const { sequence } = altered.suite.tests[1]
+    const { sequence } = altered.suite.tests[2]
     const value = sequence[key]
     sequence[key] = Array.isArray(value) ? ["mint()"] : typeof value === "number" ? value + 1 : "another invariant"
     save("altered.json", altered)
-    check("altered.json", "mismatch: report.suite.tests[1].sequence." + key)
+    check("altered.json", "mismatch: report.suite.tests[2].sequence." + key)
   }
   console.log("PASS shortened counterexample, changed records and repaired campaign")
 }
