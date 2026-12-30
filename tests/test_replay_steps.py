@@ -155,7 +155,7 @@ open Noctium.Testing
 test_interface Probe
 def tests := [unit "closed" do discard (call (← Probe.deploy) (Probe.enter false))]
 """)
-            for text, location in [(source, "Door.lean:3:1"), (source.replace("enabled : Bool", "entry : Bool"), "Door.lean:4:")]:
+            for text, location in [(source, "Door.lean:5:3"), (source.replace("enabled : Bool", "entry : Bool"), "Door.lean:4:")]:
                 (work / "Door.lean").write_text(text)
                 result = shell("noctium test Door.lean", work)
                 output = result.stdout + result.stderr

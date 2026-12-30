@@ -119,47 +119,68 @@ def tests := [unit "wallet positions" do
                 self.assertTrue(REFUSED(wrong), wrong.stdout)
                 self.assertIn("expected refusal: rule B, actual: rule A", wrong.stdout + wrong.stderr)
 
-    def test_wallet_branches(self):
-        for outputs in [False, True]:
-            with self.subTest(outputs=outputs), linked_repository("branches-") as work:
-                pair = "  output result.first : UInt 8 := x\n  output result.second : UInt 8 := y\n" if outputs else ""
-                (work / "Contract.lean").write_text("""import Noctium.Frontend
+    def wallet_rules(self, rules, outputs, calls):
+        with linked_repository("wallet-rules-") as work:
+            pair = "  output result.first : UInt 8 := x\n  output result.second : UInt 8 := y\n" if outputs else ""
+            (work / "Contract.lean").write_text(f"""import Noctium.Frontend
 open scoped Noctium
+noctium_witness pick(index : Native) : Native
 noctium_witness_circuit wall where
   public choice : Bool
   public x : UInt 8
   public y : UInt 8
-  assert x < 100, "rule before"
-  if choice then
-    assert eq(x, 1), "rule yes one"
-    assert eq(y, 2), "rule yes two"
-  else
-    assert eq(x, 3), "rule no"
-  end
-  assert y < 50, "rule after"
-""" + pair + """end
+{rules}{pair}end
 noctium_contract Probe where
   entry run uses wall where end
 end
 """)
-                (work / "Tests.lean").write_text("""import Contract
+            steps = [f'discard (refuse s "{rule}" (Probe.run {values}))' if rule else
+                     f"discard (call (← Probe.deploy) (Probe.run {values}))" for rule, values in calls]
+            (work / "Tests.lean").write_text("""import Contract
 import Noctium.Testing
 open Noctium.Testing
 test_interface Probe
-def tests := [unit "wallet branches" do
+def tests := [unit "wallet rules" do
   let s ← Probe.deploy
-  discard (refuse s "rule before" (Probe.run true 100 2))
-  discard (refuse s "rule yes one" (Probe.run true 5 2))
-  discard (refuse s "rule yes two" (Probe.run true 1 5))
-  discard (refuse s "rule no" (Probe.run false 5 2))
-  discard (refuse s "rule after" (Probe.run false 3 50))
-  discard (call (← Probe.deploy) (Probe.run false 3 7))
-  discard (call (← Probe.deploy) (Probe.run true 1 2))]
-""")
-                result = shell("noctium test", work)
-                output = result.stdout + result.stderr
-                self.assertEqual(result.returncode, 0, output)
-                self.assertIn("2 accepted, 5 refused by the circuit", output)
+  """ + "\n  ".join(steps) + "]\n")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            refused = sum(rule is not None for rule, _ in calls)
+            self.assertIn(f"{len(calls) - refused} accepted, {refused} refused by the circuit", output)
+
+    def test_wallet_branches(self):
+        branch = """  if choice then
+    assert eq(x, 1), "rule yes one"
+    assert y < 30, "rule yes two"
+  else
+    assert eq(x, 3), "rule no"
+  end
+"""
+        inside = [("rule yes one", "true 5 2"), ("rule yes two", "true 1 30"), ("rule no", "false 5 2"),
+                  (None, "false 3 7"), (None, "true 1 2")]
+        around = [("rule before", "true 100 2"), ("rule after", "true 1 25"), ("rule after", "false 3 25")]
+        for outputs in [False, True]:
+            with self.subTest(outputs=outputs, around=False):
+                self.wallet_rules(branch, outputs, inside)
+            with self.subTest(outputs=outputs, around=True):
+                rules = '  assert x < 100, "rule before"\n' + branch + '  assert y < 20, "rule after"\n'
+                self.wallet_rules(rules, outputs, inside + around)
+
+    def test_wallet_loop(self):
+        rules = """  let number : Native := cast(Native, x)
+  for index in 1 ..< 3 do
+    let seen : Native := witness pick(index)
+    assert boolNot(eq(seen, number)), "rule loop"
+  end
+"""
+        calls = [("rule loop", "true 1 7 1 2"), ("rule loop", "true 2 7 1 2"), (None, "true 7 7 1 2")]
+        for outputs in [False, True]:
+            with self.subTest(outputs=outputs, after=False):
+                self.wallet_rules(rules, outputs, calls)
+            with self.subTest(outputs=outputs, after=True):
+                self.wallet_rules(rules + '  assert y < 20, "rule after"\n', outputs,
+                                  calls + [("rule after", "true 7 25 1 2")])
 
     def test_duplicate_summary(self):
         with linked_repository("summary-") as work:

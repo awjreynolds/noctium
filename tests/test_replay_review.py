@@ -3,7 +3,7 @@ import json
 import subprocess
 import unittest
 
-from test_guide_examples import REFUSED, ROOT, linked_repository, shell
+from test_guide_examples import FENCE, REFUSED, ROOT, linked_repository, shell
 
 HEAD = """import Contract
 import Noctium.Testing
@@ -127,6 +127,14 @@ end
         checked = body.replace(action, '(expectWallet [[("seed", .native 5)]] (Probe.go 5 5))')
         self.assertNotIn("wallet arguments not checked", self.check_case(PICK, checked))
         self.check_case(changed, checked, "wallet argument mismatch")
+
+    def test_guide_wallet_answer(self):
+        example = dict(FENCE.findall((ROOT / "docs/guide/testing.md").read_text()))["lean wallet"].strip()
+        source = PICK.replace('assert eq(answer, amount), "wrong answer"', 'assert eq(answer, 9), "wrong answer"')
+        self.assertNotEqual(source, PICK)
+        body = f"let s ← Probe.deploy\n  {example}\n  discard (call next (Probe.go 5 9))"
+        self.check_case(source, body, count=2)
+        self.check_case(source.replace("pick(amount)", "pick(0)"), body, "wallet argument mismatch")
 
     def test_assertion(self):
         body = 'let s ← call (← Probe.deploy) (Probe.go 5 5)\n  discard (refuse s "wrong answer" (Probe.go 5 6))'

@@ -317,10 +317,7 @@ def Internal.selectLowered (span : SourceSpan) (condition : Expr .bool)
   let value : Lowered := {yes with
     scalar := scalar
     components := components
-    ruleTails := match yes.ty with
-      | .composite _ => yes.ruleTails.map (fun (tail, rule) => (tail + no.constraints.length, rule)) ++
-          no.ruleTails
-      | .unit | .scalar _ => []
+    ruleTails := []
     constraints := yes.constraints.map (guardConstraint condition true) ++
       no.constraints.map (guardConstraint condition false)}
   pure value

@@ -419,7 +419,7 @@ An entry takes its inputs followed by the fixed wallet answers in compiled call 
 
 For a witness `pick(seed : Native) : Native`, the following call supplies 5 as the input and 9 as the answer. The list describes the arguments you expect the wallet to receive, one group per active provider in order. Use an empty group for a provider with no arguments. Private cell reads are automatic.
 
-```lean
+```lean wallet
 let next ← call s (expectWallet [[("seed", .native 5)]] (Probe.go 5 9))
 ```
 
