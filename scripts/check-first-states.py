@@ -25,6 +25,7 @@ STATED = {
     "EligibilityEscrow": ("FirstStates.eligibilityEscrow", SHARED),
     "EligibilityRegistry": ("FirstStates.eligibilityRegistry", SHARED),
     "EscrowVault": ("FirstStates.escrowVault", SHARED),
+    "Mine": ("Mine.Accounting.firstState", "examples/Owned/Proof.lean"),
     "OpenZeppelinPort.TokenMinter": ("FirstStates.tokenMinter", SHARED),
     "PrivateClaim": ("FirstStates.privateClaim", SHARED),
     "Token": ("FirstStates.token", SHARED),
@@ -34,13 +35,11 @@ STATED = {
 OPAQUE = "exception: our source model does not run a constructor with opaque strings"
 FROZEN = "exception: FirstState in proofs/EitherKeyRules.lean, frozen until #2701 is closed"
 CURVE = "exception: it stores curve points, and our source model takes the check of a point from outside"
-OPEN = "its published proof does not state the first state yet (#2761)"
 NO_PROOF = "it has no published proof"
 WITHOUT = {
     "EitherKey": FROZEN,
     "OpenZeppelinPort.ConfidentialToken": OPAQUE,
     "DirectedDisclosure.Inbox": CURVE,
-    "Mine": OPEN,
     "AggregateSerialization.PaymentCaller": NO_PROOF,
     "CheckIn": NO_PROOF,
     "DoubleBooking": NO_PROOF,
@@ -48,7 +47,8 @@ WITHOUT = {
     "OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate": NO_PROOF,
     "SharedPrice": NO_PROOF,
 }
-SCOPE = re.compile(r"^(namespace|noctium_contract|end)\b[ \t]*([\w.«»]*)|^[ \t]+(constructor)\b", re.M)
+CONSTRUCTOR = r"constructor(?=\s*\(|\s+from\b)"
+SCOPE = re.compile(rf"^(namespace|noctium_contract|end)\b[ \t]*([\w.«»]*)|^[ \t]+({CONSTRUCTOR})", re.M)
 
 
 def constructed(text):
@@ -75,7 +75,7 @@ def unread(root):
         rows = SCOPE.findall(text)
         for word, written, seen in (
                 ("noctium_contract", r"\bnoctium_contract\b", sum(row[0] == "noctium_contract" for row in rows)),
-                ("constructor(", r"\bconstructor\s*\(", sum(bool(row[2]) for row in rows))):
+                ("constructor", rf"\b{CONSTRUCTOR}", sum(bool(row[2]) for row in rows))):
             if (count := len(re.findall(written, text))) != seen:
                 yield (f"{path.relative_to(root)}: it writes {word} {count} times and this check reads {seen}. "
                        "Start each declaration on its own line, with no comment before it")
