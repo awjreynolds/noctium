@@ -374,9 +374,10 @@ mod tests {
             ),
             (
                 &|plan| {
-                    plan["circuit"]["inputs"].as_array_mut().unwrap().push(
-                        json!({"name":"memo","type":"Bytes<32>","visibility":"public"}),
-                    );
+                    plan["circuit"]["inputs"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!({"name":"memo","type":"Bytes<32>","visibility":"public"}));
                 },
                 "mint input memo added",
             ),
