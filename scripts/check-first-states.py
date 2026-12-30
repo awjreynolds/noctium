@@ -29,6 +29,7 @@ STATED = {
     "OpenZeppelinPort.TokenMinter": ("FirstStates.tokenMinter", SHARED),
     "PrivateClaim": ("FirstStates.privateClaim", SHARED),
     "Token": ("FirstStates.token", SHARED),
+    "Ballot": ("CellFirstStates.ballot", "proofs/CellFirstStates.lean"),
     "Lamp": ("CellFirstStates.lamp", "proofs/CellFirstStates.lean"),
     "TwoCodeRelease": ("CellFirstStates.two_codes", "proofs/CellFirstStates.lean"),
 }
