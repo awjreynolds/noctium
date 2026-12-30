@@ -3,6 +3,7 @@
 The circuit size comes from the verifier key, and the state sizes and digests come from
 `tests/fixtures/scalar-witness/states.json`. The record holds the states that the node returned.
 """
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -48,6 +49,14 @@ def later(subject, first, second):
         raise RecoveryError(f"the record has another order of the {subject}")
 
 
+def reference_states():
+    states = json.loads(STATES.read_bytes())
+    reader = runpy.run_path(str(Path(__file__).with_name("read-recovery-record.py")))
+    key = reader["state_verifier_key"](STATES.with_name("deployment.bin").read_bytes())
+    same("fixture verifier key", hashlib.sha256(key).hexdigest(), states["verifierKeySha256"])
+    return states | {"k": key_size(key)}
+
+
 def check_subject(record, rust, browser, states):
     """Both hosts ran the recorded bundle of the current target on the development ledger."""
     same("issue", record["issue"], 1657)
@@ -56,7 +65,7 @@ def check_subject(record, rust, browser, states):
     same("profile", rust["profile"], browser["profile"], PROFILE)
     same("operation", rust["entrypoint"], "TypedWitness.ScalarWitness.claim")
     same("entrypoint", browser["entrypoint"], "claim")
-    same("circuit size", rust["k"], browser["k"], record["k"])
+    same("circuit size", rust["k"], browser["k"], record["k"], states["k"])
     same("verifier key", record["bundleVerifierKeySha256"], states["verifierKeySha256"])
     same("circuit", rust["circuitSha256"], record["bundleCircuitSha256"], states["circuitSha256"])
     same("plan", rust["impactSha256"], record["bundleImpactSha256"])
@@ -114,7 +123,9 @@ def check_rust(rust, states):
     recovery = rust["recovery"]
     same("Rust recovery", recovery["boundary"], "clientDroppedBeforeSubmitAck")
     digests("submitted Rust transaction", recovery["submittedSha256"])
-    same("recovered Rust transaction", recovery["recoveredSha256"], recovery["submittedSha256"])
+    same("recovered Rust transaction", recovery["recoveredSha256"], recovery["submittedSha256"],
+         rust["receipt"]["transactionId"])
+    same("Rust journalReloadCount", recovery["journalReloadCount"], 1)
     same("Rust journal reload", recovery["journalReloaded"], True)
     same("Rust broadcast count", recovery["broadcasts"], 1)
     same("Rust exact state", rust["exactState"],
@@ -124,8 +135,71 @@ def check_rust(rust, states):
     same("Rust callbacks", rust["providerCalls"], CALLBACKS)
 
 
+def sdk_recovery(host, report, dropped):
+    """Keep only the measured public controls for one audited application call."""
+    prefix = "stale" if dropped else "normalStale"
+    row = {"declinedBroadcasts": report.get("declinedBroadcasts"),
+           "staleJournal": report.get(prefix + "JournalRevisionRejected"),
+           "stalePrivate": report.get(prefix + "PrivateRevisionRejected"),
+           "signingRefused": report.get("signingRefused"),
+           "callbacks": report.get("providerCalls"),
+           "restart": report.get("workerRestarted" if host == "browser" else "recoveredInFreshProcess")}
+    check_sdk_row(host, row)
+    return row
+
+
+def check_sdk_row(host, row):
+    expected = {"declinedBroadcasts": 0, "staleJournal": True, "stalePrivate": True,
+                "signingRefused": True, "callbacks": CALLBACKS, "restart": True}
+    same(host + " recovery controls", row, expected)
+
+
+def check_sdk(record, qualification):
+    """Require both workers in each scenario and the exact independently audited summary."""
+    same("SDK qualification", record.get("qualification"), qualification)
+    build = qualification.get("buildSha256", {})
+    for name in ("archive", "application", "binding", "web/app.js", "web/recover.js",
+                 "web/TypedWitness.ScalarWitness.claim.js"):
+        digests("SDK " + name, build.get(name))
+    groups = record.get("recovery")
+    if not isinstance(groups, dict) or set(groups) != {"normal", "dropped"}:
+        raise RecoveryError("missing SDK scenario")
+    for scenario, hosts in groups.items():
+        if not isinstance(hosts, dict) or set(hosts) != {"node", "browser"}:
+            raise RecoveryError("missing SDK worker")
+        for name, row in hosts.items():
+            check_sdk_row(scenario + " " + name, row)
+
+
+def check_race(race):
+    same("race fields", sorted(race), sorted(("workerIds", "broadcasts", "privateCommits",
+         "sealedBeforeSha256", "sealedAfterSha256", "staleWriter", "receiptId", "submittedSha256",
+         "cachedSha256", "cachedBroadcasts", "cachedPrivateCommits")))
+    same("browser workerIds", race["workerIds"], ["a", "b"])
+    for field, expected in (("broadcasts", 1), ("privateCommits", 1),
+                            ("cachedBroadcasts", 0), ("cachedPrivateCommits", 0)):
+        same("browser race " + field, race[field], expected)
+    digests("race", race["sealedBeforeSha256"], race["receiptId"])
+    same("browser sealed bytes", race["sealedBeforeSha256"], race["sealedAfterSha256"])
+    same("browser cached call", race["submittedSha256"], race["cachedSha256"], race["receiptId"])
+    stale = race["staleWriter"]
+    same("stale fields", sorted(stale), ["actualRevision", "expectedRevision", "reason", "status"])
+    same("browser status", stale["status"], "refused")
+    same("browser reason", stale["reason"], "stale-revision")
+    later("stale revisions", stale["expectedRevision"], stale["actualRevision"])
+
+
 def check_browser(browser, localnet):
     """Chrome restarted its worker while the call was pending and refused an altered state."""
+    digests("browser workers", browser["workerBeforeRestart"], browser["workerAfterRestart"])
+    if browser["workerBeforeRestart"] == browser["workerAfterRestart"]:
+        raise RecoveryError("browser reused the submitting worker")
+    same("browser recovered call", localnet["submittedSha256"], localnet["recoveredSha256"],
+         localnet["receipt"]["transactionId"])
+    refusal = localnet["alteredStateRefusal"]
+    same("browser reason", refusal["reason"], "finalized-state-mismatch")
+    same("browser commit count", refusal["privateCommits"], 0)
+    check_race(browser["twoWorkers"])
     same("browser callbacks", browser["callbacks"], len(CALLBACKS))
     for name in ("passed", "workerRestarted"):
         same(f"browser {name}", browser[name], True)
@@ -160,11 +234,16 @@ def compare(record, states):
     check_node_rows("Rust", rust["deployment"], rust["receipt"], record["nodeTransactions"]["rust"])
     check_node_rows("browser", localnet["deployment"], localnet["receipt"],
                     record["nodeTransactions"]["browser"])
+    same("verifier key", rust["verifierKeySha256"], browser["verifierKeySha256"], states["verifierKeySha256"])
+    same("circuit", browser["circuitSha256"], states["circuitSha256"])
     check_approval(rust)
     check_rust(rust, states)
     check_browser(browser, localnet)
     same("private result", rust["sourceResult"], rust["privateValue"], str(browser["result"]))
     for host, report in (("Rust", rust), ("browser", localnet)):
+        for name, expected in (("brokerDecision", "approve"), ("declinedDecision", "deny"),
+                               ("declinedBroadcasts", 0), ("privateCommitsBeforeFinality", 0)):
+            same(f"{host} {name}", report["approval"][name], expected)
         same(f"{host} declined approval", report["approvalDenied"], True)
         same(f"{host} commit count", report["privateCommits"], 1)
         same(f"{host} funding limit", report["maxDust"], MAX_DUST)
@@ -173,12 +252,21 @@ def compare(record, states):
 def check(record, states=None):
     """Refuse a record that lacks a field or that does not show the recovery on both hosts."""
     try:
-        compare(record, states or json.loads(STATES.read_bytes()))
+        compare(record, states or reference_states())
+    except TypeError:
+        raise RecoveryError("the record has a malformed field") from None
     except KeyError as error:
         raise RecoveryError(f"the record has no {error.args[0]}") from None
 
 
 def main():
+    if sys.argv[1:2] == ["--sdk"]:
+        if len(sys.argv) != 4:
+            sys.exit("usage: check-host-recovery.py --sdk RECORD AUDITED_SUMMARY")
+        record, summary = (json.loads(Path(name).read_bytes()) for name in sys.argv[2:])
+        check_sdk(record, summary)
+        print("Both SDK workers recorded refusal, restart and stale writes for both replies")
+        return
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else RECORD
     check(json.loads(path.read_bytes()))
     print("The Rust and Chrome recovery agrees with the target, the key and the states")

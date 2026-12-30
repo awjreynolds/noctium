@@ -84,6 +84,9 @@ TYPESCRIPT_SOURCE = (
     "scripts/proofs/replay-typescript-rust-k7.py",
 )
 LOCALNET_SOURCE = (
+    "scripts/localnet/check-host-recovery.py",
+    "scripts/localnet/read-recovery-record.py",
+    "scripts/midnight_targets.py",
     "scripts/proofs/check-sdk-scalar-edition.py",
     "scripts/proofs/check-sdk-supplement.py",
     "sdk/typescript/test/check-scalar-profile.py",

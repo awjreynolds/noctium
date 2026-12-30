@@ -124,12 +124,12 @@ It says three things. The constructor succeeds for each allowed argument. It ref
 - Write the expected values by hand. `ledger := (deploy KeptOwner ctx ownerHash).toOption.get!` is wrong: it asks the contract what the contract does, so a constructor that stores a wrong value passes.
 - The value that is written last stands first in `cells` and in `maps`.
 - If the constructor never reads a parameter, it cannot refuse a value of it.
-- The theorem gives one ledger for the arguments, whatever the hash and curve functions of our model return. A constructor that calculates a hash or a curve point and stores it has no such theorem. Take the value as an argument instead.
+- The theorem gives one ledger for the arguments, whatever the hash and curve functions of our model return. So a constructor that calculates a hash and stores it has no such theorem. Take the hash as an argument instead. A constructor that stores a curve point (`JubjubPoint`) has none either, also when the point is an argument, because our model takes the check of a point from outside.
 - A constructor that takes text (`OpaqueString`) has no such theorem yet.
 
 The theorem is about the source. At a deployment our runtime checks the number, the names and the types of the arguments. Whether the values are the ones you want, the person who deploys must check: read the state back with [`noctium read`](localnet.md) and compare it with the theorem.
 
-Our examples [have this theorem or are named with a reason](../../scripts/check-first-states.py). CheckIn, DoubleBooking and SharedPrice have no published proof: only their tests look at the first state.
+Our examples [have this theorem or are named with a reason](../../scripts/check-first-states.py). A person judges each reason, no program does. CheckIn, DoubleBooking and SharedPrice have no published proof: only their tests look at the first state.
 
 The idea comes from clean, a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
 
