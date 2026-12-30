@@ -1,5 +1,5 @@
 {
-  "sources": "63a9885a1b132d7f65d44b11fef72b7979703939b9d2bc71fddf7ddf7f1c16a8",
+  "sources": "bd4c790af0f01d346afb4cb96810eaae62283903f6f790f2185745f0ddcd15fe",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
@@ -172,20 +172,20 @@
     "docs/development/web-witness-sdk.md": "c0e16db693357fb2728ce7bf41cc00fd13cff2f3e761fdbd870b580b9d4bcaa3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/guide/README.md": "e3d293d551359613a10eeaee729f06329d2b10edd33ef021d4d3f6f16a297b09",
-    "docs/guide/audit.md": "bd77037d3b4d58fb70ac21bdd15209d304149feee796e22e0ca13ad07124cba4",
-    "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
+    "docs/guide/audit.md": "5029a274516b915287d514d141d15e26e933cdf73bb4b3fc56d4ff4f384d5c19",
+    "docs/guide/calls.md": "f680475549e210d6b56b4e08b693cbe10e83c6e8a494b0bfec376ff409e3adfe",
     "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
-    "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
+    "docs/guide/checks.md": "2e13aed3db77ab6fa0acf2488b38c523abe84bf5282630e48ebb43246ffb87fb",
     "docs/guide/first.md": "04aefea62007eb6997a0063b13fb1171b816555029f4f2be1adf5506cc0491e5",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
-    "docs/guide/limits.md": "3b82a5da591c9c75aa2272acb312842e62ca1588205d578247f45ae3627dd21a",
-    "docs/guide/localnet.md": "a80760748289b8de8957ba97896bfed1de359384de875c032a2862a3171f3e58",
-    "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
+    "docs/guide/limits.md": "6a09e9c7d3c60db4a3c4b79e794d4e244f761aebd1b3ab1ca72ce73272216441",
+    "docs/guide/localnet.md": "1f3b5e9d081c95c682dca4343eea027a67c1918cc63d889fd38b0528cf930df7",
+    "docs/guide/owner.md": "8e679bd8126e5abdec73360fd02c4d83e6e308ed1d36e1b5cf7ab48c9b14ad2f",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
     "docs/guide/proof.md": "a0d48c7246ba2ba241df89dff4495027d91a5b56a1a893539ce136cc2756a291",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "8fa5d6a703b51e5df815d01b60a53953a16efcd791d9d1883ec2f8ec406f39bf",
+    "docs/guide/testing.md": "0bad5a9334b337e742b9ae7db412b1cba4cf3d80f5c66b115311fc0239ea3dbe",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -789,7 +789,7 @@
     "tests/operation-sequences/Sequences.lean": "a39eba8a37ed257034165c366efd9ceb3f1771a81c703929eea6b282ccf3a94b",
     "tests/operation-sequences/sequences.json": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "tests/operation-sequences/sequences.py": "f22bd71dc9b302d1b8d07be41f661690e2291a936dcfab353e6afd26ea23c677",
-    "tests/project-dishonest.json": "03cc893e558bf287f784cc9060fe0bb0a69d773f75c0f7026008fd46f3f48e43",
+    "tests/project-dishonest.json": "9b307bf43193c95f591da943740b04ac20a3c7ff73be6502d643622ccef9fef2",
     "tests/scalars/constraint-cases.json": "8689fd97abe317a5edffcea6782b496f633f9662b5e33fd1579fae36f35419eb",
     "tests/scalars/cse-cases.json": "e71562df129089a4b36955d6e1caac850db183e82ef809ca3aa85046f6548731",
     "tests/standard-event-catalog-compact.json": "0d73060c14d32c05dc5b9d6d8238885c3fb483cc2e6e0e0c48ca62d96ff90beb",
@@ -2045,7 +2045,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "78a7fcb39b4f14f590e715ee2892f903e40026b67bdf561947367c22f062955f"
+      "digest": "a4aba694d2f0005bdb4a7a3f55c7ecc6d1e97dc0a7799c15a00a58400c62a693"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -2291,7 +2291,7 @@
       "record": "runtime/src/control/session.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "d1e7da0e1c5222569939206530b06c8f313ae63eda199fb6607063e6daf591c7"
+      "digest": "52c02a7e2232293f6bf9ca9336478f6a0389fc921572c579048a4ce2569c0a0c"
     },
     {
       "record": "runtime/src/control/syntax.rs",
@@ -3245,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "2011123f9aa0e3d81ea35d7e866540aca43946243565baea3baa3de21aa54d62"
+      "digest": "a923c90fa2bf8904b652c1979108ac7c3101f5a0d46440dd1213439ad9af96d3"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -6406,8 +6406,8 @@
     {
       "record": "docs/review/core-promises.txt",
       "step": "R16-review",
-      "reason": "Four functions of the ZKIR lowering moved to the parts of Backend/Zkir. Read the list against the new files.",
-      "digest": "7a1d311db2e594bebd364eff4ad2b8c8b05b2c3e478ff3d0cc3281a45c75b151"
+      "reason": "Four functions of the ZKIR lowering moved to the parts of Backend/Zkir and the pair replay was added. Read the list against the new files.",
+      "digest": "656bd89d7c7341a30f35b2e803c2058d7b8a227756de6ef2b76367cd5c51dfe9"
     },
     {
       "record": "docs/review/reading-path.md",
