@@ -8,7 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = "docs/development/either-key-hostile.json"
-DIGEST = "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"
+CLAIM = (ROOT / "examples/EitherKey/CLAIM.md").read_text()
+DIGEST = re.search(r"SHA-256 ([0-9a-f]{64}), for Ledger", CLAIM)[1]
 KINDS = {
     "add": {"Linear combination"}, "mul": {"Linear combination"},
     "not": {"Linear combination"}, "constrain_bits": {"range checks"},
