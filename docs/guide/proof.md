@@ -130,7 +130,7 @@ The rules above speak about the Lean source. A user of the contract runs the com
 This contract returns a stored flag. It is in `examples/CellProof/Contract.lean`.
 
 ```lean lamp
-import Noctium.Frontend
+import Noctium
 
 open scoped Noctium
 
@@ -206,7 +206,7 @@ Compile it with `python3 scripts/check-unrun-lean.py --jobs 1 proofs/CellLamp.le
 This switch opens once, for the person who knows a code. It has two entries and writes two constants. Save it as `tests/CellSwitch/Contract.lean`.
 
 ```lean switch
-import Noctium.Frontend
+import Noctium
 
 open scoped Noctium
 
