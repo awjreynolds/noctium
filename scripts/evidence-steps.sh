@@ -517,7 +517,7 @@ PY
   R16-review)
     python3 -B scripts/review-evidence.py "$work" "${KEEP_REVIEW:-}" ;;
   R16-quick)
-    python3 -B scripts/rehearse-quick.py "$work"
+    python3 -B scripts/rehearse-quick.py --full "$work"
     python3 -B scripts/check-live-record-runs.py ;;
   *) exit 2 ;;
 esac

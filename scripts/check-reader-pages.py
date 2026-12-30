@@ -123,7 +123,7 @@ RECORDED_SOURCES = {
 }
 INDEX_LINES = 25
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
-NAMED = re.compile(r"\[`([\w.]+)`\]\(([^)#\s]+\.lean)\)")
+NAMED = re.compile(r"\[`([\w.]+)`\]\(([^)#\s]+\.lean)(?:#[^)\s]*)?\)")
 BLOCK = re.compile(r"^```lean\n(.*?)\n```$", re.MULTILINE | re.DOTALL)
 LEAN_FILE = re.compile(r"\]\(([^)#\s]+\.lean)\)")
 KIND = r"^(theorem|def|structure|inductive|abbrev) {}(?![\w.])"
@@ -151,7 +151,8 @@ def linked(page, target):
 
 def qualified(source, name):
     spaces = re.findall(r"^namespace ([\w.]+)$", source, re.MULTILINE)
-    return ".".join([*spaces, name])
+    candidates = {f"{space}.{name}" for space in spaces} & AXIOM_LISTS.keys()
+    return next(iter(candidates)) if len(candidates) == 1 else ""
 
 
 def unlisted(root, file, name):

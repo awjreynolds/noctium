@@ -184,7 +184,7 @@
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
     "docs/guide/proof.md": "8c03e517aab7d2e8de658882933b717a07d14a4b53681c27346b4557164d325e",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "a5723a4096d71a8c3e99131697e8269a086c269924745653684062f6bceadbe4",
+    "docs/guide/testing.md": "4b4f6917837776d097394a5c1f0ffdeb31c803bf28c224b9d92c6968cda95576",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -788,7 +788,7 @@
     "tests/operation-sequences/Sequences.lean": "a39eba8a37ed257034165c366efd9ceb3f1771a81c703929eea6b282ccf3a94b",
     "tests/operation-sequences/sequences.json": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "tests/operation-sequences/sequences.py": "f22bd71dc9b302d1b8d07be41f661690e2291a936dcfab353e6afd26ea23c677",
-    "tests/project-dishonest.json": "03cc893e558bf287f784cc9060fe0bb0a69d773f75c0f7026008fd46f3f48e43",
+    "tests/project-dishonest.json": "9b307bf43193c95f591da943740b04ac20a3c7ff73be6502d643622ccef9fef2",
     "tests/scalars/constraint-cases.json": "8689fd97abe317a5edffcea6782b496f633f9662b5e33fd1579fae36f35419eb",
     "tests/scalars/cse-cases.json": "e71562df129089a4b36955d6e1caac850db183e82ef809ca3aa85046f6548731",
     "tests/standard-event-catalog-compact.json": "0d73060c14d32c05dc5b9d6d8238885c3fb483cc2e6e0e0c48ca62d96ff90beb",
@@ -2005,32 +2005,56 @@
     {
       "record": "run:R1",
       "step": "R1",
+<<<<<<< HEAD
       "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+=======
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+>>>>>>> origin/next
     },
     {
       "record": "run:R1a",
       "step": "R1a",
+<<<<<<< HEAD
       "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+=======
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+>>>>>>> origin/next
     },
     {
       "record": "run:R2",
       "step": "R2",
+<<<<<<< HEAD
       "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+=======
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+>>>>>>> origin/next
     },
     {
       "record": "run:R7-b",
       "step": "R7-b",
+<<<<<<< HEAD
       "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+=======
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+>>>>>>> origin/next
     },
     {
       "record": "run:R7-c",
       "step": "R7-c",
+<<<<<<< HEAD
       "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+=======
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+>>>>>>> origin/next
     },
     {
       "record": "run:R7-c2",
       "step": "R7-c2",
+<<<<<<< HEAD
       "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
+=======
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+>>>>>>> origin/next
     },
     {
       "record": "runtime/examples/claim_deployment/mod.rs",
@@ -7466,6 +7490,18 @@
       "step": "R6-e",
       "reason": "This delivery adds or changes the file. The step did not run on it.",
       "digest": "3a865b3a0d58b03b890a2f4be91af0453a20711886d6e2c8e5a4fb286b268eb8"
+    },
+    {
+      "record": "pin:tests/test_list_source_pin_consumers.py#docs/development/swift-private-witness-visibility-receipt.json@222e38df51ab",
+      "step": "R16-quick",
+      "reason": "The program of R16-quick is new and has not run as an evidence step. Run it before renewing this pin.",
+      "digest": "222e38df51ab00b48e3b7e094530040ef20898ceb22144d1f940e8d43a59a705"
+    },
+    {
+      "record": "pin:tests/test_list_source_pin_consumers.py#tests/compact/composed-receive-u64-endpoint.mjs@dcd145923c82",
+      "step": "R16-quick",
+      "reason": "The program of R16-quick is new and has not run as an evidence step. Run it before renewing this pin.",
+      "digest": "dcd145923c82ae153ab8d5992c7395979d84dd2e99b63e367a94ae0c52510dbf"
     }
   ]
 }
