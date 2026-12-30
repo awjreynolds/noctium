@@ -3,7 +3,6 @@ import json
 import os
 import runpy
 import tempfile
-import time
 from pathlib import Path
 
 import frontend_message_cases
@@ -389,7 +388,6 @@ proof_checks = {
 }
 PROOF = "ByteTotalMigration"
 HEADER = "fault | module:line | change | original | detector | proof"
-SECONDS = Path(__file__).with_name("lean-mutation-seconds.tsv")
 EXECUTABLES = {"Field", "Zkir", "ImpactVmGroups", "Impact"}
 
 
@@ -496,21 +494,19 @@ def run(base, selected, work, original, record=None):
     print(HEADER, flush=True)
     missed = []
     for key in selected:
-        started = time.monotonic()
         stopped, row = answer_of(key, base, work, original)
         print(row, flush=True)
         if record:
-            record.fault(key, outcome(key, stopped), row, time.monotonic() - started)
+            record.fault(key, outcome(key, stopped), row)
         if not stopped:
             missed.append(key)
     for test in tests:
-        started = time.monotonic()
         result = check(test)
         print("restored", test, result, flush=True)
         if result != "pass":
             raise RuntimeError(result)
         if record:
-            record.suite(test, time.monotonic() - started)
+            record.suite(test)
     if compare_order:
         require_proof(PROOF, "restored")
     if record:
@@ -534,16 +530,9 @@ def selection(names):
     return [key for key in faults if key in chosen] if names else list(faults)
 
 
-def division(selected, count):
-    suite_for = suites | frontend_suites
-    seconds = parts.load_seconds(SECONDS, faults, suite_for.values())
-    return parts.divide(selected, suite_for, seconds, count)
-
-
-def join(directory, count, names, selected, times):
+def join(directory, count, names, selected):
     """Print the answer that one run gives, or refuse the parts by name."""
-    plan, _ = division(selected, count)
-    rows, problems, found = parts.join(Path(directory), plan, names, silent, suites | frontend_suites)
+    rows, problems = parts.join(Path(directory), parts.divide(selected, count), names, silent, suites | frontend_suites)
     print(HEADER)
     for key in selected:
         if key in rows:
@@ -552,9 +541,6 @@ def join(directory, count, names, selected, times):
     if problems:
         print("NOT ONE RUN", *problems, sep="\n")
         raise SystemExit("The parts are not one run. Uncaught or invalid so far: " + (" ".join(missed) or "none"))
-    if times:
-        measured, of_suites = parts.measured(found.values())
-        parts.write_seconds(Path(times), {key: measured[key] for key in selected} | of_suites)
     print(f"{len(selected)} faults in {count} parts, {len(missed)} not caught")
     report_missed(missed)
 
@@ -579,7 +565,6 @@ def arguments():
     parser.add_argument("--part", metavar="I/N", help="run part I of N with a library of --prepare, and write --record")
     parser.add_argument("--record", metavar="FILE", help="the result of the part, for --join")
     parser.add_argument("--join", nargs=2, metavar=("N", "DIR"), help="join the records of N parts into the answer of one run")
-    parser.add_argument("--times", metavar="FILE", help="with --join, write the measured seconds")
     parser.add_argument("names", nargs="*", help="fault names or groups, default all")
     args = parser.parse_args()
     ways = [args.field_smoke, args.prepare, args.part, args.join]
@@ -589,8 +574,6 @@ def arguments():
         parser.error("--field-smoke runs alone")
     if bool(args.part) != bool(args.record) or (args.part and not args.lib):
         parser.error("--part needs --lib and --record")
-    if args.times and not args.join:
-        parser.error("--times needs --join")
     return parser, args
 
 
@@ -616,13 +599,13 @@ def main():
 def dispatch(args, selected):
     if args.join:
         count, directory = args.join
-        return join(directory, parts.parse_part(f"1/{count}")[1], args.names, selected, args.times)
+        return join(directory, parts.parse_part(f"1/{count}")[1], args.names, selected)
     if args.prepare:
         return prepare(Path(args.prepare).resolve(), selected)
     record = None
     if args.part:
         number, count = parts.parse_part(args.part)
-        selected = division(selected, count)[0][number - 1]
+        selected = parts.divide(selected, count)[number - 1]
         parts.check_library(Path(args.lib), OVERLAY["library"](selected_tests(selected)[1]))
         record = parts.Record(Path(args.record), number, count, args.names)
     work = Path("build/experiments")

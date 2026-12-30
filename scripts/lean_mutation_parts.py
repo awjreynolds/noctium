@@ -25,57 +25,13 @@ def parse_part(text):
     return int(match[1]), int(match[2])
 
 
-def load_seconds(path, faults, suites):
-    """Read the measured seconds of each fault and of each suite. A new fault may be absent."""
-    seconds = {}
-    known = faults.keys() | {f"tests/{suite}" for suite in suites}
-    for row in path.read_text().splitlines():
-        name, value = row.split("\t")
-        if name not in known or name in seconds or not float(value) > 0:
-            raise ValueError(f"invalid time: {row}")
-        seconds[name] = float(value)
-    return seconds
-
-
-def write_seconds(path, seconds):
-    path.write_text("".join(f"{name}\t{value:.1f}\n" for name, value in seconds.items()))
-
-
-def middle(values, default):
-    values = sorted(values)
-    return values[len(values) // 2] if values else default
-
-
-def divide(keys, suite_for, seconds, count):
-    """Give each fault to one part, the longest first, and always to the part that then ends first.
-
-    A part also runs each of its suites twice without a fault. A fault without a time counts as
-    the middle one of its suite, or of all faults.
-    """
+def divide(keys, count):
+    """Deal the faults in turn. Neighbours in the catalogue cost about the same, so the parts do too."""
     if len(set(keys)) != len(keys):
         raise Refused("a fault is selected twice")
     if count > len(keys):
         raise Refused(f"{count} parts for {len(keys)} faults")
-    known = {key: seconds[key] for key in keys if key in seconds}
-    general = middle(known.values(), 1.0)
-    in_suite = {suite: middle([value for key, value in known.items() if suite_for[key] == suite], general)
-                for suite in {suite_for[key] for key in keys}}
-    time = {key: known.get(key, in_suite[suite_for[key]]) for key in keys}
-    parts = [[] for _ in range(count)]
-    ends = [0.0] * count
-    place = {key: number for number, key in enumerate(keys)}
-
-    def end_with(number, key):
-        suite = suite_for[key]
-        new = all(suite_for[held] != suite for held in parts[number])
-        return ends[number] + time[key] + new * 2 * seconds.get(f"tests/{suite}", 1.0)
-
-    for key in sorted(keys, key=lambda key: (-time[key], place[key])):
-        empty = [number for number in range(count) if not parts[number]]
-        number = min(empty or range(count), key=lambda number: (end_with(number, key), number))
-        ends[number] = end_with(number, key)
-        parts[number].append(key)
-    return [sorted(part, key=place.get) for part in parts], ends
+    return [keys[first::count] for first in range(count)]
 
 
 def digest(path):
@@ -138,7 +94,7 @@ class Record:
             raise Refused(f"{path} exists already")
         self.path = path
         self.content = {"part": part, "of": count, "names": names, "subject": subject(),
-                        "faults": {}, "suites": {}, "finished": False}
+                        "faults": {}, "suites": [], "finished": False}
         self.write()
 
     def write(self):
@@ -146,21 +102,17 @@ class Record:
         fresh.write_text(json.dumps(self.content, indent=1, ensure_ascii=False) + "\n")
         fresh.replace(self.path)
 
-    def fault(self, key, result, answer, seconds):
-        self.content["faults"][key] = {"result": result, "answer": answer, "seconds": round(seconds, 1)}
+    def fault(self, key, result, answer):
+        self.content["faults"][key] = {"result": result, "answer": answer}
         self.write()
 
-    def suite(self, name, seconds):
-        self.content["suites"][name] = round(seconds, 1)
+    def suite(self, name):
+        self.content["suites"].append(name)
         self.write()
 
     def finish(self):
         self.content["finished"] = True
         self.write()
-
-
-def positive(value):
-    return type(value) in (int, float) and value >= 0
 
 
 def read_record(path):
@@ -169,9 +121,9 @@ def read_record(path):
         record = json.loads(path.read_text())
         shape = (record.keys() == FIELDS and type(record["part"]) is int and type(record["of"]) is int
                  and type(record["finished"]) is bool
-                 and all(map(positive, record["suites"].values()))
-                 and all(row.keys() == {"result", "answer", "seconds"} and type(row["answer"]) is str
-                         and positive(row["seconds"]) for row in record["faults"].values()))
+                 and type(record["suites"]) is list and all(type(suite) is str for suite in record["suites"])
+                 and all(row.keys() == {"result", "answer"} and type(row["answer"]) is str
+                         for row in record["faults"].values()))
     except (ValueError, AttributeError, TypeError, KeyError) as error:
         raise Refused(f"{path.name} is no record: {error}") from error
     if not shape:
@@ -193,7 +145,7 @@ def record_problems(record, expected, names, silent, suite_for, sources):
         problems.append(f"{label} did not run: {' '.join(absent)}")
     if foreign := [key for key in record["faults"] if key not in expected]:
         problems.append(f"{label} ran faults of another part: {' '.join(foreign)}")
-    if record["finished"] and record["suites"].keys() != {suite_for[key] for key in expected}:
+    if record["finished"] and record["suites"] != sorted({suite_for[key] for key in expected}):
         problems.append(f"{label} did not run its suites without a fault")
     for key, row in record["faults"].items():
         allowed = (NO_EFFECT if key in silent else CAUGHT, MISSED)
@@ -203,7 +155,7 @@ def record_problems(record, expected, names, silent, suite_for, sources):
 
 
 def join(directory, parts, names, silent, suite_for):
-    """Return the row of every fault, or refuse with all that keeps the parts from being one run."""
+    """Return the row of every fault, and all that keeps the parts from being one run."""
     count = len(parts)
     problems, found, sources = [], {}, subject()
     for path in sorted(path for path in directory.rglob("*") if not path.is_dir()):
@@ -224,14 +176,4 @@ def join(directory, parts, names, silent, suite_for):
         if number not in found:
             problems.append(f"part {number} is missing. Not run: {' '.join(expected)}")
     rows = {key: row for record in found.values() for key, row in record["faults"].items()}
-    return rows, problems, found
-
-
-def measured(records):
-    """Return the seconds of each fault, and the longest time of each suite."""
-    suites = {}
-    for record in records:
-        for suite, value in record["suites"].items():
-            suites[f"tests/{suite}"] = max(value, suites.get(f"tests/{suite}", 0.1))
-    faults = {key: max(row["seconds"], 0.1) for record in records for key, row in record["faults"].items()}
-    return faults, dict(sorted(suites.items()))
+    return rows, problems
