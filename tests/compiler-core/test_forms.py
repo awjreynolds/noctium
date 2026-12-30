@@ -18,6 +18,10 @@ FORMS = script["grammar"](path.read_text() for path in sorted((ROOT / "Noctium")
 
 
 class Forms(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        (ROOT / "build").mkdir(exist_ok=True)
+
     def test_grammar(self):
         source = (
             'scoped syntax "one(" nlexpr ")" : nlexpr\n'

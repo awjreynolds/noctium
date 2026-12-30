@@ -55,7 +55,7 @@ REMOVALS = 20
 PAUSE = 0.5
 BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
 UNBUILT = re.compile(r"/\.lake/build/\S+\W+of module \S+ does not exist|No such file or directory: \S*/\.lake/build/|"
-                     r"Cannot find module '\S*/build/|build the compiler with `lake build` first")
+                     r"unknown module prefix 'Noctium'|Cannot find module '\S*/build/|build the compiler with `lake build` first")
 
 BUILDING = re.compile(r"\[\d+/\d+\] (?:Built|Building|Running) Noctium\b")
 UNPREPARED = re.compile(rf"(?:{UNBUILT.pattern}|No such file or directory: \S*/target/(?:debug|release)/|"

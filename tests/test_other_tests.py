@@ -202,9 +202,10 @@ class OtherTests(unittest.TestCase):
     def test_a_file_without_its_build_says_so(self):
         for text in ("object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist",
                      "- '/a/.lake/build/lib/lean/A.olean' \n-  'of module A does not exist",
+                     "A.lean:1:0: error: unknown module prefix 'Noctium'",
                      "No such file or directory: PosixPath('/a/.lake/build/bin/noctium')", "Cannot find module '/a/build/b/app.mjs' imported from /c"):
             self.assertRegex(text, CHECK["UNBUILT"])
-        for text in ("No such file or directory: '/a/build/experiments/x'", "Cannot find module '/a/scripts/b.mjs'", "module A does not exist"):
+        for text in ("No such file or directory: '/a/build/experiments/x'", "Cannot find module '/a/scripts/b.mjs'", "module A does not exist", "unknown module prefix 'Other'"):
             self.assertNotRegex(text, CHECK["UNBUILT"])
         broken = "exec('raise ValueError(\"object file \\'/a/.lake/build/A.olean\\' of module A does not exist\")')"
         for number in (1, 2):
