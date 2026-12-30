@@ -1600,25 +1600,11 @@
     ],
     "measures": true
   },
-  "R13a": {
-    "after": [
-      "R9d-ScalarWitness"
-    ],
-    "outputs": [],
-    "requires": [
-      "SDK_ARCHIVE",
-      "SDK_ARCHIVE_SHA256"
-    ],
-    "products": [
-      "archive/sdk.tgz",
-      "archive/web",
-      "archive/node_modules/@noctium/sdk/web"
-    ]
-  },
   "R14": {
     "after": [
       "R13c",
-      "R13a"
+      "R5",
+      "R8"
     ],
     "outputs": [
       "docs/development/indexer-sdk-state-receipt.json",
