@@ -275,6 +275,9 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         quarantine(work, allowed, board.head)
         return "FAILED", f"{fault}, see {log}", seconds
     verify_products(name, ROOT)
+    if name == "R9d-deployment":
+        from review_claim_deployment import verify_result as verify_deployment
+        verify_deployment(work)
     if name == "R15":
         board.native_review = start_head, (work / "reviews.sha256").read_text().strip()
     if name == "R12" and board.native_review != (start_head, sha((work / "reviews.tsv").read_bytes())):
@@ -321,10 +324,20 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
 
 def execute(name, node, helpers, key, still_open, board):
     began = time.monotonic()
-    work = Path(tempfile.mkdtemp(prefix=name + ".", dir=STATE))
+    marker = STATE / f"{name}.{key}.review"
+    resume = name == "R9d-deployment" and marker.exists()
+    if resume:
+        from review_claim_deployment import resume_work
+        work = resume_work(marker)
+        node = {k: v for k, v in node.items() if k != "port"}
+    else:
+        work = Path(tempfile.mkdtemp(prefix=name + ".", dir=STATE))
     log = work / "step.log"
     start_head = board.head
     command, env = step_command(name, node, helpers, work, board)
+    env.pop("NOCTIUM_RESUME_DEPLOYMENT", None)
+    if resume:
+        env["NOCTIUM_RESUME_DEPLOYMENT"] = "1"
     pending = STATE / (name + ".pending")
     if node.get("port"):
         if pending.exists():
@@ -332,7 +345,7 @@ def execute(name, node, helpers, key, still_open, board):
         pending.write_text(str(log) + "\n")
     allowed = node["outputs"] + node.get("prepare", [])
     try:
-        with log.open("wb") as stream, Quiet(helpers / "heavy-slots") if node.get("measures") else nullcontext():
+        with log.open("ab" if resume else "wb") as stream, Quiet(helpers / "heavy-slots") if node.get("measures") else nullcontext():
             result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=env)
         seconds = round(time.monotonic() - began, 2)
         lines = log.read_bytes().splitlines()
@@ -345,6 +358,9 @@ def execute(name, node, helpers, key, still_open, board):
         proposal = work / "review-pins/proposed.patch"
         if proposal.is_file():
             print(f"REVIEW proposed pin changes {proposal}", flush=True)
+        request = work / "review-pins/request.json"
+        if name == "R9d-deployment" and result.returncode == 78 and request.is_file() and not resume:
+            save(marker, dict(work=work.name, request=sha(request.read_bytes())))
         if result.returncode == 78 or reviews:
             pending.unlink(missing_ok=True)
         if reviews or result.returncode or not lines or lines[-1] != f"completed {name}".encode():
@@ -355,12 +371,16 @@ def execute(name, node, helpers, key, still_open, board):
                 return "REVIEW", f"native review timeout: {log}", seconds
             return ("REVIEW" if reviews or result.returncode == 78 else "FAILED", str(log), seconds)
         with board.lock:
+            if name == "R9d-deployment" and (not resume or resume_work(marker) != work):
+                raise ValueError("source identity")
             found = accept(name, node, key, work, seconds, still_open, board, start_head)
     except (ValueError, OSError, subprocess.SubprocessError):
         with board.lock:
             quarantine(work, allowed, board.head)
         raise
     if found[0] == "PASS":
+        if resume:
+            marker.unlink()
         pending.unlink(missing_ok=True)
     return found
 
