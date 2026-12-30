@@ -80,7 +80,8 @@ ACTIONS = {
             "path": "${{ runner.temp }}/result/result.json\n"
             "${{ runner.temp }}/result/details.json\n"
             "${{ runner.temp }}/result/faults.json\n"
-            "${{ runner.temp }}/result/lean-files.json\n",
+            "${{ runner.temp }}/result/lean-files.json\n"
+            "${{ runner.temp }}/result/release-live.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
             "overwrite": True,
@@ -205,6 +206,15 @@ class Workflow(unittest.TestCase):
         lines = [line for line in WORKFLOW.read_text().splitlines() if "uses:" in line]
         self.assertEqual([line for line in lines if not PINNED.match(line)], [])
         self.assertIsNone(PINNED.match("      - uses: actions/checkout@v7"))
+
+    def test_the_network_run_takes_the_pinned_images_first_and_keeps_its_record(self):
+        pins = json.loads(subprocess.check_output(
+            [sys.executable, "-B", ROOT / "scripts/project_pins.py"], text=True))
+        commands = checks.SUITES["release-network"]
+        self.assertEqual(commands[0], "bash scripts/proofs/pull-localnet-images.sh "
+                                      f"{pins['node']} {pins['relay']}")
+        self.assertIn(f"/result/{checks.RELEASE_RECORD}\n", WORKFLOW.read_text())
+        self.assertTrue(commands[-1].endswith(f"{checks.RESULT_LINK}/{checks.RELEASE_RECORD}"))
 
     def test_the_workflow_names_no_secret(self):
         text = WORKFLOW.read_text()
@@ -425,6 +435,9 @@ class Join(unittest.TestCase):
     def fill(self, suite):
         for part in range(1, checks.parts_of(suite) + 1):
             checks.write(self.folder(suite, part), *part_files(suite, part))
+            if suite in checks.EVIDENCE:
+                (self.folder(suite, part) / checks.EVIDENCE[suite]).write_text(
+                    json.dumps({"commit": COMMIT, "part": part}))
 
     def problems(self, suite, outcome="success"):
         return checks.joined(COMMIT, suite, self.results, outcome)[1]
@@ -435,6 +448,49 @@ class Join(unittest.TestCase):
                 self.results = Path(name) / "results"
                 self.fill(suite)
                 self.assertEqual(self.problems(suite), [])
+
+    def test_the_evidence_of_each_suite_is_uploaded_required_and_the_only_other_file(self):
+        uploaded = set(re.findall(r"/result/([\w-]+\.json)", WORKFLOW.read_text()))
+        self.assertEqual(uploaded, {*checks.RESULT_FILES, *checks.EVIDENCE.values()})
+        for suite in checks.SUITES:
+            with self.subTest(suite=suite), TemporaryDirectory() as name:
+                self.results = Path(name) / "results"
+                self.fill(suite)
+                last = checks.parts_of(suite)
+                folder = self.folder(suite, last)
+                place = "" if last == 1 else f"{checks.artifact(suite, last)}/"
+                own = checks.EVIDENCE.get(suite)
+                for other in sorted({"other.json", *checks.EVIDENCE.values()} - {own}):
+                    (folder / other).write_text("{}")
+                    self.assertEqual(self.problems(suite), [f"unknown result {place}{other}"])
+                    (folder / other).unlink()
+                if own:
+                    for text, reason in (("", "is no JSON"), ("{}", "is empty"), ("[1]", "is empty")):
+                        (folder / own).write_text(text)
+                        self.assertEqual(self.problems(suite), [f"part {last}: {own} {reason}"])
+                    self.assertTrue(checks.commands_of(suite, last)[-1].endswith(
+                        f" {checks.RESULT_LINK}/{own}"))
+                    (folder / own).unlink()
+                    self.assertEqual(self.problems(suite), [f"part {last}: no {own}"])
+
+    def test_the_record_of_another_commit_is_refused(self):
+        self.fill("release-network")
+        for text in ('{"commit": "foreign"}', json.dumps({"commit": "b" * 40}), '{"node": 1}'):
+            (self.results / checks.RELEASE_RECORD).write_text(text)
+            self.assertEqual(self.problems("release-network"),
+                             [f"part 1: {checks.RELEASE_RECORD} is the record of another commit"])
+
+    def test_the_record_of_the_release_is_read_by_the_check_of_the_tested_commit(self):
+        live = json.loads((ROOT / "docs/development/release-trace.json").read_text())["live"]
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        self.results.mkdir()
+        for changed, status in ((live | {"commit": head}, 0), (live | {"commit": "b" * 40}, 1),
+                                (live | {"commit": head, "circuitBytes": 1}, 1), ({}, 1)):
+            (self.results / checks.RELEASE_RECORD).write_text(json.dumps(changed))
+            result = subprocess.run(
+                [sys.executable, "-B", "scripts/long-checks.py", "records", "release-network",
+                 str(self.results)], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, status, result.stderr)
 
     def test_a_failed_cancelled_or_skipped_matrix_never_passes(self):
         self.fill("build")

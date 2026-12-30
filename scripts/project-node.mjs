@@ -99,7 +99,7 @@ export async function rpc(endpoint, method, params) {
   return (await response.json()).result
 }
 
-async function ready(endpoint, genesis) {
+export async function ready(endpoint, genesis) {
   for (let i = 0; i < 60; i++) {
     let block
     try {
@@ -108,7 +108,10 @@ async function ready(endpoint, genesis) {
       if (i === 59) throw Error("disposable node unavailable after 60 attempts", { cause: error })
     }
     if (block === "0x" + genesis) return delay(20000)
-    if (block != null) throw Error("disposable node returned an unexpected genesis")
+    if (block != null) {
+      const found = /^0x[0-9a-f]{64}$/.test(block) ? block : "no block hash"
+      throw Error("disposable node returned an unexpected genesis: received " + found + ", expected 0x" + genesis)
+    }
     await delay(1000)
   }
   throw Error("disposable node unavailable: no genesis after 60 attempts")
