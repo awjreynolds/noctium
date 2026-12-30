@@ -83,7 +83,7 @@ From the repository root, with its development tools set up:
 python3 -B scripts/check-emergency-stop.py --kernel
 ```
 
-The command answers two questions. Is this the accepted emergency stop? Do its checks pass on this computer? First it compares the claim, the contract and the proof files with the [record of the stop](../development/stop-trace.json). Then it runs the proofs and prints one line for each of eight parts. On an Apple M3 Max it took 14 minutes, and its largest process used 8.2 GB of memory. On a Linux machine with four processors the first of its two runs alone took 36 minutes.
+The command answers two questions. Is this the accepted emergency stop? Do its checks pass on this computer? First it compares the claim, the contract and the proof files with the [record of the stop](../development/stop-trace.json). Then it runs the proofs and prints one line for each of eight parts. On an Apple M3 Max it took 14 minutes, and its largest process used 8.2 GB of memory. On a Linux machine with four processors the first of its two runs took 25 minutes once and 36 another time.
 
 Without `--kernel` it leaves out the two theorems about the compiled files. The kernel is the small part of Lean that checks proofs. The command then ends with exit status 2, so nobody can take it for a complete check.
 
