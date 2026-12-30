@@ -30,4 +30,5 @@ jobs:
           python3 -B tests/test_reader_pages.py
           python3 -B tests/test_add_operation.py
           python3 -B tests/test_language_reference.py
+          python3 -B tests/test_emergency_stop_page.py
           python3 -B scripts/check-reader-pages.py

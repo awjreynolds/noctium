@@ -10,6 +10,27 @@ CLAIM = ROOT / "examples/EitherKey/CLAIM.md"
 CONTRACT = ROOT / "examples/EitherKey/Contract.lean"
 LIMIT = ("The proof does not establish that Midnight's real ledger, hash, proof system "
          "or network behaves exactly like the model.")
+BOUNDARIES = (
+    "The proof of a refused call keeping its state covers the source model only.",
+    "Network only, not a Lean theorem.",
+    "This is not a proof against every future replacement.",
+    "It explicitly skips the kernel proofs.",
+    "but the local network ran rc.0, not rc.2.",
+    "Two public values binding a proof to a call were not compared.",
+    "sender, time, fees and failures can still be visible.",
+    "A valid call may not get through.",
+    "Stolen or guessed codes work, and lost codes cannot be replaced.",
+    "Nothing is claimed for another contract or a public network.",
+)
+MESSAGES = {
+    "NOT RUN: the kernel proofs of the EitherKey file.": "scripts/proofs/replay-either-key.sh",
+    "PASS with renewed digests the host loads the changed circuit; its call fails":
+        "scripts/proofs/check-either-key-disjunction.py",
+    "the signed claim names the file": "scripts/proofs/write-either-key-bytes.py",
+    "the literal differs from the file at byte": "scripts/proofs/write-either-key-bytes.py",
+    "already stopped": "examples/EitherKey/Contract.lean",
+    "wrong code": "examples/EitherKey/Contract.lean",
+}
 REFERENCES = re.compile(r"\[\x60([\w.]+)\x60\]\(\.\./\.\./(proofs/[\w]+\.lean)\)")
 REQUIRED = {
     "EitherKeyRules.Interface", "EitherKeySource.interface", "EitherKeySource.first_state",
@@ -88,6 +109,23 @@ class EmergencyStopPage(unittest.TestCase):
 
     def test_limits(self):
         self.check_limits(self.page)
+
+    def test_each_boundary(self):
+        for sentence in BOUNDARIES:
+            with self.subTest(sentence=sentence):
+                self.assertEqual(self.page.count(sentence), 1)
+
+    def test_each_quoted_message(self):
+        for message, source in MESSAGES.items():
+            with self.subTest(message=message):
+                self.assertIn("\x60" + message, self.page)
+                self.assertIn(message, (ROOT / source).read_text())
+
+    def test_commands(self):
+        script = "scripts/proofs/replay-either-key.sh"
+        block = re.search(r"^\x60\x60\x60sh\n(.*?)^\x60\x60\x60$", self.page, re.M | re.S)[1]
+        self.assertEqual(block, f"bash {script}\nbash {script} --kernel\n")
+        self.assertTrue((ROOT / script).is_file())
 
     def test_changed_rule(self):
         changed = self.page.replace("It starts running.", "It starts stopped.", 1)

@@ -79,7 +79,20 @@ bash scripts/proofs/replay-either-key.sh --kernel
 
 The first command checks the emitted bytes and source rules, and compares the model with native public fields. It explicitly skips the kernel proofs. The kernel is the small part of Lean that checks proofs. Pass `--kernel` to check the circuit rules and run the additional refusal checks too.
 
-Look for `PASS` and no unexpected errors. A wrong code or repeat stop should be refused. In the deliberate changed-circuit test, the stale digest is refused first. Renewing the digest lets the host load the file, but the call fails. Lean also refuses the changed file itself. That is why a matching digest alone is not a proof.
+On an Apple M3 Max, the second command took 11 minutes. Three of them built the Rust programs. Its largest process used 8.2 GB of memory.
+
+A complete run ends with exit status 0. With `--kernel`, its last line is `PASS with renewed digests the host loads the changed circuit; its call fails`. Read another ending like this:
+
+| You see | It means |
+| --- | --- |
+| `NOT RUN: the kernel proofs of the EitherKey file.` | You left out `--kernel`. The circuit rules were not checked. |
+| `error:` after the name of a Lean file | That proof does not fit the contract or the compiler that you have. |
+| `the signed claim names the file … found …` | The compiler wrote another circuit file. The claim is not about that file. |
+| `the literal differs from the file at byte …` | The proofs are about other bytes than the compiler wrote. |
+
+The contract itself has two refusals: `already stopped` and `wrong code`. Both are correct behavior.
+
+In the deliberate changed-circuit test, the stale digest is refused first. Renewing the digest lets the host load the file, but the call fails. Lean also refuses the changed file itself. That is why a matching digest alone is not a proof.
 
 ## What nobody has proved
 
