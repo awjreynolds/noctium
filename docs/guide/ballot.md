@@ -16,7 +16,7 @@ The [last second test](../../examples/Ballot/Tests.lean) accepts a vote at 18934
 
 ## Check a two-leaf path
 
-Each leaf is the SHA-256 hash of a voter’s 32-byte secret. In the [test helper](../../examples/Ballot/Tests.lean), `acct 1` is voter 1’s leaf. The deployer hashes exactly 64 raw bytes, left leaf then right, without lengths or separators. Check both leaves are distinct and verify the root before voting. The constructor sees only the root.
+Each leaf is the SHA-256 hash of a voter’s 32-byte secret. In the [test helper](../../examples/Ballot/Tests.lean), `acct 1` is voter 1’s leaf. The deployer hashes exactly 64 raw bytes, left leaf then right, without lengths or separators. Before you vote, check that both leaves are distinct and calculate the root again. The constructor sees only the root.
 
 | Outside the contract | Inside the tally |
 | --- | --- |

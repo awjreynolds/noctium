@@ -60,7 +60,7 @@ Keep the [cheat sheet](cheat-sheet.md) or [Compact comparison](from-compact.md) 
 After [building the tools](../../examples/README.md#build-and-test-a-project), stay in the checkout root, beside `profiles/`. Try the [ballot](ballot.md). Replace `examples/Ballot` with your project path for your own work.
 
 1. Check the source with `.lake/build/bin/noctium check examples/Ballot/Contract.lean`.
-2. Review what a successful call reveals with `.lake/build/bin/noctium check examples/Ballot/Contract.lean --public`.
+2. See what a successful call reveals with `.lake/build/bin/noctium check examples/Ballot/Contract.lean --public`.
 3. Run the tests with `.lake/build/bin/noctium test examples/Ballot`.
 
 If you see “cannot read target manifest” inside the project folder, return to the checkout root. The source build looks for the default profile relative to your working directory.
