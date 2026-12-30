@@ -5765,6 +5765,86 @@
       "reason": "RangeDedupArtifactPilot.echo before range deduplication. Apply Backend.Zkir.lowerPrunedEntrypoint with .disabled to the pruned entrypoint in tests/RangeDedupKernelArtifacts.lean and write the pretty-printed relation with a final newline. Ordinary compilation removes duplicate bounds.",
       "sha256": "434345d3d0dcd99723ae20d9eb1eea31fbc3327eba0d18dd43f16d1fc9ebcdfa"
     },
+    "tests/fixtures/upgrade-surface/v1/Mine.mint.impact.json": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/upgrade-surface/v1/Mine.transfer.impact.json": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/upgrade-surface/v2/Mine.mint.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: `cell supply` stands before `sealed cell owner`.",
+      "sha256": "d88dc80c6f848f19c78aa7a60fb1aa5cd99ad30d8d135aebf5a7eecf6cdb39eb"
+    },
+    "tests/fixtures/upgrade-surface/v2/Mine.transfer.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: `cell supply` stands before `sealed cell owner`.",
+      "sha256": "c451fd6282852d70e3a0be0175a035f3462fdb672950240608bef63af33eabfc"
+    },
+    "tests/fixtures/upgrade-surface/v3/Mine.mint.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: the `amount` of `mint` is a `UInt 16`.",
+      "sha256": "22309d21b6571c5c911fc20de2d97ab2ae55113f6565e866d667c41b6780f088"
+    },
+    "tests/fixtures/upgrade-surface/v3/Mine.transfer.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: the `amount` of `mint` is a `UInt 16`.",
+      "sha256": "5978aeed55039bd745c09f98b47e64c5bb1971fb1074ac1601e4b251eea99d84"
+    },
+    "tests/fixtures/upgrade-surface/v4/Mine.look.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: a third entry `look` returns the supply as `total : UInt 32`.",
+      "sha256": "63918f46596146e8e84d1da5d64b4a7541c3351473f6b4a1a618364a55ad4dd6"
+    },
+    "tests/fixtures/upgrade-surface/v4/Mine.mint.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: a third entry `look` returns the supply as `total : UInt 32`.",
+      "sha256": "f6cd0e8feeb57123300c297ec147fa93830f912ba3d3d74ca7b81e9eba955190"
+    },
+    "tests/fixtures/upgrade-surface/v4/Mine.transfer.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: a third entry `look` returns the supply as `total : UInt 32`.",
+      "sha256": "5978aeed55039bd745c09f98b47e64c5bb1971fb1074ac1601e4b251eea99d84"
+    },
+    "tests/fixtures/upgrade-surface/v5/Mine.mint.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: after the assertion \"same account\", `transfer` also asserts `uint(1) <= amount`.",
+      "sha256": "f6cd0e8feeb57123300c297ec147fa93830f912ba3d3d74ca7b81e9eba955190"
+    },
+    "tests/fixtures/upgrade-surface/v5/Mine.transfer.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: after the assertion \"same account\", `transfer` also asserts `uint(1) <= amount`.",
+      "sha256": "8129cedd5cb644c14d40ef7a7582658a86df7d67f7359dc6aa0101b4bc3eded3"
+    },
+    "tests/fixtures/upgrade-surface/v6/Mine.mint.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: only the cell `supply` becomes a `UInt 64`.",
+      "sha256": "2784faa5c0f8493e157587763b9f62ff49422cd9b2849fe9ac6b47dbc1de0df7"
+    },
+    "tests/fixtures/upgrade-surface/v6/Mine.transfer.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: only the cell `supply` becomes a `UInt 64`.",
+      "sha256": "b791345bfc9213ecd18cf6486e7e8436d3f0cc3184f9e9df2ec60d59eb6aea3f"
+    },
+    "tests/fixtures/upgrade-surface/v7/Mine.mint.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: `owner` is not sealed.",
+      "sha256": "0ba8ad06c061a03c65d79251b34e28d0d506c93c73ac3c54053f87f6f51d99ad"
+    },
+    "tests/fixtures/upgrade-surface/v7/Mine.transfer.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: `owner` is not sealed.",
+      "sha256": "534d957ebd0e85b90bae7ebe7986f17b0efe43efdd5c655b7b9fa0a9e7e6997e"
+    },
+    "tests/fixtures/upgrade-surface/v8/Mine.mint.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: the constructor sets `supply` to 1.",
+      "sha256": "8f63abb92c61e366c3fe4b4acafe5ddc14f86bd5de439a4b750aa04000abe997"
+    },
+    "tests/fixtures/upgrade-surface/v8/Mine.transfer.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: the constructor sets `supply` to 1.",
+      "sha256": "55f48811fe973d796e9561cfb8e728b8c4acdfdf8d45d4d605a01cfa69526b26"
+    },
+    "tests/fixtures/upgrade-surface/v9/Mine.mint.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: a third cell `paused : Bool` follows `supply` and starts as false.",
+      "sha256": "81b58d74d1f43efc8bdfec2632a5a9942cd3a1b6711fafc4b58f3813369012d4"
+    },
+    "tests/fixtures/upgrade-surface/v9/Mine.transfer.impact.json": {
+      "reason": "examples/Owned/Contract.lean with one change, built by the compiler of commit 77191826a: a third cell `paused : Bool` follows `supply` and starts as false.",
+      "sha256": "dbec45475062c5db0e151abee5f5f9c8a090a271603f397fa51c702302d6a123"
+    },
     "tests/zkir321/boolean-deserialization-contract.zkir": {
       "reason": "Hand-written ZKIR that qualifies the native backend without the compiler.",
       "sha256": "2ba6b7019d33f01e6c11d0324b02f1a7323933877e4819ec24786636117b5b56"
