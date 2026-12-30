@@ -1,7 +1,7 @@
 # Whole-call checks for example entrypoints
 
 On 30 December 2026, [the whole-call check](../../scripts/proofs/entry-verdicts.sh)
-ran on macOS arm64 at commit `de1995c60e37a474f5a187a76f88a25ca6c75591`.
+ran on macOS arm64 at commit `47404c3929ffa2992f369c1ad796e4bc1be145ac`.
 It accepted 22 of 56 entries. All 34 refusals have a recorded reason.
 The SHA-256 of the retained table, including the final newline, is
 `a661b6cf1afaad23279d0f76425fa1eb4bc183631ef5ad71e540692bca771c54`.
