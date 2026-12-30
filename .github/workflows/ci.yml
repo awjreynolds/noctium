@@ -22,12 +22,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - &history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           fetch-depth: 0
       - run: python3 -B scripts/job_time.py start
-      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+      - &lean
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Check changed lines and scripts
         if: github.event_name == 'pull_request'
@@ -81,10 +83,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
+      - *history
       - run: python3 -B scripts/job_time.py start
       - name: Check retained opcode and workload evidence
         run: |
@@ -136,13 +135,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
+      - *history
       - run: python3 -B scripts/job_time.py start
-      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
+      - *lean
       - name: Compare native row checks
         run: |
           pipx install uv==0.14.0
@@ -154,8 +149,6 @@ jobs:
             f98cc06368d29302d96392290c7b9f4f97e32820 3354c8b7ed3e087283f17368cc45eeb39e232bb0; do
             git cat-file -e "$commit^{commit}"
           done
-          # The runner leaves out test_recovery of test_browser_exchanged.py. It fails until the live
-          # drivers fit the current browser worker.
           python3 -B scripts/run-python-tests.py \
             sdk/typescript/test/test_{browser_*,bundle_pins,inspect_*,live_publication,live_start,pair_builds,pair_result_audit,replay_build,replay_pair_hosts,scalar_runs}.py \
             tests/test_{quick_jobs,bounded_scalars_record,check_lean_uint128_sequence,check_literals,circuit_loader,compact_capability_register,compact_regression_evidence}.py \
@@ -166,7 +159,8 @@ jobs:
             tests/test_{rehearse_quick,runtime_suites,scalar_review,scalar_states,sdk_counter_finality,sdk_initializer_elaboration,sdk_initializer_finality,sdk_inspection_finality}.py \
             tests/test_{sdk_pair_host_evidence,sdk_pair_results,sdk_pair_witness_audit,sdk_policy_reviews,sdk_scalar_edition,sdk_scalar_traces,standard_helper_event_delivery}.py \
             tests/test_{summarize_compiler_ci,workflow_files}.py
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - &node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           package-manager-cache: false
@@ -191,17 +185,34 @@ jobs:
           node scripts/check-unbound-names.mjs
       - if: ${{ !cancelled() }}
         run: python3 -B scripts/job_time.py end
+  quick-others:
+    name: Tests without a step of their own
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *history
+      - run: python3 -B scripts/job_time.py start
+      - *lean
+      - *node
+      - name: Run them and compare each red one with the base
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            set -- --base 'HEAD^1'
+          fi
+          python3 -B scripts/run-other-tests.py "$@"
+      - if: ${{ !cancelled() }}
+        run: python3 -B scripts/job_time.py end
   quick:
     name: PR diff and retained evidence
     if: ${{ always() }}
-    needs: [quick-rules, quick-records, quick-programs]
+    needs: [quick-rules, quick-records, quick-programs, quick-others]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Require every part
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: '[ "$RESULTS" = "success success success" ]'
+        run: '[ "$RESULTS" = "success success success success" ]'
   review-workflow:
     name: Offline review and outside exercises
     if: github.event_name == 'workflow_dispatch'
