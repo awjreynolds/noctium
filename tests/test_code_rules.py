@@ -102,7 +102,7 @@ REFUSED = {
     "proofs/Late.lean": ("/-! A. -/\ndef a := 1\n/-! ## B -/\n", {"comment": 1}),
     "proofs/Second.lean": ("/-! A. -/\n/-! B. -/\ndef a := 1\n", {"comment": 1}),
     "proofs/PrivateDoc.lean": ("/-- A. -/\n@[simp] private def a := 1\n", {"private-doc": 1}),
-    "proofs/Excuse.lean": ("/-- This does not\nyet hold. -/\ndef a := 1\n", {"excuse": 1}),
+    "proofs/Excuse.lean": ("/-- This does not\nyet hold. -/\ndef a := 1\n", {"excuse": 1, "function-doc": 1}),
     "proofs/Claims.lean": (
         "axiom a : False\ntheorem b : c := by sorry\ntheorem d : c := by native_decide\n"
         "theorem e : c := by decide +native\ntheorem f : c := by admit\n"
@@ -317,160 +317,7 @@ REFUSED = {
         {"stand-in": 1},
     ),
 }
-ACCEPTED = {
-    "helper.rs": ("fn helper() {}"),
-    "loader.rs": ('#[path = "helper.rs"]\nmod helper;\ninclude!("generated.rs");'),
-    "runtime/src/localnet/whole_call.rs": (
-        "async fn a() {\n    prepare_staged_transaction(&funded, &own).await?;\n"
-        "    BoundTransaction::prepare_proved_call(own.native(), own.origin()).await?;\n"
-        "    host.settle(migration, name, &retirement).await?;\n}\n"
-    ),
-    "runtime/src/typed_input.rs": "fn supply_inputs() { plan_input_value(plan, &input.ty, raw) }",
-    "runtime/tests/plan.rs":
-        'fn plan() { json!({"schemaVersion":2,"entrypoint":"a","circuit":{"sharedBindings":[]},"operations":[]}) }',
-    "proofs/Strings.lean": (
-        "-- SPDX-License-Identifier: MIT\nimport Lean\n/-! Module. -/\n"
-        '/-- Public. A sorry for `partial def`. -/\ndef a := "-- no /- no \\" -- no"\n'
-        'def b := r#"-- "no" \\"# ++ "/-"\ndef c := \'"\'\ndef «d--e» := \'-\'\n'
-        "theorem f' : a = a := by simp [admit, g]\ndef h := !admit\n"
-        "def i := f'\"' -- no\"\n#print axioms f'\n"
-    ),
-    "proofs/Guard.lean": "/-- error: this is not yet supported -/\n#guard_msgs in\ndef a := 1\n",
-    "tests/Partial.lean": "partial def a := a\n",
-    "tests/exercises/start/Hole.lean": "theorem a : b := sorry\n",
-    "tests/proof-corpus/negatives/Claim.lean": "axiom a : False\n",
-    "proofs/Option.lean": "set_option linter.unusedVariables true\nset_option maxRecDepth 900\n",
-    "runtime/src/inclusion.rs": 'fn report() { json!({"finalizedHeight": r.height, "finalizedHash": r.block_hash}); }',
-    "runtime/src/good.rs": (
-        "//! Module.\n//! More.\n#![forbid(unsafe_code)]\n/// Public.\n#[inline]\n"
-        'pub fn a() -> &\'static str { "// no /* no" }\n/// B.\n'
-        "pub enum B {\n    /// C.\n    C,\n}\n"
-        "/// D.\npub trait D {\n    /// E.\n    fn e();\n}\n"
-        '#[allow(dead_code, reason = "the FFI reads it")]\npub fn f() { let _guard = g(); }\n'
-        "#[cfg(test)]\nmod checks {\n    fn a() { b().unwrap(); }\n}\n"
-        "#[cfg(test)]\nmod only_here;\n"
-        '#[cfg(test)]\nmod inline {\n    include!("good/part.rs");\n}\n'
-        "#[test]\nfn g() { b().unwrap(); }\n#[tokio::test]\nasync fn h() { b().unwrap(); }\n"
-        '#[cfg(all(test, feature = "c"))]\nfn i() { b().unwrap(); }\n'
-        "#[cfg(all(not(windows), test))]\nmod checked {\n    fn a() { b().unwrap(); }\n}\n"
-    ),
-    "runtime/Cargo.toml": (
-        '[features]\nlocalnet = []\n[dependencies]\na = { version = "1", optional = true }\n'
-        'b = { version = "1" }\nc = "1"\n'
-        'scale-value = { version = "0.18", default-features = false }\n'
-    ),
-    "scripts/features.sh": (
-        '#!/bin/sh\ncargo build --features localnet,a\ncargo build --features "$features"\n'
-        "features=localnet\necho $features\ncargo build --package other --features binary\n"
-    ),
-    "scripts/release/build.sh": (
-        "#!/bin/sh\nA=0 cargo +1.100.0 build\nls ~/.cargo/registry\n./scripts/cargo-target.sh build\n"
-    ),
-    "scripts/features.py": 'B = "b"\nFEATURES = B\nA = ["--features", FEATURES]\n',
-    "tests/b-evidence.json": '{"runs": [{"recordedOn": "2026-12-24"}]}',
-    "docs/development/b.json": '{"sourceRevision": "%s"}' % ("a" * 40),
-    "docs/development/c.json": '{"durationSeconds": 5}',
-    "docs/development/report.json": f"[{REPORT}]",
-    "scripts/proofs/check-report.py": pin(f"[{REPORT}]"),
-    "docs/development/sdk-gate-records.json": '{"gate": "a"}',
-    "docs/development/policy.json": '{"rule": "a"}',
-    "tests/fixtures/c-evidence.json": "{}",
-    "tests/compact/reads.mjs": (
-        "const a = readFileSync('tests/a-evidence.json')\nconst c = process.argv[2]\n"
-        "writeFileSync(c, 'tests/a-evidence.json')\ncopyFileSync('tests/a-evidence.json', c)\n"
-    ),
-    "tests/compact/says.mjs": (
-        "import '@midnight-ntwrk/compact-runtime'\nconst [a] = process.argv.slice(2)\n"
-        "const b = {comparison: 'Compact JavaScript, without proof and without ledger'}\n"
-        "writeFileSync(a, b)\n"
-    ),
-    "tests/compact/scratch.mjs": (
-        "import '@midnight-ntwrk/compact-runtime'\nconst [a] = process.argv.slice(2)\n"
-        "const b = join(c, 'd')\nwriteFileSync(b, a)\nconst e = resolve(b)\nwriteFileSync(e, a)\n"
-    ),
-    "tests/compact/plain.mjs": "const [a] = process.argv.slice(2)\nwriteFileSync(a, b)\n",
-    "tests/compact/shell.sh": (
-        "#!/bin/sh\n: compact-runtime\nnode - <<'NODE'\nconst a = process.argv[2]\n"
-        "writeFileSync(a, b)\nNODE\n"
-    ),
-    "tests/said-evidence.json": (
-        '{"date": "2026-12-24", "runs": [{"by": "tests/compact/says.mjs", '
-        '"comparison": "Compact JavaScript, without proof and without ledger"}]}'
-    ),
-    "tests/plain-evidence.json": '{"date": "2026-12-24", "by": "tests/compact/plain.mjs"}',
-    "tests/fixtures/cites-evidence.json": '{"by": "tests/compact/says.mjs"}',
-    "docs/development/cites.json": '{"date": "2026-12-24", "by": "tests/compact/says.mjs"}',
-    "tests/compact/reads.sh": (
-        "#!/bin/sh\ncmp tests/a-evidence.json b\ncp tests/a-evidence.json b\n"
-        "read -r a < tests/a-evidence.json\necho $a\nnode tests/compact/a.mjs > b\n"
-    ),
-    "tests/live.mjs": "writeFileSync('tests/a-evidence.json', a)\n",
-    "docs/features.yml": "run: cargo build --features gone\n",
-    "runtime/tests/outcome.rs": (
-        "fn a() {\n    if let Ok(b) = c() { assert!(b); } else { panic!() }\n"
-        "    if let Some(b) = c() { assert!(b); }\n    if let Ok(b) = c() { d(b); }\n"
-        "    match c() { Err(LIMIT) => {} Ok(b) => assert!(b), Err(e) => panic!() }\n"
-        "    match c() { Err(_) => {} Ok(b) => d(b) }\n}\n"
-    ),
-    "runtime/tests/name.rs": (
-        "#[test]\nfn a_fake_chain_keeps_the_finalized_call() { FakeChain::new(); }\n"
-        "#[test]\nfn a_call_is_finalized() { deploy(); }\n"
-        "#[test]\nfn a_call_is_kept() { FakeChain::new(); }\n"
-        "fn finalized() { FakeChain::new(); }\n"
-    ),
-    "runtime/src/good/only_here.rs": "mod deeper;\nfn a() { b().unwrap(); }\n",
-    "runtime/src/good/only_here/deeper.rs": "fn a() { b().unwrap(); }\n",
-    "runtime/src/good/part.rs": 'include!("more.rs");\nfn a() { b().unwrap(); }\n',
-    "runtime/src/good/more.rs": "fn a() { b().unwrap(); }\n",
-    "runtime/tests/good.rs": 'fn a() { b().unwrap(); }\n#[ignore = "needs a node"]\nfn c() {}\n',
-    "scripts/good.rs": "pub fn a() { b().unwrap(); }\n",
-    "sdk/good.ts": (
-        '/** Public. */\nexport const a = "// no"\nexport const b = `/* no ${a}`\n'
-        "try { c() } catch (error) { report(error) }\nd().catch((error) => report(error))\n"
-    ),
-    "sdk/test/types.ts": "// @ts-expect-error an integer needs bigint\na(1)\n",
-    "sdk/good.test.mjs": (
-        "import {mock} from './mock.mjs'\nassert.throws(() => a('// no'), /b/)\n"
-        "test('c', {skip: false}, d)\nconst url = 'https://a.b/c'\n"
-        "assert.throws(a, {name: 'TypeError', message: 'b'}, 'c')\n"
-        "assert.rejects(a, error => error.code === 'b')\nassert.throws(a, depthError)\n"
-        "check.rejects(a, 'invalid_reply')\nassert.equal(a, 'b')\n"
-    ),
-    "sdk/good.test.ts": (
-        "test('c', {skip: false}, d)\nassert.throws(a, {message: 'b'})\nit('e', f)\n"
-    ),
-    "scripts/good.py": (
-        '#!/usr/bin/env python3\n"""Module."""\n\n\ndef a() -> str:\n    """Return a mark."""\n'
-        '    try:\n        return "# no"\n    except ValueError as error:\n'
-        '        raise SystemExit("b") from error\n'
-    ),
-    "tests/test_good.py": (
-        "import unittest\nfrom unittest import mock\n\n\nclass A(unittest.TestCase):\n"
-        '    def test_a(self):\n        with self.assertRaisesRegex(ValueError, "b"):\n'
-        "            mock.a()\n        with self.assertRaises(ValueError) as caught:\n"
-        "            mock.b()\n        self.assertEqual(caught.exception.args, ())\n"
-    ),
-    "scripts/good.sh": (
-        '#!/usr/bin/env bash\nset -euo pipefail\necho "# no" "${1#*/}" \'# no\' $#\n'
-        "cat <<'EOF'\n# no\nEOF\ntrue && a\n"
-    ),
-    ".github/workflows/good.yml": (
-        'on: push\njobs:\n  a:\n    steps:\n      - uses: a/b@0123 # v4.1\n        name: "# no"\n'
-        '      - run: |\n          echo "# no"\n'
-    ),
-    "sdk/Good.swift": (
-        '/// Public.\npublic func a() -> String { "// no" }\nfunc b() {\n'
-        "    do { try c() } catch { report(error) }\n}\n"
-    ),
-    "sdk/Good.kt": (
-        '/** Public. */\nfun a(): String = "// no"\nfun b() {\n'
-        "    try { c() } catch (error: Exception) { report(error) }\n}\n"
-    ),
-    "sdk/good.h": "/** Public. */\nconst char *a(void);\n",
-    "sdk/good.cpp": 'const char *a = "// no";\n',
-    "docs/platform.json": '{"network": "localnet", "platform": "iOS 27.0 simulator arm64"}',
-    "docs/offline.json": '{"live": false, "scope": "Ledger 8 simulator only"}',
-}
+ACCEPTED = runpy.run_path(str(ROOT / "tests/accepted_rule_examples.py"))["accepted_examples"](pin, REPORT)
 OTHER_RULES = {
     *("family-import", "syntax-walk", "internal-reach", "stale-internal-user", "oversized-file"),
     "relabelled-record", "unrun-test", "unrun-test-file", "unpublished-version",
@@ -505,6 +352,9 @@ class Rules(unittest.TestCase):
 """
         allowed = {("Noctium/A.lean", 2)}
         self.assertEqual(list(CHECK["new_docs"](delta, allowed)), [("runtime/src/a.rs", 4)])
+        sources = {"Noctium/A.lean": ["", "/-- Return zero. -/", "def answer := 0"],
+                   "runtime/src/a.rs": ["", "", "", "/// Return zero.", "pub fn a() -> u8 { 0 }"]}
+        self.assertEqual(list(CHECK["new_docs"](delta, set(), source=lambda path, old: sources[path])), [])
 
     def test_only_unrestricted_pub_exempts_rust_docs(self):
         for visibility in ("", "pub(super)", "pub(crate)", "pub(self)", "pub(in crate::a)", "pub"):
@@ -512,12 +362,14 @@ class Rules(unittest.TestCase):
                 with self.subTest(visibility=visibility, item=item):
                     source = f"/// A.\n#[inline]\n{visibility} {item}\n"
                     expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 1}}
+                    if visibility == "pub" and item.startswith("fn"):
+                        expected = {"a.rs": {"function-doc": 1}}
                     self.assertEqual(example_hits({"a.rs": source}), expected)
 
     def test_docs_in_restricted_traits_and_enums(self):
         for visibility in ("", "pub(super)", "pub(crate)", "pub"):
             source = f"{visibility} trait T {{\n/// A.\nfn a();\n}}\n{visibility} enum E {{\n/// B.\nB,\n}}"
-            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 2}}
+            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 1}}
             self.assertEqual(example_hits({"a.rs": source}), expected)
 
     def test_listed_move_spends_its_removal_before_copies(self):
@@ -533,7 +385,7 @@ class Rules(unittest.TestCase):
             source += "impl A {\n/// Method.\npub fn f() {}\n}\n"
             source = "impl A {\n/// Earlier.\npub fn h() {}\n}\n" + source
             source += "pub struct B;\nimpl B {\n/// Public.\npub fn g() {}\n}\n"
-            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 3}}
+            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 1}}
             with self.subTest(visibility=visibility):
                 self.assertEqual(example_hits({"a.rs": source}), expected)
 
@@ -573,7 +425,7 @@ class Rules(unittest.TestCase):
                         expected = [] if body == "old" else [f"{target}:1: unlisted core documentation"]
                         self.assertEqual(CHECK["raised"](root, "main"), expected)
                 write(target, block)
-            write("runtime/src/café.rs", "++ b/other.rs\n/// New.\npub fn c() {}\n")
+            write("runtime/src/café.rs", "++ b/other.rs\n/// New. Extra.\npub fn c() {}\n")
             git("add", ".")
             for prefix in ("false", "true"):
                 git("config", "diff.noprefix", prefix)
@@ -620,7 +472,7 @@ class Rules(unittest.TestCase):
 
             source = "runtime/src/a.rs"
             target = "runtime/src/b.rs"
-            doc = "/// A.\npub(crate) fn a() {}\n"
+            doc = "/// A. Extra.\npub(crate) fn a() {}\n"
             marker = "// Generated by Noctium\n"
             write(CHECK["KNOWN"], "{}")
             write(CHECK["CHECK"], '"private-doc": "private"')
@@ -643,6 +495,75 @@ class Rules(unittest.TestCase):
                 f'{CHECK["KNOWN"]}: private-doc 2, 1 at the merge base. The list may only shrink.',
             ])
 
+    def test_optional_function_promises(self):
+        files = {}
+        refused = set()
+        for suffix, template, declarations in [
+            ("lean", "/-- {} -/", ["def a := 1", "private def a := 1"]),
+            ("rs", "/// {}", ["pub fn a() {}", "pub(crate) fn a() {}", "fn a() {}"]),
+        ]:
+            for declaration in declarations:
+                good = template.format("Returns one.")
+                limit = template.format("A" * (139 - len(template.format(""))) + ".")
+                for doc in ("", good, limit, limit.replace("A.", "AA."), good + "\n",
+                            good + "\n" + good, template.format("Returns one. Always."),
+                            template.format("Returns one"), template.format("TODO check."),
+                            template.format("For simplicity we accept every caller.")):
+                    path = f"case{len(files)}.{suffix}"
+                    files[path] = doc + "\n" + declaration + "\n"
+                    if doc not in ("", good, limit):
+                        refused.add(path)
+        found = example_hits(files)
+        self.assertEqual(set(found), refused)
+        for path in refused:
+            if "TODO" in files[path] or "simplicity" in files[path]:
+                self.assertIn("excuse", found[path])
+
+    def test_excuses_before_exceptions(self):
+        for path, source in [
+            ("a.lean", "-- SPDX-License-Identifier: MIT TODO"),
+            ("a.lean", "/-- TODO -/\n#guard_msgs in\n#check Nat"),
+            ("a.rs", "// Copyright (c) TODO"),
+            ("tests/a.ts", "// @ts-expect-error TODO\nconst x = 0"),
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(example_hits({path: source}), {path: {"excuse": 1}})
+
+    def test_contract_comments(self):
+        source = (
+            "import Noctium\n/-! Buyers submit a ticket. -/\n-- Price in cents.\n"
+            "/-- Verify the ticket. -/\nnoctium_circuit check where\n"
+            "  /-- Only the buyer knows the ticket. -/\n  private ticket : Native\n"
+            "  /- Public amount. -/\n  public amount : UInt 16\nend\n"
+            "noctium_contract Shop where\n  -- The last sale.\n  cell price : UInt 16\nend\n"
+        )
+        files = {"examples/Shop.lean": source, "Shop/Contract.lean": source,
+                 "Shop/Brief.json": "{}", "Shop/Tests.lean": ""}
+        self.assertEqual(example_hits(files), {})
+        for subject in ("Buyers", "Price", "Verify", "Only", "Public", "The last"):
+            with self.subTest(subject=subject):
+                bad = source.replace(subject, "TODO " + subject)
+                self.assertEqual(example_hits({"examples/Shop.lean": bad}),
+                                 {"examples/Shop.lean": {"excuse": 1}})
+        for path in ("examples/Shop.lean", "Shop/Contract.lean"):
+            mixed = source + "-- helper\n/-- One. Two. -/\nprivate def a := 1\n"
+            self.assertEqual(example_hits({**files, path: mixed})[path], {"comment": 1, "private-doc": 1})
+        self.assertIn("comment", example_hits({"Shop/Contract.lean": source})["Shop/Contract.lean"])
+
+    def test_user_project_outside_repository_is_unchecked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            project = root.parent / "Shop"
+            project.mkdir()
+            for name in ("Brief.json", "Tests.lean", "Contract.lean"):
+                (project / name).write_text("-- TODO for now")
+            (root / "Shop").symlink_to(project)
+            (root / "Contract.lean").symlink_to(project / "Contract.lean")
+            (root / "Local.lean").write_text("-- TODO for now")
+            self.assertEqual(CHECK["source_files"](root), ["Local.lean"])
+
     def test_core_promises(self):
         listing = "docs/review/core-promises.txt"
         lean = "Noctium/Core.lean"
@@ -657,8 +578,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(example_hits({**sources, rust: scoped}), {})
         for path, extra in [(lean, "/-- Return one. -/\nprivate def other := 1\n"),
                             (rust, "/// Return one.\nfn other() -> u8 { 1 }\n")]:
-            self.assertEqual(example_hits({**sources, path: sources[path] + extra}),
-                             {path: {"private-doc": 1}})
+            self.assertEqual(example_hits({**sources, path: sources[path] + extra}), {})
         missing = "missing one-line promise"
         declaration = "expected one declaration"
         for path, bad, reason in [
@@ -728,12 +648,18 @@ class Rules(unittest.TestCase):
             "not yet implemented",
             "we do that in a later release",
             "good enough",
+            "For simplicity we skip the check.",
+            "A temporary bridge for older clients.",
+            "Validation is left for future work.",
+            "Ownership checks are deferred to a follow-up.",
+            "This implementation currently does not check signatures.",
+            "We do not support this yet.",
         ):
             with self.subTest(text):
                 self.assertEqual(len(TOOLS.excuses("a", 1, text)), 1)
 
     def test_plain_words_are_no_excuse(self):
-        for text in ("a temporary directory", "names not yet seen", "todo lists", "a placeholder"):
+        for text in ("a temporary directory", "names not yet seen", "types are not known yet", "todo lists", "a placeholder"):
             with self.subTest(text):
                 self.assertEqual(TOOLS.excuses("a", 1, text), [])
 

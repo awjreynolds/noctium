@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures/whole-call"
-RECORD = ROOT / "docs/development/whole-call-second-evaluator.json"
+CASES = FIXTURES / "cases.json"
 P = 0xd201000000010000**4 - 0xd201000000010000**2 + 1
 NATIVE = "Scalar<BLS12-381>"
 
@@ -435,7 +435,7 @@ def plan_words(plan, case):
 
 def load_operation(name, hashes, stop_plan=None):
     if name == "EitherKey.stop":
-        record = json.loads(RECORD.read_text())
+        record = json.loads(CASES.read_text())
         return (verify_bytes(stop_bytes(), record["stopCircuitSha256"]),
                 None if stop_plan is None else verify_bytes(stop_plan, record["stopPlanSha256"]))
     circuit = verify_bytes((FIXTURES / (name+".zkir")).read_bytes(), hashes[name+".zkir"])
@@ -464,7 +464,7 @@ def assess(case, hashes, stop_plan=None):
 
 
 def report(stop_plan=None):
-    record = json.loads(RECORD.read_text())
+    record = json.loads(CASES.read_text())
     return [dict(operation=case["operation"], case=case["case"],
                  found=assess(case, record["fixtureSha256"], stop_plan))
             for case in record["casesExpectedBeforeRun"]]

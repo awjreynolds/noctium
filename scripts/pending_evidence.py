@@ -10,14 +10,19 @@ import subprocess
 import sys
 
 import evidence_pins
+from evidence_overlap import commands
 
 ROOT = Path(__file__).resolve().parents[1]
 LIST = "docs/compatibility/pending-evidence.json"
 GRAPH = "scripts/evidence-graph.json"
 KEEP = "scripts/evidence-keep.json"
-SOURCES = ("Noctium", "Noctium.lean", "NoctiumMain.lean", "lakefile.lean", "lake-manifest.json",
-           "lean-toolchain", "runtime/src", "runtime/Cargo.toml", "runtime/Cargo.lock", "profiles",
-           "sdk/typescript/src", "sdk/node/src")
+BUILD = ("Noctium", "Noctium.lean", "NoctiumMain.lean", "lakefile.lean", "lake-manifest.json",
+         "lean-toolchain", "runtime/src", "runtime/Cargo.toml", "runtime/Cargo.lock", "profiles")
+SOURCES = (*BUILD, "sdk/typescript/src", "sdk/node/src")
+SINGLE = ("pin:", "run:")
+EXAMPLE = re.compile(r"--example[ =]([\w-]+)")
+SHARED = frozenset(("docs/compatibility/proof-export-pins.json", "docs/compatibility/runtime-suites.json",
+                    "scripts/code_rules/known-hits.json"))
 OPEN = "needs evidence"
 TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 NOTICE = "> Some results on this page are not confirmed for the current target,"
@@ -27,16 +32,17 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def source_digest(root, revision):
-    return digest(subprocess.check_output(
-        ["git", "ls-tree", "-r", "-z", revision, "--", *SOURCES], cwd=root))
+def same_sources(root, base):
+    """Tell whether the commit has the compiler, runtime and SDK sources of the base."""
+    return not evidence_pins.git(root, "diff", "--name-only", base, "HEAD", "--", *SOURCES)
 
 
 unique = evidence_pins.unique
+parse = evidence_pins.parse
 
 
 def read(path):
-    return json.loads(path.read_bytes(), object_pairs_hook=unique)
+    return parse(path.read_bytes())
 
 
 def missing_readers(root):
@@ -59,13 +65,15 @@ def records(root):
             for name in names:
                 owners.setdefault(name, "R16-review")
     owners.update(dict.fromkeys(missing_readers(root), "R6-i3"))
+    if other := sorted(name for name in owners if not name.startswith("theorem:") and os.path.normpath(name) != name):
+        raise ValueError(f"write each path from the root of the repository, without . or ..: {other}")
     return graph, owners
 
 
 def pending(entries):
     result = {}
     for item in entries:
-        if set(item) != {"record", "step", "reason", "digest"} or not item["reason"].strip():
+        if set(item) | {"digest"} != {"record", "step", "reason", "digest"} or not item["reason"].strip():
             raise ValueError("invalid pending record")
         name = item["record"]
         if name in result:
@@ -75,7 +83,10 @@ def pending(entries):
 
 
 def partition(owners, steps, hashes, reviewed, entries):
+    """Compare every owned record with the list. A shared list, which many changes edit, is always open without a digest."""
     waiting = pending(entries)
+    if wrong := sorted(SHARED & reviewed.keys()):
+        raise ValueError(f"a shared list is always open and never reviewed: {wrong}")
     if unknown := (waiting.keys() | reviewed.keys()) - owners.keys():
         raise ValueError(f"unknown records: {sorted(unknown)}")
     for name, owner in owners.items():
@@ -88,7 +99,9 @@ def partition(owners, steps, hashes, reviewed, entries):
         if name not in waiting:
             raise ValueError(f"unreviewed record missing from pending list: {name}")
         item = waiting[name]
-        if item["digest"] != hashes[name]:
+        if name in SHARED and "digest" in item:
+            raise ValueError(f"a shared list has no digest: {name}")
+        if name not in SHARED and item.get("digest") != hashes[name]:
             raise ValueError(f"pending record changed: {name}")
         if item["step"] not in steps or owner not in ("R16-review", item["step"]):
             raise ValueError(f"wrong renewal step: {name}")
@@ -112,6 +125,8 @@ def check_pins(pins, waiting):
     for name, item in listed.items():
         holder, path, _ = evidence_pins.named(name)
         step = found[name].step if name in found else pins.steps.owner(holder, path)
+        if "digest" not in item:
+            raise ValueError(f"pending record changed: {name}")
         if name not in found and (item["digest"] not in pins.bound.get((holder, path), ()) or pins.verified(step)):
             raise ValueError(f"{name} does not name an open pin of this checkout, remove it from {LIST} with --hold")
         if not item["digest"].startswith(name.rpartition("@")[2]) or name in found and (
@@ -121,11 +136,96 @@ def check_pins(pins, waiting):
             raise ValueError(f"wrong renewal step: {name}, expected {step}")
 
 
+def unchanged(pins, step, revision):
+    """Tell whether a step has the compiler, the runtime, the commands and the programs that it had at a revision."""
+    reads = pins.steps.reads
+    driver = evidence_pins.git(pins.root, "show", f"{revision}:{evidence_pins.DRIVER}").decode()
+    text = reads.command_text(step)
+    names = reads.names(text) | {f"{name}.rs" for name in EXAMPLE.findall(text)}
+    folders = tuple(f"runtime/examples/{name}/" for name in EXAMPLE.findall(text))
+    changed = evidence_pins.git(pins.root, "diff", "--name-only", "--no-renames", "-z", revision).decode().split("\0")
+    return commands(driver).get(step) == reads.commands.get(step) and not any(
+        name in BUILD or name.startswith((*(f"{part}/" for part in BUILD), *folders)) or Path(name).name in names
+        for name in changed if name)
+
+
+def behind(reviewed, owners):
+    """Return the reviewed records that each step made, with their digests."""
+    found = {}
+    for name, pin in reviewed.items():
+        if owners.get(name, "R16-review") != "R16-review":
+            found.setdefault(owners[name], {})[name] = pin
+    return found
+
+
+def uncertain(reviewed, owners, waiting):
+    """Return the open records together with each reviewed record of an open step. None of them can be credited."""
+    return waiting | {name: waiting[f"run:{step}"] for step, rows in behind(reviewed, owners).items()
+                      if f"run:{step}" in waiting for name in rows}
+
+
+def renewed_before(pins, step, names):
+    """Tell whether a record got its present bytes before the last change of the inputs of its step."""
+    log = evidence_pins.git(pins.root, "log", "--format=%x00%H", "--name-only", "--", *names).decode()
+    commits = {}
+    for part in log.split("\0")[1:]:
+        commit, *paths = part.split()
+        for path in paths:
+            commits.setdefault(path, commit)
+    return any(not unchanged(pins, step, commit) for commit in set(commits.values()))
+
+
+def recorded_run(root, step):
+    """Return the commit of the recorded run of a step, or None."""
+    runs = read(root / evidence_pins.RUNS) if (root / evidence_pins.RUNS).is_file() else {}
+    return runs.get(step, {}).get("commit")
+
+
+def open_steps(pins, doc, owners, base=None):
+    """Return each step that changed since its reviewed records were made and has no run since, with their number."""
+    revision = base or "HEAD"
+    previous = listing(pins.root, revision)
+    listed = {item["record"] for item in [*previous["pending"], *doc["pending"]]}
+    before = previous.get("reviewed", {})
+    found = {}
+    for step, rows in sorted(behind(doc["reviewed"], owners).items()):
+        run = recorded_run(pins.root, step)
+        ran = run and pins.matches(step, run) and unchanged(pins, step, run)
+        fresh = [name for name, pin in rows.items() if before.get(name) != pin]
+        if ran and pins.verified(step) or not (
+                f"run:{step}" in listed or run and not ran or not unchanged(pins, step, revision)
+                or fresh and renewed_before(pins, step, fresh)):
+            continue
+        found[f"run:{step}"] = len(rows)
+    return found
+
+
+def not_shown(name, count):
+    return (f"{name}: {count} records of {name.removeprefix('run:')} are listed as reviewed, but not shown for the "
+            "present compiler, runtime and programs")
+
+
+def check_steps(steps, waiting):
+    """Each step that needs a run is open once."""
+    listed = {name: item for name, item in waiting.items() if name.startswith("run:")}
+    if missing := [not_shown(name, count) for name, count in steps.items() if name not in listed]:
+        raise ValueError("\n".join([*missing, f"{len(missing)} steps need a run and are not open in {LIST}. "
+                                    "Run each one with python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP "
+                                    "and record it with python3 -B scripts/pending_evidence.py --renew STEP, or list "
+                                    "them as open with "
+                                    "python3 -B scripts/pending_evidence.py --base REV --hold 'REASON'"]))
+    for name, item in listed.items():
+        if name not in steps:
+            raise ValueError(f"{name} does not name an open step of this checkout, remove it from {LIST} with --hold")
+        if name != f"run:{item['step']}" or "digest" in item:
+            raise ValueError(f"wrong entry {name}. Remove it and write it again with --hold")
+
+
 def listing(root, revision):
     """Return the open list of a revision. A revision without one has nothing open."""
     if not subprocess.check_output(["git", "ls-tree", revision, "--", LIST], cwd=root):
         return {"pending": []}
-    return json.loads(subprocess.check_output(["git", "show", f"{revision}:{LIST}"], cwd=root), object_pairs_hook=unique)
+    return parse(subprocess.check_output(["git", "show", f"{revision}:{LIST}"], cwd=root))
 
 
 def scan(root, base, entries=()):
@@ -134,21 +234,34 @@ def scan(root, base, entries=()):
     return evidence_pins.scan(root, revision, {*opened(listing(root, revision)["pending"]), *opened(entries)})
 
 
+def inserted(kept, added):
+    """Put each new entry behind the nearest smaller name, so that two branches seldom write at one place."""
+    entries = list(kept)
+    for item in added:
+        smaller = [(other["record"], i + 1) for i, other in enumerate(entries) if other["record"] < item["record"]]
+        entries.insert(max(smaller, default=("", 0))[1], item)
+    return entries
+
+
 def hold(root, reason, base=None):
-    """List each pin that needs work as open. An entry leaves the list only when its pin needs nothing."""
+    """List each pin and each step that needs work as open. An entry leaves the list only when it needs nothing."""
     if not reason.strip():
         raise ValueError("an open pin needs a reason")
     path = root / LIST
     doc = read(path)
     pins = scan(root, base, doc["pending"])
     wrong = {pin.record: pin for pin in pins.wrong.values() if pin.state != "broken"}
-    kept = [item for item in doc["pending"] if not item["record"].startswith("pin:") or item["record"] in wrong]
+    steps = open_steps(pins, doc, records(root)[1], base)
+    kept = [item for item in doc["pending"]
+            if not item["record"].startswith(SINGLE) or item["record"] in wrong or item["record"] in steps]
     known = {item["record"] for item in kept}
     added = [{"record": name, "step": pin.step, "reason": reason, "digest": pin.pinned}
              for name, pin in sorted(wrong.items()) if name not in known]
+    added += [{"record": name, "step": name.removeprefix("run:"), "reason": reason} for name in steps
+              if name not in known]
     print(*(item["record"] for item in added), sep="\n")
-    print(f"{len(added)} pins added, {len(doc['pending']) - len(kept)} removed")
-    path.write_text(json.dumps({**doc, "pending": kept + added}, ensure_ascii=False, indent=2) + "\n")
+    print(f"{len(added)} entries added, {len(doc['pending']) - len(kept)} removed")
+    path.write_text(json.dumps({**doc, "pending": inserted(kept, added)}, ensure_ascii=False, indent=2) + "\n")
 
 
 def passed_run(pins, step):
@@ -199,10 +312,26 @@ def renew(root, step):
     print(f"{step} passed at {saved['proofHead']} with these pins, recorded in {evidence_pins.RUNS}")
 
 
-def growth(previous, waiting, same_sources):
-    added = {name for name in waiting.keys() - previous.keys() if not name.startswith("pin:")}
-    if same_sources and added:
+def growth(previous, waiting, unchanged_sources):
+    added = {name for name in waiting.keys() - previous.keys() if not name.startswith(SINGLE)}
+    if unchanged_sources and added:
         raise ValueError(f"pending evidence grew without a source change: {sorted(added)}")
+
+
+def check_owners(root, previous, owners):
+    """A record of the base that is still on disk keeps an owner."""
+    known = {item["record"] for item in previous.get("pending", ())} | set(previous.get("reviewed", ()))
+    if lost := sorted(name for name in known - owners.keys() if (root / name).is_file()):
+        raise ValueError(f"these records are still here, but no step owns them: {lost}. Delete the file, name it in "
+                         f"the outputs of a step in {GRAPH}, or give it a role in {KEEP}, and list it as open")
+
+
+def require_reviewed(reviewed, waiting, references, consumer):
+    """Only a record of the reviewed inventory can be credited, under the path that the inventory has."""
+    require_current(waiting, references, consumer)
+    if unknown := sorted(set(references) - set(reviewed)):
+        raise ValueError(f"{consumer} credits {unknown}, which {LIST} does not list as reviewed under this path. "
+                         f"Add a new record to {GRAPH} or {KEEP}, and review it after a run of its step")
 
 
 def require_current(waiting, references, consumer):
@@ -225,7 +354,7 @@ def references(root, page, waiting, text=None):
     if text is None:
         text = (root / page).read_text()
     names = theorem_references(text, waiting)
-    for link in re.findall(r"\]\(([^)# ]+)", text):
+    for link in re.findall(r"(?:\]\(|^ {0,3}\[[^\]]+\]:\s*<?)([^)#\s>]+)", text, re.M):
         if ":" not in link:
             name = os.path.normpath(os.path.join(os.path.dirname(page), link))
             if name in waiting and not name.endswith(".md"):
@@ -255,16 +384,18 @@ def check_pages(root, pages, waiting, proposed=None):
         expected = page_notice(root, page, waiting, text)
         markers = [line for line in text.splitlines() if line.startswith((NOTICE, "> Current qualification"))]
         if markers != ([expected] if expected else []):
-            raise ValueError(f"{page}: missing or stale evidence notice")
+            raise ValueError(f"{page}: missing or stale evidence notice. "
+                             + (f"Write this line and renew the digest of the page:\n{expected}" if expected else
+                                "Remove the notice and renew the digest of the page"))
 
 
-def check_credit(waiting, rows, gates):
+def check_credit(reviewed, waiting, rows, gates):
     for row in rows:
         if row["status"] == "accepted":
-            require_current(waiting, ["docs/compatibility/native-220-replay.json", row["result"]["record"],
-                                      *row["evidence"]], row["id"])
+            require_reviewed(reviewed, waiting, ["docs/compatibility/native-220-replay.json",
+                                                 row["result"]["record"], *row["evidence"]], row["id"])
     for gate in gates:
-        require_current(waiting, gate["evidence"], f"{gate['operation']} {gate['gate']}: {gate['claim']}")
+        require_reviewed(reviewed, waiting, gate["evidence"], f"{gate['operation']} {gate['gate']}: {gate['claim']}")
 
 
 def check(root, base=None):
@@ -274,12 +405,13 @@ def check(root, base=None):
 def check_table(root, doc, base=None, *, proposed=None):
     waiting = pending(doc.get("pending", ()))
     problems = []
+    pins = scan(root, base, doc["pending"])
     try:
-        check_pins(scan(root, base, doc["pending"]), waiting)
+        check_pins(pins, waiting)
     except ValueError as error:
         problems.append(str(error))
-    if set(doc) != {"sources", "reviewed", "pending"} or doc["sources"] != source_digest(root, "HEAD"):
-        problems.append("review the evidence inventory for the changed sources")
+    if set(doc) != {"reviewed", "pending"}:
+        problems.append(f"{LIST} has only the parts reviewed and pending, remove {sorted(set(doc) - {'reviewed', 'pending'})}")
     if problems:
         raise ValueError("\n".join(problems))
     graph, owners = records(root)
@@ -291,22 +423,24 @@ def check_table(root, doc, base=None, *, proposed=None):
     if credited := missing.keys() & doc["reviewed"].keys():
         raise ValueError(f"unchecked theorem marked current: {sorted(credited)}")
     partition(owners, graph, hashes, doc["reviewed"],
-              [item for item in doc["pending"] if not item["record"].startswith("pin:")])
+              [item for item in doc["pending"] if not item["record"].startswith(SINGLE)])
+    check_steps(open_steps(pins, doc, owners, base), waiting)
+    unsure = uncertain(doc["reviewed"], owners, waiting)
     check_reviewed_records(root, doc["reviewed"], {name: waiting[name] for name in missing})
     if base:
         previous = listing(root, base)
-        if previous["pending"]:
-            growth(pending(previous["pending"]), waiting, source_digest(root, base) == doc["sources"])
-    check_credit(waiting, read(root / "docs/compatibility/native-220.json")["rows"],
+        check_owners(root, previous, owners)
+        growth(pending(previous["pending"]), waiting, same_sources(root, base))
+    check_credit(doc["reviewed"], unsure, read(root / "docs/compatibility/native-220.json")["rows"],
                  read(root / "docs/development/sdk-gate-records.json")["records"])
-    check_pages(root, read(root / KEEP)["page"], waiting, proposed)
+    check_pages(root, read(root / KEEP)["page"], unsure, proposed)
     return waiting
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base")
-    parser.add_argument("--hold", metavar="REASON", help="list each pin that needs a run as open, drop the others")
+    parser.add_argument("--hold", metavar="REASON", help="list each pin and step that needs a run as open")
     parser.add_argument("--renew", metavar="STEP", help="record the last passed run of a step for its renewed pins")
     args = parser.parse_args()
     try:
@@ -316,10 +450,11 @@ def main():
         if args.hold is not None:
             hold(ROOT, args.hold, args.base)
         waiting = check(ROOT, args.base)
+        counts = {step: len(rows) for step, rows in behind(read(ROOT / LIST)["reviewed"], records(ROOT)[1]).items()}
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(str(error))
     for path, item in sorted(waiting.items()):
-        print(f"{path}: {OPEN} ({item['step']})")
+        print(not_shown(path, counts[item["step"]]) if path.startswith("run:") else f"{path}: {OPEN} ({item['step']})")
 
 
 if __name__ == "__main__":
