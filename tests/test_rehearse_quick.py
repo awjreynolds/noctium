@@ -91,10 +91,14 @@ class Reading(unittest.TestCase):
             self.assertEqual(reader.matches(name, form), same, (name, form))
 
     def test_example_replay_follows_the_sources_and_script(self):
+        expected = [("tests/example-tests.sh",), (
+            "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund", "sh examples/CheckIn/build.sh",
+            "node --test tests/check-in-documented.test.mjs tests/constructor-message.test.mjs")]
         for path in ("examples/EitherKey/Tests.lean", "examples/DoubleBooking/Contract.lean",
-                     "tests/example-tests.sh", "examples/EitherKey/CLAIM.md"):
+                     "tests/example-tests.sh", "examples/CheckIn/app.ts", "scripts/project-app.mjs",
+                     "tests/constructor-message.test.mjs", "examples/EitherKey/CLAIM.md", "examples/CheckIn/README.md"):
             steps = [step.blocks for step in reader.read(ROOT, [path]).steps if step.job == "example-tests.yml:examples"]
-            self.assertEqual(steps, [] if path.endswith(".md") else [("tests/example-tests.sh",)], path)
+            self.assertEqual(steps, [] if path.endswith(".md") else expected, path)
 
     def test_what_is_outside_the_vocabulary_is_named(self):
         run = "      - run: python3 scripts/a.py\n"
