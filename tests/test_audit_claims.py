@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / 'scripts/check-audit-claims.py'
 PAGES = ('README.md', 'docs/guide/README.md', 'site/pages/guarantees.md')
