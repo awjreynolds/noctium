@@ -18,7 +18,7 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 | [`preview/`](preview/README.md) | Wallet checks |
 | `release/` | The archive for users |
 | `audit-sentences.txt`, `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
-| `required-checks.py`, `quick_commands.py`, `impact.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
+| `required-checks.py`, `quick_commands.py`, `impact.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `FirstStates.lean`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
 | `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `reconcile_pending.py`, `proof_*` | Evidence records |
 | `random-contracts.py`, `random_contracts.py`, `random_faults.py`, `check-random-contracts.sh` | [Random contracts](../docs/designs/random-contracts.md), judged by the pinned Midnight code |
 | `project*`, `Project*.lean`, `Brief.json`, `rehearse-*`, `job_time.py` | Parts of the `noctium` command and its trial |

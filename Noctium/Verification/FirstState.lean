@@ -28,6 +28,7 @@ def bindArguments : (parameters : List ConstructorParameter) → Arguments param
 def parametersOf (contract : Contract) : List ConstructorParameter :=
   (contract.constructor.getD {}).parameters
 
+/-- Returns the ledger after the constructor ran on one value for each parameter, or refuses. -/
 def deploy (contract : Contract) (ctx : EvalContext) (arguments : Arguments (parametersOf contract)) :
     Except String LedgerState :=
   (contract.constructor.getD {}).run ctx (bindArguments _ arguments) contract.state
@@ -36,6 +37,7 @@ structure Deployment where
   allowed : Prop := True
   ledger : LedgerState
 
+/-- States that exactly the allowed arguments, one at least, succeed and leave exactly the given ledger. -/
 def FirstState (contract : Contract)
     (deployment : Arguments (parametersOf contract) → Deployment) : Prop :=
   (∃ arguments, (deployment arguments).allowed) ∧
