@@ -7,7 +7,15 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = ROOT / 'docs/development/either-key-wrong-versions.json'
-IDS = ('only-a', 'repeat', 'extra-read', 'and-instead-of-or')
+RULE = 'breaks an accepted rule, proved for the source'
+EXPECTED = {
+    'only-a': (2, RULE, ('SourceCheats',)),
+    'repeat': (3, RULE, ('SourceCheats',)),
+    'extra-read': (4, 'shows in public which code was used, proved for its circuit file',
+                   ('Fields', 'LeakRules')),
+    'and-instead-of-or': (2, 'the check refuses the file, no rule is proved broken',
+                          ('Refusals', 'Refusals')),
+}
 AXIOMS = {'propext', 'Classical.choice', 'Quot.sound'}
 SIGNED = re.compile(r'PASS 13698 bytes of proofs/EitherKeyBytes\.lean equal .*/Contract/EitherKey\.stop\.zkir')
 BASELINE = re.compile(r'EitherKey, (published|other) digest: [1-9]\d* fields, [1-9]\d* public reads with code A, codes differ in fields \[\]')
@@ -27,12 +35,18 @@ def read_record(path):
     if not re.search(r'SHA-256 ' + re.escape(data['circuitSha256']) + r'\b', raw.decode()):
         raise ValueError('circuit digest differs from accepted claim')
     versions = data['versions']
-    if tuple(row['id'] for row in versions) != IDS:
+    if tuple(row['id'] for row in versions) != tuple(EXPECTED):
         raise ValueError('record needs each of the four versions once, in order')
     rules = {int(n): s for n, s in re.findall(r'^(\d)\. (.*)$', raw.decode(), re.M)}
     for version in versions:
         if rules.get(version['rule']) != version['ruleText'] or not version['checks']:
             raise ValueError(f"{version['id']}: accepted rule or checks missing")
+        sources = tuple(check['source'] for check in version['checks'])
+        if (version['rule'], version['shows'], sources) != EXPECTED[version['id']]:
+            raise ValueError(f"{version['id']}: another rule, kind of result or list of checks")
+        proof = f'tests/EitherKey/{sources[-1]}.lean'
+        if version['proof'] != proof or not (ROOT / proof).is_file():
+            raise ValueError(f"{version['id']}: another proof file")
     return versions
 
 
@@ -89,11 +103,13 @@ def compare(versions, log):
         global_errors.append('source refusal evidence out of order; reasons exchanged')
     for id, status, reason, _ in results:
         print(f'{id}: {status}: {reason}')
+        if status == 'refused':
+            print(f"  {EXPECTED[id][1]}")
     for error in global_errors:
         print('FAILED: ' + error)
     count = sum(row[1] == 'refused' for row in results)
     print(f'{len(results)} versions; {count} matching reasons')
-    return count == len(IDS) and not global_errors
+    return count == len(EXPECTED) and not global_errors
 
 
 def main():

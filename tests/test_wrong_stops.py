@@ -1,6 +1,10 @@
+import contextlib
+import copy
+import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -82,6 +86,65 @@ class WrongStops(unittest.TestCase):
 
     def test_original_missing(self):
         self.rejected(LOG.replace(ORIGINAL[0], ''), 'original contract baseline did not run')
+
+    def test_repeated_result(self):
+        self.rejected(LOG.replace(ONLY, ONLY + '\n' + ONLY), 'ambiguous repeated result')
+
+    def test_the_kind_of_result_is_printed(self):
+        lines = self.run_check(LOG).stdout.splitlines()
+        kinds = {line.split(':')[0]: lines[place + 1].strip()
+                 for place, line in enumerate(lines) if ': refused: ' in line}
+        self.assertEqual(kinds, {
+            'only-a': 'breaks an accepted rule, proved for the source',
+            'repeat': 'breaks an accepted rule, proved for the source',
+            'extra-read': 'shows in public which code was used, proved for its circuit file',
+            'and-instead-of-or': 'the check refuses the file, no rule is proved broken'})
+
+    def test_every_field_of_a_version(self):
+        record = json.loads(RECORD.read_text())
+        module = runpy.run_path(str(SCRIPT))
+        accepted = set()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'record.json'
+            for place, how, changed in altered(record):
+                path.write_text(json.dumps(changed))
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        passed = module['compare'](module['read_record'](path), LOG)
+                except (KeyError, TypeError, ValueError):
+                    passed = False
+                if passed:
+                    accepted.add((place[-1], how))
+        self.assertEqual(accepted, FREE_TEXT)
+
+
+FREE_TEXT = {('provenance', 'changed'), ('provenance', 'removed'), ('reason', 'changed')}
+
+
+def altered(record):
+    def places(value, place=()):
+        if place:
+            yield place
+        items = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+        for key, child in items:
+            yield from places(child, (*place, key))
+
+    for place in places({key: value for key, value in record.items() if key != 'run'}):
+        for how in ('removed', 'changed'):
+            changed = copy.deepcopy(record)
+            holder = changed
+            for key in place[:-1]:
+                holder = holder[key]
+            value = holder[place[-1]]
+            if how == 'removed':
+                del holder[place[-1]]
+            elif isinstance(value, bool):
+                holder[place[-1]] = not value
+            elif isinstance(value, int):
+                holder[place[-1]] = value + 1
+            else:
+                holder[place[-1]] = value + 'x' if isinstance(value, str) else None
+            yield place, how, changed
 
 
 if __name__ == '__main__':
