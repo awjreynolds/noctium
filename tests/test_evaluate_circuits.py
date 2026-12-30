@@ -3,7 +3,9 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
+EVERY_PULL_REQUEST = True
 MODULE = Path(__file__).resolve().parents[1] / "scripts/proofs/evaluate_circuits.py"
 SPEC = importlib.util.spec_from_file_location("evaluate_circuits", MODULE)
 ev = importlib.util.module_from_spec(SPEC)
@@ -122,6 +124,50 @@ class WholeCalls(unittest.TestCase):
     def test_dishonest_read(self):
         self.check_case("Token.debit", "dishonest read")
         self.check_case("SharedPrice.reprice", "dishonest read")
+
+    def test_the_record_holds_the_results_of_this_run(self):
+        found = json.loads(json.dumps(ev.report()))
+        recorded = json.loads(json.dumps(RECORD["results"]))
+        for row in recorded:
+            if row["operation"] == "EitherKey.stop" and row["found"]["accepted"]:
+                self.assertIs(row["found"]["planMatches"], True)
+                row["found"]["planMatches"] = None
+        self.assertEqual(recorded, found)
+        results = [row["found"] for row in RECORD["results"]]
+        compared = [row["planMatches"] for row in results if row.get("planMatches") is not None]
+        accepted = sum(row["accepted"] for row in results)
+        self.assertEqual(
+            {key: value for key, value in RECORD["comparison"].items() if type(value) is int},
+            {"cases": len(results), "accepted": accepted, "refused": len(results) - accepted,
+             "planComparisons": len(compared), "planMatches": sum(compared)})
+
+    def test_every_other_plan_step_is_a_difference(self):
+        for key in (("Mine.transfer", "known"), ("Token.debit", "normal"), ("Counter.increment", "normal")):
+            circuit, plan = ev.load_operation(key[0], HASHES)
+            for index in range(len(plan["operations"])):
+                for kind, steps in (("removed", []), ("doubled", plan["operations"][index:index + 1] * 2)):
+                    changed = {**plan, "operations": [
+                        *plan["operations"][:index], *steps, *plan["operations"][index + 1:]]}
+                    with (self.subTest(key=key, index=index, kind=kind),
+                          mock.patch.object(ev, "load_operation", lambda *_: (circuit, changed))):
+                        self.assertIs(ev.assess(CASES[key], HASHES)["planMatches"], False)
+
+    def test_the_ledger_refuses_a_weak_or_unfinished_state_and_another_width(self):
+        state = (ev.Cell(8, 1),)
+
+        def run(*rows):
+            return ev.ledger_run([{"active": True, "words": words} for words in rows], state)
+
+        slot = [0x10, 1, 1, 1, 0]
+        self.assertEqual(run(slot, [0x11, 1, 1, 8, 5], [0x91]), (ev.Cell(8, 5),))
+        self.assertEqual(run([0x30], [0x50, 1, 1, 0], [0x0c, 1, 8, 1]), state)
+        for words, rows in (
+            ("weak state returned", (slot, [0x10, 1, 1, 8, 5], [0x91])),
+            ("final stack length mismatch", ([0x30],)),
+            ("ledger read mismatch", ([0x30], [0x50, 1, 1, 0], [0x0c, 1, 4, 1])),
+        ):
+            with self.subTest(words=words), self.assertRaisesRegex(ev.Refusal, words):
+                run(*rows)
 
 
 if __name__ == "__main__":
