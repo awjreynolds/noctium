@@ -10,7 +10,11 @@ fn token_name(token: TokenType) -> String {
     }
 }
 
-pub(super) fn balance_changes(before: &ContractState<crate::Db>, after: &ContractState<crate::Db>, lines: &mut Vec<String>) {
+pub(super) fn balance_changes(
+    before: &ContractState<crate::Db>,
+    after: &ContractState<crate::Db>,
+    lines: &mut Vec<String>,
+) {
     let mut balances = BTreeMap::new();
     for (token, amount) in before.balance.clone() {
         balances.entry(token_name(token)).or_insert((0, 0)).0 = amount;
