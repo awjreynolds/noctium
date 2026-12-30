@@ -391,6 +391,14 @@ class RuntimeSuites(unittest.TestCase):
         self.assert_unreadable("cannot read the value of .expected",
                                f'{loop}\n{CARGO} --test "$expected"')
 
+    def test_a_script_in_a_list_of_braces_is_read(self):
+        self.repo.suite("sums", PLAIN)
+        self.repo.write("tests/test_a.py", "print(1)\n")
+        self.repo.write("tests/test_b.py", f"{CARGO} --test sums adds\n")
+        for names in ("test_{a,b}", "{test_a,test_b}", "{x,tes{s,t_{a,b}}}"):
+            problems = self.repo.problems(f"python3 -B -m unittest tests/{names}.py")
+            self.assertIn("tests/test_b.py runs cargo test for ci:job", problems[0], names)
+
     def test_script_that_runs_cargo_must_be_listed_with_its_tests(self):
         self.repo.suite("sums", PLAIN)
         self.repo.write("scripts/outer.sh", "bash scripts/inner.sh\n")
