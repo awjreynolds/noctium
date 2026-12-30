@@ -245,11 +245,10 @@ def grown(root, base):
     return sorted(known.keys() - json.loads(shown.stdout).keys()) if shown.returncode == 0 else []
 
 
-def excused(root, platform=sys.platform):
-    """Return the entries of the red list that count on this platform, and those whose step is closed."""
+def excused(root):
+    """Return the entries of the red list, and those whose step is closed."""
     waiting = {item["step"] for item in json.loads((root / OPEN).read_text())["pending"]}
-    known = {name: entry for name, entry in json.loads((root / KNOWN).read_text()).items()
-             if entry.get("platform", platform) == platform}
+    known = json.loads((root / KNOWN).read_text())
     closed = {name for name, entry in known.items() if "step" in entry and entry["step"] not in waiting}
     return {name: " ".join(filter(None, (entry.get("step"), entry["reason"]))) for name, entry in known.items()
             if name not in closed}, closed
