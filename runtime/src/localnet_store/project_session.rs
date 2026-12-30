@@ -51,14 +51,32 @@ pub(super) struct Recorded {
     pub(super) source: String,
     pub(super) equal_source: Option<EqualSource>,
     pub(super) unsettled: bool,
+    pub(super) locked: bool,
 }
 
 impl Recorded {
     /// Whether a call with this source text needs a comparison with the recorded bundle.
     pub(super) fn needs_comparison(&self, source: &str) -> bool {
-        !self.unsettled
-            && self.source != source
-            && !is_noted(self.equal_source.as_ref(), &self.bundle, source)
+        !self.unsettled && !self.knows(source)
+    }
+
+    /// Whether this source text is the recorded one or was compared with it.
+    pub(super) fn knows(&self, source: &str) -> bool {
+        self.source == source || is_noted(self.equal_source.as_ref(), &self.bundle, source)
+    }
+
+    /// Returns the refusal of a source text that gives another contract.
+    pub(super) fn differs(&self) -> &'static str {
+        differs(self.locked)
+    }
+}
+
+/// Returns the refusal of another contract for a locked or an owned deployment.
+fn differs(locked: bool) -> &'static str {
+    if locked {
+        "Locked deployment differs from source. Use deploy --new to archive and redeploy."
+    } else {
+        "Deployment differs from source. Restore the recorded revision or use deploy --new."
     }
 }
 
@@ -80,6 +98,7 @@ pub(super) fn recorded_bundle(directory: &Path, preview: bool) -> Result<Option<
                 source: revision.source.clone(),
                 equal_source: record.equal_source.clone(),
                 unsettled: record.pending.is_some(),
+                locked: revision.authority.committee.is_empty(),
             }))
         })
         .map_err(|_| STORE)
@@ -702,11 +721,7 @@ fn authorize_session_command(
         if *command == Command::Upgrade {
             authority = revision.authority.successor()?;
         } else if revision.bundle != bundle || revision.source != source {
-            return Err(if revision.authority.committee.is_empty() {
-                "Locked deployment differs from source. Use deploy --new to archive and redeploy."
-            } else {
-                "Deployment differs from source. Restore the recorded revision or use deploy --new."
-            });
+            return Err(differs(revision.authority.committee.is_empty()));
         }
     }
     let event = match (command, &record.deployment) {

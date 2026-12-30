@@ -1033,6 +1033,8 @@ mod operations;
 #[cfg(feature = "localnet")]
 mod same_contract;
 pub use operations::ContractBundleSet;
+#[cfg(feature = "localnet")]
+pub(crate) use same_contract::Comparison;
 mod assembly;
 pub use assembly::{assemble, assemble_without_prover_key};
 mod verification;

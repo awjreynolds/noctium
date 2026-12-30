@@ -176,7 +176,7 @@ impl ProjectHost for Supervisor {
     fn approve(&self, _: &Json) -> bool {
         panic!("asked for approval")
     }
-    fn build(&self) -> Vec<BuiltBundle> {
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
         panic!("asked for a build")
     }
 }
@@ -281,8 +281,8 @@ impl ProjectHost for Swapped {
     fn approve(&self, _: &Json) -> bool {
         self.0
     }
-    fn build(&self) -> Vec<BuiltBundle> {
-        Vec::new()
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        Some(Vec::new())
     }
 }
 
@@ -781,36 +781,77 @@ struct Built(std::cell::Cell<usize>);
 
 impl ProjectHost for &Built {
     fn node(&self) -> Result<NodeIdentity, String> {
-        Err("unmanaged".into())
+        serde_json::from_value(identity()).map_err(|error| error.to_string())
     }
     fn approve(&self, _: &Json) -> bool {
         panic!("asked for approval")
     }
-    fn build(&self) -> Vec<BuiltBundle> {
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
         self.0.set(self.0.get() + 1);
-        Vec::new()
+        None
     }
+}
+
+fn recorded_project() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.assemble("recorded");
+    crate::client::tests::project_session::documented_call::save_session(
+        &fixture.path(""),
+        fixture.path("recorded"),
+    );
+    fixture
+}
+
+fn refused(fixture: &Fixture, host: &Built, arguments: &[&str]) -> String {
+    let project = fixture.path("");
+    let request = json!({
+        "project": project, "session": project.join("journal"), "arguments": arguments,
+        "bundles": [], "inputs": "", "parameters": "/absent",
+    });
+    let request = serde_json::from_value(request).unwrap();
+    block_on(run_on(request, host, |_| Err("connected".into()))).unwrap_err()
 }
 
 #[test]
 fn a_read_asks_for_a_build_only_after_an_edit() {
-    let fixture = Fixture::new();
-    fixture.assemble("recorded");
-    let project = fixture.path("");
-    crate::client::tests::project_session::documented_call::save_session(
-        &project,
-        fixture.path("recorded"),
-    );
+    let fixture = recorded_project();
     let host = Built(std::cell::Cell::new(0));
     for builds in 0..2 {
-        let request = json!({
-            "project": project, "session": project.join("journal"), "arguments": ["read"],
-            "bundles": [], "inputs": "", "parameters": "/absent",
-        });
-        let request = serde_json::from_value(request).unwrap();
-        let refused = block_on(run_on(request, &host, |_| Err("connected".into())));
-        assert_eq!(refused.unwrap_err(), "connected");
+        assert_eq!(refused(&fixture, &host, &["read"]), "connected");
         assert_eq!(host.0.get(), builds);
         fs::write(fixture.path("Contract.lean"), "edited").unwrap();
     }
+}
+
+#[test]
+fn a_call_and_a_preview_give_the_reason_of_a_comparison_and_a_read_goes_on() {
+    let refused = |arguments: &[&str]| {
+        let command = Command::parse(arguments).unwrap();
+        settled(&command, Err("another compiler".into())).map(|equal| equal.is_some())
+    };
+    assert_eq!(refused(&["read"]), Ok(false));
+    for command in ["call", "preview"] {
+        assert_eq!(refused(&[command, "mint"]), Err("another compiler".into()));
+    }
+}
+
+#[test]
+fn a_renamed_operation_is_explained_by_the_earlier_text() {
+    let fixture = recorded_project();
+    let host = Built(std::cell::Cell::new(0));
+    for command in ["call", "preview"] {
+        assert_eq!(
+            refused(&fixture, &host, &[command, "enter"]),
+            "Unknown operation enter. This contract has call."
+        );
+    }
+    fs::write(fixture.path("Contract.lean"), "renamed").unwrap();
+    for command in ["call", "preview"] {
+        assert_eq!(
+            refused(&fixture, &host, &[command, "enter"]),
+            "The deployed contract is of an earlier text of Contract.lean. It has no operation \
+             enter. It has call."
+        );
+    }
+    assert_eq!(host.0.get(), 0);
 }

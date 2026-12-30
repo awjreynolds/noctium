@@ -132,6 +132,60 @@ fn only_source_text_and_message_positions_may_differ() {
 }
 
 #[test]
+fn the_first_difference_names_an_operation_a_file_or_a_message() {
+    let named = |change: fn(&mut Value)| {
+        let (original, mut changed) = (build(), build());
+        change(&mut changed);
+        let operations = |build: &Value| {
+            let transfer = ("transfer".to_owned(), content(&original).unwrap());
+            vec![("mint".to_owned(), content(build).unwrap()), transfer]
+        };
+        first_difference(&operations(&original), &operations(&changed))
+    };
+    let message = "/metadata/contracts/0/entrypoints/0/assertionDiagnostics/0/message";
+    let quoted = "message \"too low\" is now \"below\"";
+    for (change, expected) in [
+        (
+            (|build| *build.pointer_mut("/manifest/entries/4/sha256").unwrap() = json!("b"))
+                as fn(&mut Value),
+            "file circuit/entrypoint.zkir of operation mint",
+        ),
+        (
+            |build| {
+                *build
+                    .pointer_mut("/control/functions/0/body/0/condition/left/value")
+                    .unwrap() = json!(6);
+            },
+            "functions.0.body.0.condition.left.value in the control of operation mint",
+        ),
+        (
+            |build| {
+                *build
+                    .pointer_mut("/control/functions/0/body/0/message")
+                    .unwrap() = json!("below")
+            },
+            quoted,
+        ),
+    ] {
+        assert_eq!(named(change), expected);
+    }
+    let mut changed = build();
+    *changed.pointer_mut(message).unwrap() = json!("below");
+    let set = |name: &str, build: &Value| vec![(name.to_owned(), content(build).unwrap())];
+    assert_eq!(
+        first_difference(&set("mint", &build()), &set("mint", &changed)),
+        quoted
+    );
+    let (arrive, mut both) = (set("arrive", &build()), set("arrive", &build()));
+    both.extend(set("enter", &build()));
+    assert_eq!(
+        first_difference(&arrive, &set("enter", &build())),
+        "operation arrive is missing"
+    );
+    assert_eq!(first_difference(&arrive, &both), "operation enter is new");
+}
+
+#[test]
 fn a_removed_or_repeated_part_differs() {
     let original = build();
     let mut found = Vec::new();

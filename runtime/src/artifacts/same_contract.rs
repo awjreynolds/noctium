@@ -129,9 +129,101 @@ fn comparable(mut manifest: Value, metadata: Value, control: Value) -> Result<Va
     Ok(content)
 }
 
+/// How a second build relates to a first one.
+pub(crate) enum Comparison {
+    Same,
+    OtherCompiler { first: String, second: String },
+    Different(String),
+}
+
+/// Returns the first two values that differ, and appends their path.
+fn first_values<'a>(
+    left: &'a Value,
+    right: &'a Value,
+    path: &mut Vec<String>,
+) -> Option<(&'a Value, &'a Value)> {
+    if left == right {
+        return None;
+    }
+    let names: Vec<String> = match (left, right) {
+        (Value::Object(left), Value::Object(right)) => {
+            left.keys().chain(right.keys()).cloned().collect()
+        }
+        (Value::Array(left), Value::Array(right)) => (0..left.len().max(right.len()))
+            .map(|index| index.to_string())
+            .collect(),
+        _ => return Some((left, right)),
+    };
+    let item = |value: &'a Value, name: &str| match value {
+        Value::Array(items) => name.parse().ok().and_then(|index: usize| items.get(index)),
+        _ => value.get(name),
+    };
+    for name in names {
+        let (before, after) = (item(left, &name), item(right, &name));
+        if before == after {
+            continue;
+        }
+        path.push(name);
+        let (before, after) = (
+            before.unwrap_or(&Value::Null),
+            after.unwrap_or(&Value::Null),
+        );
+        return first_values(before, after, path).or(Some((before, after)));
+    }
+    None
+}
+
+/// Names the first difference in one part of an operation.
+fn part_difference(name: &str, part: &str, left: &Value, right: &Value) -> Option<String> {
+    let mut path = Vec::new();
+    let (before, after) = first_values(&left[part], &right[part], &mut path)?;
+    if path.last().is_some_and(|field| field == "message")
+        && let (Some(before), Some(after)) = (before.as_str(), after.as_str())
+    {
+        return Some(format!("message {before:?} is now {after:?}"));
+    }
+    Some(match (part, path.as_slice()) {
+        ("manifest", [entries, file, ..]) if entries == "entries" => {
+            format!("file {file} of operation {name}")
+        }
+        _ => format!("{} in the {part} of operation {name}", path.join(".")),
+    })
+}
+
+/// Names the first difference between two contracts, emitted files before their descriptions.
+fn first_difference(left: &[(String, Value)], right: &[(String, Value)]) -> String {
+    let lacks = |set: &[(String, Value)], name: &str| set.iter().all(|(other, _)| other != name);
+    for (name, _) in left {
+        if lacks(right, name) {
+            return format!("operation {name} is missing");
+        }
+    }
+    for (name, _) in right {
+        if lacks(left, name) {
+            return format!("operation {name} is new");
+        }
+    }
+    for part in ["manifest", "metadata", "control"] {
+        for ((name, before), (_, after)) in left.iter().zip(right) {
+            if let Some(difference) = part_difference(name, part, before, after) {
+                return difference;
+            }
+        }
+    }
+    "the order of the operations".into()
+}
+
+/// Returns the toolchain and the shortened source digest of the compiler of a contract.
+fn compiler(set: &ContractBundleSet) -> Option<String> {
+    let (_, bundle) = set.iter().next()?;
+    let compiler = &bundle.manifest().compiler;
+    let digest = compiler.source_digest.get(..12)?;
+    Some(format!("{} source {digest}", compiler.toolchain))
+}
+
 impl ContractBundleSet {
-    /// Whether both sets hold the same contract from the same compiler, whatever its source text.
-    pub(crate) fn same_contract(&self, other: &Self) -> Result<bool> {
+    /// Compares the contract and the compiler of both sets, whatever the source text.
+    pub(crate) fn compare(&self, other: &Self) -> Result<Comparison> {
         let content = |set: &Self| -> Result<Vec<(String, Value)>> {
             let mut operations = Vec::new();
             for (name, bundle) in set.iter() {
@@ -145,7 +237,16 @@ impl ContractBundleSet {
             }
             Ok(operations)
         };
-        Ok(content(self)? == content(other)?)
+        let (left, right) = (content(self)?, content(other)?);
+        if left == right {
+            return Ok(Comparison::Same);
+        }
+        Ok(match (compiler(self), compiler(other)) {
+            (Some(first), Some(second)) if first != second => {
+                Comparison::OtherCompiler { first, second }
+            }
+            _ => Comparison::Different(first_difference(&left, &right)),
+        })
     }
 }
 

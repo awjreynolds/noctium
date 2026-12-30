@@ -1,5 +1,5 @@
 use crate::{
-    artifacts::{self, ContractBundleSet},
+    artifacts::{self, Comparison, ContractBundleSet},
     localnet::{
         project_session::{EqualSource, Recorded, recorded_bundle},
         retained_bundles,
@@ -58,24 +58,42 @@ pub(super) fn source_digest(bundles: &ContractBundleSet) -> Result<String, Strin
     )?))
 }
 
-/// Returns a changed Contract.lean only when its build equals the recorded contract.
+const FAILED: &str =
+    "The edited contract does not build. The deployed contract is unchanged. Nothing sent.";
+
+/// Returns a changed Contract.lean whose build equals the recorded contract, or refuses with the reason.
 pub(super) fn equal_source(
     recorded: &Recorded,
     session: &Path,
     project: &Path,
-    build: impl FnOnce() -> Vec<BuiltBundle>,
-) -> Option<EqualSource> {
-    let source = hash(&std::fs::read(project.join("Contract.lean")).ok()?);
+    build: impl FnOnce() -> Option<Vec<BuiltBundle>>,
+) -> Result<Option<EqualSource>, String> {
+    let Ok(text) = std::fs::read(project.join("Contract.lean")) else {
+        return Ok(None);
+    };
+    let source = hash(&text);
     if !recorded.needs_comparison(&source) {
-        return None;
+        return Ok(None);
     }
-    let contract = retained_bundles::load(session, &recorded.bundle).ok()?;
-    let (built, _) = built_bundles(&build()).ok()?;
-    let same = contract.same_contract(&built).ok()?;
-    (same && source_digest(&built).ok()? == source).then(|| EqualSource {
-        bundle: recorded.bundle.clone(),
-        source,
-    })
+    let built = build().ok_or(FAILED)?;
+    let differs = || recorded.differs().to_owned();
+    let (built, _) = built_bundles(&built).map_err(|_| differs())?;
+    let contract = retained_bundles::load(session, &recorded.bundle)?;
+    match contract.compare(&built).map_err(|_| differs())? {
+        Comparison::Same if source_digest(&built)? == source => Ok(Some(EqualSource {
+            bundle: recorded.bundle.clone(),
+            source,
+        })),
+        Comparison::Same => Err(differs()),
+        Comparison::OtherCompiler { first, second } => Err(format!(
+            "The deployed contract comes from another compiler. Recorded: {first}. Present: \
+             {second}. Use the recorded compiler, which accepts a new comment. Nothing sent."
+        )),
+        Comparison::Different(difference) => Err(format!(
+            "{} First difference: {difference}.",
+            recorded.differs()
+        )),
+    }
 }
 
 /// Returns the digest of Contract.lean only for a known text or a build equal to the record.
@@ -85,7 +103,8 @@ pub fn compared_source(session: &Path, project: &Path, built: Vec<BuiltBundle>) 
     if !recorded.unsettled && !recorded.needs_comparison(&present) {
         return Some(present);
     }
-    equal_source(&recorded, session, project, || built).map(|equal| equal.source)
+    let equal = equal_source(&recorded, session, project, || Some(built)).ok()??;
+    Some(equal.source)
 }
 
 #[cfg(test)]

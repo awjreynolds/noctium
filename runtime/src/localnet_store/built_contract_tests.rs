@@ -34,6 +34,7 @@ impl Case {
             source: source_digest(&contract).unwrap(),
             equal_source: None,
             unsettled: false,
+            locked: true,
         };
         fs::write(fixture.path("Contract.lean"), "import Noctium\n-- Text.\n").unwrap();
         Self { fixture, recorded }
@@ -42,6 +43,16 @@ impl Case {
         hash(&fs::read(self.fixture.path("Contract.lean")).unwrap())
     }
     fn compare(&self, bundles: Vec<BuiltBundle>) -> (Option<String>, usize) {
+        let (compared, asked) = self.compared(Some(bundles));
+        (compared.unwrap_or(None), asked)
+    }
+    fn refusal(&self, bundles: Option<Vec<BuiltBundle>>) -> String {
+        self.compared(bundles).0.unwrap_err()
+    }
+    fn compared(
+        &self,
+        bundles: Option<Vec<BuiltBundle>>,
+    ) -> (Result<Option<String>, String>, usize) {
         let mut asked = 0;
         let (session, project) = (self.fixture.path("session"), self.fixture.path(""));
         let equal = equal_source(&self.recorded, &session, &project, || {
@@ -49,8 +60,10 @@ impl Case {
             bundles
         });
         let source = equal.map(|equal| {
-            assert_eq!(equal.bundle, self.recorded.bundle);
-            equal.source
+            equal.map(|equal| {
+                assert_eq!(equal.bundle, self.recorded.bundle);
+                equal.source
+            })
         });
         (source, asked)
     }
@@ -115,4 +128,52 @@ fn a_known_text_or_an_unsettled_attempt_asks_for_no_build() {
     case.recorded.unsettled = false;
     case.recorded.source = case.present();
     assert_eq!(case.compare(Vec::new()), (None, 0));
+}
+
+const LOCKED: &str =
+    "Locked deployment differs from source. Use deploy --new to archive and redeploy.";
+
+#[test]
+fn another_compiler_is_named_beside_the_recorded_one() {
+    let case = Case::new();
+    let built = assembled(&case.fixture, "compiler", "d");
+    assert_eq!(
+        case.refusal(Some(vec![built])),
+        "The deployed contract comes from another compiler. Recorded: leanprover/lean4:v4.35.0 \
+         source cccccccccccc. Present: leanprover/lean4:v4.35.0 source dddddddddddd. Use the \
+         recorded compiler, which accepts a new comment. Nothing sent."
+    );
+}
+
+#[test]
+fn a_failed_build_says_that_the_deployed_contract_is_unchanged() {
+    assert_eq!(
+        Case::new().refusal(None),
+        "The edited contract does not build. The deployed contract is unchanged. Nothing sent."
+    );
+}
+
+#[test]
+fn a_changed_contract_names_its_first_difference() {
+    let mut case = Case::new();
+    assert_eq!(case.refusal(Some(Vec::new())), LOCKED);
+    fs::write(case.fixture.path("entry.zkir"), circuit_with_conditions(1)).unwrap();
+    case.fixture
+        .record("call", "entry.impact.json", "entry.zkir");
+    let circuit = || vec![assembled(&case.fixture, "circuit", "c")];
+    let difference = "First difference: file circuit/entrypoint.zkir of operation call.";
+    assert_eq!(
+        case.refusal(Some(circuit())),
+        format!("{LOCKED} {difference}")
+    );
+    fs::remove_dir_all(case.fixture.path("circuit")).unwrap();
+    let built = circuit();
+    case.recorded.locked = false;
+    assert_eq!(
+        case.refusal(Some(built)),
+        format!(
+            "Deployment differs from source. Restore the recorded revision or use deploy --new. \
+             {difference}"
+        )
+    );
 }

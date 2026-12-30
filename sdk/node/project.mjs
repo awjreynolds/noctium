@@ -47,7 +47,7 @@ async function identified(identify) {
 
 async function built(build) {
   if (build === undefined) return { bundles: [] }
-  try { return { bundles: await build() } } catch (failure) { return { bundles: [], failure } }
+  try { return { bundles: await build() } } catch (failure) { return { bundles: [], failed: true, failure } }
 }
 
 async function talk(child, request, { approve, identify, build }) {
@@ -61,9 +61,9 @@ async function talk(child, request, { approve, identify, build }) {
       if (kind === "quote") answer({ approved: await approve(Object.freeze(value)) === true })
       else if (kind === "identify") answer(await identified(identify))
       else if (kind === "build") {
-        const answered = await built(build)
-        failure = answered.failure
-        answer({ bundles: answered.bundles })
+        const { failure: reason, ...answered } = await built(build)
+        failure = reason
+        answer(answered)
       } else outcome = { kind, value }
     }
   } finally { child.stdin.end() }

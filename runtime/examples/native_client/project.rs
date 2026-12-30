@@ -27,6 +27,8 @@ struct Approval {
 #[serde(deny_unknown_fields)]
 struct Build {
     bundles: Vec<BuiltBundle>,
+    #[serde(default)]
+    failed: bool,
 }
 
 #[derive(Deserialize)]
@@ -56,8 +58,10 @@ impl ProjectHost for Pipes {
     fn approve(&self, quote: &Json) -> bool {
         ask(&json!({"quote": quote})).is_some_and(|answer: Approval| answer.approved)
     }
-    fn build(&self) -> Vec<BuiltBundle> {
-        ask(&json!({"build": true})).map_or_else(Vec::new, |answer: Build| answer.bundles)
+    fn build(&self) -> Option<Vec<BuiltBundle>> {
+        ask(&json!({"build": true})).map_or(Some(Vec::new()), |answer: Build| {
+            (!answer.failed).then_some(answer.bundles)
+        })
     }
 }
 
