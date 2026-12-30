@@ -166,7 +166,7 @@ mod impact_widths;
 
 mod environment;
 
-pub use environment::environment;
+pub use environment::{environment, input_fields};
 
 mod preparation;
 

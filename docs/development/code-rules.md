@@ -10,9 +10,11 @@ uv run --project scripts/code_rules scripts/check-code-rules.py
 
 It takes seconds and builds nothing. It needs [uv](https://docs.astral.sh/uv/), Git, Ruby and Cargo. Run `source scripts/noctium-dev-env.sh` first if `cargo` is not on your PATH. uv installs the exact tool versions in `scripts/code_rules/uv.lock`. New files count before you add them to Git, except for `unrun-test-file`, which reads only the files that Git tracks.
 
-## No comments in code
+## Comments in repository code
 
-A comment lets a gap stay open. Say it in a name, a type, a test or a guide. A gap or a limit becomes a failing check or an issue.
+These contribution rules apply only inside this repository. Noctium ships no wording check with `noctium new`. Authors set their own documentation rules.
+
+Keep ordinary comments out of compiler and runtime code. Put gaps in failing checks or issues. Use a guide for design choices, history and implementation details.
 
 The ban covers Lean, Rust, TypeScript, JavaScript, Python, shell, Swift, Kotlin, YAML, C, C++, Ruby and HTML. It also covers shell code in a workflow step, and Lean, Python, JavaScript and shell code in a shell heredoc.
 
@@ -26,15 +28,18 @@ The check stops when it meets a file that it cannot read. A code file must be UT
 These stay allowed:
 
 - shebang, SPDX and copyright lines
-- one adjacent, checkable sentence above each [listed core function](../review/core-promises.txt), using Lean `/-- -/` or Rust `///`. The base comparison checks new public documentation in Noctium and runtime/src. Existing documentation stays under the previous baseline.
+- one optional sentence immediately above any Lean `def` or Rust `fn`, including private functions. Every [listed core function](../review/core-promises.txt) requires one. Use `/-- Returns the balance or refuses an unknown account. -/` or `/// Returns the balance or refuses an unknown account.` State what the function returns, changes or refuses for its inputs. End with a period. Use one line of at most 140 characters including indentation and delimiters. Leave no blank line, attribute or second doc between the sentence and the function.
+- ordinary comments, one module overview (`/-! ... -/`) and declaration documentation (`/-- ... -/`) for contracts in `examples/` and in repository starter projects (`Contract.lean` beside `Brief.json`). Explain purpose, authority, disclosure and refusals. Record known risks in `Brief.json`. The linter recognises contract and circuit blocks by their declarations and matching indentation. Helper functions still follow the function rule. The grammar determines which positions accept documentation.
 - the expected message of `#guard_msgs`
 - text that a tool requires: the version after a pinned action, `# shellcheck source=`, and `@ts-expect-error` in a test
+
+The checker looks for excuses before applying exceptions. No check recognises every excuse. The reviewer decides by comparing the brief, tests and code. “Accepts every caller” describes a public faucet or a missing permission check.
 
 Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "...")]`, `#[ignore = "..."]`.
 
 The Rust private-doc rule checks declared visibility. Restricted types also make their public fields and methods private for this check when the type and its plain, named impl share a scope in one file. The rule does not resolve module paths, reexports or generic impl targets.
 
-The base comparison matches identical documentation across files once per removal. Listed promises take priority over copies. Rust and Lean block comments must match through the closing delimiter. Generated Rust bindings neither supply nor receive move credit.
+The base comparison checks new docs under `Noctium/` and `runtime/src/`. Existing violations count against each file’s baseline. The comparison matches identical documentation across files once per removal. Listed promises take priority over copies. Rust and Lean block comments must match through the closing delimiter. Generated Rust bindings neither supply nor receive move credit.
 
 ## The rules
 
@@ -47,7 +52,8 @@ The base comparison matches identical documentation across files once per remova
 | `plan-input-codec` | decoding initial or deferred inputs outside `plan_input_value` | plan inputs can bypass the declared codec |
 | `stale-impact-plan` | an Impact plan without schema 2 and `circuit.sharedBindings` | stale plans can use an obsolete representation |
 | `finality-height` | a finalized head hash paired with another height | the record can identify the wrong finalized state |
-| `private-doc` | documentation on a private item or inside a function | it is a comment in another form |
+| `function-doc` | a misplaced, stacked, long or multi-sentence public function doc | the promise is hard to check |
+| `private-doc` | documentation on a private item or inside a function outside the exceptions above | it is a comment in another form |
 | `excuse` | "for now", "not yet", TODO and the like in documentation or a reason | the gap stays open |
 | `unproved` | `sorry`, `admit`, `axiom`, `native_decide`, `bv_decide`, no kernel check | a claim that nobody proved |
 | `outside-kernel` | `partial`, `unsafe`, `implemented_by`, `extern` in `Noctium/` and `proofs/` | no theorem covers what runs |
@@ -91,7 +97,7 @@ The command also runs `check-refusal-guards.py` and `check-bare-refusals.py`. Th
 The limit is 50,000 bytes for every code file that the rules read. [The design](../designs/source-file-size.md) gives the reason and the way to divide a file. Compiler output, known by its whole first line, and data files have no limit.
 
 - A new file over the limit fails.
-- A listed file may only shrink. When it is smaller, run `--update` to lower its entry. When it is under the limit, `--update` removes the entry.
+- A listed file may only shrink. `--base` compares its size with its size at the merge base. The number in the list is the size at which it joined and stays, so two branches that change the same file do not both change that number. When the file is under the limit, `--update` removes the entry.
 - With `--base`, no listed file may be larger than at the merge base, and no new file may join the list, even when another file shrank.
 - One exception: a division can leave a part over the limit, because one definition is that large. Name it in `scripts/code_rules/divided-files.json`, as `{"old/file.rs": ["new/part.rs"]}`. What is left of the old file and its listed parts must together be smaller than the old file was. A rename alone is refused.
 

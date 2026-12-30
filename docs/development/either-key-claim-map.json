@@ -1,0 +1,186 @@
+{
+  "claim": "examples/EitherKey/CLAIM.md",
+  "claimSha256": "e637ed662abf14170b98ad0c2488c8fe301d7766e9f420e7c39bf12622623208",
+  "commit": "b18183ae04cf2dced4263cac605d44acb97d59d3",
+  "replay": "scripts/proofs/replay-either-key.sh",
+  "rows": [
+    {
+      "sentence": "1. Stores only these three",
+      "carrier": "source",
+      "verdict": "same",
+      "reason": "Interface.state fixes exactly the declared sealed A and B byte cells and the unsealed stopped Boolean; this is a statement about the source contract's state layout, not all ledger metadata.",
+      "lean": [
+        {
+          "file": "proofs/EitherKeySource.lean",
+          "name": "EitherKeySource.interface",
+          "replay": "without --kernel"
+        }
+      ]
+    },
+    {
+      "sentence": "1. Starts running",
+      "carrier": "source, for the constructor; network, for the first state",
+      "verdict": "weaker",
+      "reason": "FirstState proves that the modeled constructor stores the supplied fingerprints and stopped=false. The live run compares the finalized deployment byte by byte with that first state at two fresh addresses. On the state that was read back, Audit::refusals refuses an expectation with another stopped bit or with one changed byte of either fingerprint. Offline, another_deployment_is_refused refuses a deployment that is already stopped. This samples two deployments and is no universal deployment theorem.",
+      "lean": [
+        {
+          "file": "proofs/EitherKeySource.lean",
+          "name": "EitherKeySource.first_state",
+          "replay": "without --kernel"
+        }
+      ],
+      "network": {
+        "script": "scripts/proofs/replay-either-key-localnet.sh",
+        "readback": "scripts/proofs/either-key-localnet.mjs",
+        "test": "runtime/examples/native_client/either_key.rs",
+        "checks": [
+          "Audit::new",
+          "Audit::observe",
+          "Audit::check_state",
+          "Audit::refusals",
+          "challenges::every_expectation_is_required",
+          "challenges::another_deployment_is_refused"
+        ]
+      }
+    },
+    {
+      "sentence": "1. Fingerprints never change",
+      "carrier": "circuit: no successful stop changes them",
+      "verdict": "same",
+      "reason": "EveryRunOnlyStops fixes the final machine to machine s.stop, whose Switch update preserves A and B; the exact-file theorem also excludes further successful runs when stopped, within the circuit model.",
+      "lean": [
+        {
+          "file": "proofs/EitherKeyView.lean",
+          "name": "EitherKeyView.c",
+          "replay": "with --kernel"
+        },
+        {
+          "file": "proofs/EitherKeyProof.lean",
+          "name": "EitherKeyProof.one_outcome_per_code",
+          "replay": "with --kernel"
+        }
+      ]
+    },
+    {
+      "sentence": "2. One action",
+      "carrier": "source; network, for what is installed",
+      "verdict": "weaker",
+      "reason": "Interface.exports fixes the source entrypoint list to stop alone. The live run compares the installed operation list and the verifier key digest with that one operation, and Audit::refusals refuses an expectation with another key on the state that was read back. Offline, another_deployment_is_refused refuses a deployment without an operation and one without a key, and every_expectation_is_required refuses an expected list with a further operation. No test deploys a contract with a second operation. The readback checks specific installations rather than every future one.",
+      "lean": [
+        {
+          "file": "proofs/EitherKeySource.lean",
+          "name": "EitherKeySource.interface",
+          "replay": "without --kernel"
+        }
+      ],
+      "network": {
+        "script": "scripts/proofs/replay-either-key-localnet.sh",
+        "readback": "scripts/proofs/either-key-localnet.mjs",
+        "test": "runtime/examples/native_client/either_key.rs",
+        "checks": [
+          "Audit::identity",
+          "Audit::check_state",
+          "Audit::refusals",
+          "challenges::every_expectation_is_required",
+          "challenges::another_deployment_is_refused"
+        ]
+      }
+    },
+    {
+      "sentence": "2. Allowed exactly when; either code; no matter who",
+      "carrier": "source and circuit",
+      "verdict": "same",
+      "reason": "The source rules and exact circuit run equivalence use Opens (running and hash equals A or B) as both necessary and sufficient, and their modeled arguments contain only the private code with no caller parameter, so this is not a guarantee of ledger admission for every sender.",
+      "lean": [
+        {
+          "file": "proofs/EitherKeySource.lean",
+          "name": "EitherKeySource.source_rules",
+          "replay": "without --kernel"
+        },
+        {
+          "file": "proofs/EitherKeyProof.lean",
+          "name": "EitherKeyProof.one_outcome_per_code",
+          "replay": "with --kernel"
+        }
+      ]
+    },
+    {
+      "sentence": "3. What a successful stop does; no second stop",
+      "carrier": "source and circuit",
+      "verdict": "same",
+      "reason": "SourceSuccess preserves the other cells, returns true and sets stopped, while source acceptance and the exact circuit equivalence require running and produce only machine s.stop and one, excluding a second modeled successful stop.",
+      "lean": [
+        {
+          "file": "proofs/EitherKeySource.lean",
+          "name": "EitherKeySource.source_rules",
+          "replay": "without --kernel"
+        },
+        {
+          "file": "proofs/EitherKeyProof.lean",
+          "name": "EitherKeyProof.one_outcome_per_code",
+          "replay": "with --kernel"
+        }
+      ]
+    },
+    {
+      "sentence": "3. A refused call changes nothing",
+      "carrier": "source only",
+      "verdict": "same",
+      "reason": "SourceRefusal establishes settled entry H args before = before when no opening code exists, with settled defined to return before on source evaluation error; it proves the modeled settled source state, not native ledger rollback.",
+      "lean": [
+        {
+          "file": "proofs/EitherKeySource.lean",
+          "name": "EitherKeySource.source_rules",
+          "replay": "without --kernel"
+        },
+        {
+          "file": "proofs/EitherKeySource.lean",
+          "name": "EitherKeySource.StopsByCode.refusal",
+          "replay": "without --kernel"
+        }
+      ]
+    },
+    {
+      "sentence": "4. Same public reads and writes",
+      "carrier": "circuit",
+      "verdict": "same",
+      "reason": "EitherKeyView.earlier_form fixes View.reads and View.fields from the state alone across successful runs, and stop_run_operations decodes those fields into state-dependent operations, excluding unrelated call-binding public values and network metadata.",
+      "lean": [
+        {
+          "file": "proofs/EitherKeyView.lean",
+          "name": "EitherKeyView.earlier_form",
+          "replay": "with --kernel"
+        },
+        {
+          "file": "proofs/EitherKeyReader.lean",
+          "name": "EitherKeyReader.stop_run_operations",
+          "replay": "with --kernel"
+        },
+        {
+          "file": "proofs/EitherKeyProof.lean",
+          "name": "EitherKeyProof.rules_with_the_earlier_form",
+          "replay": "with --kernel"
+        }
+      ]
+    },
+    {
+      "sentence": "5. Nobody can replace it",
+      "carrier": "network only",
+      "verdict": "weaker",
+      "reason": "The live run compares the maintenance authority of both finalized states with an empty committee, counter zero and threshold one. Offline, another_deployment_is_refused refuses a deployment with one maintenance key, and every_expectation_is_required refuses each changed entry of the expected authority. This checks the installed authority rather than proving that a future replacement is impossible under all ledger rules.",
+      "lean": [],
+      "network": {
+        "script": "scripts/proofs/replay-either-key-localnet.sh",
+        "readback": "scripts/proofs/either-key-localnet.mjs",
+        "test": "runtime/examples/native_client/either_key.rs",
+        "checks": [
+          "Audit::identity",
+          "Audit::observe",
+          "Audit::check_state",
+          "challenges::every_expectation_is_required",
+          "challenges::another_deployment_is_refused"
+        ]
+      }
+    }
+  ]
+}

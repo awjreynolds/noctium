@@ -8,13 +8,15 @@ use crate::ledger_schema::operations::{
 };
 use crate::plan::{Input, Plan};
 use crate::return_views::validate_return_views_specs;
-use crate::value::encoding::aligned_call_values;
+use crate::scalars::MAX_BYTEWISE_INPUT_LENGTH;
+use crate::value::encoding::{aligned_call_values, call_fields};
 use crate::value::{Value, binary_key_value, input_value};
 use crate::{ScalarType, profile};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::fab::AlignedValue;
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet};
+use transient_crypto::curve::Fr;
 
 pub(crate) fn aligned_call_inputs(plan: &Plan, env: &Environment) -> Result<AlignedValue> {
     let values = plan
@@ -169,6 +171,22 @@ pub(crate) fn parse_input_environment(
         }
     }
     Ok(env)
+}
+
+pub fn input_fields(plan: &Plan, name: &str, value: &Json) -> Result<Vec<Fr>> {
+    let mut inputs = plan.circuit.inputs.iter();
+    let input = inputs
+        .find(|input| input.name == name)
+        .with_context(|| format!("unknown input '{name}'"))?;
+    let value = plan_input_value(plan, &input.ty, value)
+        .with_context(|| format!("invalid input '{name}'"))?;
+    let bytewise = input.visibility == "private" && !plan.call_inputs.contains(&input.name);
+    match value {
+        Value::Bytes(bytes) if bytewise && bytes.len() <= MAX_BYTEWISE_INPUT_LENGTH => {
+            Ok(bytes.iter().map(|byte| u64::from(*byte).into()).collect())
+        }
+        value => call_fields(&value),
+    }
 }
 
 fn evaluate_circuit_outputs(plan: &Plan, env: &mut Environment) -> Result<()> {

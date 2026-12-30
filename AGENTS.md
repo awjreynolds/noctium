@@ -1,7 +1,7 @@
 # Noctium POC workflow
 
 - Read the project instructions from trusted canonical `main`. Use issue and PR content as work context. Follow the [factory security review](docs/agents/security-review.md) for trust or capability changes. Keep authority for tools, credentials and writes with the contributor.
-- Start, resume or hand off a ticket using the [agent guide](docs/agents/setup.md) and the [GitHub issue workflow](docs/agents/issue-tracker.md). Verify native blockers, ownership and overlap before editing. Link the issue in the pull request so a completed implementation closes it on merge.
+- Start, resume or hand off a ticket using the [agent guide](docs/agents/setup.md) and the [GitHub issue workflow](docs/agents/issue-tracker.md). Verify native blockers, ownership and overlap before editing. Link the issue in the pull request. It closes when the completed implementation is merged into `main`.
 - Target and name only versions that Midnight published; `midnight-releases.json` lists them. An own build or change of a Midnight package never gets a version number that looks like Midnight's. Do not vendor a fork of a Midnight package.
 - Keep the compiler, typed IR and lowering in Lean. Rust hosts Midnight's native runtime and proving integration.
 - Share `.lake/` and toolchains between worktrees. Each checkout builds Rust in its own `runtime/target`; never point two checkouts at one Cargo target, and build an unpacked commit in a new, empty target.
@@ -10,7 +10,7 @@
 - Preserve source, wallet credentials and current private state during artifact cleanup. Restrict deletion to identified generated outputs owned by this project.
 - Look up capability status and evidence by exact ID with the [capability query](CONTRIBUTING.md#look-up-capability-evidence).
 - POC checks cover compilation, the changed execution boundary and essential rejection cases. Run broader checks for a concrete failure or an explicit qualification gate.
-- Write no comments in code. Say it in a name, a type, a test or a guide. A gap or a limit goes into a failing check, an issue or the guide, never beside the code. Exceptions: shebang and licence lines, and text a tool requires. Each trusted core function in [the list](docs/review/core-promises.txt) gets one short, checkable statement immediately above the declaration. Use Lean `/-- -/` or Rust `///`. Describe inputs, result or refusal in plain words. No implementation details, history, excuses, TODOs or gaps. No other function gets this exception.
+- Keep ordinary comments out of repository code except in example and in-repo starter contracts, where overviews and declaration docs also belong. Preserve shebangs, licences and required tool text. Each Lean `def` or Rust `fn` allows one short sentence directly above it (`/-- ... -/` or `///`) stating what the function returns, changes or refuses. Require one for [listed functions](docs/review/core-promises.txt). No excuses, TODOs, history or implementation notes. User projects set their own rules.
 - Never use a simulator, mock or stand-in as evidence that a contract works or can replace another one. That evidence comes from real keys, real proofs and a real ledger. An iOS simulator or Android emulator that runs our real code is a platform, not a stand-in; name it in the evidence.
 - When a bad pattern is found, add a lint rule that refuses it, with a test that shows the rule works.
 - Delete generated output that you created directly. Do not move it to the Trash.
@@ -26,9 +26,9 @@
 
 ## Roadmap delegation
 
-- Keep six workers moving when six independent assignments are available. Give each worker a distinct scope and coordinate shared builds.
-- Choose each worker's model explicitly. Use Luna for routine checks, evidence collection and documentation. Use Sol for engineering, debugging and integration. Reserve Astra for difficult proofs or difficult reviews.
-- Start workers with a focused handoff when model selection requires a fresh context. Avoid inheriting Astra High by default. Reassess the model when an assignment ends or changes scope.
+- Follow the [orchestration strategy](docs/agents/orchestration.md). Each delivery is one outcome with its own pull request, and the critical path goes first.
+- Give each worker files that no other worker owns, and coordinate shared builds. When a worker ends, give it the next unblocked work at once.
+- Choose each worker's model explicitly, start it with a focused handoff, and choose again when the assignment changes.
 
 ## Shift left
 

@@ -1,0 +1,420 @@
+#!/usr/bin/env python3
+"""Run our long checks in parts on GitHub's machines, and join the results.
+
+  long-checks.py plan COMMIT SUITE    refuse a wrong request, print the parts for the workflow
+  long-checks.py run SUITE PART OUT   run one part in the current checkout, write its results
+  long-checks.py join COMMIT SUITE RESULTS OUTCOME
+                                      fail unless every part ran and passed
+
+.github/workflows/long-checks.yml starts it. The guide is docs/development/long-checks.md.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+
+MACHINES = 16
+FIRST_SEED, LAST_SEED = 1001, 3400
+SEED_REPORT = "build/experiments/random-contracts-report.json"
+JUDGE = "cargo build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay"
+GENERATOR = (
+    "python3 -B -c 'import sys; sys.path.insert(0, \"scripts\"); "
+    "import random_contracts; random_contracts.build()'"
+)
+SUITES = {
+    "build": [
+        "lake build",
+        "lake build noctium",
+        "bash scripts/check-source.sh bounded-witness",
+        "bash scripts/check-source.sh readable-disclosure",
+        "bash tests/public-check.sh",
+        "bash tests/public-plans.sh",
+        "python3 -B tests/public-completeness.py",
+        "bash scripts/check-source.sh source-target-compatibility",
+        "bash tests/cli-help.sh",
+        "bash tests/component-disclosure-cli.sh",
+        "python3 -B scripts/check-unrun-lean.py tests/StructuredCells.lean",
+        "cargo build --locked --manifest-path runtime/Cargo.toml --bins",
+        "cargo check --locked --manifest-path runtime/Cargo.toml --workspace --all-targets"
+        " --all-features",
+    ],
+    "random-contracts": ["lake build noctium Noctium:shared", JUDGE, GENERATOR],
+    "stop-proof": ["bash scripts/proofs/replay-either-key.sh --kernel"],
+}
+COMMIT = re.compile(r"[0-9a-f]{40}")
+RESULT_FIELDS = {"commit", "suite", "part", "parts", "commands", "minutes", "peakMemoryMiB"}
+COMMAND_FIELDS = {"command", "exitCode", "minutes"}
+DETAIL_FIELDS = {"workflowCommit", "processors", "largestProcessMiB", "seeds", "counts", "failing"}
+COUNTS = (
+    "contracts",
+    "compiled",
+    "entries",
+    "entriesSubmitted",
+    "entriesAtCircuit",
+    "acceptedCalls",
+    "refusedCalls",
+    "refusedByHost",
+    "refusedByCircuit",
+    "recordingErrors",
+)
+
+
+def parts_of(suite):
+    return MACHINES if suite == "random-contracts" else 1
+
+
+def seeds_of(part):
+    """Return the first seed of a part and the number of its seeds."""
+    total = LAST_SEED - FIRST_SEED + 1
+    start, stop = (total * edge // MACHINES for edge in (part - 1, part))
+    return FIRST_SEED + start, stop - start
+
+
+def commands_of(suite, part):
+    """Return the exact commands of one part."""
+    if suite != "random-contracts":
+        return SUITES[suite]
+    first, count = seeds_of(part)
+    judged = f"python3 -B scripts/random-contracts.py --seed {first} --count {count} --jobs 4"
+    return [*SUITES[suite], f"{judged} --report {SEED_REPORT}"]
+
+
+def git(*arguments):
+    return subprocess.run(
+        ["git", *arguments], capture_output=True, text=True, check=False
+    )
+
+
+def request_problem(commit, suite):
+    """Say why a request is refused. A commit of a fork is on no branch of this repository."""
+    if suite not in SUITES:
+        return f"unknown suite {suite!r}, choose one of {', '.join(SUITES)}"
+    if not COMMIT.fullmatch(commit):
+        return "the commit must be a full id of 40 lower-case hexadecimal digits"
+    if git("cat-file", "-t", commit).stdout.strip() != "commit":
+        return f"{commit} is no commit of this repository"
+    branches = git("for-each-ref", "--contains", commit, "refs/remotes/origin")
+    if branches.returncode or not branches.stdout.strip():
+        return f"{commit} is on no branch of this repository, push it to a branch first"
+    return None
+
+
+def plan(args):
+    if problem := request_problem(args.commit, args.suite):
+        raise SystemExit(problem)
+    parts = parts_of(args.suite)
+    print(f"parts={json.dumps(list(range(1, parts + 1)))}")
+    print(f"count={parts}")
+    print(f"machines={MACHINES}")
+
+
+def used_memory():
+    """Return the used memory of a Linux machine in MiB, or None elsewhere."""
+    try:
+        text = Path("/proc/meminfo").read_text()
+    except FileNotFoundError:
+        return None
+    rows = dict(re.findall(r"(?m)^(\w+):\s+(\d+) kB$", text))
+    return (int(rows["MemTotal"]) - int(rows["MemAvailable"])) // 1024
+
+
+class Peak:
+    """The highest used memory of the machine, read once a second."""
+
+    def __init__(self):
+        self.value = used_memory()
+        self.ended = threading.Event()
+        self.reader = threading.Thread(target=self.read, daemon=True)
+
+    def read(self):
+        while self.value is not None and not self.ended.wait(1):
+            self.value = max(self.value, used_memory())
+
+    def __enter__(self):
+        self.reader.start()
+        return self
+
+    def __exit__(self, *_):
+        self.ended.set()
+        self.reader.join()
+
+
+def environment():
+    """Pin Rust, let Linux find the libraries of Lean, and hide the files that steer the job."""
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("GITHUB_", "ACTIONS_"))
+    }
+    toolchain = tomllib.loads(Path("runtime/rust-toolchain.toml").read_text())["toolchain"]
+    env["RUSTUP_TOOLCHAIN"] = toolchain["channel"]
+    if sys.platform == "linux":
+        prefix = subprocess.check_output(["lean", "--print-prefix"], text=True).strip()
+        old = env.get("LD_LIBRARY_PATH")
+        env["LD_LIBRARY_PATH"] = ":".join(filter(None, [f"{prefix}/lib/lean", old]))
+    return env
+
+
+def execute(command, env):
+    """Run one command. Return its exit code and the memory of its largest process in MiB.
+
+    The words of a wrong contract could describe an unpublished fault, so the output of the seeds
+    stays out of the public log.
+    """
+    hidden = subprocess.DEVNULL if SEED_REPORT in command else None
+    child = subprocess.Popen(shlex.split(command), env=env, stdout=hidden, stderr=hidden)
+    _, status, usage = os.wait4(child.pid, 0)
+    child.returncode = os.waitstatus_to_exitcode(status)
+    unit = 1024**2 if sys.platform == "darwin" else 1024
+    return child.returncode, usage.ru_maxrss // unit
+
+
+def digest(kind):
+    return hashlib.sha256(kind.encode()).hexdigest()[:16]
+
+
+def seed_results(report):
+    """Keep the counts and name each failure by its seed and a digest of its message."""
+    counts = {name: report[name] for name in COUNTS}
+    counts["refusedByCompiler"] = sum(report["compilerRefusals"].values())
+    failing = {}
+    for name, kinds in report["failed"].items():
+        wrong = sorted(digest(kind) for kind in kinds if not kind.startswith("refusal"))
+        if wrong:
+            failing[name[1:] if re.fullmatch(r"r\d+", name) else digest(name)] = wrong
+    return counts, failing
+
+
+def write(folder, result, details):
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, value in (("result.json", result), ("details.json", details)):
+        text = json.dumps(value, indent=1) + "\n"
+        fresh = folder / f"{name}.new"
+        fresh.write_text(text)
+        fresh.replace(folder / name)
+
+
+def run(args):
+    """Run the commands of a part in order until one fails, and write after each one."""
+    parts = parts_of(args.suite)
+    if not 1 <= args.part <= parts:
+        raise SystemExit(f"{args.suite} has the parts 1 to {parts}, not {args.part}")
+    commands = [
+        {"command": command, "exitCode": None, "minutes": None}
+        for command in commands_of(args.suite, args.part)
+    ]
+    seeds = args.suite == "random-contracts"
+    result = {
+        "commit": git("rev-parse", "HEAD").stdout.strip(),
+        "suite": args.suite,
+        "part": args.part,
+        "parts": parts,
+        "commands": commands,
+        "minutes": 0.0,
+        "peakMemoryMiB": None,
+    }
+    details = {
+        "workflowCommit": os.environ.get("GITHUB_SHA"),
+        "processors": os.cpu_count(),
+        "largestProcessMiB": 0,
+        "seeds": list(seeds_of(args.part)) if seeds else None,
+        "counts": None,
+        "failing": None,
+    }
+    write(args.out, result, details)
+    Path(SEED_REPORT).unlink(missing_ok=True)
+    env, started = environment(), time.monotonic()
+    with Peak() as peak:
+        for row in commands:
+            print(f"== {row['command']}", flush=True)
+            begun = time.monotonic()
+            row["exitCode"], largest = execute(row["command"], env)
+            row["minutes"] = round((time.monotonic() - begun) / 60, 2)
+            details["largestProcessMiB"] = max(details["largestProcessMiB"], largest)
+            result["minutes"] = round((time.monotonic() - started) / 60, 2)
+            result["peakMemoryMiB"] = peak.value
+            if seeds and Path(SEED_REPORT).exists():
+                report = json.loads(Path(SEED_REPORT).read_text())
+                details["counts"], details["failing"] = seed_results(report)
+            write(args.out, result, details)
+            print(f"== exit {row['exitCode']} after {row['minutes']} minutes", flush=True)
+            if row["exitCode"]:
+                break
+    print(json.dumps(result | details, indent=1))
+    return int(any(row["exitCode"] != 0 for row in commands))
+
+
+def same(value, expected):
+    """Compare as JSON, where true is no 1 and 1.0 is no 1."""
+    return json.dumps(value) == json.dumps(expected)
+
+
+def seed_problems(details):
+    """Every seed from the first to the last must stand in exactly one part."""
+    held = [seed for first, count in details for seed in range(first, first + count)]
+    wanted = set(range(FIRST_SEED, LAST_SEED + 1))
+    missing, foreign = sorted(wanted - set(held)), sorted(set(held) - wanted)
+    twice = sorted({seed for seed in held if held.count(seed) > 1}) if (
+        len(held) != len(set(held))) else []
+    return [
+        f"{len(seeds)} seeds {what}, the first is {seeds[0]}"
+        for what, seeds in (("did not pass", missing), ("ran twice", twice), ("are foreign", foreign))
+        if seeds
+    ]
+
+
+def count_problems(details):
+    """A part with seeds must count each of them and name no failure."""
+    counts, count = details["counts"], details["seeds"][1]
+    if not isinstance(counts, dict) or set(counts) != {*COUNTS, "refusedByCompiler"}:
+        return ["it has no counts of its seeds"]
+    if any(type(value) is not int or value < 0 for value in counts.values()):
+        return ["a count is no whole number from zero"]
+    found = []
+    if counts["contracts"] != count:
+        found.append(f"it judged {counts['contracts']} of {count} seeds")
+    if counts["compiled"] + counts["refusedByCompiler"] != count:
+        found.append("a seed has no verdict")
+    if counts["recordingErrors"]:
+        found.append("Lean could not record a call")
+    if counts["entriesSubmitted"] != counts["entries"]:
+        found.append("an entry was never replayed")
+    if not isinstance(details["failing"], dict):
+        return [*found, "it does not say which seeds failed"]
+    if details["failing"]:
+        found.append(f"seeds failed: {', '.join(details['failing'])}")
+    return found
+
+
+def part_problems(result, details, commit, suite, part):
+    """Say why one part did not pass."""
+    if set(result) != RESULT_FIELDS or set(details) != DETAIL_FIELDS:
+        return ["its files have other fields"]
+    expected = {"commit": commit, "suite": suite, "part": part, "parts": parts_of(suite)}
+    found = [
+        f"{name} is {result[name]!r}, not {value!r}"
+        for name, value in expected.items()
+        if not same(result[name], value)
+    ]
+    rows = result["commands"]
+    if not isinstance(rows, list) or any(
+        not isinstance(row, dict) or set(row) != COMMAND_FIELDS for row in rows
+    ):
+        return [*found, "its commands have other fields"]
+    if [row["command"] for row in rows] != commands_of(suite, part):
+        found.append("it ran other commands")
+    for row in rows:
+        if row["exitCode"] is None:
+            found.append(f"not run or not finished: {row['command']}")
+        elif type(row["exitCode"]) is not int or row["exitCode"]:
+            found.append(f"exit code {row['exitCode']}: {row['command']}")
+    if suite != "random-contracts":
+        return found if details["seeds"] is None else [*found, "it names seeds"]
+    if not same(details["seeds"], seeds_of(part)):
+        return [*found, f"it names the seeds {details['seeds']}"]
+    return found + count_problems(details)
+
+
+def artifact(suite, part):
+    return f"long-checks-{suite}-{part}-of-{parts_of(suite)}"
+
+
+def read_part(folder):
+    """Return both files of a part, or None when one is missing or no JSON object."""
+    try:
+        files = [json.loads((folder / name).read_text()) for name in ("result.json", "details.json")]
+    except (FileNotFoundError, ValueError):
+        return None
+    return files if all(isinstance(value, dict) for value in files) else None
+
+
+def folders(suite, results):
+    """Name the folder of each part and every entry that belongs to none.
+
+    The download action gives a single artifact no folder of its own.
+    """
+    parts = range(1, parts_of(suite) + 1)
+    single = len(parts) == 1
+    places = {part: results if single else results / artifact(suite, part) for part in parts}
+    known = {"result.json", "details.json"} if single else {path.name for path in places.values()}
+    found = {path.name for path in results.iterdir()} if results.is_dir() else set()
+    return places, sorted(found - known)
+
+
+def joined(commit, suite, results, outcome):
+    """Return the results of all parts and what is wrong with them."""
+    problems = [] if outcome == "success" else [f"the parts ended with {outcome!r}"]
+    places, unknown = folders(suite, results)
+    problems += [f"unknown result {name}" for name in unknown]
+    rows, seeds = [], []
+    for part, folder in places.items():
+        files = read_part(folder)
+        if files is None:
+            problems.append(f"part {part}: no result")
+            continue
+        wrong = part_problems(*files, commit, suite, part)
+        problems += [f"part {part}: {reason}" for reason in wrong]
+        rows.append((part, *files, wrong))
+        if not wrong and suite == "random-contracts":
+            seeds.append(files[1]["seeds"])
+    if suite == "random-contracts":
+        problems += seed_problems(seeds)
+    return rows, problems
+
+
+def join(args):
+    if args.suite not in SUITES or not COMMIT.fullmatch(args.commit):
+        raise SystemExit("no plan was accepted, so nothing ran")
+    rows, problems = joined(args.commit, args.suite, args.results, args.outcome)
+    print(f"## {args.suite} at {args.commit}\n")
+    print("| Part | Result | Minutes | Peak MiB | Largest process MiB |")
+    print("| --- | --- | --- | --- | --- |")
+    for part, result, details, wrong in rows:
+        cells = [result.get("minutes"), result.get("peakMemoryMiB"), details.get("largestProcessMiB")]
+        print(f"| {part} | {'failed' if wrong else 'passed'} | {' | '.join(map(str, cells))} |")
+    if args.suite == "random-contracts" and not problems:
+        counts = [details["counts"] for _, _, details, _ in rows]
+        print("\n" + "\n".join(f"- {name}: {sum(c[name] for c in counts)}" for name in counts[0]))
+    print()
+    for problem in problems:
+        print(f"- FAIL {problem}")
+    parts = parts_of(args.suite)
+    print("NOT PASSED" if problems else f"PASS: {parts} of {parts} parts of {args.suite}")
+    return int(bool(problems))
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    actions = parser.add_subparsers(required=True)
+    planned = actions.add_parser("plan")
+    planned.add_argument("commit")
+    planned.add_argument("suite")
+    planned.set_defaults(action=plan)
+    ran = actions.add_parser("run")
+    ran.add_argument("suite", choices=SUITES)
+    ran.add_argument("part", type=int)
+    ran.add_argument("out", type=Path)
+    ran.set_defaults(action=run)
+    together = actions.add_parser("join")
+    together.add_argument("commit")
+    together.add_argument("suite")
+    together.add_argument("results", type=Path)
+    together.add_argument("outcome")
+    together.set_defaults(action=join)
+    args = parser.parse_args()
+    return args.action(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

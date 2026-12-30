@@ -4,6 +4,7 @@ from pathlib import Path
 import runpy
 import unittest
 
+EVERY_PULL_REQUEST = True
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/check-markdown-links.py"
 check = runpy.run_path(str(SCRIPT))["check"]
 

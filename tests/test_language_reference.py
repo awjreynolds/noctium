@@ -6,6 +6,8 @@ from unittest.mock import patch
 root = Path(__file__).resolve().parents[1]
 language = runpy.run_path(str(root / "scripts/check-language.py"))
 
+EVERY_PULL_REQUEST = True
+
 
 class LanguageReferenceTests(unittest.TestCase):
     def test_string_spaces_survive(self):

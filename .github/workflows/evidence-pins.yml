@@ -23,4 +23,4 @@ jobs:
       - name: Compare every pin with its file and with the base
         run: |
           [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
-          python3 -B scripts/pending_evidence.py "$@"
+          python3 -B scripts/required-checks.py pins "$@"

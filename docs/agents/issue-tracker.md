@@ -13,10 +13,10 @@ The [roadmap](../ROADMAP.md) states the current goal. [Issue #1](https://github.
 
 ## Review and claim implementation issues
 
-1. Fetch the canonical `main` (`origin/main` for a direct clone, `upstream/main` for a fork). Read the issue, parent, blockers, recent comments and linked or overlapping open PRs. Update the scope with links to any acceptance evidence already on `main`.
-2. Give each issue one demonstrable outcome. For compiler work, pick one source behavior and carry it through the affected lowering, runtime and verification boundaries. For SDK work, pick one host and one complete flow. State the success check, the relevant rejection or recovery check, and the environment or fixture needed to run them.
+1. Fetch the canonical `main` (`origin/main` for a direct clone, `upstream/main` for a fork) and the issue's [base branch](#base-branch). Read the issue, parent, blockers, recent comments and linked or overlapping open PRs. Update the scope with links to any acceptance evidence already on `main`.
+2. Make each issue one delivery: one outcome that somebody can use or check, with its own PR. Name the acceptance and refusal checks, the environment they need, the prerequisites, the files it owns, where it joins existing code, its owner once known, and its [base branch](#base-branch). For compiler work, pick one source behavior and carry it through the affected lowering, runtime and verification boundaries. For SDK work, pick one host and one complete flow.
 3. Keep broad work as a parent and link its implementation slices as sub-issues. The Orchestrator decides readiness and records dependencies for the factory queue. Add `ready` to a reviewed slice with a bounded outcome, reproducible acceptance checks and explicit prerequisites. Link open implementation prerequisites as `Blocked by` dependencies. When an [unresolved decision](human-decisions.md) prevents starting work, link its decision issue as a blocker. The queue view finds candidates. Verify open blockers with the native dependency API before claiming. Leave work waiting on a prerequisite or held for expired-assignment triage out of `ready`. Matt Pocock's `ready-for-agent` role maps to `ready`. For the active proof queue, require an actual Noctium theorem, certificate or exact native operation boundary. The `compact-parity` label marks retained comparison history; do not create ready work to expand Compact tests or replay tooling.
-4. Resume a supplied issue when your contributor owns it. Otherwise, once you have a free slot, use the first eligible result in the [shared ready queue](https://github.com/awjreynolds/noctium/issues?q=is%3Aopen+is%3Aissue+label%3Aready+no%3Aassignee+-is%3Ablocked). Refresh its state, readiness, assignees, native blockers, pending assignment requests, overlapping scopes and linked PRs. Follow the [claim route](#check-self-assignment-access). If your account already has active work on the issue, resume or coordinate before starting another session. Follow the [exhaustion check](implementer.md#queue-exhaustion) only after a successful queue read.
+4. Resume a supplied issue when your contributor owns it. Otherwise, once you have a free slot, use the first eligible result in the [shared ready queue](https://github.com/awjreynolds/noctium/issues?q=is%3Aopen+is%3Aissue+label%3Aready+no%3Aassignee+-is%3Ablocked). Take `critical path` issues first. An issue with an `owner:` label is eligible only for the worker that it names. Refresh its state, readiness, assignees, native blockers, pending assignment requests, overlapping scopes and linked PRs. Follow the [claim route](#check-self-assignment-access). If your account already has active work on the issue, resume or coordinate before starting another session. Follow the [exhaustion check](implementer.md#queue-exhaustion) only after a successful queue read.
 5. Once you confirm sole ownership, record the assignment event ID, branch and write scope on the issue. Refresh [concurrent scopes](implementer.md#concurrent-scope-checks) before editing. Use one branch and worktree from the checked base, or reuse the existing branch on resume. Keep the assignment through review. Use the approved release route if you return the work to the queue.
 
 List ready candidates from either a direct clone or a fork. Check further results when the first page has no eligible candidate.
@@ -85,23 +85,19 @@ Check an existing checkpoint and open PR before starting another session under
 the same GitHub identity. Change the assignee after the next contributor accepts
 the handoff.
 
-On recovery and before requesting PR review, fetch canonical `main` again and
+On recovery and before requesting PR review, fetch the base branch again and
 check the issue, current diff and any live process. Incorporate relevant upstream
 changes on your own branch. Reuse a passing check while its tested inputs remain
 unchanged. If upstream work satisfies the issue or changes its scope, reconcile
 the ticket with the linked evidence before more edits.
 
 Use the [shared Lean cache](../../CONTRIBUTING.md#reuse-lean-builds-across-worktrees)
-and one local environment for pinned toolchain paths. Compile runtime tests in
-this checkout's own `runtime/target`. Cargo can reuse a program built from
-another checkout's sources, so never point two checkouts at one target. Build an
-unpacked commit in a new, empty target and remove it after use. For a long proof
+and one local environment for pinned toolchain paths. For a long proof
 or localnet run, build with `cargo test --no-run --message-format=json` and
 launch the reported test executable for that manifest and profile.
 
-Run compilation and affected positive and rejection cases for a POC change.
-Add proof, funded acceptance or an assurance audit when the ticket changes
-that boundary or calls for new evidence. Acquire live parameters and prepare
+Add proof, funded acceptance or an assurance audit when the ticket changes an
+execution boundary or calls for new evidence. Acquire live parameters and prepare
 key provenance while the build runs. Keep the exact finalized identifiers
 with the sanitized receipt.
 
@@ -109,12 +105,19 @@ For changes in shared lowering or elaboration, run the existing fixture for
 the closest affected caller as well as the new fixture. Use the
 [interpreted fixture path](../../CONTRIBUTING.md#focused-local-fixture-generation)
 when the check needs compiler outputs and has no native executable dependency.
-When placing a compiler ticket in the ready queue, note the source variants
-that share its implementation. For example, check sealed and unsealed state
-in one constructor slice when both use the same path. Keep separate slices
-when the variants need different lowering or ledger behavior.
+Source variants belong in one compiler ticket only when they share the same
+lowering and ledger behavior.
 
 ## Pull requests
+
+### Base branch
+
+Workers that the Orchestrator leads start each delivery from `next` and open its
+PR against `next`. Other contributors use the base that their issue names, or
+`main` when it names none. The Orchestrator brings each finished outcome from
+`next` to `main` at once with a merge commit. It waits there for no other outcome.
+
+### Review and merge
 
 Use the issue and branch for work in progress. Once the change is ready for
 review and the required local checks pass, the Implementer opens one linked PR or
@@ -122,25 +125,29 @@ updates the existing PR with its authorized publishing tool. The parent executor
 publishes for a local subagent when its grant covers it. Use a draft PR only when
 the human contributor requests early feedback or integration on that change.
 
-The Implementer hands off the review-ready PR with the tested head, acceptance
-evidence, CI state, and next action. Keep the assignment and worktree checkpoint
+The Implementer hands off the PR when its description states:
+
+- the exact head commit and the SHA-256 of each file that it speaks about
+- each acceptance and refusal check with its result, and the CI state
+- each planted fault and the test that caught it
+- what did not run, the assumptions that remain, and the next action
+
+Keep the assignment and worktree checkpoint
 while taking the next independent issue. The Orchestrator owns review
 comments, CI failures, and fixes after handoff. It coordinates any fixes with
 the affected contributor to avoid overlapping edits and verifies each new head.
-Use `Closes #123` when the PR fulfills the issue. The Orchestrator checks
+Use `Closes #123` only in a PR into `main` that makes each sentence of the issue's
+present text true there. Closed sub-issues do not show that. The Orchestrator checks
 [merge authority](security-review.md#merge-authorization), merges after verification,
 and confirms the issue closed. Keep the wider parent open. If a dependency,
 decision, or required approval blocks the PR, record the branch, head, checks,
 blocker, and next action.
 
-Keep parallel implementation in separate worktrees. Sequence merges that touch
-the same compiler path or change the same evidence. Reuse the recorded check
-at integration when the diff and its relevant inputs still match. Combine
-dependent proof steps in one PR when they share a ticket and only their
-composed result satisfies its next checkpoint.
+A finished delivery waits only for what it needs. Once its code is frozen for
+review, add only fixes. Merge one delivery at a time. The next one then merges its
+base branch again, repeats the checks that the merge touched, and names its exact
+head. Dependent proof steps share one PR when only their composed result
+satisfies the ticket.
 
-Run [focused checks](../../CONTRIBUTING.md#development-checks) locally and
-record the tested head and results in the PR. Automatic PR checks cover the
-diff and retained evidence. They do not compile Lean or run native integration.
-Use manual workflows for broader qualification. Merging does not repeat the
-compiler suite on main.
+Run [focused checks](../../CONTRIBUTING.md#development-checks) locally.
+Automatic PR checks do not compile Lean or run native integration.

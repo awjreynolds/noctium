@@ -5,6 +5,7 @@ import re
 import sys
 import unittest
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -53,6 +54,23 @@ class Pending(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reviewed digest changed"):
             self.inventory([], {"report": "b" * 64})
 
+    def test_a_shared_list_is_open_without_a_digest_and_never_reviewed(self):
+        name = "scripts/code_rules/known-hits.json"
+        record = self.record | {"record": name}
+        row = {key: value for key, value in record.items() if key != "digest"}
+
+        def partition(entries, reviewed, listed):
+            return evidence.partition({listed: "R5"}, {"R5", "R9b"}, {listed: "a" * 64}, reviewed, entries)
+
+        self.assertEqual(partition([row], {}, name), {name: row})
+        for entries, reviewed, listed, reason in (
+                ([], {}, name, "missing from pending"), ([], {name: "a" * 64}, name, "never reviewed"),
+                ([record], {}, name, "has no digest"), ([row | {"record": "report"}], {}, "report", "pending record changed"),
+                ([row | {"step": "R9b"}], {}, name, "wrong renewal"),
+                ([row | {"reason": " "}], {}, name, "invalid pending")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                partition(entries, reviewed, listed)
+
     def test_growth_requires_changed_sources(self):
         waiting = self.inventory([self.record])
         evidence.growth({}, waiting, False)
@@ -65,9 +83,9 @@ class Pending(unittest.TestCase):
         row = {"status": "accepted", "id": "row", "evidence": ["report"], "result": {"record": "other"}}
         gate = {"gate": "gate", "operation": "entry", "claim": "claim", "evidence": {"report": "a" * 64}}
         with self.assertRaisesRegex(ValueError, "row credits report"):
-            evidence.check_credit(waiting, [row], [])
+            evidence.check_credit({}, waiting, [row], [])
         with self.assertRaisesRegex(ValueError, "gate: claim credits report"):
-            evidence.check_credit(waiting, [], [gate])
+            evidence.check_credit({}, waiting, [], [gate])
 
     def test_reviewed_record_cannot_credit_an_unchecked_theorem(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -112,7 +130,7 @@ class Reconciliation(unittest.TestCase):
         self.writer = reconcile_pending
         self.hashes = {"a": "a" * 64, "b": "b" * 64, "c": "c" * 64, "d": "d" * 64}
         self.owners = {"a": "R5", "b": "R5", "c": "R6", "d": "R7"}
-        self.doc = {"sources": "0" * 64, "reviewed": {"d": "4" * 64}, "pending": [
+        self.doc = {"reviewed": {"d": "4" * 64}, "pending": [
             {"record": path, "step": owner, "digest": "1" * 64,
              "reason": "held source awaits reading" if path == "b" else
              f"No completed run of {owner} on the current compiler and runtime. Retained for comparison only."}
@@ -121,6 +139,13 @@ class Reconciliation(unittest.TestCase):
 
     def reconcile(self, writers):
         return self.writer.reconcile(self.doc, self.owners, self.hashes, writers)
+
+    def test_a_passing_owner_leaves_a_shared_list_open(self):
+        row = {key: value for key, value in self.doc["pending"][0].items() if key != "digest"}
+        doc = self.doc | {"pending": [row, *self.doc["pending"][1:]]}
+        with patch.object(evidence, "SHARED", {"a"}):
+            table = self.writer.reconcile(doc, self.owners, self.hashes, {"R5": self.result})
+        self.assertEqual((table["pending"][0], "a" in table["reviewed"]), (row, False))
 
     def test_only_a_passing_owner_renews_a_record(self):
         self.assertEqual(self.reconcile({}), self.doc)
@@ -167,7 +192,6 @@ class Reconciliation(unittest.TestCase):
                 self.writer.writer_snapshot(work, key)
 
     def test_commit_checks_exact_bytes_and_revision_after_child_success(self):
-        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             target = root / evidence.LIST
@@ -205,7 +229,6 @@ class Reconciliation(unittest.TestCase):
                 self.writer.replace_notice(page, broken, old, remaining)
 
     def test_an_unrelated_change_since_restart_refuses_the_page(self):
-        from unittest.mock import patch
         page = "page.md"
         graph = {"R16-pending": {"outputs": [evidence.LIST, page]}}
         original = (evidence.notice(page) + "\n[run](a)\n").encode()
@@ -217,7 +240,6 @@ class Reconciliation(unittest.TestCase):
                 self.writer.notices(graph, doc, doc, {}, "current", "restart")
 
     def test_interrupted_native_preparation_requires_a_separately_reviewed_baseline(self):
-        from unittest.mock import patch
         page = "docs/compatibility/native-220.md"
         graph = {"R16-pending": {"outputs": [evidence.LIST, page]}}
         summary = (evidence.notice(page) + "\nThe table currently lists 0 accepted rows, "
@@ -234,7 +256,6 @@ class Reconciliation(unittest.TestCase):
             self.assertEqual(baseline["pending"][0]["reason"], held["reason"])
 
     def test_page_substitution_is_refused_after_child_exit(self):
-        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             target = root / evidence.LIST

@@ -177,6 +177,3 @@ deepStrictEqual(metadata.circuits.length,2);
 deepStrictEqual(metadata.circuits[0].outputs[0].expression,{tag:'reference',name:'secret'});
 JS
 echo 'Disclosure CLI rejection and authorization checks passed'
-bash tests/public-check.sh
-bash tests/public-plans.sh
-python3 -B tests/public-completeness.py

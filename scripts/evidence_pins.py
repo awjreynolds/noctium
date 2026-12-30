@@ -9,7 +9,7 @@ never belonged to a tracked file, such as proof exports, emissions and packages,
 """
 import argparse
 import ast
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import hashlib
@@ -98,6 +98,20 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def repeated(names):
+    return sorted(name for name, count in Counter(names).items() if name is not None and count > 1)
+
+
+def unique(items):
+    if found := repeated([name for name, _ in items]):
+        raise ValueError(f"duplicate evidence field: {', '.join(found)}")
+    return dict(items)
+
+
+def parse(data):
+    return json.loads(data, object_pairs_hook=unique)
+
+
 def git(root, *args):
     return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True).stdout
 
@@ -159,19 +173,23 @@ def assignments(tree):
 
 
 def python_tables(text):
-    """Yield the constants of a program, then each table and each group of keyword arguments."""
+    """Yield the constants of a program, each table with its repeated keys and each group of keyword arguments.
+
+    The second value tells whether it is a table with a digest under any of its keys, repeated ones too.
+    """
     tree = ast.parse(text)
     names = {}
     for target, value in assignments(tree):
         if isinstance(target, ast.Name) and (word := text_of(value, {})) is not None:
             names.setdefault(target.id, word)
-    yield names, False
+    yield names, False, []
     for node in ast.walk(tree):
         if isinstance(node, ast.Dict):
-            yield {key: text_of(value, names) for item, value in zip(node.keys, node.values)
-                   if item is not None and (key := text_of(item, names))}, True
+            rows = [(key, text_of(value, names)) for item, value in zip(node.keys, node.values)
+                    if item is not None and (key := text_of(item, names))]
+            yield dict(rows), any(value and HEX.fullmatch(value) for _, value in rows), repeated(key for key, _ in rows)
         elif isinstance(node, ast.Call):
-            yield {item.arg: text_of(item.value, names) for item in node.keywords if item.arg}, False
+            yield {item.arg: text_of(item.value, names) for item in node.keywords if item.arg}, False, []
 
 
 class Reader:
@@ -185,11 +203,13 @@ class Reader:
     def read(self, holder, text):
         """Return the (path, digest) pairs and the broken entries of one file."""
         if holder == CORE:
-            return self.table(json.loads(text), "", True)
+            return self.table(parse(text), "", True)
         if holder == INPUTS:
-            return self.inputs(json.loads(text))
+            return self.inputs(parse(text))
         if holder == EMISSIONS:
-            return self.emissions(json.loads(text))
+            return self.emissions(parse(text))
+        if holder.endswith(".json"):
+            parse(text)
         found = {(path, pin) for path, pin in KEYED.findall(text) if path in self.known}
         found |= {(path, pin) for pin, path in SUMMED.findall(text) if path in self.known}
         broken = [("table", f"{word} is not a SHA-256 digest") for word in NEARLY.findall(text) if len(word) != 64]
@@ -200,10 +220,11 @@ class Reader:
 
     def python(self, holder, text):
         found, broken = set(), []
-        for table, keyed in python_tables(text):
-            if keyed and any(value and HEX.fullmatch(value) for value in table.values()):
+        for table, keyed, twice in python_tables(text):
+            if keyed:
                 pairs, faults = self.table(table, FOLDERS.get(holder, ""), False)
                 found, broken = found | pairs, broken + faults
+                broken += [(key, "the table has this key more than once") for key in twice]
             for path, pin in PAIRS.items():
                 if table.get(path) in self.known and table.get(pin):
                     found |= {(table[path], table[pin])} if DIGEST.fullmatch(table[pin]) else set()
@@ -290,7 +311,7 @@ class Steps:
     def __init__(self, root, graph, files):
         self.graph, self.reads = graph, Reads(root, graph, (root / DRIVER).read_text(), files)
         self.declared, self.nearest = {}, {}
-        for row in json.loads((root / INPUTS).read_bytes()):
+        for row in parse((root / INPUTS).read_bytes()):
             if len(row) == 4:
                 self.declared.setdefault(row[3], row[0])
                 self.declared.setdefault((row[3], row[1]), row[0])
@@ -314,7 +335,7 @@ class Steps:
 
 def uncovered_imports(root, files):
     """Name each library module that a pinned core source imports and the pins leave out."""
-    pinned = json.loads((root / CORE).read_bytes())
+    pinned = parse((root / CORE).read_bytes())
     for name in sorted(pinned):
         if name.endswith(".lean") and name in files:
             for module in IMPORT.findall((root / name).read_text()):
@@ -325,10 +346,10 @@ def uncovered_imports(root, files):
 
 def unlisted_holders(root):
     """Return each catalogue row whose holder does not have its digest."""
-    for row in json.loads((root / INPUTS).read_bytes()):
+    for row in parse((root / INPUTS).read_bytes()):
         if len(row) == 4 and (root / row[3]).is_file() and row[2] not in (root / row[3]).read_text():
             yield row[3], row[1], row[2], row[0]
-    for case in json.loads((root / EMISSIONS).read_bytes()).values():
+    for case in parse((root / EMISSIONS).read_bytes()).values():
         for name, row in case["pins"].items():
             for holder in row["holders"]:
                 if (root / holder).is_file() and row["sha256"] not in (root / holder).read_text():
@@ -343,12 +364,6 @@ def pass_path(root, step):
     return root / "docs/compatibility/pin-passes" / f"{step}.json"
 
 
-def unique(items):
-    if len(dict(items)) != len(items):
-        raise ValueError("duplicate evidence field")
-    return dict(items)
-
-
 class Pins:
     """All pins of one checkout, compared with its files and, when there is one, with its base."""
 
@@ -356,7 +371,7 @@ class Pins:
         self.root = root
         names = [name for name in git(root, "ls-files", "-z").decode().split("\0") if name and (root / name).is_file()]
         self.files = {name: sha((root / name).read_bytes()) for name in names}
-        self.graph = json.loads((root / GRAPH).read_bytes())
+        self.graph = parse((root / GRAPH).read_bytes())
         with ThreadPoolExecutor() as pool:
             history = pool.submit(earlier, root)
             self.steps = Steps(root, self.graph, names)
@@ -379,7 +394,7 @@ class Pins:
             for path, why in broken:
                 self.add(holder, path, ABSENT, state="broken", actual=why)
             if holder == INPUTS:
-                rows = [row for row in json.loads(text) if len(row) == 4 and (row[1], row[2]) in beside]
+                rows = [row for row in parse(text) if len(row) == 4 and (row[1], row[2]) in beside]
             else:
                 rows = [(None, path, pin, holder) for path, pin in beside]
             for step, path, pin, owner in rows:
@@ -414,11 +429,11 @@ class Pins:
     def verified(self, step):
         path = self.root / RUNS
         try:
-            runs = json.loads(path.read_bytes(), object_pairs_hook=unique)
+            runs = parse(path.read_bytes())
             row = runs[step]
             if set(row) != {"pins", "commit", "log"} or row["pins"] != self.state(step):
                 return False
-            passed = json.loads(pass_path(self.root, step).read_bytes(), object_pairs_hook=unique)
+            passed = parse(pass_path(self.root, step).read_bytes())
             return (DIGEST.fullmatch(row["log"]) is not None
                     and passed == pass_receipt(step, row["commit"], row["log"])
                     and self.matches(step, row["commit"]))
@@ -456,12 +471,13 @@ class Pins:
         for holder in self.texts:
             for pin in before.get(f"{base}:{holder}", set()) - set(DIGEST.findall(self.texts[holder])):
                 for path in self.history.get(pin, ()):
-                    self.lost(holder, path)
+                    if path in self.files or path in tree:
+                        self.lost(holder, path)
         for holder, path, _ in opened:
             self.lost(holder, path)
 
     def lost(self, holder, path):
-        if holder in self.files and path in self.files and (holder, path) not in self.bound:
+        if holder in self.files and (holder, path) not in self.bound:
             self.unverified(holder, path, ABSENT, "removed")
 
     def unverified(self, holder, path, pin, state):

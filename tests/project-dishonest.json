@@ -32,6 +32,20 @@
     "constrain_bits add(sum, total) 16": "needed; the ledger refuses it: 2 bytes hold the written sum",
     "constrain_bits floor 7": "implied by floor <= odd and constrain_bits odd 7"
   },
+  "tests/ReplayArguments": {
+    "constrain_bits secret_byte_31 8": "implied by the hash, which takes byte 31 as one byte",
+    "constrain_bits sender_call_chunk_0 8": "implied by the assert that the sender is the hash, whose parts have 8 and 248 bits",
+    "constrain_bits sender_call_chunk_1 248": "implied by the assert that the sender is the hash, whose parts have 8 and 248 bits",
+    "constrain_bits tag_call_chunk_0 24": "needed; the ledger refuses it: 3 bytes hold the written tag",
+    "constrain_bits memo_call_chunk_0 16": "needed; the ledger refuses it: 64 bytes hold the written memo",
+    "constrain_bits memo_call_chunk_1 248": "needed; the ledger refuses it: 64 bytes hold the written memo",
+    "constrain_bits memo_call_chunk_2 248": "needed; the ledger refuses it: 64 bytes hold the written memo",
+    "constrain_bits memo_call_chunk_3 8": "needed; the ledger refuses it: 1 byte holds the written copies",
+    "constrain_bits amount 16": "needed; the ledger refuses it: 2 bytes hold the written total",
+    "constrain_to_boolean urgent": "implied by cond_select, which needs a boolean selector",
+    "constrain_bits pair.0 8": "needed; the ledger refuses it: 1 byte holds the written level",
+    "constrain_to_boolean pair.1": "implied by cond_select, which needs a boolean selector"
+  },
   "tests/ReplayCollections": {
     "constrain_bits amount 32": "implied by the range check in less_than(maximum, amount)",
     "constrain_bits maximum 32": "implied by the range check in less_than(maximum, amount)",
