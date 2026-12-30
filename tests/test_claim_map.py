@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/check-claim-map.py"
 CHECK = runpy.run_path(str(SCRIPT))

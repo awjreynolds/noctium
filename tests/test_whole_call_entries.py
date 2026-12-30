@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import unittest
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/compatibility/whole-call-entries.md"
 HEADER = "| Source | Contract | Entry | Check | First detected reason | Reasons | Check stops at |"
