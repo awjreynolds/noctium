@@ -49,6 +49,25 @@ class Division(unittest.TestCase):
             split.divide(["a"], 2)
 
 
+class Names(unittest.TestCase):
+    def test_a_second_fault_with_a_name_is_refused_however_it_is_declared(self):
+        cases = importlib.import_module("helper_mutations").CASES
+        helper = cases[-1]
+        ways = {
+            "field1": lambda: catalog["group"]("field", "Field", [("a", "b")]),
+            "frontState1": lambda: catalog["frontend_group"]("frontState", "Authoring", "Frontend", [("a", "b")]),
+            "frontCoreMsg1": lambda: catalog["frontend_messages"]("frontCoreMsg", "Authoring", [("Frontend", "a")]),
+            helper[0]: lambda: runpy.run_path(str(SCRIPT)),
+        }
+        before = dict(faults), dict(suite_for)
+        with patch.object(sys.modules["helper_mutations"], "CASES", [*cases, helper]):
+            for name, declare in ways.items():
+                with self.subTest(name=name), self.assertRaisesRegex(
+                        ValueError, f"^two planted faults have the name {name}$"):
+                    declare()
+        self.assertEqual((dict(faults), catalog["suites"] | catalog["frontend_suites"]), before)
+
+
 class Joining(unittest.TestCase):
     def setUp(self):
         self.names = ["privacy", "field"]
