@@ -1,5 +1,5 @@
 # Two-code release: what we claim
-AI drafted the rules below. The maintainer accepted them on 29 December 2026, before the contract was written. AI then wrote the contract, the formal rules and the proofs. Only the rules are accepted. The rest of this page has the form of the [claim of the emergency stop](../EitherKey/CLAIM.md), as the maintainer asked on 30 December 2026.
+AI drafted the rules below. The maintainer accepted them on 29 December 2026, before the contract was written. AI then wrote the contract, the formal rules and the proofs. The maintainer accepted this page on 30 December 2026.
 
 Something is released only when two different secret codes have both been used to approve it. One exact file: `TwoCodeRelease.approve.zkir`, 16,173 bytes, SHA-256 846727d8bd91d9b7001d09ac8e0ce1b911a5060ae98a03faca55165fdb7499e1, for Ledger 10.1.0.0-rc.2. Noctium commit c285a4238.
 
