@@ -32,14 +32,13 @@ codex plugin marketplace add mattpocock/skills
 codex plugin add mattpocock-skills@mattpocock
 ```
 
-In Codex, the contributor uses `/hooks` to inspect active hooks. Restart the desktop app after installing plugins. For the CLI, launch the Implementer with these session settings.
+In Codex, the contributor uses `/hooks` to inspect active hooks. Restart the desktop app after installing plugins. For the CLI, launch the Implementer with subagents enabled.
 
 ```sh
-codex -m gpt-6.2-sol -c 'model_reasoning_effort="high"' \
-  -c agents.enabled=true -c agents.max_concurrent_threads_per_session=6
+codex -c agents.enabled=true
 ```
 
-In the app, choose GPT-6.2 Sol with High reasoning and use the session prompt to bound delegation. The six [Codex subagent slots](https://learn.chatgpt.com/docs/agent-configuration/subagents#global-settings) exclude the orchestrator. If Sol is unavailable, use an available high-reasoning model for the same role.
+In the app, use the session prompt to bound delegation. The [Codex subagent slots](https://learn.chatgpt.com/docs/agent-configuration/subagents#global-settings) exclude the orchestrator.
 
 ### Claude Code
 
@@ -47,10 +46,9 @@ Run `claude plugin list` to check the installed and enabled plugins. For the app
 
 ```sh
 claude plugin install mattpocock-skills@claude-plugins-official
-claude --model sonnet --effort high
 ```
 
-[Claude Code loads the shared repo rules through `CLAUDE.md`](../../CLAUDE.md). Keep the same six-worker limit with [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
+[Claude Code loads the shared repo rules through `CLAUDE.md`](../../CLAUDE.md). Bound delegation in the same way with [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
 
 ### Use optional skills
 
