@@ -168,7 +168,7 @@ jobs:
             tests/test_{event_receipts,export_pins,impact,inventory_noctium_worktrees,list_source_pin_consumers,live_record_runs,local_lake_pruning,localnet10_images}.py \
             tests/test_{localnet10_runtime,midnight_targets,npm_ledger_copies,pair_cas_interruption,partial_observer,private_claim_record,private_pair_finality}.py \
             tests/test_{proof_source_closure,query_capability,reader_assumptions,replay_scalar_roles,run_c_programs,run_compact_comparisons,run_identity,run_python_tests}.py \
-            tests/test_{runtime_suites,scalar_review,scalar_states,sdk_counter_finality,sdk_initializer_elaboration,sdk_initializer_finality,sdk_inspection_finality}.py \
+            tests/test_{rehearse_quick,runtime_suites,scalar_review,scalar_states,sdk_counter_finality,sdk_initializer_elaboration,sdk_initializer_finality,sdk_inspection_finality}.py \
             tests/test_{sdk_pair_host_evidence,sdk_pair_results,sdk_pair_witness_audit,sdk_policy_reviews,sdk_scalar_edition,sdk_scalar_traces,standard_helper_event_delivery}.py \
             tests/test_{summarize_compiler_ci,workflow_files}.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -183,7 +183,7 @@ jobs:
           node --test tests/localnet10-bundle.test.mjs scripts/localnet10/coin-receipt.test.mjs sdk/web/tests/fresh-reply.test.mjs
           npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
           node --test scripts/preview/funding.test.mjs
-      - name: Check which finalized call records the Compact comparisons accept
+      - name: Check finalized calls of the Compact comparisons
         run: node --test tests/compact/support/finalized-call.test.mjs
       - name: Compare the SDK bundle pins with a fresh build
         run: |
@@ -303,10 +303,10 @@ jobs:
         run: |
           python3 -B tests/proof-corpus/corpus.py
           python3 -B tests/operation-policy/edits.py claim
-      - name: Check all proofs and unrun files
+      - name: Check the proofs
         run: |
           lake build Proofs
-          python3 -B -m unittest tests/test_{unrun_lean,lean_mutations,lean_imports,impact_run,divided_inputs,core_statements}.py
+          python3 -B -m unittest tests/test_{either_key_plan,unrun_lean,lean_mutations,lean_imports,impact_run,divided_inputs,core_statements}.py
           python3 -B scripts/check-unrun-lean.py
   literals:
     name: Circuits and plans written out in proofs

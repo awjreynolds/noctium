@@ -165,6 +165,7 @@ PARAMETER_COMMANDS = ("noctium parameters fetch", "noctium parameters check",
 
 
 class TokenGuide(unittest.TestCase):
+    tested_apart = {"emergency-stop"}
     pages = {
         "README": ["sh"],
         "first": ["lean", "sh"],
@@ -195,7 +196,7 @@ class TokenGuide(unittest.TestCase):
 
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
-        self.assertEqual({p.stem for p in guide.rglob("*.md")}, set(self.pages))
+        self.assertEqual({p.stem for p in guide.rglob("*.md")}, set(self.pages) | self.tested_apart)
         release = os.environ.get("NOCTIUM_RELEASE")
         trial = os.environ.get("NOCTIUM_TRIAL")
         if trial:
