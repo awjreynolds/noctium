@@ -585,6 +585,10 @@ class UnrunLeanTests(unittest.TestCase):
         self.assertTrue(all(name.split(".")[0] == "Noctium" for name in modules))
         self.assertLess(len(modules), len(self.main()[3]))
 
+    def test_a_proof_outside_the_search_roots_names_a_working_location(self):
+        with self.assertRaisesRegex(SystemExit, "tests/MyContract/Proof.lean"):
+            self.main("build/experiments/OptOut/Proof.lean")
+
     def test_a_file_that_cannot_be_compiled_alone_is_refused(self):
         for name in ("tests/Missing.lean", *check.PREPARED, *check.LOCAL):
             with self.subTest(name=name), self.assertRaisesRegex(SystemExit, re.escape(name)):

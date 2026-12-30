@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Compile every Lean file outside Noctium/ and the root that no job runs.
+"""Compile Lean files in the checked directories that no job runs.
+Use repository-relative paths. Git-ignored files are outside the search.
 
 Name files to compile only those. Their imports are compiled again first, so an old module file
 in .lake cannot crash them or change their result.
@@ -589,7 +590,17 @@ def main() -> int:
     graph = imports(ROOT, lean, named_imports if args.join else read_imports)
     expected = preflight(ROOT, graph)
     if refused := sorted(set(args.files) - every(graph)):
-        raise SystemExit(f"cannot compile these files alone: {refused}")
+        jobs = separate_jobs(set(refused))
+        reasons = []
+        for name in refused:
+            if name in jobs:
+                reasons.append(f"{name}: use {jobs[name]}")
+            elif not name.startswith(CHECKED):
+                reasons.append(f"{name}: outside the checked directories. For a new proof, "
+                               "use tests/MyContract/Proof.lean and update its imports.")
+            else:
+                reasons.append(f"{name}: check the path from the repository root and whether Git ignores the file.")
+        raise SystemExit("\n".join(reasons))
     selected = every(graph) if args.all else set(unrun(ROOT, graph)) - LOCAL.keys()
     sources = sorted(set(args.files) or selected | set(expected))
     if args.join:
