@@ -26,6 +26,9 @@ if __name__ == "__main__":
 '''
 
 
+RECORD = "docs/review/published-statements.json"
+SOURCES = "docs/review/published-sources.txt"
+STALE = "python3 -B scripts/proofs/published-statements.py --write"
 FLOW = "jobs:\n  one:\n    steps:\n      - run: python3 -B -m unittest {}\n"
 
 
@@ -281,6 +284,76 @@ class JoinNext(unittest.TestCase):
         self.change("next", (flow, "test_a*", "test_a"))
         self.change("work", (PAGE, "Third.", "Third, by work."))
         self.accepted()
+
+    def record(self, branch, source, *names, **changes):
+        rows = [{"statement": [name], "premises": ["Eq"], "name": name, "fingerprint": "0", "axioms": ["propext"]}
+                for name in names]
+        for key, (name, value) in changes.items():
+            next(row for row in rows if row["name"] == name)[key] = value
+        self.git("switch", "-q", branch)
+        self.write({RECORD: json.dumps({"theorems": rows}, indent=2) + "\n", SOURCES: source + "\n"})
+        self.commit(f"record {branch}")
+
+    def records(self):
+        self.record("next", "base", "a", "b")
+        self.git("branch", "-f", "work", "next")
+
+    def stale(self):
+        done, _ = self.join()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(STALE, done.stdout.strip().splitlines()[-1])
+        self.assertIn("STALE RECORD", done.stdout.strip().splitlines()[-1])
+        self.assertEqual((self.root / SOURCES).read_text(), "next\n")
+
+    def test_the_digest_of_the_files_below_the_theorems_conflicts(self):
+        self.records()
+        self.record("next", "next", "a", "b")
+        self.record("work", "work", "a", "b")
+        self.stale()
+
+    def test_two_fingerprints_of_one_theorem(self):
+        self.records()
+        self.record("next", "next", "a", "b", fingerprint=("a", "1"))
+        self.record("work", "work", "a", "b", "c", fingerprint=("a", "2"))
+        self.stale()
+        rows = json.loads((self.root / RECORD).read_text())["theorems"]
+        self.assertEqual({row["name"]: row["fingerprint"] for row in rows}, {"a": "1", "b": "0", "c": "0"})
+
+    def test_a_fingerprint_and_a_statement_that_only_this_side_changed(self):
+        self.records()
+        self.record("next", "next", "a", "b", fingerprint=("a", "1"))
+        self.record("work", "work", "a", "b", fingerprint=("a", "2"), statement=("b", ["mine"]))
+        self.stale()
+        rows = json.loads((self.root / RECORD).read_text())["theorems"]
+        self.assertEqual([row["statement"] for row in rows], [["a"], ["mine"]])
+
+    def test_two_changes_of_one_theorem(self):
+        for field in ("statement", "axioms", "premises"):
+            with self.subTest(field=field):
+                self.setUp()
+                self.records()
+                self.record("next", "next", "a", "b", **{field: ("a", ["theirs"])})
+                self.record("work", "work", "a", "b", **{field: ("a", ["ours"])})
+                self.refused(f"{RECORD}: both sides changed a: {field}")
+
+    def test_a_theorem_that_one_side_removed_and_the_other_changed(self):
+        self.records()
+        self.record("next", "next", "a")
+        self.record("work", "work", "a", "b", statement=("b", ["mine"]))
+        self.refused(f"{RECORD}: both sides changed b")
+
+    def test_the_list_conflicts_without_the_digest(self):
+        self.records()
+        self.record("next", "base", "a", "b", fingerprint=("a", "1"))
+        self.record("work", "base", "a", "b", fingerprint=("a", "2"))
+        self.refused(f"these files conflict: {RECORD}")
+
+    def test_another_file_beside_the_digest(self):
+        self.records()
+        for branch in ("next", "work"):
+            self.record(branch, branch, "a", "b")
+            self.change(branch, ("other.txt", "one", branch))
+        self.refused("these files conflict: other.txt")
 
     def test_uncommitted_changes_and_nothing_to_join(self):
         done, _ = self.join()
