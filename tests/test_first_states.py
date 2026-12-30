@@ -21,7 +21,7 @@ class Names(unittest.TestCase):
         self.assertEqual(list(problems(found, CHECK["STATED"], CHECK["WITHOUT"])), [])
 
     def test_the_list_of_reasons_only_shrinks(self):
-        self.assertLessEqual(len(CHECK["WITHOUT"]), 16)
+        self.assertLessEqual(len(CHECK["WITHOUT"]), 10)
 
     def test_a_new_example_is_refused(self):
         with TemporaryDirectory() as folder:

@@ -20,7 +20,15 @@ from tempfile import TemporaryDirectory
 from lean_imports import read
 
 ROOT = Path(__file__).resolve().parents[1]
-STATED: dict[str, tuple[str, str]] = {}
+SHARED = "proofs/FirstStates.lean"
+STATED = {
+    "EligibilityEscrow": ("FirstStates.eligibilityEscrow", SHARED),
+    "EligibilityRegistry": ("FirstStates.eligibilityRegistry", SHARED),
+    "EscrowVault": ("FirstStates.escrowVault", SHARED),
+    "OpenZeppelinPort.TokenMinter": ("FirstStates.tokenMinter", SHARED),
+    "PrivateClaim": ("FirstStates.privateClaim", SHARED),
+    "Token": ("FirstStates.token", SHARED),
+}
 OPAQUE = "exception: our source model does not run a constructor with opaque strings"
 FROZEN = "exception: FirstState in proofs/EitherKeyRules.lean, frozen until #2701 is closed"
 CURVE = "exception: it calculates a curve point, and our source model takes the curve functions from outside"
@@ -30,13 +38,7 @@ WITHOUT = {
     "EitherKey": FROZEN,
     "OpenZeppelinPort.ConfidentialToken": OPAQUE,
     "DirectedDisclosure.Inbox": CURVE,
-    "EligibilityEscrow": OPEN,
-    "EligibilityRegistry": OPEN,
-    "EscrowVault": OPEN,
     "Mine": OPEN,
-    "OpenZeppelinPort.TokenMinter": OPEN,
-    "PrivateClaim": OPEN,
-    "Token": OPEN,
     "AggregateSerialization.PaymentCaller": NO_PROOF,
     "CheckIn": NO_PROOF,
     "DoubleBooking": NO_PROOF,
