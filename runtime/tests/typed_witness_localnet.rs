@@ -1,4 +1,3 @@
-//! Opt-in Rust qualification of typed witnesses on a funded local network.
 #![cfg(feature = "localnet")]
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
@@ -369,24 +368,11 @@ impl Host<'_> {
     }
 
     fn block_time_context(&self, attempt: &str) -> Result<host::Context> {
-        let mut context = self.context(attempt, false)?;
-        context.capabilities.push(host::Capability {
-            id: "lookup".into(),
-            namespace: self.namespace.into(),
-            key_prefix: "lookup/".into(),
-            operations: vec![LOOKUP.into()],
-        });
-        context.operations = vec![host::Operation {
-            operation: LOOKUP.into(),
-            argument_schema: BTreeMap::from([("seed".into(), "UIntRange<256>".into())]),
-            result_schema: "UIntRange<256>".into(),
-        }];
-        context.providers = vec![host::Provider {
-            input: "lookup".into(),
-            operation: LOOKUP.into(),
-            capability: "lookup".into(),
-            arguments: BTreeMap::new(),
-        }];
+        let mut context = self.context(attempt, true)?;
+        context.operations.retain(|op| op.operation == LOOKUP);
+        context
+            .providers
+            .retain(|provider| provider.operation == LOOKUP);
         Ok(context)
     }
 
@@ -464,7 +450,6 @@ impl Host<'_> {
                             .await
                             .map_err(|_| anyhow!("native submission failed"))?;
                         if let Some((target, attempt, descriptor)) = restart {
-                            // Lose the acknowledgement before the original driver sees it.
                             submitted = Some(artifacts::digest(tx.bytes()));
                             drop(request);
                             drop(client);
@@ -637,8 +622,6 @@ impl Host<'_> {
     }
 }
 
-// Independently check the exact public statement against the verifier installed
-// in the finalized state before authorizing the private exchange.
 fn audit_proved_call(
     bytes: &[u8],
     state: &ContractState<Db>,
@@ -883,6 +866,55 @@ fn qualification_requires_denied_approval_and_one_private_commit() {
     }
 }
 
+async fn development(
+    cache: &ProofCache,
+    k: u8,
+    endpoint: &str,
+) -> Result<(TrustedParameters, NetworkPolicy, Node)> {
+    let parameters = cache.parameters(k).await?;
+    ensure!(
+        parameters.sha256() == EXPECTED_PARAMETERS_SHA256,
+        "unexpected trusted K9 parameter digest"
+    );
+    let policy = NetworkPolicy {
+        network_id: "undeployed".into(),
+        genesis: DEVELOPMENT_GENESIS.into(),
+        spec_version: 3_000_000,
+        transaction_version: 4,
+        profile: noctium_runtime::profile::NAME.into(),
+        max_dust: 10u128.pow(22),
+    };
+    let node = Node::connect(
+        endpoint,
+        policy.clone(),
+        Duration::from_secs(30),
+        64 * 1024 * 1024,
+        100_000,
+    )?;
+    Ok((parameters, policy, node))
+}
+
+fn deployment_inputs(host: &Host<'_>) -> Result<(Vec<u8>, Vec<u8>)> {
+    let policy = host.policy;
+    let descriptor = serde_json::to_vec(&json!({
+        "abiVersion": 1,
+        "policy": {
+            "networkId": policy.network_id,
+            "genesis": policy.genesis,
+            "specVersion": policy.spec_version,
+            "transactionVersion": policy.transaction_version,
+            "profile": policy.profile,
+            "maxDust": policy.max_dust.to_string()
+        },
+        "capabilities": {"chain":"chain", "funding":"wallet", "signing":"signer", "journal":"store"}
+    }))?;
+    let deployment_setup = serde_json::to_vec(&json!({
+        "hostContext": host.context(&attempt_id(), false)?,
+        "stages": []
+    }))?;
+    Ok((descriptor, deployment_setup))
+}
+
 async fn run(scenario: Scenario) -> Result<Json> {
     let bundle_pin = required_env("NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256")?;
     let bundle = artifacts::verify(
@@ -931,30 +963,11 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let k = verifier[53];
     ensure!(k == EXPECTED_K, "unexpected parameter size");
     let verifier_digest = artifacts::digest(verifier);
-    let parameters = cache.parameters(k).await?;
-    ensure!(
-        parameters.sha256() == EXPECTED_PARAMETERS_SHA256,
-        "unexpected trusted K9 parameter digest"
-    );
-    let policy = NetworkPolicy {
-        network_id: "undeployed".into(),
-        genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 3_000_000,
-        transaction_version: 4,
-        profile: noctium_runtime::profile::NAME.into(),
-        max_dust: 10u128.pow(22),
-    };
     let endpoint = required_env("NOCTIUM_TYPED_WITNESS_NODE")?;
     if scenario == Scenario::Pair {
         pair::check_endpoint(&endpoint)?;
     }
-    let node = Node::connect(
-        &endpoint,
-        policy.clone(),
-        Duration::from_secs(30),
-        64 * 1024 * 1024,
-        100_000,
-    )?;
+    let (parameters, policy, node) = development(&cache, k, &endpoint).await?;
     if scenario == Scenario::Pair {
         pair::check_runtime(&node)?;
     }
@@ -964,10 +977,9 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let dust = cache.dust().await?;
     let dust_parameters = cache.parameters(dust.k()).await?;
     let ttl = node.sync()?.block.tblock.to_secs() + 1_800;
-    let state_config = serde_json::to_vec(&json!({"state":{}}))?;
     let target = WitnessContractTarget::from_state_config(
         ContractBundleSet::new(vec![bundle])?,
-        &state_config,
+        br#"{"state":{}}"#,
         ttl,
         &mut OsRng,
     )?;
@@ -988,22 +1000,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         host.private_value()?.is_none(),
         "private fixture namespace is not fresh"
     );
-    let descriptor = serde_json::to_vec(&json!({
-        "abiVersion": 1,
-        "policy": {
-            "networkId": policy.network_id,
-            "genesis": policy.genesis,
-            "specVersion": policy.spec_version,
-            "transactionVersion": policy.transaction_version,
-            "profile": policy.profile,
-            "maxDust": policy.max_dust.to_string()
-        },
-        "capabilities": {"chain":"chain", "funding":"wallet", "signing":"signer", "journal":"store"}
-    }))?;
-    let deployment_setup = serde_json::to_vec(&json!({
-        "hostContext": host.context(&attempt_id(), false)?,
-        "stages": []
-    }))?;
+    let (descriptor, deployment_setup) = deployment_inputs(&host)?;
     target.check_keys(&parameters)?;
     let deployment = target.start_deployment_client(entrypoint, &descriptor, &deployment_setup)?;
     let expected_state =
@@ -1175,8 +1172,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let mut recovery = recovery.context("missing restart evidence")?;
     let before_finality = recovery
         .as_object_mut()
-        .context("invalid restart evidence")?
-        .remove("privateCommitsBeforeFinality")
+        .and_then(|row| row.remove("privateCommitsBeforeFinality"))
         .context("missing commit count")?;
 
     Ok(json!({
@@ -1222,26 +1218,8 @@ async fn run_block_time() -> Result<Json> {
         required_env("NOCTIUM_BLOCK_TIME_PARAMETER_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,
     )?;
-    let parameters = cache.parameters(EXPECTED_K).await?;
-    ensure!(
-        parameters.sha256() == EXPECTED_PARAMETERS_SHA256,
-        "unexpected trusted K9 parameter digest"
-    );
-    let policy = NetworkPolicy {
-        network_id: "undeployed".into(),
-        genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 3_000_000,
-        transaction_version: 4,
-        profile: noctium_runtime::profile::NAME.into(),
-        max_dust: 10u128.pow(22),
-    };
-    let node = Node::connect(
-        &required_env("NOCTIUM_BLOCK_TIME_WITNESS_NODE")?,
-        policy.clone(),
-        Duration::from_secs(30),
-        64 * 1024 * 1024,
-        100_000,
-    )?;
+    let endpoint = required_env("NOCTIUM_BLOCK_TIME_WITNESS_NODE")?;
+    let (parameters, policy, node) = development(&cache, EXPECTED_K, &endpoint).await?;
     let mut seed = [0u8; 32];
     seed[31] = 1;
     node.attach_dust_seed(&seed)?;
@@ -1278,22 +1256,7 @@ async fn run_block_time() -> Result<Json> {
         host.private_value()?.is_none(),
         "block-time journal is not fresh"
     );
-    let descriptor = serde_json::to_vec(&json!({
-        "abiVersion": 1,
-        "policy": {
-            "networkId": policy.network_id,
-            "genesis": policy.genesis,
-            "specVersion": policy.spec_version,
-            "transactionVersion": policy.transaction_version,
-            "profile": policy.profile,
-            "maxDust": policy.max_dust.to_string()
-        },
-        "capabilities": {"chain":"chain", "funding":"wallet", "signing":"signer", "journal":"store"}
-    }))?;
-    let deployment_setup = serde_json::to_vec(&json!({
-        "hostContext": host.context(&attempt_id(), false)?,
-        "stages": []
-    }))?;
+    let (descriptor, deployment_setup) = deployment_inputs(&host)?;
     target.check_keys(&parameters)?;
     let deployment = target.start_deployment_client("checkTime", &descriptor, &deployment_setup)?;
     let expected_state =
