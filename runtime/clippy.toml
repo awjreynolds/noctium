@@ -1,1 +1,7 @@
 too-many-lines-threshold = 100
+disallowed-methods = [
+    { path = "std::fs::File::lock", reason = "Use FileLock. A plain lock stays held while a child process has the file." },
+    { path = "std::fs::File::lock_shared", reason = "Use FileLock. A plain lock stays held while a child process has the file." },
+    { path = "std::fs::File::try_lock", reason = "Use FileLock. A plain lock stays held while a child process has the file." },
+    { path = "std::fs::File::try_lock_shared", reason = "Use FileLock. A plain lock stays held while a child process has the file." },
+]

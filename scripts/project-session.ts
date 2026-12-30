@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline/promises"
-import { openProject } from "../sdk/node/project.mjs"
+import { openProject, previewLimits } from "../sdk/node/project.mjs"
 import type { Authority, ProjectView, Quote } from "../sdk/node/project.mjs"
 import { assemble, cache, client, compile, installedParameters, networkPins } from "./project-build.ts"
 import { scratch } from "./project-host.ts"
@@ -11,10 +11,11 @@ import { nodeStatus, startNode, stopNode } from "./project-local-node.mjs"
 const INPUTS = 3
 const usage = "Usage: noctium node start | stop | status\n" +
   "       noctium deploy [--new] --authority locked | <threshold> <key>...\n" +
+  "       noctium preview <operation>\n" +
   "       noctium upgrade --authority 1 dev-owner\n" +
   "       noctium call <operation>\n" +
   "       noctium read\n" +
-  "Run deploy, upgrade, call and read in the project directory. Pass inputs as one JSON object on descriptor 3, " +
+  "Run deploy, upgrade, preview, call and read in the project directory. Pass inputs as one JSON object on descriptor 3, " +
   "for example: printf '%s' '{\"amount\":\"1\"}' | noctium call mint 3<&0 </dev/tty"
 
 function authorityText({ threshold, committee, counter }: Authority) {
@@ -75,14 +76,29 @@ function checkNetwork(project: string) {
   if (status !== 0) throw Error(stdout ? JSON.parse(stdout).refusal : "The project client cannot check the network file.")
 }
 
+type Preview = Awaited<ReturnType<ReturnType<typeof openProject>["preview"]>>
+
+export function previewText({ height, changes, tokens }: Preview) {
+  const lines = ["finalized height " + height]
+  for (const [field, change] of Object.entries(changes))
+    lines.push(field + " " + JSON.stringify(change.before) + " -> " + JSON.stringify(change.after))
+  lines.push(...tokens)
+  if (lines.length === 1) lines.push("No public changes.")
+  return lines.join("\n")
+}
+
 export async function session([command, ...words]: string[]) {
   if (words.some(word => ["-h", "--help"].includes(word))) return console.log(usage)
   if (command === "node" && words.length === 1) return node(words[0])
-  if (command === "node" || (command === "read" && words.length) || (command === "call" && words.length !== 1)) throw Error(usage)
+  if (command === "node" || (command === "read" && words.length) || (["call", "preview"].includes(command) && words.length !== 1)) throw Error(usage)
   const project = process.cwd()
   if (command !== "read") checkNetwork(project)
-  const open = openProject({ project, client, parameters: command === "read" ? cache : await installedParameters() })
+  const open = openProject({ project, client, parameters: ["read", "preview"].includes(command) ? cache : await installedParameters() })
   if (command === "deploy" || command === "upgrade") print(await change(command, words, project, open))
   else if (command === "call") print(await open.call(words[0]!, { approve, inputs: readFileSync(INPUTS) }))
-  else print(await open.read())
+  else if (command === "preview") {
+    console.log("Preview only. State can change before a later call. A call needs separate approval.")
+    console.log(previewLimits)
+    console.log(previewText(await open.preview(words[0]!, { inputs: readFileSync(INPUTS) })))
+  } else print(await open.read())
 }

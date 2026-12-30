@@ -433,7 +433,7 @@ frontAuthorMsg25	#guard_msgs (substring := true) in noctium_witness_circuit reje
 frontAuthorMsg26	#guard_msgs (substring := true) in noctium_witness_circuit rejectsOtherEnumCast using recipientWire, otherRecipientWire where	error: invalid declaration
 frontAuthorMsg27	#guard_msgs (substring := true) in noctium_witness_circuit rejectsReadableBytesToNative where	error: invalid declaration
 frontAuthorMsg28	#guard_msgs in noctium_witness_circuit unorderedBool where	error: invalid declaration
-frontAuthorMsg29	#guard_msgs in noctium_witness_circuit mixedWitnessNames where	error: invalid declaration
+frontAuthorMsg29	#guard_msgs in noctium_witness_circuit mixedWitnessNames where	error: invalid declaration (UIntOrder.Amount and UIntOrder.Count)
 frontAuthorMsg30	#guard_msgs in noctium_witness_circuit rejectAliasedEquality where	error: invalid declaration
 frontAuthorMsg31	#guard_msgs (substring := true) in noctium_witness_circuit rejectsNonBoolShortCircuit where	error: invalid declaration
 frontAuthorMsg32	#guard_msgs (substring := true) in noctium_witness_circuit rejectsMismatchedFieldConditional where	error: invalid declaration
@@ -446,7 +446,7 @@ frontAuthorMsg38	#guard_msgs in noctium_witness_circuit readableHashBytes where	
 frontAuthorMsg39	#guard_msgs in noctium_witness_circuit readableTupleEncoding where	error: invalid declaration
 frontAuthorMsg40	#guard_msgs in noctium_witness_circuit wrongTokenIssuer using issuerWire, userWire where	error: invalid declaration
 frontAuthorMsg41	#guard_msgs (substring := true) in noctium_witness_circuit rejectsMissingMember using recipientWire where	error: invalid declaration
-frontAuthorMsg42	#guard_msgs in noctium_witness_circuit mixed with keep where	error: invalid declaration
+frontAuthorMsg42	#guard_msgs in noctium_witness_circuit mixed with keep where	error: invalid declaration (SourceFunctions.Count and SourceFunctions.Amount)
 frontAuthorMsg43	#guard_msgs (substring := true) in noctium_witness_circuit rejectsLinkedDistinctNominalFieldHelper with	error: invalid declaration
 frontAuthorMsg44	#guard_msgs in noctium_witness_circuit rejectsScalarPayload using limitsWire where	error: invalid declaration
 frontAuthorMsg45	#guard_msgs (substring := true) in noctium_witness_circuit rejectsBoolForUnitArgument where	error: invalid declaration
@@ -454,7 +454,7 @@ frontAuthorMsg46	#guard byteOperations.all fun operation => (List.range 40).all	
 frontAuthorMsg47	#guard_msgs in noctium_witness_circuit rejectsBoolForByteHash where	error: invalid declaration
 frontAuthorMsg48	#guard_msgs in noctium_witness_circuit readableOversizedMessage where	error: invalid declaration
 frontAuthorMsg49	#guard_msgs (substring := true) in noctium_witness_circuit rejectsDistinctFieldAliases where	error: invalid declaration
-frontAuthorMsg50	#guard_msgs (substring := true) in noctium_witness_circuit rejectsDistinctAliases where	error: invalid declaration
+frontAuthorMsg50	#guard_msgs (substring := true) in noctium_witness_circuit rejectsDistinctAliases where	error: invalid declaration (NominalUInt.Amount and NominalUInt.Count)
 frontAuthorMsg51	#guard_msgs in noctium_witness_circuit missingReceiptCodec where	error: invalid declaration
 frontAuthorMsg52	#guard_msgs (substring := true) in noctium_witness_circuit rejectsDuplicateBinding using packetWire where	error: invalid declaration
 frontAuthorMsg53	#guard_msgs in noctium_witness_circuit shortBytePattern where	error: invalid declaration

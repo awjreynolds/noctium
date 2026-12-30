@@ -21,14 +21,14 @@ private def nominalArithmetic? (site : Syntax) (operation : ScalarPolicy.Binary)
     return some {mergeLowered (.scalar .native) (.binary operation left.term right.term)
       [left, right] with nominalField := left.nominalField}
   unless left.nominalUInt.isSome || right.nominalUInt.isSome do return none
-  unless left.nominalUInt == right.nominalUInt do
-    throwErrorAt site "nominal UInt arithmetic requires matching nominal operands"
+  requireMatchingUInt site left.nominalUInt right.nominalUInt
+    "nominal UInt arithmetic requires matching nominal operands"
   let some nominal := left.nominalUInt | return none
   let type := Ty.uint nominal.maximum
   unless leftType == type && rightType == type do
     throwErrorAt site "nominal UInt arithmetic operands do not match their declared bound"
   let result := mergeLowered (.scalar type)
-    (.cast type (.binary operation left.term right.term)) [left, right]
+    (.castNominalUInt nominal (.binary operation left.term right.term)) [left, right]
   let checks := s!"checked nominal UInt bound {nominal.name}" ::
     if operation == .sub then ["unsigned subtraction underflow"] else []
   return some {result with
@@ -66,9 +66,10 @@ private def lowerCast (context : LowerContext) (site : Tree)
     (target : TSyntax `nltype) (source : Tree) : ExprM Lowered := do
   let target ← readSourceScalarType target
   let value ← lowerAs context source target.type
-  let converted := fun (term : Helpers.Term) => match target.nominalFieldName with
-    | some nominal => Helpers.Term.castNominalField nominal term
-    | none => .cast target.type term
+  let converted ← match target.nominalFieldName, target.nominalUInt with
+    | some nominal, _ => pure (Helpers.Term.castNominalField nominal)
+    | none, some nominal => pure (Helpers.Term.castNominalUInt nominal)
+    | none, none => pure (Helpers.Term.cast target.type)
   let result ← match value.type with
     | .composite (.enumeration id) => do
       let _ ← checkedFieldlessEnumMembers site (.enumeration id)
@@ -95,8 +96,8 @@ private def lowerOrder (context : LowerContext) (site : Syntax) (comparison : TS
   let right ← context.lower right none Bool.false
   let (.scalar (.uint _), .scalar (.uint _)) := (left.type, right.type)
     | throwErrorAt comparison "order comparison requires UInt operands"
-  unless left.nominalUInt == right.nominalUInt do
-    throwErrorAt site "order comparison requires matching nominal UInt operands"
+  requireMatchingUInt site left.nominalUInt right.nominalUInt
+    "order comparison requires matching nominal UInt operands"
   let (reverse, negate) := orderFlags comparison
   let first ← freshIterationRef "order"
   let left := {left with before := left.before ++ [.bind first left.type left.term]}

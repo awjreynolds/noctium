@@ -2,6 +2,7 @@ import copy
 from hashlib import sha256
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -92,6 +93,25 @@ class CompareLiteral(unittest.TestCase):
 
     def test_accepts_the_literal_of_the_file(self):
         WRITER["compare"](WRITER["literal"](self.data), self.data)
+
+    def test_counter_literal_tracks_every_emitted_byte(self):
+        held = (ROOT / "tests/SlotTrace/Bytes.lean").read_bytes()
+        parts = re.findall(rb"ArtifactBytes.Bytes := \[([0-9,\s]+)\]", held)
+        data = bytes(int(n) for part in parts for n in part.split(b","))
+        render = WRITER["counter_literal"]
+        self.assertEqual(render(data), held)
+        for i, byte in enumerate(data):
+            for replacement in (bytes([byte ^ 1]), b"", bytes([byte, byte])):
+                self.assertNotEqual(render(data[:i] + replacement + data[i + 1:]), held)
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "counter.zkir"
+            command = [sys.executable, WRITER["__file__"], str(file), "--check", "--counter"]
+            file.write_bytes(data)
+            subprocess.run(command, capture_output=True, check=True)
+            file.write_bytes(data + b" ")
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("counter literal differs", result.stderr)
 
     def test_blind_checker_rejects_one_whitespace_change(self):
         folder = ROOT / "tests/EitherKeyBlind"
@@ -252,6 +272,8 @@ fi
             result, log = self.replay(*options)
             text = "\n".join(what for sign, _, what in log if sign == "+")
             self.assertIn("/Blind/EmergencyStop.stop.zkir --check --blind", text)
+            self.assertIn("/Parcel/ParcelTally.unloadPair.zkir --check --counter", text)
+            self.assertIn("tests/SlotTrace/Contract.lean", text)
             for part in ("Contract", "BytesFront", "BytesBack", "Bytes", "Source"):
                 self.assertIn(f"tests/EitherKeyBlind/{part}.lean", text)
             if runs:
@@ -290,7 +312,7 @@ fi
         workers = [what for sign, _, what in log if sign == "+"]
         names = {word for what in workers for word in what.split()
                  if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
-        self.assertEqual(len(names), 38)
+        self.assertEqual(len(names), 39)
         for name in sorted(names | {"closure", "cargo"}):
             with self.subTest(name=name):
                 result, _ = self.replay("--kernel", FAIL=name)

@@ -24,7 +24,9 @@ A fixture exercises a path.
 | [Storage.lean](../Noctium/Semantics/Storage.lean) | `counterLessThanValue` | Compare against a canonical limit in the latest state. The Lean fixture checks the active result. |
 | [EffectStep.lean](../Noctium/Semantics/EffectStep.lean) | `runEffectWithEnv`, `runGuardedEffectStep` | Run the comparison and bind its result. Bind false on skip. Match on active reads. |
 | [Disclosure.lean](../Noctium/Disclosure.lean) | `describeEffect` | Mark activity, path and threshold public. CounterCompare rejects a hidden key and a hidden limit separately. |
-| [Core.lean](../Noctium/Frontend/Core.lean) | `elaborateCounterLessThan`, `elaborateEffect` | Declare both syntax forms, check the path and limit, then bind a fresh Boolean name. CounterCompare parses both. |
+| [Operations.lean](../Noctium/Frontend/Core/Operations.lean) | `elaborateCounterLessThan` | Check the path and limit, then bind a fresh Boolean name. CounterCompare parses both spellings. |
+| [Effects.lean](../Noctium/Frontend/Core/Effects.lean) | `elaborateEffect` | Declare both syntax forms in the grammar file beside it, then send them to one function. |
+| [PublicView.lean](../Noctium/PublicView.lean) | `readTarget`, `readDescription` | Name the state and the meaning of the public read in the report. Both have a default, so the compiler reports no gap. |
 
 List both parser kinds in [SyntaxFormCoverage.lean](../tests/SyntaxFormCoverage.lean).
 Exercise the guarded spelling in [SourceFormCoverage.lean](../tests/SourceFormCoverage.lean).

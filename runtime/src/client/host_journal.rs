@@ -495,3 +495,26 @@ fn a_host_context_outside_its_scope_or_limits_is_refused() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn a_staged_text_above_a_ledger_cell_names_its_key_and_not_its_content() {
+    let mut context = context('a', "r0");
+    context["limits"]["privateBytes"] = json!(65_536);
+    let mut runtime = open(context).unwrap();
+    let key = "claims/left";
+    let mut stage = |length: usize| {
+        runtime.stage(host::Stage {
+            abi_version: 1,
+            operation: host::STAGE.into(),
+            capability: "store".into(),
+            key: key.into(),
+            ty: "OpaqueString".into(),
+            value: json!({"kind":"opaqueString", "value":"q".repeat(length)}),
+        })
+    };
+    stage(32_764).unwrap();
+    assert_eq!(
+        stage(32_765).unwrap_err().to_string(),
+        format!("{key} has 32765 bytes, the limit is 32764 bytes")
+    );
+}

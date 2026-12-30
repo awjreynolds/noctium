@@ -5,6 +5,10 @@ namespace Noctium
 
 open IR
 
+def fitCell (state text : String) : Except String Unit :=
+  if text.utf8ByteSize ≤ maxOpaqueStringBytes then pure ()
+  else throw s!"{state} has {text.utf8ByteSize} bytes, the limit is {maxOpaqueStringBytes} bytes"
+
 private def constructorTypeOfValue : ConstructorValue → ConstructorType
   | .scalar (ty := ty) _ => .scalar ty
   | .opaqueStringParameter _ | .opaqueStringLiteral _ => .opaqueString
@@ -109,14 +113,16 @@ def IR.Constructor.validate
       match value.validate caps scalarEnvironment with
       | .error message => throw {span, message}
       | .ok _ => pure ()
-    | .opaqueString, .opaqueString, .opaqueStringLiteral _ => pure ()
+    | .opaqueString, .opaqueString, .opaqueStringLiteral text =>
+      if let .error message := fitCell initializer.state text then throw {span, message}
     | .opaqueString, .opaqueString, .opaqueStringParameter parameterName =>
       unless constructor.parameters.any (fun parameter =>
         parameter.name == parameterName && (match parameter.type with
           | .opaqueString => true
           | _ => false)) do
         throw {span, message := s!"unknown OpaqueString constructor parameter '{parameterName}'"}
-    | .cell .opaqueString, .opaqueString, .opaqueStringLiteral _ => pure ()
+    | .cell .opaqueString, .opaqueString, .opaqueStringLiteral text =>
+      if let .error message := fitCell initializer.state text then throw {span, message}
     | .cell .opaqueString, .opaqueString, .opaqueStringParameter parameterName =>
       unless constructor.parameters.any (fun parameter =>
         parameter.name == parameterName && (match parameter.type with

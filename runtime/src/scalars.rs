@@ -3,8 +3,9 @@ use crate::MODULUS;
 #[cfg(test)]
 use crate::canonical_field;
 use crate::foreign::ForeignType;
+use crate::ledger_cell::{compressed_cell, fit_opaque_bytes, fit_text};
 use anyhow::{Result, anyhow, ensure};
-use base_crypto::fab::ValueAtom;
+use base_crypto::fab::{AlignedValue, ValueAtom};
 use num_bigint::BigUint;
 
 pub const MAX_UINT_BITS: usize = 248;
@@ -16,44 +17,30 @@ pub const MAX_BYTE_SEQUENCE_OPERATION_LENGTH: usize = 31 * 4096;
 pub const MAX_BYTE_INDEX_LENGTH: usize = MAX_BYTES_LENGTH;
 pub(super) const MAX_BYTE_LITERAL_LENGTH: usize = crate::aggregates::limits::MAX_NODES;
 pub(crate) use crate::primitives::MAX_BYTE_OPERATION_LENGTH;
-pub(super) const MAX_OPAQUE_BYTES_LENGTH: usize = 1_048_576;
-pub(crate) const MAX_OPAQUE_STRING_LENGTH: usize = 1_048_576;
-// FAB serializes one atom length in 19 bits. The suffix is part of the atom.
-pub(crate) const MAX_FAB_ATOM_LENGTH: usize = (1 << 19) - 1;
 
-pub(crate) fn binary_key_atom(bytes: &[u8]) -> Result<ValueAtom> {
-    ensure!(
-        bytes.len() <= MAX_FAB_ATOM_LENGTH,
-        "binary key exceeds ledger limit"
-    );
+pub(crate) fn check_binary_key(bytes: &[u8]) -> Result<()> {
     ensure!(
         bytes.last() != Some(&0),
         "binary key has trailing zero bytes"
     );
-    Ok(ValueAtom(bytes.to_vec()))
+    fit_opaque_bytes(bytes.len())
 }
 
-pub(crate) fn opaque_bytes_atom(bytes: &[u8]) -> Result<ValueAtom> {
-    ensure!(
-        bytes.len() <= MAX_OPAQUE_BYTES_LENGTH,
-        "opaque byte value exceeds native limit"
-    );
+pub(crate) fn binary_key_cell(bytes: &[u8]) -> Result<AlignedValue> {
+    check_binary_key(bytes)?;
+    Ok(compressed_cell(ValueAtom(bytes.to_vec())))
+}
+
+pub(crate) fn opaque_bytes_cell(bytes: &[u8]) -> Result<AlignedValue> {
+    fit_opaque_bytes(bytes.len())?;
     let mut encoded = bytes.to_vec();
     if !encoded.is_empty() {
         encoded.push(1);
     }
-    ensure!(
-        encoded.len() <= MAX_FAB_ATOM_LENGTH,
-        "opaque byte atom exceeds ledger limit"
-    );
-    Ok(ValueAtom(encoded))
+    Ok(compressed_cell(ValueAtom(encoded)))
 }
 
 pub(crate) fn decode_opaque_bytes_atom(atom: &ValueAtom) -> Result<Vec<u8>> {
-    ensure!(
-        atom.0.len() <= MAX_FAB_ATOM_LENGTH,
-        "opaque byte atom exceeds ledger limit"
-    );
     if atom.0.is_empty() {
         return Ok(Vec::new());
     }
@@ -64,30 +51,19 @@ pub(crate) fn decode_opaque_bytes_atom(atom: &ValueAtom) -> Result<Vec<u8>> {
     Ok(atom.0[..atom.0.len() - 1].to_vec())
 }
 
-pub(crate) fn opaque_string_atom(text: &str) -> Result<ValueAtom> {
+pub(crate) fn check_opaque_string(text: &str) -> Result<()> {
     ensure!(
-        text.len() <= MAX_OPAQUE_STRING_LENGTH,
-        "opaque string exceeds byte limit"
-    );
-    let atom = ValueAtom(text.as_bytes().to_vec());
-    ensure!(
-        atom.is_in_normal_form(),
+        !text.ends_with('\0'),
         "opaque string has trailing zero bytes"
     );
-    Ok(atom)
+    fit_text(text.len())
 }
 
-pub(crate) fn validate_opaque_string_atom(atom: &ValueAtom) -> Result<()> {
-    ensure!(
-        atom.0.len() <= MAX_OPAQUE_STRING_LENGTH,
-        "opaque string exceeds byte limit"
-    );
-    ensure!(
-        atom.is_in_normal_form(),
-        "opaque string has trailing zero bytes"
-    );
-    Ok(())
+pub(crate) fn opaque_string_cell(text: &str) -> Result<AlignedValue> {
+    check_opaque_string(text)?;
+    Ok(compressed_cell(ValueAtom(text.as_bytes().to_vec())))
 }
+
 pub fn max_uint() -> BigUint {
     (BigUint::from(1u8) << MAX_UINT_BITS) - 1u8
 }
@@ -228,13 +204,14 @@ mod opaque_codec_tests {
 
     #[test]
     fn opaque_bytes_suffix_codec_preserves_empty_and_trailing_zero() {
-        assert_eq!(opaque_bytes_atom(&[]).unwrap().0, Vec::<u8>::new());
+        let atom = |bytes: &[u8]| opaque_bytes_cell(bytes).unwrap().value.0.remove(0);
+        assert_eq!(atom(&[]).0, Vec::<u8>::new());
         assert_eq!(
             decode_opaque_bytes_atom(&ValueAtom(vec![])).unwrap(),
             Vec::<u8>::new()
         );
         let raw = [0, 255, 0];
-        let atom = opaque_bytes_atom(&raw).unwrap();
+        let atom = atom(&raw);
         assert_eq!(atom.0, vec![0, 255, 0, 1]);
         assert!(atom.is_in_normal_form());
         assert_eq!(decode_opaque_bytes_atom(&atom).unwrap(), raw);
@@ -245,25 +222,6 @@ mod opaque_codec_tests {
                 "invalid opaque byte codec atom",
             );
         }
-    }
-
-    #[test]
-    fn opaque_bytes_reject_oversize_atom_before_storage() {
-        assert_eq!(
-            opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH - 1])
-                .unwrap()
-                .0
-                .len(),
-            MAX_FAB_ATOM_LENGTH
-        );
-        crate::refusal::refused(
-            opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH]),
-            "opaque byte atom exceeds ledger limit",
-        );
-        crate::refusal::refused(
-            decode_opaque_bytes_atom(&ValueAtom(vec![1; MAX_FAB_ATOM_LENGTH + 1])),
-            "opaque byte atom exceeds ledger limit",
-        );
     }
 }
 

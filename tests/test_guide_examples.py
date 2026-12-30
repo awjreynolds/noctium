@@ -329,6 +329,10 @@ class TokenGuide(unittest.TestCase):
                         elif "noctium check" in body:
                             count = 2 if name == "calls" else 1
                             self.assertIn(f"checked {count} circuit(s), {count} contract(s)", output)
+                        if name == "privacy":
+                            self.assertIn("Token.claim", output)
+                            self.assertIn("insert balances[account] := amount", output)
+                            self.assertIn("depends on private: base, bonus", output)
                         if name == "testing" and index == 1:
                             self.assertRegex(output, r"Token\.claim rows=\d+ k=\d+")
                             self.assertIn("PASS unit six claims", result.stdout + result.stderr)

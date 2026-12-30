@@ -150,7 +150,7 @@ noctium_witness_circuit same with keep where
   output y : Amount := disclose(keep(x))
 end
 
-/-- error: nominal UInt helper arguments require the declared alias or an explicit cast -/
+/-- error: nominal UInt helper arguments require the declared alias or an explicit cast (SourceFunctions.Count and SourceFunctions.Amount) -/
 #guard_msgs in
 noctium_witness_circuit mixed with keep where
   public x : Count

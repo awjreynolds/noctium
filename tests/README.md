@@ -10,12 +10,13 @@ Run one Lean test with `python3 scripts/check-unrun-lean.py tests/StructuredCell
 | 1. Elaborate | `modules/`, `helpers/`, `generics/`, `composite-types/`, `composite-values/` |
 | 2. Validate and disclose | `disclosure/`, `component-disclosure/` |
 | 2 to 8. The compile function | `compiler-core/` |
-| 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/`, `compiler-core/` |
+| 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/` |
 | [Random contracts](../docs/designs/random-contracts.md) | `RandomContracts/`, `random-contracts/` |
 | Comparison with Compact | `compact/` |
 | `noctium test` projects | `ReplayArguments/`, `ReplayCollections/`, `ReplayPrivate/`, `DishonestProver/`, `LocalnetToken/` |
 | Typed argument kinds, called by `project-dishonest.py` | `ReplayKinds/` |
 | One contract against [its rules](../examples/README.md#the-rules-of-eitherkey), with cheats that must fail | `EitherKey/`, `EitherKeyBlind/` |
+| Check read plans and the parcel counter proof | `SlotTrace/` |
 | Two wrong contracts against the [rules of the two-code release](../examples/TwoPersonBlind/CLAIM.md) | `TwoPerson/` |
 | Theorem checks | [`proof-corpus/`](proof-corpus/README.md), [`operation-policy/`](operation-policy/README.md), [`operation-sequences/`](operation-sequences/README.md) |
 | Exercises and guide examples | [`exercises/`](exercises/README.md), `guide-cases/`, `CellSwitch/`, `CellGate/`, [`CellUnsubscribe/`](CellUnsubscribe/Proof.lean) for a false write and an unchanged second flag, plus `CellLimits/` and `CellRefusals/` for what [`prove_cell_call`](../docs/guide/proof.md) does not find or refuses |

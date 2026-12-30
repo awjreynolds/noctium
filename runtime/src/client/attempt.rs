@@ -618,7 +618,10 @@ impl SubmissionAttempt {
     }
 
     pub(super) async fn persist(&mut self, store: &impl JournalStore) -> Result<()> {
-        let digest = hash(&self.record.private_bytes()?);
+        let bytes = self.record.private_bytes()?;
+        let kind = RecoveryKind::of_version(self.record.version).ok_or(Error::Persistence)?;
+        Self::decode_record(&bytes, 1, kind).map_err(|_| Error::InvalidTransaction)?;
+        let digest = hash(&bytes);
         let previous = self.last_persisted.as_ref();
         let ack = store
             .persist(&self.record, previous.map(|old| old.revision))

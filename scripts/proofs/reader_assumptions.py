@@ -58,10 +58,9 @@ def analyse(lean: list[str], root: Path, *arguments: str) -> list[tuple[str, str
 
 def driver_readers(lean: list[str], root: Path, modules: list[str],
                    workers: int) -> dict[str, tuple[set[str], set[str]]]:
-    """Map each checker module to the readers that it runs, in processes of six modules."""
-    groups = [modules[start:start + 6] for start in range(0, len(modules), 6)]
+    """Map each checker module to the readers that it runs, in one process per module."""
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        rows = pool.map(lambda group: analyse(lean, root, "drivers", *group), groups)
+        rows = pool.map(lambda module: analyse(lean, root, "drivers", module), modules)
         records = [(name, module, values) for group in rows for name, module, values in group]
     imports = {module: values for name, module, values in records if name == "imports"}
     readers = {module: values for name, module, values in records if name != "imports"}

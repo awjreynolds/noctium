@@ -263,7 +263,7 @@ fn prepare_composition_member_call(
         communication_commitment_rand,
         rng,
     )
-    .map_err(|_| Error::InvalidPrivateInput)
+    .map_err(Error::private_input)
 }
 
 #[cfg(feature = "localnet")]

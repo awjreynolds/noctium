@@ -17,6 +17,9 @@ use storage::arena::Sp;
 include!("competing_attempts.rs");
 
 #[cfg(all(feature = "localnet", unix))]
+pub(crate) mod forked_child;
+
+#[cfg(all(feature = "localnet", unix))]
 mod journal_copy;
 
 mod recorded_composition;

@@ -1,5 +1,5 @@
-Noctium/Frontend/Core.lean#entryCircuit
-Noctium/Frontend/Core.lean#elaborateCompositePathWrite
+Noctium/Frontend/Core/EntryChecks.lean#entryCircuit
+Noctium/Frontend/Core/Records.lean#elaborateCompositePathWrite
 Noctium/Backend/Impact/FieldGroups.lean#Op.fields
 Noctium/Backend/Impact/FieldGroups.lean#Op.fieldGroups
 Noctium/Backend/Impact/AppendEffect.lean#pathWriteCompositeOps

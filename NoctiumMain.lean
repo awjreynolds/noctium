@@ -1,3 +1,4 @@
+import Noctium.PublicCheck
 import Noctium.Testing
 import Noctium.Cli
 import Noctium.Compiler

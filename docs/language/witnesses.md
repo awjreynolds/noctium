@@ -82,10 +82,10 @@ A source function accepts only `with` after the result type. For a [program entr
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
 | [`7`](../../tests/ReadableRecordConstruction.lean#L227) | Supply one item. Its type must fit the position. | After | <!-- noctium_tuple_item noctium_tuple_item_ -->
-| [`..item`](../../tests/NamedAddressValues.lean#L182) | Splice a sequence. A scalar is not a sequence. | After | <!-- noctium_tuple_item noctium_tuple_item.._ -->
+| [`..item`](../../tests/NamedAddressValues.lean#L186) | Splice a sequence. A scalar is not a sequence. | After | <!-- noctium_tuple_item noctium_tuple_item.._ -->
 | [`tuple(raw, amount)`](../../tests/SequenceAssignment.lean#L239) | Group values in order. A destination tuple must match. | After | <!-- nlexpr nlexprTuple(_) -->
-| [`packBytes(..item)`](../../tests/NamedAddressValues.lean#L182) | Pack byte values. Elements must fit UInt 8. | After | <!-- nlexpr readablePackBytes -->
-| [`vector(color, encoded)`](../../tests/NamedAddressValues.lean#L182) | Build a vector. Elements must share a type. | After | <!-- nlexpr readableVector -->
+| [`packBytes(..item)`](../../tests/NamedAddressValues.lean#L186) | Pack byte values. Elements must fit UInt 8. | After | <!-- nlexpr readablePackBytes -->
+| [`vector(color, encoded)`](../../tests/NamedAddressValues.lean#L186) | Build a vector. Elements must share a type. | After | <!-- nlexpr readableVector -->
 | [`vector(Payload wideVectorWire, [uint(5), ..values])`](../../tests/ReadableRecordConstruction.lean#L256) | Build a vector with a codec. Length and element type must match. | After | <!-- nlexpr nlexprVector(Payload_,[_]) -->
 | [`some(memo)`](../../tests/MaybeBytesCurves.lean#L10) | Wrap a present value. Its type must fit the option. | After | <!-- nlexpr nlexprSome(_) -->
 | [`none(Payload flags)`](../../tests/TypedSumControls.lean#L41) | Build an absent payload. The codec must resolve. | After | <!-- nlexpr nlexprNone(Payload_) -->

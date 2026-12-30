@@ -167,11 +167,13 @@ function sourceTests(work: string, search: string): { tests: object[], calls: Re
 }
 
 function moduleFacts(project: string, modules: string[], work: string, search: string) {
-  const lines = run(leanCmd, ["--run", join(scripts, "ProjectAxioms.lean"), work, ...modules],
-    { ...process.env, LEAN_PATH: search, NOCTIUM_REPORT_PROJECT: project }).split("\n")
-  if (lines.length !== 3) fail("expected three rows of module facts")
-  const [constructors, proved, read] = lines.map(line => exact(line, "module facts"))
-  return modules.map(name => ({ name, ...proved[name], ...read[name], constructorRules: constructors }))
+  return modules.map(name => {
+    const lines = run(leanCmd, ["--run", join(scripts, "ProjectAxioms.lean"), work, name, ...modules],
+      { ...process.env, LEAN_PATH: search, NOCTIUM_REPORT_PROJECT: project }).split("\n")
+    if (lines.length !== 3) fail("expected three rows of module facts for " + name)
+    const [constructorRules, proved, read] = lines.map(line => exact(line, "module facts"))
+    return { name, ...proved, ...read, constructorRules }
+  })
 }
 
 export function replayCounts(calls: Call[], operation: string): Counts {
@@ -745,10 +747,10 @@ if (import.meta.main) try {
     const { localnet } = await import("./project-localnet.ts")
     await localnet(project, args)
   } else if (command === "report") await main([project, ...args])
-  else if (["node", "deploy", "upgrade", "call", "read"].includes(command)) {
+  else if (["node", "deploy", "upgrade", "preview", "call", "read"].includes(command)) {
     const { session } = await import("./project-session.ts")
     await session(process.argv.slice(2))
-  } else fail("expected localnet, report, node, deploy, upgrade, call or read")
+  } else fail("expected localnet, report, node, deploy, upgrade, preview, call or read")
 } catch (error) {
   console.error(error instanceof Error ? error.message : "report failed")
   process.exitCode = 1

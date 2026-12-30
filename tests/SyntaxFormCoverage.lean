@@ -56,8 +56,28 @@ private def leftToDefault (category walk : Name) : MetaM (List String) := do
   unless forms.any named.contains do throwError "{walk} names no form of {category}"
   return ((forms.filter (!named.contains ·)).map shortName).toList.mergeSort
 
-private def inFile (file walk : Name) : Name :=
-  Name.num (`_private ++ file) 0 ++ `Noctium ++ walk
+private def inFile (file walk : Name) : MetaM Name := do
+  let env ← getEnv
+  let some idx := env.getModuleIdx? file | throwError "missing module {file}"
+  if file == `Noctium.Authoring then
+    return Name.num (`_private ++ file) 0 ++ `Noctium ++ walk
+  let mut pending := #[``Noctium.elabContract, ``Noctium.elabCircuit]
+  let mut seen : NameSet := {}
+  let mut candidates := #[]
+  while !pending.isEmpty do
+    let name := pending.back!
+    pending := pending.pop
+    if seen.contains name then continue
+    seen := seen.insert name
+    let some owner := env.getModuleIdxFor? name | continue
+    unless (`Noctium.Frontend.Core).isPrefixOf env.header.moduleNames[owner.toNat]! do continue
+    if owner == idx && name == name.getPrefix ++ walk then candidates := candidates.push name
+    let some info := env.find? name | continue
+    pending := pending.push (Compiler.mkUnsafeRecName name)
+    if let some value := info.value? (allowOpaque := Bool.true) then
+      pending := pending ++ value.getUsedConstants
+  let #[found] := candidates | throwError "expected one {walk} in {file}, found {candidates}"
+  return found
 
 private inductive Handled where
   | allBut (left : List String)
@@ -181,13 +201,13 @@ private def walks : List Walk := [
   { category := `nlexpr, file := .anonymous, function := ``Noctium.Surface.readTree
     default := "an unknown form, which both front ends refuse"
     handled := .allBut [] },
-  { category := `nleffect, file := `Noctium.Frontend.Core, function := `elaborateEntryEffect
+  { category := `nleffect, file := `Noctium.Frontend.Core.CoinState, function := `elaborateEntryEffect
     default := "handed to `elaborateEffect`"
     handled := .only coinStatements },
-  { category := `nleffect, file := `Noctium.Frontend.Core, function := `elaborateEffect
+  { category := `nleffect, file := `Noctium.Frontend.Core.Effects, function := `elaborateEffect
     default := "refused with a message"
     handled := .allBut coinStatements },
-  { category := `nleffect, file := `Noctium.Frontend.Core, function := `keepsCoinType
+  { category := `nleffect, file := `Noctium.Frontend.Core.CoinState, function := `keepsCoinType
     default := "a statement that a Coin state refuses"
     handled := .only [
       "nleffectMember_As_", "nleffectMember_As__1", "nleffectMember_[_]As_",
@@ -197,7 +217,7 @@ private def walks : List Walk := [
       "nleffectWhen_Member_[_][_]As_", "nleffectWhen_PopFront_", "nleffectWhen_Remove_",
       "nleffectWhen_Remove_[_]", "nleffectWhen_Remove_[_][_]", "nleffectWhen_Remove__1",
       "nleffectWhen_Reset_", "nleffectWhen___As_", "nleffect__As_"] },
-  { category := `nleffect, file := `Noctium.Frontend.Core
+  { category := `nleffect, file := `Noctium.Frontend.Core.NominalPositions
     function := `hasOnlyCheckedNominalFieldPosition
     default := "a statement that does not check a nominal Field"
     handled := .only [
@@ -228,7 +248,7 @@ private def Walk.left (walk : Walk) : List String :=
 
 private def Walk.check (walk : Walk) (added : List String) : MetaM Unit := do
   let expected := (walk.left ++ added).mergeSort
-  let function := if walk.file.isAnonymous then walk.function else inFile walk.file walk.function
+  let function ← if walk.file.isAnonymous then pure walk.function else inFile walk.file walk.function
   let found ← leftToDefault walk.category function
   unless found == expected do
     throwError "{walk.function} answers a form that it does not name with: {walk.default}. \
@@ -244,9 +264,10 @@ private def checkKnown (category : Name) (added : List String) : MetaM Unit := d
       Take these off the list: {expected.filter (!found.contains ·)}."
 
 private def delegates (outer inner : Name) : MetaM Unit := do
-  let core := inFile `Noctium.Frontend.Core
-  let used := (← getConstInfo (core outer)).value!.getUsedConstants
-  unless used.contains (core inner) do throwError "{outer} does not hand its other forms to {inner}"
+  let core := fun name => inFile (if name == `elaborateEffect then
+    `Noctium.Frontend.Core.Effects else `Noctium.Frontend.Core.CoinState) name
+  let used := (← getConstInfo (← core outer)).value!.getUsedConstants
+  unless used.contains (← core inner) do throwError "{outer} does not hand its other forms to {inner}"
 
 run_meta do
   checkKnown `nlexpr []

@@ -96,7 +96,7 @@ impl PreparedProof {
             block,
             rng,
         )
-        .map_err(|_| Error::InvalidPrivateInput)?;
+        .map_err(Error::private_input)?;
         let mut prepared = Self::freeze(material, intent, chain_parameters)?;
         prepared.deployment = Some(deploy);
         Ok(prepared)
@@ -147,7 +147,7 @@ impl PreparedProof {
             &target.deployment,
             rng,
         );
-        let call = call.map_err(|_| Error::InvalidPrivateInput)?;
+        let call = call.map_err(Error::private_input)?;
         let mut prepared = Self::freeze(material, call, chain_parameters)?;
         prepared.deployment = Some(target.deployment.intent.clone());
         prepared.required_parameters_sha256 = Some(target.proof_parameters_sha256.clone());
@@ -281,7 +281,7 @@ impl PreparedProof {
             unshielded_scope,
             rng,
         )
-        .map_err(|_| Error::InvalidPrivateInput)?;
+        .map_err(Error::private_input)?;
         let expected_state = encode(&predicted)?;
         let mut prepared =
             Self::freeze_with_unshielded_scope(material, call, chain_parameters, unshielded_scope)?;

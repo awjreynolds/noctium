@@ -16,7 +16,7 @@ Usage: noctium --version\n\
        noctium test [project]\n\
        noctium cost <artifacts> [--save <new-file> | --baseline <file>]\n\
        noctium profiles\n\
-       noctium check <file> [--target <manifest>]\n\
+       noctium check <file> [--target <manifest>] [--public [ENTRY]]\n\
        noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust|typescript]\n\
                        [--output <new-or-empty-directory>]\n\
 Artifact roles: ledger, standalone, witness, control, specialization, observations.\n\
@@ -28,12 +28,14 @@ The target is a release candidate and unqualified.\n\
        noctium localnet <project> [--save-evidence]\n\
        noctium node start | stop | status\n\
        noctium deploy [--new] --authority locked | <threshold> <key>...\n\
+       noctium preview <operation>\n\
        noctium upgrade --authority 1 dev-owner\n\
        noctium call <operation>\n\
        noctium read"
 
-def checkUsage : String := "Usage: noctium check <file> [--target <manifest>]\n\
+def checkUsage : String := "Usage: noctium check <file> [--target <manifest>] [--public [ENTRY]]\n\
 Options:\n\
+  --public [ENTRY]     Show what a successful call reveals (default file Contract.lean)\n\
   --target <manifest>  Target profile\n\
                        (default: " ++ manifest ++ ")\n\
   -h, --help           Show check help"
@@ -51,6 +53,7 @@ Options:\n\
 
 structure Options where
   input : String
+  publicEntry : Option String := none
   target : String := manifest
   output : String := "build/noctium"
   emit : List ArtifactRole := []
@@ -66,6 +69,14 @@ where
     | [] => do
       ArtifactRole.validateSelection opts.emit (opts.bindings == "rust") (opts.bindings == "typescript")
       pure opts
+    | "--public" :: rest =>
+      if compiling then .error "--public is only supported by check"
+      else if opts.publicEntry.isSome then .error "duplicate --public option"
+      else if rest.isEmpty || (rest.head?.getD "").startsWith "--" then
+        go {opts with publicEntry := some ""} rest hasTarget hasOutput
+      else match rest with
+        | entry :: tail => go {opts with publicEntry := some entry} tail hasTarget hasOutput
+        | [] => .error "expected an entry name"
     | "--target" :: value :: rest =>
       if hasTarget then .error "duplicate --target option"
       else if value.startsWith "--" then .error "--target requires a manifest path"
@@ -249,7 +260,13 @@ private def process (install : Option Installation) (opts : Options) (compiling 
   -- on the original first line. Inputs are trusted Lean source, like `lake env lean` itself.
   let result ← try
     if compiling then compile install opts source profileLiteral extra
-    else runFrontend install opts.input source s!"#noctium_check_target {profileLiteral}"
+    else
+      let check := s!"#noctium_check_target {profileLiteral}"
+      match opts.publicEntry with
+      | none => runFrontend install opts.input source check
+      | some entry =>
+        let command := check ++ "\n#noctium_public " ++ (Lean.toJson entry).compress
+        runFrontend install opts.input ("import Noctium.PublicCheck " ++ source) command
   catch e => return ← error e.toString
   let output := if result.exitCode == 1 then explainFirstError opts.input source result.stdout else result.stdout
   (← IO.getStdout).putStr output
@@ -363,7 +380,7 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
       let script := (install.map (fun i => (i.root / "scripts/project-report.ts").toString)).getD "scripts/project-report.ts"
       hostCommand node (script :: args)
     catch e => error e.toString
-  | "node" :: _ | "deploy" :: _ | "upgrade" :: _ | "call" :: _ | "read" :: _ => sessionCommand args install
+  | "node" :: _ | "deploy" :: _ | "upgrade" :: _ | "call" :: _ | "preview" :: _ | "read" :: _ => sessionCommand args install
   | ["test", "-h"] | ["test", "--help"] =>
     IO.println testUsage
     return 0
@@ -392,6 +409,13 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
   | ["compile", "--help"] =>
     IO.println compileUsage
     return 0
+  | "check" :: "--public" :: rest =>
+    let (input, args) := match rest with
+      | path :: args => if path.endsWith ".lean" then (path, args) else ("Contract.lean", rest)
+      | [] => ("Contract.lean", [])
+    match parseOptions input ("--public" :: args) false with
+    | .error message => return ← error message
+    | .ok opts => process install opts false
   | command :: input :: rest =>
     if command != "check" && command != "compile" then
       return ← error s!"unknown command '{command}'"

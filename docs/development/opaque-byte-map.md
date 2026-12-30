@@ -15,9 +15,9 @@ The circuit binds its field projection, and the Cell read decodes the logical by
 
 FAB stores one `Compress` atom. An empty payload projects to zero. A nonempty
 payload appends a `1` terminator before the length-bound transient commitment.
-The source accepts logical payloads up to 1 MiB. Ledger serialization limits
-one atom to 524287 bytes, so this native representation admits at most 524286
-logical bytes. The compiler marks these value plans `suffix-01-v1`.
+Noctium limits a cell to 32768 serialized bytes. It accepts a payload of at most
+32763 bytes. A longer payload is refused before any state or call is built. The compiler
+marks these value plans `suffix-01-v1`.
 [Binary keys](shielded-coins.md) use `compact-key-v1` and reject a trailing zero.
 The runtime
 rejects older plans and states without the codec marker before decoding.
@@ -32,7 +32,9 @@ accepts and returns `{"kind":"opaqueString","value":"é\u0000λ"}`. Storage
 preserves the exact UTF-8 bytes, including an embedded NUL, and binds the same
 single `Compress` field in the circuit. Empty strings are valid. The codec
 rejects a trailing NUL, malformed UTF-8 in stored state, and opaque byte
-payloads presented to a string entrypoint. The string limit is 1 MiB of UTF-8.
+payloads presented to a string entrypoint. Noctium accepts a string of at
+most 32764 bytes of UTF-8, also for a private text that is never stored. It gives
+the fields of a record key one common limit of 32768 serialized bytes.
 [Lean fixture](../../tests/OpaqueStringMap.lean) · [Native check](../../runtime/tests/opaque_string_map.rs) · [Compact reference](../../tests/compact/opaque-string-cases.mjs)
 
 Mutable root Cells accept both types through `cell text : OpaqueString` or

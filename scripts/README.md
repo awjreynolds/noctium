@@ -1,7 +1,5 @@
 # Scripts
 
-A person needs these. Most of the rest runs in CI or keeps evidence records.
-
 - [noctium-dev-env.sh](noctium-dev-env.sh): `source` it to share build caches between checkouts.
 - [check-source.sh](check-source.sh): one short check of the compiler. [check-lean.sh](check-lean.sh): the long one. [query-capability.py](query-capability.py): the evidence for one capability.
 - [required-checks.py](required-checks.py): the two required checks of a pull request, and what of the job `quick` needs only Git and Python. Start it before a push. A test file with the line `EVERY_PULL_REQUEST = True` joins them. [check-code-rules.py](check-code-rules.py): the rules for code. [check-markdown-links.py](check-markdown-links.py): the links in the pages.
@@ -14,10 +12,10 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 | --- | --- |
 | `proofs/` | Scripts that repeat proofs, with the Lean files that they run |
 | [`zkir/`](zkir/README.md) | Midnight's own ZKIR tools, to check compiler output |
-| [`localnet10/`](localnet10/README.md), `localnet/`, `persistent-local-smoke.sh`, `persistent-local-recovery.py`, `grouped-call-localnet.sh` | A disposable local ledger, and programs that call it |
+| [`localnet10/`](localnet10/README.md), `localnet/`, `persistent-local-smoke.sh`, `persistent-local-preview.mjs`, `persistent-local-recovery.py`, `grouped-call-localnet.sh` | A disposable local ledger, and programs that call it |
 | [`preview/`](preview/README.md) | Wallet checks |
 | `audit-sentences.txt`, `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
-| `required-checks.py`, `quick_commands.py`, `clippy-rules.sh`, `impact.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `FirstStates.lean`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
+| `required-checks.py`, `quick_commands.py`, `clippy-rules.sh`, `impact.py`, `build_queue.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `FirstStates.lean`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
 | `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `reconcile_pending.py`, `join-next.py`, `proof_*` | Evidence records |
 | `random-contracts.py`, `random_contracts.py`, `random_faults.py`, `check-random-contracts.sh` | [Random contracts](../docs/designs/random-contracts.md), judged by the pinned Midnight code |
 | `rehearse-quick.py`, `pull_request_steps.py`, `job_time.py` | The checks of a pull request on your computer, and the clock of its jobs |

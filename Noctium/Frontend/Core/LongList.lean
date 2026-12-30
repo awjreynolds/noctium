@@ -1,7 +1,35 @@
+import Noctium.Evaluation
 import Noctium.Frontend.Core.Expression.Shared
 
 namespace Noctium.Frontend.Core.Internal
 open Lean Elab Command
+
+def pathKeyListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
+  | [] => `(([] : List Noctium.PathKey))
+  | value :: rest => do
+    let tail ← pathKeyListTerm rest
+    `($value :: $tail)
+
+def stringListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
+  | [] => `(([] : List String))
+  | value :: rest => do
+    let tail ← stringListTerm rest
+    `($value :: $tail)
+
+def offeredCoinInputs (name : String) : List (String × Ty) := [
+  (s!"{name}_nonce", .bytes 32), (s!"{name}_color", .bytes 32), (s!"{name}_value", .uint (2 ^ 128 - 1))]
+
+structure CircuitChecks where
+  checks : List Helpers.SourceCheck
+
+def elaborateSourceChecks (name : Name)
+    (constraints : Array (TSyntax `term × TSyntax `term × TSyntax `term)) : CommandElabM CircuitChecks := do
+    let locatedChecks ← constraints.mapM fun (predicate, site, authored) =>
+      `(Noctium.Helpers.SourceCheck.mk $site $predicate $authored)
+    let checksName := name ++ `sourceChecks
+    let checks := mkIdent checksName
+    elabCommand (← `(def $checks : Noctium.Frontend.Core.Internal.CircuitChecks := { checks := [$locatedChecks,*] }))
+    unsafe Evaluation.evalComplete CircuitChecks ``CircuitChecks ((← getCurrNamespace) ++ checksName)
 
 private def listPartLength : Nat := 256
 

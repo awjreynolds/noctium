@@ -91,6 +91,7 @@ private def inputBindings (program : Program) (plan : Json) (entry : Export) : E
   pure (toJson bindings)
 
 structure Prepared where
+  sourceChecks : List Helpers.SourceCheck := []
   circuit : Circuit
   plan : Json
   binding : Json
@@ -164,7 +165,8 @@ def prepareWithLimits (limits : Helpers.Limits) (program : Program) (entryName :
     if circuit.inputs.any (·.name == outputName) then
       fail entry.span "witness output name collides with an input"
     circuit := {circuit with outputs := [{output with name := outputName}]}
-  describeHosted program entry entryName plan circuit lowered.calls circuit.outputs
+  let prepared ← describeHosted program entry entryName plan circuit lowered.calls circuit.outputs
+  pure {prepared with sourceChecks := lowered.sourceChecks}
 
 def prepare (program : Program) (entryName : String) (circuitName : String := "")
     (outputName : String := "") : Except Diagnostic Prepared :=

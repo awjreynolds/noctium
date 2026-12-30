@@ -62,11 +62,7 @@ mutual
   private partial def lowerTerm (program : Program) (scope : Nat) (env : LowerEnv)
       (span : SourceSpan) (term : Term) : LowerM Lowered := do
     let value ← lowerTermCore program scope env span term
-    if (← get).ledgerMode then
-      evaluateLedgerTerm span value
-      pure {value with constraints := []}
-    else
-      pure value
+    finishTerm span term value
 
   private partial def lowerTermCore (program : Program) (scope : Nat) (env : LowerEnv)
       (span : SourceSpan) (term : Term) : LowerM Lowered := do
@@ -731,11 +727,12 @@ mutual
         pure (bindings.foldr (fun (name, component) body =>
           sequence types name {ty := .scalar component.ty, scalar := component} body) body)
       | .assert condition _ =>
+        let site := assertionSite declaration.span condition
         let condition ← lowerTerm program declaration.id.scope env declaration.span condition
         if (← get).ledgerMode then appendLedgerConstraints declaration.span condition.constraints
         let conditionExpr ← liftD (boolExpr declaration.span condition)
+        recordCheck site conditionExpr
         if (← get).ledgerMode then do
-          appendLedgerEffect declaration.span (.require conditionExpr)
           let body ← lowerBodyWith program declaration env rest continuation
           pure {body with constraints := []}
         else do
@@ -887,12 +884,13 @@ mutual
             match loopStatement with
             | .assert condition _ => do
               spendLower declaration.span
+              let site := assertionSite declaration.span condition
               let condition ← lowerTerm program declaration.id.scope loopEnv declaration.span condition
               let conditionExpr ← liftD (boolExpr declaration.span condition)
               if (← get).ledgerMode then do
                 appendLedgerConstraints declaration.span condition.constraints
-                appendLedgerEffect declaration.span (.require conditionExpr)
-              else do
+              recordCheck site conditionExpr
+              unless (← get).ledgerMode do
                 for constraint in condition.constraints do
                   reversedConstraints := constraint :: reversedConstraints
                 reversedConstraints := Expr.eq conditionExpr (.bool true) :: reversedConstraints

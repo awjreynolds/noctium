@@ -251,20 +251,21 @@ def file_reads(path):
 
 @functools.cache
 def shell_reads(script):
-    """Find the repository files that a shell script names, quoted or not.
+    """Find the repository files that a shell script names.
 
-    A variable stands for its literal value when the script assigns one, else for any text.
+    A variable stands for the literal that the script assigns, else for any text.
     """
     text = script.read_text()
     values = dict(re.findall(r"^\s*(\w+)=([\w./-]+)$", text, re.M))
     text = re.sub(r"\$\{?(\w+)\}?", lambda name: values.get(name[1], "*"), text)
+    text = re.sub(r"\*{2,}", "*", text)
     words = {re.sub(r"^(?:\.{1,2}/|\*/|/)+", "", w) for w in re.split(r"[\s\"'=()<>;|&,:]+", text)}
     return frozenset(p for w in words if "/" in w and not w.startswith((".", "*"))
                      for p in ROOT.glob(w) if p.is_file())
 
 
 def script_reads(recipe):
-    """Find the files behind a script check, including any that its recipe lists as patterns."""
+    """Find the files behind a script check, with those that its recipe lists."""
     listed = {p for name in recipe.get("reads", []) for p in ROOT.glob(name) if p.is_file()}
     return command_reads(recipe["command"]) | listed
 

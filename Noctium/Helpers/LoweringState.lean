@@ -23,12 +23,20 @@ structure WitnessCallBinding where
   guarded : Bool := false
   deriving Repr
 
+structure SourceCheck where
+  span : SourceSpan
+  predicate : Expr .bool
+  assertion : Bool := true
+  deriving Repr
+
 structure HostedCircuit where
+  sourceChecks : List SourceCheck := []
   circuit : Circuit
   calls : List WitnessCallBinding
   deriving Repr
 
 structure Internal.LowerState where
+  sourceChecks : List SourceCheck := []
   next : Nat := 0
   reserved : List String := []
   types : TypeEnv := []
@@ -117,6 +125,19 @@ def Internal.appendLedgerEffect (span : SourceSpan) (effect : Effect) : LowerM U
     ledgerGuards := state.ledgerGuards ++ [guard]
     ledgerSpans := state.ledgerSpans ++ [span]}
 
+def Internal.recordCheck (span : SourceSpan) (predicate : Expr .bool)
+    (assertion : Bool := true) : LowerM Unit := do
+  let state ← get
+  if state.ledgerMode then
+    appendLedgerEffect span (.require predicate)
+  else
+    let checked := if state.guardActive then Expr.select state.guard predicate (.bool true) else predicate
+    let closed := state.localBindings.foldl (fun body binding =>
+      if expressionUsesName binding.name body then
+        Expr.letE binding.name binding.value.value body
+      else body) checked
+    modify fun s => {s with sourceChecks := {span, predicate := closed, assertion} :: s.sourceChecks}
+
 def Internal.appendLedgerConstraints (span : SourceSpan) (conditions : List (Expr .bool)) : LowerM Unit := do
   for condition in conditions do
     appendLedgerEffect span (.require condition)
@@ -166,5 +187,20 @@ def Internal.scalarEquality : {ty : Ty} → Expr ty → Expr ty → LowerM (Expr
       pure (rest.foldl (fun accumulated next =>
         Expr.select accumulated next (.bool false)) first)
   | _, left, right => pure (.eq left right)
+
+def Internal.assertionSite (fallback : SourceSpan) : Term → SourceSpan
+  | .at span _ => span
+  | _ => fallback
+
+def Internal.finishTerm (span : SourceSpan) (term : Term) (value : Lowered) : LowerM Lowered := do
+    if (← get).ledgerMode then
+      evaluateLedgerTerm span value
+      pure {value with constraints := []}
+    else
+      match term with
+      | .binary .sub .. | .cast .. | .castNominalUInt .. =>
+        recordCheck span (.letE "$arithmetic" value.scalar.value (.bool true)) false
+      | _ => pure ()
+      pure value
 
 end Noctium.Helpers

@@ -1,7 +1,8 @@
 use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
     CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
-    check, construct_state, environment, prepare_replay, replay_state, zkir,
+    check, construct_state, environment, prepare_replay, refusal_reason, replay_state, size_or,
+    zkir,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -689,7 +690,10 @@ fn replay(
                     "preparation failed: {operation}: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`."
                 );
             }
-            bail!("preparation failed: {operation}: unknown preparation fault");
+            bail!(
+                "preparation failed: {operation}: {}",
+                size_or(&error, "unknown preparation fault")
+            );
         }
     };
     ensure!(
@@ -773,7 +777,7 @@ fn replay_call<'a>(
         );
     }
     let execution = replay(call, &operation.plan, &operation.circuit)
-        .map_err(|error| anyhow::anyhow!("call {number} {name}: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("call {number} {name}: {}", refusal_reason(&error)))?;
     Ok((name, operation, execution))
 }
 

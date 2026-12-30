@@ -26,3 +26,9 @@ impl WitnessProvedCall {
         Ok((self.proved, self.runtime.ok_or(Error::State)?))
     }
 }
+
+impl WitnessProof {
+    pub(crate) fn prepared_call(&self) -> Option<&PreparedProof> {
+        self.prepared.as_ref()
+    }
+}

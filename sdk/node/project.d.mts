@@ -52,8 +52,15 @@ export interface Project<State> {
   upgrade(options: Pick<DeployOptions, "authority" | "bundles" | "approve">): Promise<ProjectView<State>>
   verifyReport(address: string, authority: Authority, bundles: DeployOptions["bundles"]): Promise<Anchor>
   call(operation: string, options: CallOptions): Promise<ProjectView<State>>
+  preview(operation: string, options?: Pick<CallOptions, "inputs">): Promise<{
+    readonly height: string
+    readonly tokens: readonly string[]
+    readonly changes: Readonly<Record<string, { readonly before: unknown, readonly after: unknown }>>
+  }>
   read(): Promise<ProjectView<State>>
 }
+
+export const previewLimits: "Not checked: proof, fee, transaction limits and acceptance by the node."
 
 export function sessionDirectory(project: string): string
 

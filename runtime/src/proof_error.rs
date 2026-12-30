@@ -12,6 +12,7 @@ pub enum Error {
     /// The prover key was not made for the circuit of this entry, or the file is damaged.
     WrongProverKeySize(WrongProverKeySize),
     InvalidPrivateInput,
+    OversizedPrivateInput(crate::OversizedCell),
     InvalidIntent,
     UnsupportedActivity,
     InvalidParameters,
@@ -38,9 +39,17 @@ pub enum Error {
 }
 
 impl Error {
+    pub(crate) fn private_input(error: anyhow::Error) -> Self {
+        error
+            .downcast()
+            .map_or(Self::InvalidPrivateInput, Self::OversizedPrivateInput)
+    }
     /// Whether the input is refused because of its size and not because it is wrong.
     pub fn is_limit(&self) -> bool {
-        matches!(self, Self::Limit | Self::CircuitTooLarge(_))
+        matches!(
+            self,
+            Self::Limit | Self::CircuitTooLarge(_) | Self::OversizedPrivateInput(_)
+        )
     }
 }
 
@@ -52,6 +61,9 @@ impl fmt::Display for Error {
             }
             Self::WrongProverKeySize(refusal) => {
                 write!(f, "noctium_proof_WrongProverKeySize: {refusal}")
+            }
+            Self::OversizedPrivateInput(refusal) => {
+                write!(f, "noctium_proof_OversizedPrivateInput: {refusal}")
             }
             _ => write!(f, "noctium_proof_{self:?}"),
         }

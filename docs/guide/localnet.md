@@ -33,10 +33,13 @@ The run above removes its chain. To keep a chain and a deployment between comman
 ```sh
 noctium node start
 printf '%s\n' '{"cap_":"100","Wallet_nonce":"0"}' | noctium deploy --authority locked 3<&0 </dev/tty
+printf '%s\n' '{"recipient":"7","amount":"100","sequence":"1"}' | noctium preview mint 3<&0
 printf '%s\n' '{"recipient":"7","amount":"100","sequence":"1"}' | noctium call mint 3<&0 </dev/tty
 noctium read
 noctium node stop
 ```
+
+Use `noctium preview OPERATION` with the same descriptor 3 inputs as `call`. Preview reads the finalized ledger and your saved wallet, then prints the height and public changes or a refusal. Values made public by `disclose(...)` appear in preview output and logs even if you never send the call. Preview skips proof generation, signing, wallet updates and submission. State can change before a later call. A later call is prepared anew and waits for your `yes`. We have tested preview without a node only. No run against a live node is recorded.
 
 The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the original transaction by observation. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
 

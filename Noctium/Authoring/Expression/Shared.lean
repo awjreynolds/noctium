@@ -17,6 +17,11 @@ def typeName : Ty → String
   | .jubjubPoint => "JubjubPoint"
   | .foreign kind => kind.sourceName
 
+def sourceScalarTypeName (source : CircuitSourceType) : String :=
+  match source.nominalUInt with
+  | some declaration => declaration.name
+  | none => source.nominalFieldName.getD (typeName source.type)
+
 abbrev SurfaceEnv := List
   (String × ResultType × Noctium.Helpers.Term ×
     (Option NominalUIntType × Option String) ×
@@ -61,6 +66,68 @@ structure AuthoringExprState where
   deriving Inhabited
 
 abbrev ExprM := StateT AuthoringExprState CommandElabM
+
+def Lowered.rawUIntTerm (value : Lowered) (term : Helpers.Term) : Helpers.Term :=
+  match value.nominalUInt with
+  | some nominal => .cast (.uint nominal.maximum) term
+  | none => term
+
+def namedUIntTerm (nominal : Option NominalUIntType) (term : Helpers.Term) : Helpers.Term :=
+  match nominal with
+  | some target => .castNominalUInt target term
+  | none => term
+
+def requireMatchingUInt (site : Syntax) (left right : Option NominalUIntType)
+    (message : String) : CommandElabM Unit := do
+  unless left == right do
+    if let (some a, some b) := (left, right) then
+      throwErrorAt site m!"{message} ({a.name} and {b.name})"
+    throwErrorAt site message
+
+def prefixNominalUIntFields (segment : String)
+    (fields : List (List String × NominalUIntType)) : List (List String × NominalUIntType) :=
+  fields.map fun (path, nominalUInt) => (segment :: path, nominalUInt)
+
+def loweredNominalUIntFields (value : Lowered) : List (List String × NominalUIntType) :=
+  match value.type, value.nominalUInt with
+  | .scalar (.uint _), some nominalUInt => [([], nominalUInt)]
+  | _, _ => value.nominalUIntFields
+
+def indexedNominalUIntFields (fields : List Lowered) :=
+  fields.zipIdx.flatMap fun (field, index) =>
+    prefixNominalUIntFields (toString index) (loweredNominalUIntFields field)
+
+def selectNominalUIntFields (fields : List (List String × NominalUIntType))
+    (segment : String) (child : ResultType) :
+    Option NominalUIntType × List (List String × NominalUIntType) := Id.run do
+  let selectedFields : List (List String × NominalUIntType) := fields.filterMap fun (path, nominalUInt) =>
+    match path with
+    | head :: rest => if head == segment then some (rest, nominalUInt) else none
+    | [] => none
+  let nominalUInt := match child with
+    | .scalar (.uint _) => (selectedFields.find? fun (path, _) => path.isEmpty).map Prod.snd
+    | _ => none
+  let nestedFields := match child with
+    | .scalar _ => []
+    | _ => selectedFields.filterMap fun (path, nominalUInt) =>
+        if path.isEmpty then none else some (path, nominalUInt)
+  return (nominalUInt, nestedFields)
+
+def iterationIdentity (site : Syntax) (value : Lowered) (type : ResultType) :
+    CommandElabM (Option NominalUIntType × List (List String × NominalUIntType)) := do
+  if value.nominalUIntFields.isEmpty then return (none, [])
+  let length := match value.type with
+    | .composite (.tuple elements) => elements.length
+    | .composite (.vector length _) => length
+    | _ => 0
+  let identity := fun (index : Nat) => selectNominalUIntFields value.nominalUIntFields (toString index) type
+  let first := identity 0
+  for index in List.range length do
+    let current := identity index
+    requireMatchingUInt site first.1 current.1 "iteration requires matching nominal UInt elements"
+    unless first.2 == current.2 do
+      throwErrorAt site "iteration requires matching nominal UInt fields"
+  pure first
 
 def freshIterationRef (kind : String) : ExprM String := do
   let state ← get
@@ -235,7 +302,7 @@ def iterationEnvironment (env : SurfaceEnv)
   let unresolved := parameters.map (·.reference)
   let locals := env.filterMap fun (_, type, term, _, _) =>
     match term with
-    | .ref name => if unresolved.contains name then none else some (name, type)
+    | .castNominalUInt _ (.ref name) | .ref name => if unresolved.contains name then none else some (name, type)
     | _ => none
   locals ++ parameters.flatMap (·.views) ++ staged
 
@@ -263,6 +330,13 @@ def stageIterationValues (callPrefix : String) (env : SurfaceEnv)
     staged := staged ++ [(name, value.type)]
   pure (statements, terms, staged)
 
+def uintCaptures (env : SurfaceEnv) : List (String × NominalUIntType) :=
+  let refs := env.filterMap fun
+    | (_, _, .ref name, (nominal, _), _) => some (name, nominal)
+    | _ => none
+  (refs.map Prod.fst).eraseDups.filterMap fun name =>
+    (refs.lookup name).join.map (name, ·)
+
 def lowerConditionalArm (stx : Syntax) (programName : String) (env : SurfaceEnv)
     (arm : Lowered) : ExprM Helpers.Term := do
   if arm.before.isEmpty then return arm.term
@@ -271,7 +345,8 @@ def lowerConditionalArm (stx : Syntax) (programName : String) (env : SurfaceEnv)
   let span ← liftM (spanValue stx)
   let operator := Iteration.Operator.anonymous [] (some arm.type)
     (arm.before ++ [.return (some arm.term)])
-  match Iteration.applyWithLimits {} program 0 helperEnv span operator [] with
+  match Iteration.applyWithLimits {} program 0 helperEnv span operator []
+      (uintCaptures env) arm.nominalUInt with
   | .ok (program, term) =>
     modify fun state => {state with iterationProgram := some program}
     pure term

@@ -10,35 +10,6 @@ def selectedCodec (name : TSyntax `ident) : ExprM (Helpers.Wire.Codec × String)
     | throwErrorAt name s!"add codec '{name.getId}' to the circuit's using clause"
   pure (codec, Helpers.Wire.codecName index)
 
-def prefixNominalUIntFields (segment : String)
-    (fields : List (List String × NominalUIntType)) : List (List String × NominalUIntType) :=
-  fields.map fun (path, nominalUInt) => (segment :: path, nominalUInt)
-
-def loweredNominalUIntFields (value : Lowered) : List (List String × NominalUIntType) :=
-  match value.type, value.nominalUInt with
-  | .scalar (.uint _), some nominalUInt => [([], nominalUInt)]
-  | _, _ => value.nominalUIntFields
-
-def indexedNominalUIntFields (fields : List Lowered) :=
-  fields.zipIdx.flatMap fun (field, index) =>
-    prefixNominalUIntFields (toString index) (loweredNominalUIntFields field)
-
-def selectNominalUIntFields (fields : List (List String × NominalUIntType))
-    (segment : String) (child : ResultType) :
-    Option NominalUIntType × List (List String × NominalUIntType) := Id.run do
-  let selectedFields : List (List String × NominalUIntType) := fields.filterMap fun (path, nominalUInt) =>
-    match path with
-    | head :: rest => if head == segment then some (rest, nominalUInt) else none
-    | [] => none
-  let nominalUInt := match child with
-    | .scalar (.uint _) => (selectedFields.find? fun (path, _) => path.isEmpty).map Prod.snd
-    | _ => none
-  let nestedFields := match child with
-    | .scalar _ => []
-    | _ => selectedFields.filterMap fun (path, nominalUInt) =>
-        if path.isEmpty then none else some (path, nominalUInt)
-  return (nominalUInt, nestedFields)
-
 def lowerProjection (stx : Syntax) (value : Lowered)
     (projection : Types.Projection) : ExprM Lowered := do
   let .composite parent := value.type | throwErrorAt stx "projection requires an aggregate value"
@@ -64,13 +35,13 @@ def lowerProjection (stx : Syntax) (value : Lowered)
     | none => (none, [])
   pure {value with
     type := Helpers.resultTypeOfComposite child
-    term := .project value.term projection
+    term := namedUIntTerm nominalUInt (.project value.term projection)
     nominalUInt
     nominalUIntFields}
 
 def payloadLeaves (site : Syntax) (value : Lowered) (layout : Types.Layout)
     (reference : Helpers.Term) : ExprM (List Helpers.Term) := do
-  match Helpers.Iteration.flattenResult (← liftM (spanValue site)) value.type layout reference with
+  match Helpers.Iteration.flattenResult (← liftM (spanValue site)) value.type layout (value.rawUIntTerm reference) with
   | .ok leaves => pure leaves
   | .error diagnostic => throwErrorAt site diagnostic.message
 

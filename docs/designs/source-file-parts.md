@@ -21,7 +21,7 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 
 **Clean ends**
 
-- `Frontend/Core.lean`: Syntax with the registries 28 to 841. Commands for helpers, witnesses and modules 9227 to the end
+- [Frontend/Core](../../Noctium/Frontend/Core/README.md) has 25 parts for grammar, elaboration and commands.
 - `Helpers.lean`: done by concept, not as an end, see below
 
 **`Noctium/Witness/Semantics.lean`** (Night 233), by subject. Below, a name without a folder lies in `Noctium/Witness/Semantics/`. The last column names every direct import. A row imports only rows above it.
@@ -59,7 +59,7 @@ This departs from the cut with the fewest shared names, 78, which put unrelated 
 - *Result types and layouts lie below everything.* Lowering needs `subtype` and two scalar rules, not the overloads. With `ResultTypes` and `AggregateLayout` as files of their own, `LoweredValues` and `LoweringState` do not import type checking.
 - *`Trace` is no part of compilation.* Only tests use it, so only tests import it.
 - *`TermLowering` stays over the limit* with 54 KB. It is one mutual block, so no move can cut it. It needs the step by family, where a function gets the recursion as an argument.
-- *The front of `Specialization` imports `SignatureArtifact` without own use*, because `Frontend/Core.lean` reads both through it. Give `Core.lean` a direct import when it divides.
+- *The front of `Specialization` imports `SignatureArtifact` without own use*, because `Frontend/Core/Registry.lean` reads both through it.
 
 ## Proposals for the other listed Lean files
 

@@ -92,15 +92,17 @@ private def lowerDynamicElement (context : LowerContext) (site : Source) (value 
   let type ← match Helpers.indexResultType (← liftM (spanValue site)) value.type offset.type with
     | .ok type => pure type
     | .error diagnostic => throwErrorAt site diagnostic.message
-  let result := mergeLowered type (.index value.term offset.term) [value, offset]
-  let result := {result with generatedValidity :=
+  let (nominalUInt, nominalUIntFields) ← iterationIdentity site value type
+  let project := fun term => namedUIntTerm nominalUInt (.index term offset.term)
+  let result := mergeLowered type (project value.term) [value, offset]
+  let result := {result with nominalUInt, nominalUIntFields, generatedValidity :=
     s!"checked vector index {sourceText index}" :: result.generatedValidity}
   if offset.before.isEmpty then return result
   let ordinal := (← get).nextLet
   modify fun state => {state with nextLet := ordinal + 1}
   let vector := s!"__noctium_index_vector_{ordinal}"
   pure {result with
-    term := .index (.ref vector) offset.term
+    term := project (.ref vector)
     before := value.before ++ [.bind vector value.type value.term] ++ offset.before}
 
 private def lowerElement (context : LowerContext) (site source index : Source) :

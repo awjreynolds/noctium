@@ -1,12 +1,16 @@
-use super::*;
+mod preview;
+
+use super::{forked_child::ForkedChild, *};
 use crate::localnet::journal::{
     DirectoryJournal,
     project_session::{self as session, Command, Deployment, Network, ProjectAdapter, Quote, View},
 };
 use std::{
-    fs, os::unix::process::ExitStatusExt, path::PathBuf, process::Command as Process,
-    time::Duration,
+    fs, os::unix::process::ExitStatusExt, path::PathBuf, process::Command as Process, rc::Rc,
+    thread, time::Duration,
 };
+
+mod writer;
 
 mod upgrade;
 use upgrade::maintenance;
@@ -14,14 +18,14 @@ use upgrade::maintenance;
 const INVALID_NETWORK: &str =
     "Invalid noctium.networks.json. Expected only the pinned local network.";
 const BAD_JOURNAL: &str = "Project journal unavailable or inconsistent.";
-const USAGE: &str =
-    "Expected node start|stop|status, deploy [--new] --authority ..., call <operation> or read.";
+const USAGE: &str = "Expected node start|stop|status, deploy [--new] --authority ..., preview <operation>, call <operation> or read.";
 const DEPLOY: &[&str] = &["deploy", "--authority", "locked"];
 const OWNED: &[&str] = &["deploy", "--authority", "1", "dev-owner"];
 const UPGRADE: &[&str] = &["upgrade", "--authority", "1", "dev-owner"];
 const CALL: &[&str] = &["call", "claim"];
 const READ: &[&str] = &["read"];
 const RESET: &str = "Local network or finalized history changed. Check local pins, then use deploy --new for a fresh deployment.";
+const BUSY: &str = "Project writer busy.";
 const PENDING: &str = "Unsettled attempt. Run read to observe the original transaction.";
 
 struct Project(PathBuf);
@@ -68,6 +72,20 @@ impl Project {
             .current_dir(&self.0);
         command
     }
+    fn held_by_another_process(&self) -> std::process::Child {
+        let writer = self.child("hold:0").spawn().unwrap();
+        for _ in 0..500 {
+            if self.0.join("ready").exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(self.0.join("ready").exists());
+        let chain = Fixture::new();
+        assert_eq!(self.run(DEPLOY, &chain).err(), Some(BUSY));
+        assert_eq!(chain.preparations.get(), 0);
+        writer
+    }
 }
 impl Drop for Project {
     fn drop(&mut self) {
@@ -98,6 +116,8 @@ struct Fixture {
     retention: Option<Retention>,
     inner: FakeChain,
     network: Network,
+    initial_value: &'static str,
+    submissions: Cell<usize>,
     prepared_id: RefCell<String>,
     approvals: Cell<usize>,
     counter: Cell<u32>,
@@ -114,6 +134,7 @@ struct Fixture {
     lose_reply: bool,
     advance: bool,
     runtime_mismatch: u8,
+    while_open: Option<Box<dyn Fn()>>,
 }
 impl Fixture {
     fn bundle(&self) -> String {
@@ -130,6 +151,8 @@ impl Fixture {
             retention: None,
             inner,
             network,
+            initial_value: "11",
+            submissions: Cell::new(0),
             prepared_id: RefCell::default(),
             approvals: Cell::new(0),
             counter: Cell::new(0),
@@ -146,6 +169,7 @@ impl Fixture {
             lose_reply: false,
             advance: false,
             runtime_mismatch: 0,
+            while_open: None,
         }
     }
     fn hash(&self, height: u64) -> String {
@@ -160,7 +184,11 @@ impl ChainAdapter for Fixture {
         Ok(snapshot)
     }
     async fn submit(&self, tx: &BoundTransaction) -> std::result::Result<Submission, HostFailure> {
-        assert!(self.approvals.get() > self.inner.sent.borrow().len());
+        self.submissions.set(self.submissions.get() + 1);
+        assert!(
+            self.approvals.get() > self.inner.sent.borrow().len(),
+            "submission without fresh approval"
+        );
         if let Some(saved) = &self.retention {
             crate::localnet::live_project::load_retained(
                 &saved.directory,
@@ -342,7 +370,7 @@ impl ProjectAdapter for Fixture {
                 } else {
                     'c'
                 },
-                "11",
+                self.initial_value,
             )
         };
         tx.data.policy.genesis = self.network.genesis.clone();
@@ -375,6 +403,9 @@ impl ProjectAdapter for Fixture {
         self.approved_transaction.set(quote.transaction.to_owned());
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
         self.approvals.set(self.approvals.get() + 1);
+        if let Some(action) = &self.while_open {
+            action();
+        }
         if self.wait {
             fs::write("ready", []).unwrap();
             for _ in 0..500 {
@@ -405,6 +436,9 @@ fn commands_and_network_file_are_closed() {
         &["deploy", "--authority", "committee"],
         &["call"],
         &["call", "../x"],
+        &["preview"],
+        &["preview", "../x"],
+        &["preview", "claim", "sensitive"],
         &["read", "--account", "dev-genesis"],
         &["call", "x", "--account", "owner"],
         &["read", "--network", "local", "--network", "local"],
@@ -621,26 +655,6 @@ fn child_process() {
 }
 
 #[test]
-fn two_processes_share_one_project_writer() {
-    let p = Project::new();
-    let mut writer = p.child("hold:0").spawn().unwrap();
-    for _ in 0..500 {
-        if p.0.join("ready").exists() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(p.0.join("ready").exists());
-    let chain = Fixture::new();
-    assert_eq!(p.run(DEPLOY, &chain).err(), Some("Project writer busy."));
-    assert_eq!(chain.preparations.get(), 0);
-    fs::write(p.0.join("release"), []).unwrap();
-    assert!(writer.wait().unwrap().success());
-    chain.height.set(22);
-    p.run(READ, &chain).unwrap();
-}
-
-#[test]
 fn kill_after_each_sync_then_recover_without_dispatch() {
     for kind in ["deploy", "call", "upgrade"] {
         for n in 1..=9 {
@@ -761,6 +775,17 @@ fn failed_rejection_persist_keeps_the_same_call_pending() {
     assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
     assert_eq!(session::FAIL_PHASE.get(), None);
     assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    let before = p.listing();
+    let refused = block_on(session::preview(
+        &p.0,
+        &p.0.join("journal"),
+        &"d".repeat(64),
+        "claim",
+        &chain,
+        async |_, _| panic!("prepared during settlement"),
+    ));
+    assert_eq!(refused.err(), Some(PENDING));
+    assert!(p.listing() == before);
     let phase = || {
         block_on(SubmissionAttempt::recover(&p.journal(), &"b".repeat(64)))
             .unwrap()
