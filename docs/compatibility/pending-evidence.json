@@ -178,6 +178,7 @@
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
+    "docs/guide/localnet.md": "4ee137b944c66cd6c90d186029f39a41f1847f8b24485361533974a264c9806e",
     "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
     "docs/guide/privacy.md": "0c8624440ad7a4e99862a50cd632a3346748269f5d25205e80d1cf400bcc46ad",
     "docs/guide/proof.md": "8e13fa178cd8bd469f5228d606d1319e523e37f479370994b8aeb77da7392f3f",
@@ -1981,12 +1982,6 @@
       "step": "R16-review",
       "reason": "The release no longer emits comparison copies or ledger-bound variants. Review only default passes and their controls.",
       "digest": "74628c12d195815a243abfc4fe67547e1e85d23d070c56d7574167a366c0e45a"
-    },
-    {
-      "record": "docs/guide/localnet.md",
-      "step": "R16-review",
-      "reason": "Run noctium preview on a live local node, then read the page.",
-      "digest": "e4a08410d54092a32764c4e0a5c9b95253962e109eee54718b15de71d09a73fa"
     },
     {
       "record": "docs/research/compiler-optimisation-strategy.md",

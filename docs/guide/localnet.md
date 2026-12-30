@@ -1,7 +1,5 @@
 # Deploy the faucet on a disposable node
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
-
 Use the installed tools from inside `Faucet`. Keep the last test named `six claims`. Use synthetic inputs only. The public development seed pays fees. The node runs older development rules, ledger 10.1.0.0-rc.0, so this test says nothing about an rc.2 node.
 
 Start Docker Desktop with at least 3 GiB for the node and leave 2 GiB free on the temporary volume. Use a local Docker socket. The tool checks both pinned images before starting a container. If one is missing, run the exact `docker pull` command printed and retry. Prepare the [six proving files](README.md) before deployment or allow the first run to fetch missing files. Offline mode covers parameter downloads only. Docker and the local node still need their own connections. Leave `LEDGER_PORT` unset for a free loopback port.
@@ -41,7 +39,7 @@ noctium read
 noctium node stop
 ```
 
-Use `noctium preview OPERATION` with the same descriptor 3 inputs as `call`. Preview reads the finalized ledger and your saved wallet, then prints the height and public changes or a refusal. Values made public by `disclose(...)` appear in preview output and logs even if you never send the call. Preview skips proof generation, signing, wallet updates and submission. State can change before a later call. Each call prepares again and needs your approval.
+Use `noctium preview OPERATION` with the same descriptor 3 inputs as `call`. Preview reads the finalized ledger and your saved wallet, then prints the height and public changes or a refusal. Values made public by `disclose(...)` appear in preview output and logs even if you never send the call. Preview skips proof generation, signing, wallet updates and submission. State can change before a later call. Each call prepares again and needs your approval. We have tested preview without a node only. No run against a live node is recorded.
 
 The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the original transaction by observation. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
 
