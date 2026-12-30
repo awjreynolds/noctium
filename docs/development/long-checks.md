@@ -14,6 +14,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `random-contracts` | 12 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 200 in each part |
 | `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) and [check-either-key-plan.sh](../../scripts/proofs/check-either-key-plan.sh), both with `--kernel`. Together they are the eight parts of [the check of the emergency stop](../guide/emergency-stop.md). Then [replay-either-key-hostile.sh](../../scripts/proofs/replay-either-key-hostile.sh) puts false values before its constraints |
 | `release-network` | 1 | [replay-either-key-localnet.sh](../../scripts/proofs/replay-either-key-localnet.sh) with `--release`: a local Midnight node in Docker, on which the two-code release is installed twice and attacked. First it downloads two public images and compares the running node with [its pins](../../scripts/check-development-node.py). The pinned development chain belongs to the arm64 image, so QEMU runs the node. The money is the test money of the local node. The part also uploads `release-live.json`, the record of the run |
+| `stop-network` | 1 | The same script without `--release`, with the same images, parameters and node: the emergency stop is installed twice and stopped once with code A and once with code B. [What it shows](#the-record-of-stop-network). The part also uploads `either-key-live.json`, the record of the run |
 | `host-recovery` | 1 | [run-hosts.sh](../../scripts/localnet/run-hosts.sh): one generated TypeScript app on Node and in Chrome, and the same contract from Rust, on fresh local nodes with the images of `release-network`. [What it counts](#the-record-of-host-recovery). The part also uploads `host-run.json` |
 | `call-replays` | 2 | Part 1: [replay-cell-calls.sh](../../scripts/proofs/replay-cell-calls.sh), with the kernel proofs of the two-code release. Part 2: [replay-effect-calls.sh](../../scripts/proofs/replay-effect-calls.sh), the whole-call check. Both with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
@@ -31,6 +32,16 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 - Each suite has a lane. Runs of different lanes work side by side. A run waits for the earlier runs of its own lane, and none is cancelled for another. The four checks before a step to `main` (`published-theorems`, `stop-proof`, `call-replays` and `all-tests`) each have their own lane.
 - A part ends after 90 minutes.
 - The workflow has no secret, no write permission and no cache. Each part builds everything again, so a tested commit cannot leave a file that a later run of `main` reads.
+
+## The record of stop-network
+
+The run compiles the contract of the tested commit and installs it at two new addresses. At each address it reads the installed key and the first state back before the call, finalizes the stop, and sends a second stop that was proved before. The node must refuse that one.
+
+[stop-trace.py](../../scripts/proofs/stop-trace.py) `try` checks the record twice: at the end of the run and in the last job. `write` uses the same check. It refuses another commit, contract, circuit, plan, key, state or order of blocks. Each run draws two new codes. The record names their fingerprints, and the check rebuilds both states from them. The check also reads older commits that the proof records name, so this suite has the whole Git history.
+
+- It shows that the stop worked once with each code on a local node with ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2. No node with the target ledger took part.
+- It shows nothing about a public network or other calls, and it proves no theorem. `stop-proof` runs the proofs.
+- The run writes nothing into the repository. To renew [stop-trace.json](stop-trace.json), download the record within 3 days and give it to `stop-trace.py write` in a checkout with the same contract, circuit and plan.
 
 ## The record of host-recovery
 

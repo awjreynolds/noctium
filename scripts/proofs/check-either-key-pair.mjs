@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { auditRows, checkCodes, checkPair, print, refusals, value } from "./either-key-pair.mjs"
+import { auditRows, checkCodes, checkPair, print, refusals, stopRecord, value } from "./either-key-pair.mjs"
 
 const fields = Array.from({ length: 40 }, (_, i) => i.toString(16))
 const readback = { verifier: "7".repeat(64), state: "1".repeat(64) }
@@ -31,6 +31,11 @@ assert.throws(() => auditRows([printed[0], printed[3], deploy, call, race], prin
 for (const key of Object.keys(race))
   assert.throws(() => auditRows(printed.with(5, { ...race, [key]: "changed" }), prints), { name: "AssertionError" })
 assert.throws(() => auditRows(printed.with(5, { ...race, from: 6 }), prints), { name: "AssertionError" })
+const { fingerprints, stops } = stopRecord(rows, prints)
+assert.deepEqual([fingerprints, Object.keys(stops)], [prints, ["A", "B"]])
+for (const [i, name] of ["A", "B"].entries())
+  assert.deepEqual([stops[name].address, stops[name].deploy.stateSha256, stops[name].stop.stateSha256],
+    [rows[i][0].address, readback.state, rows[i][1].state])
 console.log("PASS refused a missing, repeated or late readback")
 const step = code => ({ inputs: { code: value(Buffer.from(code)) } })
 const second = [{ call: 1, step: 2, fingerprint: "B" }]

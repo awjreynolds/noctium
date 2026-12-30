@@ -1,5 +1,7 @@
+from contextlib import redirect_stdout
 import copy
 from functools import reduce
+import io
 import json
 import os
 from pathlib import Path
@@ -184,6 +186,54 @@ class WrongRecords(unittest.TestCase):
                           refusal(compare, FACTS, record))
 
 
+class FreshRun(unittest.TestCase):
+    """A run draws new codes, so its record names their fingerprints."""
+
+    def setUp(self):
+        self.live = copy.deepcopy(KEPT["live"])
+        self.live["fingerprints"] = {"A": "a" * 64, "B": "b" * 64}
+        before, after = TRACE["rebuilt_states"](FACTS["key"], self.live["fingerprints"])
+        self.live["expected"]["stateSha256"] = before
+        for stop in self.live["stops"].values():
+            stop["deploy"]["stateSha256"], stop["stop"]["stateSha256"] = before, after
+
+    def test_a_run_with_its_own_codes_is_accepted_and_every_single_change_refused(self):
+        trace = build(FACTS, self.live)
+        self.assertEqual(trace["live"], self.live)
+        refuse_every_change(self, trace, lambda record: compare(FACTS, record))
+
+    def test_the_states_belong_to_the_fingerprints_of_the_run(self):
+        prints = self.live["fingerprints"]
+        first = "stop trace: the expected first state is not the rebuilt one"
+        for changed in ({"A": prints["B"], "B": prints["A"]}, prints | {"B": OTHER}, FACTS["fingerprints"]):
+            self.assertEqual(refusal(build, FACTS, self.live | {"fingerprints": changed}), first)
+        del self.live["fingerprints"]
+        self.assertEqual(refusal(build, FACTS, self.live), first)
+
+    def test_a_fingerprint_stands_for_nothing_else(self):
+        self.live["manifestSha256"] = self.live["fingerprints"]["A"]
+        self.assertEqual(refusal(build, FACTS, self.live),
+                         f"stop trace: {'a' * 64} stands for two things")
+
+    def test_try_writes_nothing_and_write_uses_the_same_check(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        (root / TRACE["TRACE"]).parent.mkdir(parents=True)
+        record = root / "live.json"
+        main = TRACE["main"]
+        for commit, refused in ((KEPT["commit"], None), ("8" * 40, "a named commit is missing")):
+            record.write_text(json.dumps(self.live | {"commit": commit}))
+            for mode in ("try", "write"):
+                (root / TRACE["TRACE"]).unlink(missing_ok=True)
+                with (self.subTest(mode=mode, commit=commit),
+                      mock.patch.dict(main.__globals__, ROOT=root,
+                                      new_trace=lambda _, live: TRACE["new_trace"](ROOT, live)),
+                      mock.patch("sys.argv", ["", mode, str(record)]),
+                      redirect_stdout(io.StringIO())):
+                    self.assertEqual(refusal(main), refused and f"stop trace: {refused}")
+                    self.assertEqual((root / TRACE["TRACE"]).exists(),
+                                     mode == "write" and not refused)
+
+
 class Repository(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
@@ -263,8 +313,10 @@ class Repository(unittest.TestCase):
                     "actualSha256": states[state], "expectedSha256": states[state]}
             (self.root / TRACE["FINGERPRINTS"]).write_text(json.dumps(changed))
             facts = repository(self.root)
-            self.assertEqual(facts["states"], list(states.values()))
-            self.assertEqual(refusal(compare, facts, KEPT),
+            self.assertEqual(TRACE["rebuilt_states"](facts["key"], facts["fingerprints"]),
+                             list(states.values()))
+            logged = {key: value for key, value in KEPT["live"].items() if key != "fingerprints"}
+            self.assertEqual(refusal(build, facts, logged),
                              "stop trace: the expected first state is not the rebuilt one")
 
     def test_every_change_of_the_second_checkers_record_is_refused(self):

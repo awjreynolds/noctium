@@ -55,6 +55,7 @@ JOBS = {
     },
     "join": {"timeout-minutes": 10, "needs": ["plan", "part"], "if": "always()"},
 }
+HISTORY = "${{ !contains(fromJSON('[\"all-tests\", \"stop-network\"]'), inputs.suite) && 1 || 0 }}"
 ACTIONS = {
     "actions/checkout": [
         {"persist-credentials": False, "fetch-depth": 0},
@@ -62,10 +63,15 @@ ACTIONS = {
         {
             "persist-credentials": False,
             "ref": "${{ inputs.commit }}",
-            "fetch-depth": "${{ inputs.suite != 'all-tests' && 1 || 0 }}",
+            "fetch-depth": HISTORY,
         },
         {"persist-credentials": False},
-        {"persist-credentials": False, "ref": "${{ inputs.commit }}", "path": "tested"},
+        {
+            "persist-credentials": False,
+            "ref": "${{ inputs.commit }}",
+            "path": "tested",
+            "fetch-depth": HISTORY,
+        },
     ],
     "leanprover/lean-action": [
         {
@@ -85,6 +91,7 @@ ACTIONS = {
             "${{ runner.temp }}/result/faults.json\n"
             "${{ runner.temp }}/result/lean-files.json\n"
             "${{ runner.temp }}/result/release-live.json\n"
+            "${{ runner.temp }}/result/either-key-live.json\n"
             "${{ runner.temp }}/result/host-run.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
@@ -214,13 +221,16 @@ class Workflow(unittest.TestCase):
                 count = checks.MACHINES if suite in checks.DIVIDED else 1
                 self.assertEqual(said.getvalue().splitlines()[-1], f"machines={count}")
 
-    def test_all_tests_gets_the_history_that_its_tests_read(self):
-        checkout = next(step["with"] for step in loaded()["jobs"]["part"]["steps"]
-                        if step.get("with", {}).get("ref"))
-        suite, others, own = re.fullmatch(
-            r"\$\{\{ inputs\.suite != '(.*)' && (\d) \|\| (\d) \}\}", checkout["fetch-depth"]).groups()
-        self.assertEqual((suite, others, own), ("all-tests", "1", "0"))
-        self.assertIn(suite, checks.SUITES)
+    def test_the_suites_that_read_older_commits_get_the_history_in_both_checkouts(self):
+        for job in ("part", "join"):
+            [checkout] = [step["with"] for step in loaded()["jobs"][job]["steps"]
+                          if step.get("with", {}).get("ref")]
+            suites, others, own = re.fullmatch(
+                r"\$\{\{ !contains\(fromJSON\('(.*)'\), inputs\.suite\) && (\d) \|\| (\d) \}\}",
+                checkout["fetch-depth"]).groups()
+            self.assertEqual((json.loads(suites), others, own),
+                             (["all-tests", "stop-network"], "1", "0"))
+            self.assertLessEqual(set(json.loads(suites)), set(checks.SUITES))
 
     def test_the_script_starts_where_the_workflow_copies_it(self):
         with TemporaryDirectory() as name:
@@ -271,7 +281,7 @@ class Workflow(unittest.TestCase):
     def test_the_network_run_takes_the_pinned_images_first_and_keeps_its_record(self):
         pins = json.loads(subprocess.check_output(
             [sys.executable, "-B", ROOT / "scripts/project_pins.py"], text=True))
-        for suite in ("release-network", "host-recovery"):
+        for suite in ("release-network", "stop-network", "host-recovery"):
             commands, record = checks.SUITES[suite], checks.EVIDENCE[suite]
             self.assertEqual(commands[:2], ["bash scripts/proofs/pull-localnet-images.sh "
                                             f"{pins['node']} {pins['relay']}", checks.FETCH_PARAMETERS])
@@ -554,7 +564,7 @@ class Join(unittest.TestCase):
                     self.assertEqual(self.problems(suite), [f"part {last}: no {own}"])
 
     def test_the_record_of_another_commit_is_refused(self):
-        for suite in ("release-network", "host-recovery"):
+        for suite in ("release-network", "stop-network", "host-recovery"):
             with self.subTest(suite=suite), TemporaryDirectory() as name:
                 self.results = Path(name) / "results"
                 self.fill(suite)
@@ -563,17 +573,20 @@ class Join(unittest.TestCase):
                     (self.results / record).write_text(text)
                     self.assertEqual(self.problems(suite), [f"part 1: {record} is the record of another commit"])
 
-    def test_the_record_of_the_release_is_read_by_the_check_of_the_tested_commit(self):
-        live = json.loads((ROOT / "docs/development/release-trace.json").read_text())["live"]
+    def test_a_live_record_is_read_by_the_check_of_the_tested_commit(self):
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         self.results.mkdir()
-        for changed, status in ((live | {"commit": head}, 0), (live | {"commit": "b" * 40}, 1),
-                                (live | {"commit": head, "circuitBytes": 1}, 1), ({}, 1)):
-            (self.results / checks.RELEASE_RECORD).write_text(json.dumps(changed))
-            result = subprocess.run(
-                [sys.executable, "-B", "scripts/long-checks.py", "records", "release-network",
-                 str(self.results)], cwd=ROOT, capture_output=True, text=True, check=False)
-            self.assertEqual(result.returncode, status, result.stderr)
+        for suite, kept in (("release-network", "release-trace"), ("stop-network", "stop-trace")):
+            live = json.loads((ROOT / f"docs/development/{kept}.json").read_text())["live"]
+            for changed, status in (
+                    (live | {"commit": head}, 0), (live | {"commit": "b" * 40}, 1),
+                    (live | {"commit": head, "circuitBytes": 1}, 1), ({}, 1)):
+                (self.results / checks.EVIDENCE[suite]).write_text(json.dumps(changed))
+                result = subprocess.run(
+                    [sys.executable, "-B", "scripts/long-checks.py", "records", suite,
+                     str(self.results)], cwd=ROOT, capture_output=True, text=True, check=False)
+                with self.subTest(suite=suite, commit=changed.get("commit")):
+                    self.assertEqual(result.returncode, status, result.stderr)
 
     def test_a_failed_cancelled_or_skipped_matrix_never_passes(self):
         self.fill("build")
@@ -747,6 +760,51 @@ class Run(unittest.TestCase):
         for part in ("0", "2", "-1"):
             with self.subTest(part=part), self.assertRaisesRegex(SystemExit, "has the parts 1 to 1"):
                 self.run_part(["true"], part=part)
+
+
+class LiveRun(unittest.TestCase):
+    """The real script of the live runs, with stand-ins for every program that it starts."""
+
+    SCRIPT = "scripts/proofs/replay-either-key-localnet.sh"
+    STANDINS = {
+        "scripts/noctium-dev-env.sh": 'export CARGO_TARGET_DIR="$PWD/runtime/target"',
+        "scripts/proofs/either-key-fields.sh": "",
+        "runtime/target/debug/examples/native_client": "",
+        "bin/cargo": "",
+        "bin/node": """case ${2:-} in
+prepare) touch "$3/expected.json" "$3/readback.json" ;;
+live) echo record > "$3/live.json"; exit "$NODE_ENDS" ;;
+esac""",
+        "bin/python3": 'echo "$*" >> asked; exit "$CHECK_ENDS"',
+    }
+
+    def live(self, option, node=0, check=0):
+        """Return the exit code, the kept records and the checks that the script asked for."""
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        for name, text in self.STANDINS.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(f"#!/bin/bash\n{text}\n")
+            (root / name).chmod(0o755)
+        shutil.copy(ROOT / self.SCRIPT, root / self.SCRIPT)
+        path = f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}"
+        env = os.environ | {"PATH": path, "NODE_ENDS": str(node), "CHECK_ENDS": str(check)}
+        done = subprocess.run(["bash", self.SCRIPT, *option], cwd=root, env=env,
+                              capture_output=True, text=True, check=False)
+        asked = root / "asked"
+        kept = sorted(path.name for path in (root / "build/experiments").iterdir())
+        return done.returncode, kept, asked.read_text().split() if asked.exists() else []
+
+    def test_a_failed_node_or_a_refused_record_never_ends_green(self):
+        for option, suite in (((), "stop-network"), (("--release",), "release-network")):
+            record = checks.EVIDENCE[suite]
+            with self.subTest(suite=suite):
+                self.assertIn(" ".join(["bash", self.SCRIPT, *option]), checks.SUITES[suite])
+                code, kept, asked = self.live(option)
+                self.assertEqual((code, kept), (0, [record]))
+                self.assertEqual(["python3", *asked[:-1]], shlex.split(checks.RECORDS[suite]))
+                self.assertEqual(Path(asked[-1]).name, record)
+                self.assertEqual(self.live(option, node=1), (1, [], []))
+                self.assertEqual(self.live(option, check=1)[0], 1)
 
 
 class Environment(unittest.TestCase):
