@@ -1,0 +1,494 @@
+"""Test the split, the results and the limits of the long checks on GitHub's machines."""
+
+from contextlib import redirect_stdout
+from copy import deepcopy
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github/workflows/long-checks.yml"
+SPEC = importlib.util.spec_from_file_location("long_checks", ROOT / "scripts/long-checks.py")
+checks = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(checks)
+EVERY_PULL_REQUEST = True
+COMMIT = "a" * 40
+INPUTS = {
+    "commit": {"type": "string", "required": True},
+    "suite": {"type": "choice", "required": True, "options": list(checks.SUITES)},
+}
+SETTINGS = {
+    "permissions": {"contents": "read"},
+    "cache-mode": "none",
+    "concurrency": {"group": "long-checks", "cancel-in-progress": False, "queue": "max"},
+    "defaults": {"run": {"shell": "bash"}},
+}
+JOBS = {
+    "plan": {
+        "timeout-minutes": 10,
+        "outputs": {
+            name: f"${{{{ steps.plan.outputs.{name} }}}}" for name in ("parts", "count", "machines")
+        },
+    },
+    "part": {
+        "timeout-minutes": 90,
+        "needs": "plan",
+        "strategy": {
+            "fail-fast": False,
+            "max-parallel": "${{ fromJSON(needs.plan.outputs.machines) }}",
+            "matrix": {"part": "${{ fromJSON(needs.plan.outputs.parts) }}"},
+        },
+    },
+    "join": {"timeout-minutes": 10, "needs": ["plan", "part"], "if": "always()"},
+}
+ACTIONS = {
+    "actions/checkout": [
+        {"persist-credentials": False, "fetch-depth": 0},
+        {"persist-credentials": False},
+        {"persist-credentials": False, "ref": "${{ inputs.commit }}"},
+        {"persist-credentials": False},
+    ],
+    "leanprover/lean-action": [
+        {
+            name: False
+            for name in (
+                "auto-config", "build", "test", "lint", "use-mathlib-cache", "use-github-cache",
+            )
+        }
+    ],
+    "actions/upload-artifact": [
+        {
+            "name": "long-checks-${{ inputs.suite }}-${{ matrix.part }}"
+            "-of-${{ needs.plan.outputs.count }}",
+            "path": "${{ runner.temp }}/result/result.json\n"
+            "${{ runner.temp }}/result/details.json\n",
+            "if-no-files-found": "error",
+            "retention-days": 3,
+            "overwrite": True,
+        }
+    ],
+    "actions/download-artifact": [
+        {"pattern": "long-checks-*", "path": "${{ runner.temp }}/results"}
+    ],
+}
+PINNED = re.compile(r"^\s+(?:- )?uses: [\w/-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$")
+
+
+def loaded():
+    script = "puts JSON.dump(YAML.safe_load(File.read(ARGV[0]), aliases: true))"
+    text = subprocess.check_output(["ruby", "-ryaml", "-rjson", "-e", script, WORKFLOW], text=True)
+    workflow = json.loads(text)
+    workflow["on"] = workflow.pop("true")
+    return workflow
+
+
+def step_problems(steps):
+    """Compare each use of an action, and refuse an expression inside a shell text."""
+    found, used = [], {}
+    for step in steps:
+        if set(step) - {"name", "id", "if", "uses", "with", "env", "run", "working-directory"}:
+            found.append("unknown step setting")
+        if "uses" in step:
+            used.setdefault(step["uses"].partition("@")[0], []).append(step.get("with"))
+        elif "run" not in step or "${{" in step["run"]:
+            found.append("an expression stands in a shell text")
+    return found if used == ACTIONS else [*found, "other actions or settings of actions"]
+
+
+def workflow_problems(workflow):
+    """Refuse every trigger, permission, machine, limit and setting that was not approved."""
+    found = []
+    if set(workflow) != {"name", "run-name", "on", "jobs", *SETTINGS}:
+        found.append("other top settings")
+    found += [name for name, value in SETTINGS.items() if workflow.get(name) != value]
+    inputs = deepcopy(workflow.get("on"))
+    for row in ((inputs or {}).get("workflow_dispatch") or {}).get("inputs", {}).values():
+        row.pop("description", None)
+    if inputs != {"workflow_dispatch": {"inputs": INPUTS}}:
+        found.append("other triggers or inputs")
+    jobs = workflow.get("jobs", {})
+    for name in JOBS.keys() | jobs.keys():
+        job = {key: value for key, value in jobs.get(name, {}).items() if key not in ("name", "steps")}
+        if job != {"runs-on": "ubuntu-24.04"} | JOBS.get(name, {}):
+            found.append(f"other settings of the job {name}")
+    return found + step_problems([s for job in jobs.values() for s in job.get("steps", [])])
+
+
+def places(value, path=()):
+    """Name every setting of the workflow, at every depth."""
+    rows = value.items() if isinstance(value, dict) else enumerate(value)
+    for key, inner in rows:
+        yield (*path, key)
+        if isinstance(inner, (dict, list)):
+            yield from places(inner, (*path, key))
+
+
+def unchecked(path):
+    """These settings change no limit: the names people read, and what a step runs or reads."""
+    step = "steps" in path and path[-1] in ("name", "id", "run", "if", "working-directory")
+    environment = "steps" in path and "env" in path
+    inner = "steps" in path and path.index("steps") == len(path) - 2
+    return (step and "with" not in path) or environment or inner or (
+        path[-1] in ("name", "run-name", "description") and "with" not in path)
+
+
+class Workflow(unittest.TestCase):
+    def test_the_workflow_stays_inside_what_was_approved(self):
+        self.assertEqual(workflow_problems(loaded()), [])
+        self.assertLessEqual(checks.MACHINES, 16)
+
+    def test_every_removed_or_changed_setting_is_refused(self):
+        workflow, tried = loaded(), 0
+        for path in places(workflow):
+            if unchecked(path):
+                continue
+            for planted in ("removed", "changed"):
+                changed = deepcopy(workflow)
+                holder = changed
+                for key in path[:-1]:
+                    holder = holder[key]
+                if planted == "removed":
+                    del holder[path[-1]]
+                elif isinstance(holder[path[-1]], (dict, list)):
+                    continue
+                else:
+                    holder[path[-1]] = "planted"
+                tried += 1
+                with self.subTest(path=path, planted=planted):
+                    self.assertNotEqual(workflow_problems(changed), [])
+        self.assertGreater(tried, 100)
+
+    def test_every_added_setting_is_refused(self):
+        workflow = loaded()
+        for path in [(), *places(workflow)]:
+            changed = deepcopy(workflow)
+            holder = changed
+            for key in path:
+                holder = holder[key]
+            if not isinstance(holder, dict) or "env" in path:
+                continue
+            holder["planted"] = {"contents": "write"}
+            with self.subTest(path=path):
+                self.assertNotEqual(workflow_problems(changed), [])
+
+    def test_every_action_has_a_full_id_and_a_version(self):
+        lines = [line for line in WORKFLOW.read_text().splitlines() if "uses:" in line]
+        self.assertEqual([line for line in lines if not PINNED.match(line)], [])
+        self.assertIsNone(PINNED.match("      - uses: actions/checkout@v7"))
+
+    def test_the_workflow_names_no_secret(self):
+        text = WORKFLOW.read_text()
+        for word in ("secrets", "github.token", "GITHUB_TOKEN", "actions/cache"):
+            self.assertNotIn(word, text)
+
+    def test_the_kept_script_is_used_and_not_the_one_of_the_tested_commit(self):
+        steps = loaded()["jobs"]["part"]["steps"]
+        runs = [step.get("run", "") for step in steps]
+        copied = next(i for i, text in enumerate(runs) if text.startswith("cp scripts/long-checks"))
+        tested = next(i for i, step in enumerate(steps) if "ref" in step.get("with", {}))
+        self.assertLess(copied, tested)
+        after = "\n".join(runs[tested:])
+        self.assertIn('"$RUNNER_TEMP/long-checks.py" run', after)
+        self.assertNotIn("scripts/long-checks.py", after)
+        self.assertEqual(steps[-1]["if"], "always()")
+
+
+class Split(unittest.TestCase):
+    def test_the_parts_hold_every_seed_once(self):
+        parts = [checks.seeds_of(part) for part in range(1, checks.MACHINES + 1)]
+        self.assertEqual(checks.seed_problems(parts), [])
+        self.assertEqual(sum(count for _, count in parts), 2400)
+        self.assertEqual((parts[0][0], sum(parts[-1]) - 1), (1001, 3400))
+
+    def test_another_number_of_machines_still_holds_every_seed_once(self):
+        for machines in range(1, 17):
+            with self.subTest(machines=machines), mock.patch.object(checks, "MACHINES", machines):
+                parts = [checks.seeds_of(part) for part in range(1, machines + 1)]
+                self.assertEqual(checks.seed_problems(parts), [])
+
+    def test_planted_faults_of_the_split_are_found(self):
+        good = [checks.seeds_of(part) for part in range(1, checks.MACHINES + 1)]
+        for index, (first, count) in enumerate(good):
+            rest = [*good[:index], *good[index + 1:]]
+            for title, parts, words in (
+                ("part missing", rest, "did not pass"),
+                ("part twice", [*good, good[index]], "ran twice"),
+                ("first seed missing", [*rest, (first + 1, count - 1)], "did not pass"),
+                ("last seed missing", [*rest, (first, count - 1)], "did not pass"),
+            ):
+                with self.subTest(title=title, part=index + 1):
+                    [problem] = checks.seed_problems(parts)
+                    self.assertIn(words, problem)
+        self.assertIn("1 seeds ran twice", checks.seed_problems([*good, (2000, 1)])[0])
+        self.assertIn("are foreign", checks.seed_problems([*good, (3401, 1)])[0])
+
+
+class Request(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(directory.name)
+        self.git("init", "-q")
+        self.on_branch = self.commit("branch")
+        self.git("update-ref", "refs/remotes/origin/work", self.on_branch)
+        self.loose = self.commit("fork")
+
+    def git(self, *arguments):
+        settings = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+        command = ["git", *settings, "-c", "commit.gpgsign=false", *arguments]
+        return subprocess.check_output(command, text=True).strip()
+
+    def commit(self, text):
+        self.git("commit", "-q", "--allow-empty", "-m", text)
+        return self.git("rev-parse", "HEAD")
+
+    def test_a_commit_on_a_branch_is_accepted(self):
+        self.assertIsNone(checks.request_problem(self.on_branch, "build"))
+
+    def test_other_requests_are_refused(self):
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        for commit, suite, words in (
+            (self.loose, "build", "is on no branch"),
+            (tree, "build", "is no commit"),
+            ("0" * 40, "build", "is no commit"),
+            (self.on_branch[:39], "build", "40 lower-case"),
+            (self.on_branch.upper() + "\n", "build", "40 lower-case"),
+            (self.on_branch + "\n", "build", "40 lower-case"),
+            ("--all", "build", "40 lower-case"),
+            ("origin/work", "build", "40 lower-case"),
+            (self.on_branch, "build; id", "unknown suite"),
+            (self.on_branch, "", "unknown suite"),
+        ):
+            with self.subTest(commit=commit, suite=suite):
+                self.assertIn(words, checks.request_problem(commit, suite) or "accepted")
+
+
+def part_files(suite, part):
+    """The two files that a passed part writes."""
+    commands = [
+        {"command": command, "exitCode": 0, "minutes": 1.0}
+        for command in checks.commands_of(suite, part)
+    ]
+    result = {"commit": COMMIT, "suite": suite, "part": part, "parts": checks.parts_of(suite)}
+    result |= {"commands": commands, "minutes": 3.0, "peakMemoryMiB": 5000}
+    details = {"workflowCommit": COMMIT, "processors": 4, "largestProcessMiB": 3000}
+    details |= {"seeds": None, "counts": None, "failing": None}
+    if suite == "random-contracts":
+        first, count = checks.seeds_of(part)
+        counts = dict.fromkeys(checks.COUNTS, 7)
+        counts |= {"contracts": count, "compiled": count - 2, "refusedByCompiler": 2}
+        counts["recordingErrors"] = 0
+        details |= {"seeds": [first, count], "counts": counts, "failing": {}}
+    return result, details
+
+
+class Join(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.results = Path(directory.name) / "results"
+
+    def folder(self, suite, part):
+        return self.results if checks.parts_of(suite) == 1 else (
+            self.results / checks.artifact(suite, part))
+
+    def fill(self, suite):
+        for part in range(1, checks.parts_of(suite) + 1):
+            checks.write(self.folder(suite, part), *part_files(suite, part))
+
+    def problems(self, suite, outcome="success"):
+        return checks.joined(COMMIT, suite, self.results, outcome)[1]
+
+    def test_every_suite_passes_when_all_its_parts_passed(self):
+        for suite in checks.SUITES:
+            with self.subTest(suite=suite), TemporaryDirectory() as name:
+                self.results = Path(name) / "results"
+                self.fill(suite)
+                self.assertEqual(self.problems(suite), [])
+
+    def test_a_failed_cancelled_or_skipped_matrix_never_passes(self):
+        self.fill("build")
+        for outcome in ("failure", "cancelled", "skipped", ""):
+            with self.subTest(outcome=outcome):
+                self.assertEqual(self.problems("build", outcome), [f"the parts ended with {outcome!r}"])
+
+    def test_no_result_at_all_never_passes(self):
+        for suite in checks.SUITES:
+            with self.subTest(suite=suite):
+                self.assertIn("part 1: no result", self.problems(suite))
+
+    def test_each_missing_part_is_named(self):
+        self.fill("random-contracts")
+        for part in range(1, checks.MACHINES + 1):
+            folder = self.folder("random-contracts", part)
+            moved = self.results.parent / "moved"
+            folder.rename(moved)
+            with self.subTest(part=part):
+                self.assertEqual(self.problems("random-contracts"), [
+                    f"part {part}: no result",
+                    f"150 seeds did not pass, the first is {checks.seeds_of(part)[0]}"])
+            moved.rename(folder)
+
+    def test_a_part_of_another_suite_is_unknown(self):
+        self.fill("random-contracts")
+        (self.results / "long-checks-build-1-of-1").mkdir()
+        self.assertEqual(self.problems("random-contracts"), ["unknown result long-checks-build-1-of-1"])
+
+    def test_a_cancelled_part_shows_its_open_command(self):
+        self.fill("build")
+        result, details = part_files("build", 1)
+        result["commands"][-1] |= {"exitCode": None, "minutes": None}
+        checks.write(self.results, result, details)
+        self.assertEqual(self.problems("build"), [
+            "part 1: not run or not finished: " + checks.SUITES["build"][-1]])
+
+    def test_every_changed_field_is_refused_or_listed(self):
+        open_fields = {
+            ("result", "minutes"), ("result", "peakMemoryMiB"), ("result", "commands", 0, "minutes"),
+            ("details", "workflowCommit"), ("details", "processors"), ("details", "largestProcessMiB"),
+        } | {("details", "counts", name) for name in checks.COUNTS if name not in (
+            "contracts", "compiled", "entries", "entriesSubmitted", "recordingErrors")}
+        good = dict(zip(("result", "details"), part_files("random-contracts", 3), strict=True))
+        accepted = set()
+        for path in places(good):
+            if len(path) == 1 or path[:2] == ("result", "commands") and path[2:3] not in ((), (0,)):
+                continue
+            for planted in ("removed", "changed"):
+                files = deepcopy(good)
+                holder = files
+                for key in path[:-1]:
+                    holder = holder[key]
+                if planted == "removed":
+                    del holder[path[-1]]
+                else:
+                    holder[path[-1]] = 9999
+                if not checks.part_problems(*files.values(), COMMIT, "random-contracts", 3):
+                    self.assertEqual(planted, "changed", path)
+                    accepted.add(path)
+        self.assertEqual(accepted, open_fields)
+
+    def test_an_added_field_a_failed_seed_and_a_seed_without_verdict_are_refused(self):
+        def problems(change):
+            files = part_files("random-contracts", 3)
+            change(*files)
+            return checks.part_problems(*files, COMMIT, "random-contracts", 3)
+
+        self.assertEqual(problems(lambda r, d: None), [])
+        self.assertTrue(problems(lambda r, d: r.update(planted=1)))
+        self.assertTrue(problems(lambda r, d: d.update(planted=1)))
+        self.assertTrue(problems(lambda r, d: r["commands"][0].update(planted=1)))
+        self.assertTrue(problems(lambda r, d: r["commands"][0].update(exitCode=False)))
+        self.assertTrue(problems(lambda r, d: r["commands"].append(r["commands"][0])))
+        self.assertEqual(problems(lambda r, d: d.update(failing={"1301": ["ab"]})), ["seeds failed: 1301"])
+        self.assertEqual(problems(lambda r, d: d["counts"].update(compiled=1)), ["a seed has no verdict"])
+
+    def test_every_number_keeps_its_kind_and_no_count_is_negative(self):
+        good = dict(zip(("result", "details"), part_files("random-contracts", 3), strict=True))
+        numbers = [path for path in places(good) if path[:2] == ("details", "counts") and path[2:]]
+        numbers += [("result", "part"), ("result", "parts"), ("details", "seeds", 0), ("details", "seeds", 1)]
+        for path in numbers:
+            for planted in (True, 1.0, float, -1):
+                files = deepcopy(good)
+                holder = files
+                for key in path[:-1]:
+                    holder = holder[key]
+                holder[path[-1]] = float(holder[path[-1]]) if planted is float else planted
+                with self.subTest(path=path, planted=planted):
+                    self.assertTrue(
+                        checks.part_problems(*files.values(), COMMIT, "random-contracts", 3))
+        result, details = part_files("random-contracts", 3)
+        details["counts"] |= {"compiled": -1, "refusedByCompiler": 151}
+        self.assertEqual(checks.part_problems(result, details, COMMIT, "random-contracts", 3),
+                         ["a count is no whole number from zero"])
+        for field in ("part", "parts"):
+            result, details = part_files("build", 1)
+            result[field] = True
+            with self.subTest(field=field):
+                self.assertEqual(checks.part_problems(result, details, COMMIT, "build", 1),
+                                 [f"{field} is True, not 1"])
+
+
+class Run(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.out = Path(directory.name) / "out"
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(ROOT)
+        mock.patch.object(checks, "environment", lambda: dict(os.environ)).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def run_part(self, commands, suite="build", part="1"):
+        with (mock.patch.object(checks, "commands_of", lambda *_: commands),
+              mock.patch.object(sys, "argv", ["", "run", suite, "--", part, str(self.out)]),
+              redirect_stdout(io.StringIO())):
+            code = checks.main()
+        return code, *checks.read_part(self.out)
+
+    def test_a_failure_stops_the_part_and_leaves_the_rest_not_run(self):
+        code, result, _ = self.run_part(["true", "false", "true"])
+        self.assertEqual(code, 1)
+        self.assertEqual([row["exitCode"] for row in result["commands"]], [0, 1, None])
+        self.assertIsNone(result["commands"][2]["minutes"])
+
+    def test_the_commit_comes_from_the_checkout(self):
+        code, result, details = self.run_part(["true"])
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        self.assertEqual((code, result["commit"], details["seeds"]), (0, head, None))
+        self.assertEqual(set(result), checks.RESULT_FIELDS)
+        self.assertEqual(set(details), checks.DETAIL_FIELDS)
+
+    def test_a_running_command_already_stands_as_not_finished(self):
+        copy = self.out.parent / "seen"
+        code, _, _ = self.run_part([f"cp -R {self.out} {copy}"])
+        self.assertEqual(code, 0)
+        self.assertIsNone(checks.read_part(copy)[0]["commands"][0]["exitCode"])
+
+    def test_the_words_of_a_failing_seed_stay_out_of_log_and_result(self):
+        report = {name: 1 for name in checks.COUNTS} | {
+            "compilerRefusals": {"refusal: plain": 2},
+            "failed": {"r1300": ["replay: a private fault"], "r1301": ["refusal: plain"]},
+        }
+        counts, failing = checks.seed_results(report)
+        self.assertEqual(counts["refusedByCompiler"], 2)
+        self.assertEqual(failing, {"1300": [checks.digest("replay: a private fault")]})
+        self.assertNotIn("private", json.dumps(failing))
+        report["failed"] = {"private words": ["replay: a private fault"]}
+        self.assertEqual(list(checks.seed_results(report)[1]), [checks.digest("private words")])
+        program = (f"import importlib.util as u; s = u.spec_from_file_location('c', "
+                   f"{str(ROOT / 'scripts/long-checks.py')!r}); m = u.module_from_spec(s); "
+                   "s.loader.exec_module(m); import os; "
+                   "[m.execute(f'echo {w} {t}', dict(os.environ)) for w, t in "
+                   "(('shown', ''), ('withheld', m.SEED_REPORT))]")
+        log = subprocess.check_output([sys.executable, "-B", "-c", program], text=True)
+        self.assertEqual(log.split(), ["shown"])
+
+    def test_a_part_outside_the_suite_is_refused(self):
+        for part in ("0", "2", "-1"):
+            with self.subTest(part=part), self.assertRaisesRegex(SystemExit, "has the parts 1 to 1"):
+                self.run_part(["true"], part=part)
+
+
+class Environment(unittest.TestCase):
+    def test_a_tested_command_cannot_steer_the_job(self):
+        steering = {"GITHUB_ENV": "file", "ACTIONS_RUNTIME_TOKEN": "word", "KEPT": "yes"}
+        with mock.patch.dict(os.environ, steering), mock.patch.object(sys, "platform", "other"):
+            self.addCleanup(os.chdir, os.getcwd())
+            os.chdir(ROOT)
+            env = checks.environment()
+        self.assertEqual(env["KEPT"], "yes")
+        self.assertEqual({"GITHUB_ENV", "ACTIONS_RUNTIME_TOKEN"} & env.keys(), set())
+        self.assertRegex(env["RUSTUP_TOOLCHAIN"], r"^\d+\.\d+\.\d+$")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -10,7 +10,8 @@ names its job and script. The check fails when the job no longer runs that scrip
 script no longer names the file. Both also build every module in Noctium/, since the library
 target builds only those it imports.
 
-Files in LOCAL run only in the local evidence steps, never in a workflow.
+Files in LOCAL run in the local evidence steps. Of the workflows only long-checks.yml may run them,
+which a person starts by hand.
 
 New files are found automatically. A file counts as run when a workflow step, or a script that
 one calls directly or through a shell script, names its path or module, or when a file that is
@@ -86,6 +87,7 @@ LOCAL |= {name: ("scripts/proofs/replay-either-key.sh", "--kernel") for name in 
     "tests/EitherKeyBlind/View.lean", "tests/EitherKeyBlind/Proof.lean")}
 LOCAL["tests/EitherKey/Hostile.lean"] = ("scripts/proofs/replay-either-key-hostile.sh", "")
 EVIDENCE = "scripts/evidence-steps.sh"
+BY_HAND = "long-checks:"
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
 EXERCISE_JOB = "ci:review-workflow"
@@ -240,8 +242,8 @@ def unprepared(root: Path, prepared: dict[str, tuple[str, str | None]]) -> list[
 
 
 def misplaced(root: Path, local: dict[str, tuple[str, str]]) -> list[str]:
-    """Say which local files no evidence step runs, and which ones a workflow runs."""
-    steps = SUITES["workflow_steps"](root)
+    """Say which local files no evidence step runs, and which ones another workflow runs."""
+    steps = [step for step in SUITES["workflow_steps"](root) if not step[0].startswith(BY_HAND)]
     hosted = [text for _, text in steps]
     hosted += [(root / name).read_text() for name in SUITES["called_scripts"](root, steps)
                if name != EVIDENCE and not name.startswith(UNIT_TESTS)]
