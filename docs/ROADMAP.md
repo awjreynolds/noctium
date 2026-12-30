@@ -9,6 +9,8 @@ Noctium is a language and a compiler for contracts on Midnight, written in Lean.
 - **Compare a circuit with its contract.** When this check passes for a circuit file, [a theorem](compiler.md#the-main-theorem) says that file and contract accept the same calls with the same results. It passed for [20 of 56 example operations](compatibility/whole-call-entries.md). Limit: it holds in our model of Midnight, for a [listed set of operations](compatibility/compositions.md#state-effects).
 - **Test.** The [test command](guide/testing.md) runs your calls through the circuit, then changes values as a dishonest caller could. Limit: this is a sample, not a proof.
 - **Run and upgrade.** You can [deploy, call and read](guide/localnet.md) a contract on a local network, and [upgrade](designs/change-live-contract.md) it. The upgrade first names each input and answer that changes for your callers. Limit: the local node runs ledger 10.1.0.0-rc.0, not the target. No real upgrade has shown that warning yet.
+- **Ask for two codes.** The [two-code release](../examples/TwoPersonBlind/CLAIM.md) opens only after two different codes, by a proof in our model. On a local node it opened after the second code, in both orders ([record](development/release-trace.json)). Limit: that node runs ledger 10.1.0.0-rc.0, not the target, and no wrong code reached it.
+- **Read the compiler.** The part that reads your contract is divided [by subject](../Noctium/Frontend/Core/README.md) into files of less than 700 lines. Limit: no proof says that it understands your text as you meant it.
 - **Repeat on Linux.** The build passed on [GitHub's machines](development/long-checks.md). So did all eight parts of the check of the emergency stop, with twelve real proofs, in 29 minutes on a machine with nothing on it: commit b177b934d, run 52695111522. Limit: this repeats the proofs. It installs no contract and sends nothing to a network.
 
 ## The emergency stop
@@ -35,11 +37,9 @@ This says nothing about another contract or a public network.
 
 In this order:
 
-1. **A front end that people can read.** We finish the division of the [largest compiler file](../Noctium/Frontend/Core.lean). Each step must leave every compiled file unchanged.
-2. **Better tests.** You see which rule failed, and you can test a vault together with its token in one transaction.
-3. **A second contract: a release that needs two codes.** One code alone must never open it. The maintainer accepted the rules. The contract and its proof are in the repository. On a local node it was installed twice, once for each order of the codes. It was released after the second code, not after the first. Wrong, used and late calls were refused ([record](development/release-trace.json)). Limit: that node runs ledger 10.1.0.0-rc.0, not the target.
-4. **One way to write equals and minus.** Today a contract says `eq(a, b)` where a test says `a == b`.
-5. **One app on Rust, Node and Chrome.** It must recover after a lost answer or a restart, and store each private change once.
+1. **Better tests.** You see which rule failed, and you can test a vault together with its token in one transaction.
+2. **One way to write equals and minus.** Today a contract says `eq(a, b)` where a test says `a == b`.
+3. **One app on Rust, Node and Chrome.** It must recover after a lost answer or a restart, and store each private change once.
 
 ## Not planned
 

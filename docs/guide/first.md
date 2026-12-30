@@ -46,7 +46,7 @@ Put one `/-- ... -/` directly above its subject, as in the file above. Use one s
 
 - Contract or circuit: what it is for, and what a reader could wrongly expect.
 - Entry: who may call, when the call succeeds and what changes in public.
-- Cell, map or tree: the unit, any special value and what one key records.
+- Cell, counter, set, list, map or tree: the unit, any special value and what one key records.
 - Input, output or constructor parameter: where the value comes from and who sees it.
 - Constructor or `assert`: who sets the first values, or which mistake the refusal prevents.
 - Everybody with the source reads your comments. Write no secret, and no promise without a test or a proof.
