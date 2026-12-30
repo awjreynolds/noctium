@@ -61,7 +61,7 @@ def environment(folder):
         (tools / "uv").write_text(f'#!/bin/bash\nexec {shlex.quote(uv)} tool run --offline --from uv==0.14.0 uv "$@"\n')
         (tools / "uv").chmod(0o755)
     kept = {key: os.environ[key] for key in ("HOME", "TMPDIR", "LANG", "LEAN_NUM_THREADS", "RUSTUP_HOME", "USER") if key in os.environ}
-    missing = sorted({names[name] for name, place in places.items() if not place} - {"pandoc"})
+    missing = sorted({names[name] for name, place in places.items() if not place} - {"pandoc", "zsh"})
     return dict(kept, **DEAD_PROXY, no_proxy="localhost,127.0.0.1,::1", CARGO_HOME=str(cargo), PATH=f"{tools}:{cargo}/bin:/usr/bin:/bin:/usr/sbin:/sbin",
                 GITHUB_EVENT_NAME="pull_request", UV_OFFLINE="1", UV_LOCKED="true", UV_PYTHON="3.12",
                 CARGO_NET_OFFLINE="true", npm_config_offline="true", RUSTUP_TOOLCHAIN="1.100.0",

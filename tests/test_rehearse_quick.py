@@ -350,6 +350,13 @@ class Outcome(unittest.TestCase):
             code, output = self.rehearse(["echo a"])
         self.assertEqual((code, "0 PASS, 0 FAIL, 1 NOT RUN" in output), (2, True))
 
+    def test_a_tool_that_github_lacks_too_is_not_required(self):
+        find = shutil.which
+        with patch.object(shutil, "which", side_effect=lambda name, **rest: None if name == "zsh" else find(name, **rest)):
+            for full in (True, False):
+                code, output = self.rehearse(["echo a"], full=full)
+                self.assertEqual((code, "1 PASS, 0 FAIL, 0 NOT RUN" in output), (0, True), output)
+
     def test_what_it_does_not_know_is_not_run_and_stops_everything(self):
         for full in (True, False):
             for steps in (["echo a", "pipx install uv==0.15.0"], ["echo a", "echo b\n        shell: pwsh"],
