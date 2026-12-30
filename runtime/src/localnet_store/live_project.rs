@@ -1121,8 +1121,14 @@ fn compatible(prior: &Contract, next: &Contract) -> Result<Vec<String>, String> 
         }
         callers.extend(upgrade::caller_changes(
             name,
-            old.file(Role::Plan).map_err(invalid)?,
-            new.file(Role::Plan).map_err(invalid)?,
+            &upgrade::Interface {
+                plan: old.file(Role::Plan).map_err(invalid)?,
+                control: prior.operation(name)?.control.as_ref(),
+            },
+            &upgrade::Interface {
+                plan: new.file(Role::Plan).map_err(invalid)?,
+                control: next.operation(name)?.control.as_ref(),
+            },
         )?);
         if old.file(Role::Profile).map_err(invalid)? != new.file(Role::Profile).map_err(invalid)? {
             return Err("Target profile changed. Restore the target or use deploy --new.".into());
