@@ -152,16 +152,16 @@ fn validate_record_key_push(
         .and_then(|previous| plan.operations.get(previous))
     {
         let (previous, path_guard) = unguarded_operation(previous);
-        if let Instruction::IndexPath { slot, keys, .. } = previous {
-            if let Some(expected) = indexed_record_collection_schema(plan, *slot, keys)? {
-                ensure!(
-                    expected == schema && path_guard == guard,
-                    "record key differs from its indexed schema or guard"
-                );
-                checked_record_key_schema(schema)?;
-                validate_nested_record_map_key_push(plan, index, *slot, keys, schema, guard)?;
-                return Ok(());
-            }
+        if let Instruction::IndexPath { slot, keys, .. } = previous
+            && let Some(expected) = indexed_record_collection_schema(plan, *slot, keys)?
+        {
+            ensure!(
+                expected == schema && path_guard == guard,
+                "record key differs from its indexed schema or guard"
+            );
+            checked_record_key_schema(schema)?;
+            validate_nested_record_map_key_push(plan, index, *slot, keys, schema, guard)?;
+            return Ok(());
         }
     }
     checked_record_schema(schema)?;

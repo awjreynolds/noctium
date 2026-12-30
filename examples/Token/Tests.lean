@@ -8,7 +8,8 @@ def tests : List Test := [
   unit "debit once" do
     let start ← Token.deploy (owner := 7) (supply := 20)
     let paid ← call start (Token.debit (account := 7) (amount := 12))
-    let kept ← refuse paid "insufficient balance" (Token.debit (account := 7) (amount := 9))
+    let unpaid ← refuse paid "unknown account" (Token.debit (account := 3) (amount := 0))
+    let kept ← refuse unpaid "insufficient balance" (Token.debit (account := 7) (amount := 9))
     unless Token.balances kept 7 == some 8 do throw "wrong balance"
     unless Token.balances kept 3 == none do throw "unexpected account"
     let spent ← call kept (Token.debit (account := 7) (amount := 8))

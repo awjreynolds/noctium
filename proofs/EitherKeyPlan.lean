@@ -44,6 +44,47 @@ elab "by_kernel" : tactic => do
   goal.assign (← Meta.mkEqRefl left)
   replaceMainGoal []
 
+def row (name : String) (ty : Ty) (more : List (String × Json)) : Json :=
+  Json.mkObj ([("name", .str name), ("type", .str (NativeExpression.typeName ty))] ++ more)
+
+/-- The plan fields that `Meaning` leaves out, from the typed contract and our target. -/
+def otherFields : List (String × Json) := [
+  ("schemaVersion", toJson (2 : Nat)),
+  ("contractName", .str EitherKey.name),
+  ("entrypoint", .str stop.name),
+  ("nativeCircuitFile", .str (EitherKey.name ++ "." ++ stop.name ++ ".zkir")),
+  ("target", .str TargetProfile.current.name),
+  ("targetProfile", toJson TargetProfile.current),
+  ("stateLayout", StateLayout.json),
+  ("state", toJson (EitherKey.state.map Compiler.stateJson)),
+  ("constructor", (EitherKey.constructor.map Compiler.constructorJson).getD .null),
+  ("circuit", Json.mkObj [
+    ("name", .str stop.circuit.name),
+    ("inputs", toJson (stop.circuit.inputs.map fun input => row input.name input.ty
+      [("visibility", .str (if input.visibility == .«public» then "public" else "private"))])),
+    ("outputs", toJson (stop.circuit.outputs.map fun out => row out.name out.ty [])),
+    ("constraints", toJson (stop.circuit.constraints.map NativeExpression.toJson)),
+    ("sharedBindings", .arr #[])])]
+
+def fieldNames : List String := ["circuit", "constructor", "contractName", "entrypoint", "guards",
+  "nativeCircuitFile", "operations", "reads", "returns", "schemaVersion", "state", "stateLayout",
+  "target", "targetProfile"]
+
+/-- The file has exactly the fourteen fields, and `otherFields` gives ten of them. -/
+def hasOtherFields (bytes : ArtifactBytes.Bytes) : _root_.Bool :=
+  match ArtifactBytes.parseWithLimit (1024 * 1024) bytes with
+  | .ok (.obj fields) => fields.toList.map Prod.fst == fieldNames &&
+      otherFields.all fun field => (fields.get? field.1).any
+        (NativeRelationJson.sameJson 64 · field.2)
+  | _ => Bool.false
+
+kernel_copy fastFields of hasOtherFields using sameText_eq, spelled_eq keeping String.instOrd,
+  Types.instDecidableEqCompositeType, Types.checkedExpansion, Types.CompositeType.fingerprint
+
+theorem other_fields : hasOtherFields file = Bool.true := by
+  rw [fastFields.EitherKeyPlan.hasOtherFields.equal]
+  by_kernel
+
 theorem same_meaning : ofFile file = ofContract := by
   rw [fast.EitherKeyPlan.ofFile.equal]
   by_kernel
@@ -51,9 +92,9 @@ theorem same_meaning : ofFile file = ofContract := by
 theorem contract_instructions :
     ofContract.toOption.map Meaning.instructions = some instructions := by by_kernel
 
-theorem file_is_the_plan_of_stop : stop.name = "stop" ∧ ∃ plan, ofFile file = .ok plan ∧
-    ofContract = .ok plan ∧ plan.instructions = instructions := by
-  refine ⟨rfl, ?_⟩
+theorem file_is_the_plan_of_stop : stop.name = "stop" ∧ hasOtherFields file = Bool.true ∧
+    ∃ plan, ofFile file = .ok plan ∧ ofContract = .ok plan ∧ plan.instructions = instructions := by
+  refine ⟨rfl, other_fields, ?_⟩
   have listed := contract_instructions
   cases found : ofContract with
   | error => rw [found] at listed; cases listed

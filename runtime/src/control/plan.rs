@@ -248,8 +248,11 @@ impl Declarations {
             inputs.push((n, t, visibility == "private"));
         }
 
-        let (witnesses, typed_witnesses, signature_jsons) =
-            witness_declarations(v, schema_version, &registry)?;
+        let WitnessDeclarations {
+            witnesses,
+            typed_witnesses,
+            signature_jsons,
+        } = witness_declarations(v, schema_version, &registry)?;
         Ok(Self {
             registry,
             type_declarations,
@@ -354,15 +357,16 @@ impl Declarations {
         Ok((entry, functions))
     }
 }
+struct WitnessDeclarations {
+    witnesses: BTreeMap<String, String>,
+    typed_witnesses: BTreeMap<String, witness::WitnessSignature>,
+    signature_jsons: Vec<Json>,
+}
 fn witness_declarations(
     v: &Json,
     schema_version: u32,
     registry: &witness::Registry,
-) -> Result<(
-    BTreeMap<String, String>,
-    BTreeMap<String, witness::WitnessSignature>,
-    Vec<Json>,
-)> {
+) -> Result<WitnessDeclarations> {
     let mut witnesses = BTreeMap::new();
     let mut typed_witnesses = BTreeMap::new();
     let mut signature_jsons = Vec::new();
@@ -396,7 +400,11 @@ fn witness_declarations(
         }
     }
 
-    Ok((witnesses, typed_witnesses, signature_jsons))
+    Ok(WitnessDeclarations {
+        witnesses,
+        typed_witnesses,
+        signature_jsons,
+    })
 }
 fn call_graph_cost(
     id: &str,

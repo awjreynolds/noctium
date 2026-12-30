@@ -25,7 +25,9 @@ BOUNDARIES = (
     "Nothing is claimed for another contract or a public network.",
 )
 PLAN_LIMITS = (
+    "The proof does not see spaces or the order of the fields.",
     "An ordinary Lean program, not a proof, compares every byte",
+    "A mistake in them would be on both sides.",
     "The proof trusts our reader of the plan file.",
     "The proof does not show that the compiler's translation of `stop` into these instructions is right.",
 )
