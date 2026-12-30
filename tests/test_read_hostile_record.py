@@ -30,8 +30,6 @@ def changed(value):
     raise AssertionError(type(value))
 
 
-# Explicitly declared semantic blind spots; see the page.
-# A surviving mutation outside one of these paths is a test failure.
 def uncheckable(path):
     if path[0] in {"commit", "testFiles", "statementCases"}:
         return True
@@ -76,7 +74,6 @@ def alter(record, path, action, value):
 class ReaderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Deliberately no skip if absent.
         cls.record = reader.load_record(ROOT)
         cls.rows = reader.read_circuit(ROOT)
         cls.index = reader.index(cls.rows)
@@ -119,7 +116,6 @@ class ReaderTests(unittest.TestCase):
         w = r["wires"]["%v1"]["refusedBy"]
         n = w.pop("row 76 mul, Linear combination")
         w["row 82 mul, Linear combination"] = n
-        # Row 82 depends on v1, so use independent earlier assertion instead.
         w.clear()
         w["row 73 constrain_to_boolean, Assign big"] = n
         with self.assertRaisesRegex(ValueError, "unreachable"):
@@ -189,7 +185,6 @@ class ReaderTests(unittest.TestCase):
             for action in ("change", "remove", "add"):
                 variant = alter(self.record, path, action, value)
                 if variant == self.record:
-                    # An empty container is not a change; replace with incompatible type.
                     self.assertEqual(action, "change")
                     parent = variant
                     for key in path[:-1]:

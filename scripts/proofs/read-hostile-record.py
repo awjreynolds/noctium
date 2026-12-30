@@ -18,10 +18,7 @@ KINDS = {
     "test_eq": {"is_equal (i)", "add and double mul"},
     "cond_select": {"add and double mul"}, "or": {"add and double mul"},
 }
-# These are possible aliases inferred from the row operations, not observed
-# physical cell identities. Neither the circuit nor the aggregate records
-# contains the prover's cell allocation.
-ALIASES = {
+POSSIBLE_ALIASES = {
     ("%v63", 136): "row 137 converts row 136's hash bytes into native limbs",
     ("%v75", 148): "row 149 encodes row 148's Boolean into a native value",
     ("%v76", 136): "row 161 selects a literal; row 136 reports a fixed assignment; shared constant cell is possible but cannot be determined",
@@ -122,8 +119,7 @@ def constraint(label, rows):
     return i
 
 
-def fingerprint(code):
-    # 32-byte FAB value split into high one byte and low 31 little-endian bytes.
+def fingerprint_limbs(code):
     digest = hashlib.sha256(bytes.fromhex(code)).digest()
     return (format(digest[-1], "x"), format(int.from_bytes(digest[:-1], "little"), "x"))
 
@@ -140,7 +136,7 @@ def check_situations(situations, producers):
         keys(row["publicInputs"], publics, name + " public inputs")
         need(type(row["accepted"]) is bool, f"{name}: accepted is not Boolean")
     a, b, wrong = (codes[n] for n in names[:3])
-    fa, fb, fw = map(fingerprint, (a, b, wrong))
+    fa, fb, fw = map(fingerprint_limbs, (a, b, wrong))
     need(len({fa, fb, fw}) == 3, "not three distinct fingerprints")
     need(codes[names[3]] == b == codes[names[4]], "B code differs between situations")
     for name in names:
@@ -152,7 +148,7 @@ def check_situations(situations, producers):
                     "%input_already": str(int(stopped))}
         row = situations[name]
         need(row["publicInputs"] == expected, f"{name}: public fingerprint/state differs")
-        allowed = not stopped and fingerprint(codes[name]) in (x, fb)
+        allowed = not stopped and fingerprint_limbs(codes[name]) in (x, fb)
         need(row["accepted"] == allowed, f"{name}: baseline result differs")
 
 
@@ -191,9 +187,8 @@ def check_record(record, rows, indexed=None):
             if i not in reach[name]:
                 if i == 75 and not record["situations"]["stopped, code B"]["accepted"]:
                     why = "already-refused stopped situation (row 75 asserts NOT stopped); case-level situation not recorded"
-                elif (name, i) in ALIASES:
-                    why = ALIASES[name, i]
-                # Row 75 is the only independent baseline-refusal row observed.
+                elif (name, i) in POSSIBLE_ALIASES:
+                    why = POSSIBLE_ALIASES[name, i]
                 else:
                     raise ValueError(f"{name}: unreachable constraint {label}")
                 outside.append((name, producer_row, i, n, why))
@@ -223,7 +218,7 @@ def check_record(record, rows, indexed=None):
         need(isinstance(changed, list) and changed and all(n in producers for n in changed)
              and len(set(changed)) == len(changed), "named changed wire unknown or duplicate")
         i = constraint(case["refusedBy"], rows)
-        need(any(i in reach[n] or (n, i) in ALIASES for n in changed),
+        need(any(i in reach[n] or (n, i) in POSSIBLE_ALIASES for n in changed),
              f"named case refusal cannot be reached: {identity}")
     need(case_total + len(named) == count(record["changedCases"], "changedCases"),
          "changedCases != wire cases + named cases")
