@@ -2762,7 +2762,7 @@
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "549a76ca14fda0e8acae6fc5779de885d6a730ef2ce4a1af31c3441bb0eaa236"
+      "digest": "921cccdf0d2bf30b4a4247366af5d8b617f2af6868f02772c4736adc86a1c112"
     },
     {
       "record": "runtime/tests/curve25519_reduce_64.rs",
@@ -3044,7 +3044,7 @@
       "record": "runtime/tests/opaque_byte_witness_cell.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "b848b8e3910c55acbadbfade53e980e001fc49f580fad8b909d2a7c596d87f76"
+      "digest": "eefabcf91e7b6334da0711708c382cfa98ad782dbe7c67bc2439139ab693b64a"
     },
     {
       "record": "runtime/tests/opaque_maybe.rs",
@@ -3134,7 +3134,7 @@
       "record": "runtime/tests/sdk_scalar_key.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "5f6cab5594c36aee2588f9692e7781f5f31dd59c658343504df547a66b7b2ce6"
+      "digest": "222a1906939d5b1e207c782f37b3cdb311fb9e7b56c215a40f81b4a108873e50"
     },
     {
       "record": "runtime/tests/sealed_nested_bytes40_localnet.rs",
@@ -3230,7 +3230,7 @@
       "record": "runtime/tests/witness_control.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "bd45becea8735e34d875d01ae9343bf0d60f4da1ccf65cf757ab6b0ef19b2d19"
+      "digest": "856bcd2e74ba7925f4292532f5d1822c97b11cdd5aad842405e1a8d8093ed3d6"
     },
     {
       "record": "runtime/tests/zkir_constraint_proofs.rs",
@@ -3439,7 +3439,7 @@
       "record": "scripts/proofs/check-opaque-byte-witness.py",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "069689b23718446b78988d2e52e64e08524ad509354677530e8bb772664c8941"
+      "digest": "54f21b030c6741aa1e7184f9243f43ed5b917feebfa2537c24752bcb1184400c"
     },
     {
       "record": "scripts/proofs/check-private-claim-audit.py",
@@ -3529,7 +3529,7 @@
       "record": "scripts/proofs/check-sdk-inspect-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "c213c30e2d8691a82b6f478dfc786f9aee019830cb34054e5459153dfd03646b"
+      "digest": "92142ed0f6ca25a6ce40e39b6a32941beb17510b846b51cda2b8b7d6e0d86ced"
     },
     {
       "record": "scripts/proofs/check-sdk-inspect-readback.py",
@@ -4147,7 +4147,7 @@
       "record": "sdk/typescript/test/operation-profile.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "e6ac0b3d21cfa74d67295ac33e7a201f25f230d322e2b8531ff1c40f0da0ab76"
+      "digest": "4b8dab3def8b6b42a6dfffebf6233ff565a1e993a4fa4e2e00132a85089b3be6"
     },
     {
       "record": "sdk/typescript/test/pair-config.test.mjs",
