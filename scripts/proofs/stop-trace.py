@@ -35,6 +35,7 @@ CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-second-kern
 STATEMENT = CHECKER["PRINTED"].split(" : ")[1].removesuffix(" := _\n")
 NODE = "midnightntwrk/midnight-node"
 VERIFIER_FILE = "tests/fixtures/stop-state/verifier-key.bin"
+PLAN_FILE = "tests/fixtures/stop-plan/EitherKey.stop.impact.json"
 FINGERPRINTS = "docs/development/either-key-state-digests.json"
 KEY_REFUSED = "EitherKey: the installed verifier key differs from the offline expectation"
 STATE_REFUSED = "EitherKey: the first state differs from the offline expectation"
@@ -52,7 +53,8 @@ SECOND_KERNEL = {"commit": COMMIT, "theorem": re.escape(CHECKER["THEOREM"]), "ex
                  "declarations": Least(1), "axioms": re.escape(" ".join(sorted(CHECKER["AXIOMS"])))}
 UNCHECKED = (
     "that the run happened",
-    "planSha256 and manifestSha256",
+    "manifestSha256",
+    "the counts and names that come from a run, so a record edited by hand is not found",
     "addresses, blocks and transactions, except that no value stands for two things",
     "heights, except their order",
     f"the two fingerprints in {FINGERPRINTS}, which come from the log of the run")
@@ -147,9 +149,12 @@ def repository(root):
             "the hostile test has another number of values than the claim")
     counts = ("commit", "testFiles", "changedCases", "casesWithControlContract", "differences")
     target = read(root / f"profiles/{PROFILE}-target.json")
+    require(f", for Ledger {target['ledger']}." in claim, "the target has another ledger than the claim")
     nodes = {f"{NODE}@{row['images'][NODE]}": {key: row[key] for key in ("version", "ledger")}
              for row in read(root / "midnight-releases.json")["releases"] if NODE in row.get("images", {})}
-    return {"states": rebuilt_states(root), "nodes": nodes, "fixed": {
+    network = re.search(r"That network ran Ledger ([^ ;]+);", claim)[1]
+    plan = digest((root / PLAN_FILE).read_bytes())
+    return {"states": rebuilt_states(root), "nodes": nodes, "network": network, "plan": plan, "fixed": {
         "operation": "EitherKey.stop", "circuit": circuit,
         "files": {name: digest((root / name).read_bytes()) for name in FILES},
         "theorem": {"name": kernel["theorem"], "statement": STATEMENT,
@@ -172,7 +177,10 @@ def build(facts, live):
             "the run installed another circuit")
     require(fixed["files"][CONTRACT] == live["contractSha256"],
             "the run installed another contract")
+    require(live["planSha256"] == facts["plan"], "the run used another plan")
     require(live["node"] in facts["nodes"], "the node is no published version")
+    require(facts["nodes"][live["node"]]["ledger"] == facts["network"],
+            "the node has another ledger than the claim")
     return fixed | {"commit": live["commit"], "node": facts["nodes"][live["node"]], "live": live}
 
 
