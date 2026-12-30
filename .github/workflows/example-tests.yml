@@ -1,0 +1,33 @@
+name: Contract example tests
+
+on:
+  pull_request:
+    paths:
+      - examples/EitherKey/*.lean
+      - examples/DoubleBooking/*.lean
+      - tests/example-tests.sh
+      - tests/refused.sh
+      - tests/crash-reports.txt
+      - Noctium/Testing.lean
+      - runtime/src/bin/noctium-replay.rs
+      - runtime/src/bin/noctium-replay/*.rs
+      - .github/workflows/example-tests.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: example-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  examples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
+      - run: tests/example-tests.sh

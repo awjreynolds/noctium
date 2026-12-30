@@ -77,6 +77,8 @@ The ledger plan is a second file, `EitherKey.stop.impact.json`, 3,978 bytes. It 
 
 ## Run and read the check
 
+From the repository root, run `.lake/build/bin/noctium test examples/EitherKey` to test both codes, refusals and equal fingerprints with compiled replay.
+
 From the repository root, with its development tools set up:
 
 ```sh
