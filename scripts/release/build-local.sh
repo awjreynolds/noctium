@@ -42,7 +42,7 @@ node -e 'if (process.versions.node.split(".")[0] !== "24") throw Error("expected
 cp -c "$(command -v node)" "$stage/libexec/node"
 cp -c "$CARGO_TARGET_DIR"/debug/{noctium-replay,noctium-bundle,examples/native_client} "$stage/libexec/"
 cp runtime/include/noctium_native.h midnight-releases.json "$stage/profiles/"
-cp scripts/{ProjectAxioms.lean,ProjectImports.lean,project-{report,host,build,localnet,session,parameters}.ts,project-{receipts,node,local-node}.mjs} "$stage/scripts/"
+cp scripts/{ProjectAxioms.lean,ProjectImports.lean,project-{report,deployment,host,build,localnet,session,parameters}.ts,project-{receipts,node,local-node}.mjs} "$stage/scripts/"
 cp sdk/node/project.mjs "$stage/sdk/node/"
 python3 -B scripts/project_pins.py --release > "$stage/profiles/pins.json"
 cache=${NOCTIUM_CHECKOUT:-$PWD}/build
@@ -67,7 +67,7 @@ LEAN
 modules "import Noctium
 import Noctium.PublicCheck
 import Noctium.Cli
-import Noctium.Testing
+import Noctium.Testing.Pair
 import Noctium.Verification.Payout
 import Noctium.Verification.EntryTactic
 import Noctium.Verification.EntryAcceptTactic" > build/install/library

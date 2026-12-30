@@ -127,7 +127,7 @@ function installed() {
   if (!existsSync(kit)) {
     mkdirSync(join(kit, "libexec"), { recursive: true })
     cpSync(process.execPath, join(kit, "libexec/node"))
-    for (const name of ["project-report.ts", "project-host.ts", "project-build.ts", "project-session.ts", "project-parameters.ts",
+    for (const name of ["project-report.ts", "project-deployment.ts", "project-host.ts", "project-build.ts", "project-session.ts", "project-parameters.ts",
       "project-receipts.mjs", "project-node.mjs", "project-local-node.mjs"]) cpSync(join("scripts", name), join(kit, "scripts", name))
     cpSync("sdk/node/project.mjs", join(kit, "sdk/node/project.mjs"))
     save(join(kit, "SHA256SUMS"), "test manifest")

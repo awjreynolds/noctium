@@ -37,6 +37,9 @@ def run(*args, refusal=None):
     return log
 
 
+if not installed:
+    subprocess.run(["lake", "build", "Noctium.Verification.Payout"], cwd=root, check=True)
+
 with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
     home = Path(folder)
     project = home / "Faucet"

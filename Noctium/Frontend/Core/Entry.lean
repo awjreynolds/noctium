@@ -110,6 +110,7 @@ structure EntryEffects where
   sequences : List CallInputView := []
   iterations : Nat := 0
   diagnostics : Array Json := #[]
+  constructorRules : Array RuleLocation := #[]
   env : Bindings
   nominalUIntBindings : CircuitNominalEnv := []
   nominalFieldBindings : List (String × Option NominalFieldType) := []

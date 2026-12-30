@@ -27,7 +27,8 @@ private def pendingCommitmentFields (ctx : EvalContext) (env : EvalEnv) :
   | _ => throw "expected a terminal transient_hash for call commitment"
 
 def runEffectsPendingLedger (ctx : EvalContext) (effects : List Effect)
-    (guards : List (Option (Expr .bool))) (env : EvalEnv) (state : LedgerState) :
+    (guards : List (Option (Expr .bool))) (env : EvalEnv) (state : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) :
     Except String (EvalEnv × LedgerState × Array PendingCallClaim) := do
   unless guards.isEmpty || guards.length == effects.length do
     throw "effect guard metadata length mismatch"
@@ -48,7 +49,7 @@ def runEffectsPendingLedger (ctx : EvalContext) (effects : List Effect)
         fun reason => s!"cannot evaluate call commitment: {reason}"
       claims := claims.push ⟨claims.size, address, entryPointHash, commitmentFields⟩
     | _ =>
-      let (updated, after) ← runGuardedEffectStep ctx locals next effect guard
+      let (updated, after) ← runGuardedEffectStep ctx locals next effect guard report
       locals := updated
       next := after
   return (locals, next, claims)
@@ -62,16 +63,17 @@ def Entrypoint.hasCallClaims (entry : Entrypoint) : Bool :=
   entry.effects.any fun effect => effect matches .claimContractCall ..
 
 def Entrypoint.runPendingLedger (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
-    (state : LedgerState) : Except String PendingLedgerCall := do
+    (state : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String PendingLedgerCall := do
   unless entry.hasCallClaims do
-    let (outputs, next) ← entry.run ctx env state
+    let (outputs, next) ← entry.run ctx env state report
     return ⟨outputs, next, #[]⟩
   match Disclosure.entrypoint entry with
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
-  let outputs ← entry.circuit.run ctx env
+  let outputs ← entry.circuit.run ctx env report
   let (finalEnv, next, claims) ← runEffectsPendingLedger ctx entry.effects entry.effectGuards
-    (outputs ++ env) state.resetCallEffects
+    (outputs ++ env) state.resetCallEffects report
   let returned ← Entrypoint.evalReturns ctx entry finalEnv
   return ⟨outputs ++ returned, next, claims⟩
 

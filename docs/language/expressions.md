@@ -27,7 +27,7 @@ Use a bare name for a bound value. A numeral gets its type from the destination 
 | [`mul(i, i)`](../../tests/ConstructorLoops.lean#L37) | Multiply numbers. Unsigned products must fit the supported width. | No | <!-- nlexpr nlexprMul(_,_) -->
 | [`sub(n, 1)`](../../tests/SourceFormCoverage.lean#L566) | Subtract numbers. Unsigned underflow fails. | Rule | <!-- nlexpr nlexprSub(_,_) -->
 | [`inv(scalar)`](../../tests/NativeInverse.lean#L10) | Invert Native or JubjubScalar. Zero has no inverse. | No | <!-- nlexpr nlexprInv(_) -->
-| [`sub(n, 1)`](../../tests/SourceFormCoverage.lean#L566) | The parser diagnoses a - b. Write sub(a, b). | Refused | <!-- nlexpr infixSubtraction -->
+| [`sub(n, 1)`](../../tests/SourceFormCoverage.lean#L566) | Reject `n - 1`. The link shows the correction. | Refused | <!-- nlexpr infixSubtraction -->
 
 ## Conditions
 
@@ -43,12 +43,12 @@ Use a bare name for a bound value. A numeral gets its type from the destination 
 | [`<=`](../../tests/UIntOrder.lean#L18) | At most. Only unsigned operands. | After | <!-- nlorder nlorder<= -->
 | [`>`](../../tests/UIntOrder.lean#L24) | Strictly greater. Only unsigned operands. | Rule | <!-- nlorder nlorder> -->
 | [`>=`](../../tests/UIntOrder.lean#L30) | At least. Only unsigned operands. | After | <!-- nlorder nlorder>= -->
-| [`eq(n, 0)`](../../tests/SourceFormCoverage.lean#L568) | The parser diagnoses a == b. Write eq(a, b). | Refused | <!-- nlexpr solidityEquality -->
+| [`eq(n, 0)`](../../tests/SourceFormCoverage.lean#L568) | Reject `n == 0`. The link shows the correction. | Refused | <!-- nlexpr solidityEquality -->
 | [`a < b`](../../tests/SourceFunctions.lean#L9) | Compare two unsigned values. Field order is undefined here. | After | <!-- nlexpr nlexpr___ -->
 | [`eq(n, 0)`](../../tests/SourceFormCoverage.lean#L568) | Test equality. Byte lengths must agree. | Rule | <!-- nlexpr nlexprEq(_,_) -->
 | [`ite(b, 1, sub(n, 1))`](../../tests/SourceFormCoverage.lean#L566) | Evaluate the selected arm. Arms need a common type. | After | <!-- nlexpr nlexprIte(_,_,_) -->
 | [`select(pick, y, userId)`](../../tests/AddressTypeForms.lean#L27) | Choose between evaluated values. A failure in either arm stops the call. | Rule | <!-- nlexpr nlexprSelect(_,_,_) -->
-| [`if enabled then 7 else 9`](../../tests/NamedProofUnit.lean#L34) | Evaluate one branch. The guard must be Boolean. | After | <!-- nlexpr nlexprIf_Then_Else_ -->
+| [`if enabled then 7 else 9`](../../tests/NamedProofUnit.lean#L34) | In a witness circuit, evaluate one branch under a Boolean guard. In an entry expression use `ite(enabled, 7, 9)`. | After | <!-- nlexpr nlexprIf_Then_Else_ -->
 
 ## Assertions and disclosure
 

@@ -1,3 +1,10 @@
+id: doc-attribute-rust
+language: rust
+severity: error
+rule:
+  any: [{kind: attribute_item}, {kind: inner_attribute_item}]
+  regex: '^#\s*!?\s*\[\s*doc\s*='
+---
 id: function-doc-rust
 language: rust
 severity: error

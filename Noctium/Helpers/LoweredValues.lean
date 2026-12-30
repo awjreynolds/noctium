@@ -19,6 +19,7 @@ structure Lowered where
   scalar : Scalar
   components : List Scalar := []
   constraints : List (Expr .bool) := []
+  ruleTails : List (Nat × String × SourceSpan) := []
   deriving Inhabited
 
 def Internal.scalarValue {ty : Ty} (value : Expr ty) : Lowered :=
@@ -316,6 +317,7 @@ def Internal.selectLowered (span : SourceSpan) (condition : Expr .bool)
   let value : Lowered := {yes with
     scalar := scalar
     components := components
+    ruleTails := []
     constraints := yes.constraints.map (guardConstraint condition true) ++
       no.constraints.map (guardConstraint condition false)}
   pure value

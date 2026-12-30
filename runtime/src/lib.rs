@@ -166,11 +166,13 @@ mod impact_widths;
 
 mod environment;
 
-pub use environment::{environment, input_fields};
+pub use environment::{OutputEvaluation, environment, input_fields};
 
 mod preparation;
 mod preparation_refusal;
-pub use preparation_refusal::{PreparationOperation, PreparationRefusal};
+pub use preparation_refusal::{
+    CastRange, PreparationOperation, PreparationRefusal, UnsignedUnderflow,
+};
 
 pub use preparation::reads::PreparationRead;
 

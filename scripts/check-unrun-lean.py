@@ -51,6 +51,14 @@ CHECKED = ("contracts/", "docs/", "examples/", "proofs/", "runtime/", "scripts/"
 NOT_RUNNERS = {"scripts/check-unrun-lean.py"}
 UNIT_TESTS = "tests/test_"
 PREPARED = {
+    "examples/EligibilityEscrow/Tests.lean": ("ci:assurance", "tests/project-test.sh"),
+    "examples/PrivateClaim/Tests.lean": ("ci:assurance", "tests/project-test.sh"),
+    "examples/NoctiumPrivateClaim/Tests.lean": ("ci:assurance", "tests/project-test.sh"),
+    "examples/AggregateSerialization/Tests.lean": ("ci:assurance", "tests/project-test.sh"),
+    "examples/DirectedDisclosure/Tests.lean": ("ci:assurance", "tests/project-test.sh"),
+    "examples/PrivateStateCounter/Tests.lean": ("ci:assurance", "tests/project-test.sh"),
+    "examples/openzeppelin/ShieldedRoleGate/Tests.lean": ("ci:assurance", "tests/project-test.sh"),
+    "examples/openzeppelin/ConfidentialToken/Tests.lean": ("ci:assurance", "tests/project-test.sh"),
     "tests/UInt128LedgerReadBoundArtifacts.lean": ("ci:lean", None),
     "tests/scalars/BoundedScalarsReplay.lean": (
         "ci:lean", "tests/scalars/replay-bounded-scalars.sh"),

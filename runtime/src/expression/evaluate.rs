@@ -431,7 +431,7 @@ fn eval_usub(left: &Expr, right: &Expr, maximum: &str, env: &Environment) -> Res
     )
     .map_err(|error| match (left, right) {
         (Expr::Reference { name: a }, Expr::Reference { name: b })
-            if error.to_string() == "unsigned subtraction underflow" =>
+            if error.is::<crate::preparation_refusal::UnsignedUnderflow>() =>
         {
             error.context(SubtractionGuard(format!("when {b} <= {a}")))
         }

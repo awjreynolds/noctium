@@ -22,6 +22,14 @@ DECLARATION = re.compile(
     r"|axiom|syntax|macro|macro_rules|elab|elab_rules|notation|run_cmd|noctium_\w+|#\w+)\b",
     re.MULTILINE,
 )
+RULE_COUNT = re.compile(
+    r"\b(?:conditions|constraints|assertions|messages)\s*\.\s*(?:length|size)\s*(?:==|!=|=|≠)\s*"
+    r"(?:\w+\s*\.\s*)*(?:conditions|constraints|assertions|messages)\s*\.\s*(?:length|size)\b"
+)
+RUNNER_PROSE = re.compile(
+    r"(?:\b(?:reason|failure|detail|message)\s*(?:==|!=|\.\s*(?:startsWith|contains|endsWith))"
+    r"|(?:\||\blet)\s*\.error)\s*$"
+)
 PRIVATE_NEXT = re.compile(r"\s*(?:@\[[^\]]*\]\s*)*private\b")
 FUNCTION_NEXT = re.compile(r"\s*(?:@\[[^]]*\]\s*)*" + LEAN_DEF.pattern)
 CONTRACT_NEXT = re.compile(r"\s*^[ \t]*noctium_(?:contract|circuit)[ \t]+[\w«]", re.MULTILINE)
@@ -227,6 +235,12 @@ def lean_hits(path: str, text: str, first: int = 1, project: bool = False) -> It
     code = blanked(text, found)
     yield from comment_hits(path, text, code, found, first, project or path.startswith("examples/"))
     yield from write_hits(path, code)
+    if path.startswith(("Noctium/Testing.", "Noctium/Testing/")):
+        for match in RULE_COUNT.finditer(code):
+            yield Hit("rule-count", path, first + text.count("\n", 0, match.start()), "rule count comparison")
+        for span in found:
+            if span.kind == "literal" and RUNNER_PROSE.search(code, max(0, span.start - 160), span.start):
+                yield Hit("runner-prose", path, first + text.count("\n", 0, span.start), "literal diagnostic")
     if path.startswith("Noctium/Frontend"):
         for span in found:
             if span.kind == "literal" and text[max(0, span.start - 2) : span.start] == "s!":

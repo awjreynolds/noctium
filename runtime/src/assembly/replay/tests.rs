@@ -318,7 +318,7 @@ fn every_block_field_must_agree() {
 }
 
 #[test]
-fn missing_root_shielded_and_fallible_calls_are_faults() {
+fn missing_root_shielded_and_split_calls_are_faults() {
     let leaf = child("3");
     refused(replay_pair(leaf.call(), None), "missing replay root");
     refused(
@@ -332,10 +332,14 @@ fn missing_root_shielded_and_fallible_calls_are_faults() {
         .unwrap()
         .remove(0);
     action.fallible_transcript = action.guaranteed_transcript.clone();
-    refused(check_action(&action, ROOT), "fallible replay");
-    action.fallible_transcript = None;
+    refused(
+        check_action(&action, ROOT),
+        "one call in two transaction parts",
+    );
     action.guaranteed_transcript = None;
-    refused(check_action(&action, ROOT), "missing guaranteed transcript");
+    check_action(&action, ROOT).unwrap();
+    action.fallible_transcript = None;
+    refused(check_action(&action, ROOT), "missing transcript");
 }
 
 #[test]

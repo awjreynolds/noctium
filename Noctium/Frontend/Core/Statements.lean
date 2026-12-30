@@ -223,6 +223,8 @@ partial def elaborateStatements (schema : List (String × StateKind))
       state ← elaborateEntryEffect schema parent depth state effect
       if state.constructing then
         unless state.terms.size == before + 1 do throwErrorAt effect "unsupported constructor operation"
+        if let `(nleffect| assert $_:nlexpr, $msg:str) := effect then
+          state := {state with constructorRules := state.constructorRules.push (← ruleSite before effect.raw msg)}
         let action ← constructorStatementAction effect state.terms.back! state.guards.back!
         state := {state with terms := state.terms.pop.push action}
       state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions effect.raw).toArray}

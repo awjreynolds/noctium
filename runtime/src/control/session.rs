@@ -5,6 +5,7 @@ mod completion;
 mod constant_flow;
 mod exchange;
 mod native_inputs;
+mod replay;
 mod start;
 mod step;
 mod task;

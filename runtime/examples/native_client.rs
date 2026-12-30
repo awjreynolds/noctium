@@ -164,6 +164,10 @@ struct Call {
     wallet: Fields,
     #[serde(rename = "walletAfter")]
     wallet_after: Fields,
+    #[serde(default, rename = "walletCalls")]
+    wallet_calls: Vec<Json>,
+    #[serde(rename = "walletRule")]
+    wallet_rule: Option<String>,
     inputs: Fields,
     refused: bool,
     before: Fields,
@@ -719,7 +723,19 @@ async fn run(configuration: Configuration) -> Result<()> {
                 ensure!(&saved["value"] == expected, "private input mismatch");
             }
             writes = match witness {
-                Some(control) => control.check(step, index, operation.contract_address())?,
+                Some(control) => control.check(
+                    &hosted::WalletCall {
+                        operation: &step.operation,
+                        inputs: &step.inputs,
+                        wallet: &step.wallet,
+                        wallet_after: &step.wallet_after,
+                        requests: &step.wallet_calls,
+                        rule: step.wallet_rule.as_deref(),
+                        refused: step.refused,
+                    },
+                    index,
+                    operation.contract_address(),
+                )?,
                 None => json!({}),
             };
             let snapshot = node.observed_snapshot()?;

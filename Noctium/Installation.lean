@@ -61,15 +61,24 @@ def create (i : Installation) (project : System.FilePath) (name : String) : IO U
   }
 
 def check (i : Installation) (project : System.FilePath) : IO Unit := do
-  let mismatch := IO.userError s!"project requires a different Noctium or Lean release, expected {i.digest} and Lean {Lean.versionString}"
-  unless (← IO.FS.readFile (project / "lean-toolchain")) == toolchain do throw mismatch
-  let .ok json := Lean.Json.parse (← IO.FS.readFile (project / "lake-manifest.json")) | throw mismatch
-  let .ok name := json.getObjValAs? String "name" | throw mismatch
-  let .ok #[pkg] := json.getObjValAs? (Array Lean.Json) "packages" | throw mismatch
-  unless (pkg.getObjValAs? String "name").toOption == some "noctium" &&
-      (pkg.getObjValAs? String "type").toOption == some "path" &&
-      (pkg.getObjValAs? String "dir").toOption == some i.dependency &&
-      (← IO.FS.readFile (project / "lakefile.toml")) == i.config name do throw mismatch
+  let mismatch := fun (field requirement : String) =>
+    IO.userError s!"{field}: expected {requirement}. Compare with a new project from this release."
+  let read := fun (file : String) => do
+    try IO.FS.readFile (project / file)
+    catch _ => throw (mismatch file "a readable UTF-8 file")
+  unless (← read "lean-toolchain") == toolchain do
+    throw (mismatch "lean-toolchain" s!"Lean {Lean.versionString}")
+  let .ok json := Lean.Json.parse (← read "lake-manifest.json")
+    | throw (mismatch "lake-manifest.json" "valid JSON")
+  let .ok name := json.getObjValAs? String "name"
+    | throw (mismatch "lake-manifest.json name" "a project name")
+  let .ok #[pkg] := json.getObjValAs? (Array Lean.Json) "packages"
+    | throw (mismatch "lake-manifest.json packages" "one package")
+  for (key, value) in [("name", "noctium"), ("type", "path"), ("dir", i.dependency)] do
+    unless (pkg.getObjValAs? String key).toOption == some value do
+      throw (mismatch s!"lake-manifest.json packages[0].{key}" value)
+  unless (← read "lakefile.toml") == i.config name do
+    throw (mismatch "lakefile.toml" "the project configuration for this release")
   i.link project
 
 end Installation

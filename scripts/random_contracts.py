@@ -86,10 +86,12 @@ INSTRUCTIONS = [
 ]
 
 
-HOST_REFUSAL = re.compile(r"^call 1 \S+: (inputs|preparation|private state)")
+PRIVATE_STATE = r"(witness step \d+: )?\[(Witness|Wallet)\w+\]"
+HOST_REFUSAL = re.compile(
+    rf"^call 1 \S+: (preparation failed|\[(Inputs|Returns)\]|{PRIVATE_STATE})")
 
 
-OWN_FILES = re.compile(r": private state$")
+OWN_FILES = re.compile(rf"witness binding does not match|: {PRIVATE_STATE}")
 INTERNAL = ("native producer invariant", "Application type mismatch", "sorry", "Invalid match")
 COMPILER_NAME = re.compile(r"(?<![\w$%])(?:[$%][A-Za-z]|__\w|_noctium_|noctium_[a-z_]+_\d)")
 ORDINARY = (
