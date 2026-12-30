@@ -238,7 +238,7 @@ class HostRecovery(unittest.TestCase):
                                 del changed[field]
                             else:
                                 changed[field] = bad
-                            with self.assertRaises(recovery["RecoveryError"]):
+                            with self.assertRaisesRegex(recovery["RecoveryError"], host + " recovery controls"):
                                 check(host, changed, dropped)
 
     def test_sdk_record_requires_the_same_audit_and_all_four_workers(self):
