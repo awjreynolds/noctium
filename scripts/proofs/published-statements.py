@@ -20,7 +20,7 @@ PAGE = ROOT / "docs/proofs.md"
 FULL = ROOT / "build/published-definitions.json"
 READER = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
 IMPORTS = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))
-SETTINGS = ("lakefile.lean", "lake-manifest.json", "lean-toolchain")
+SETTINGS = IMPORTS["SETTINGS"]
 
 
 def published(root=ROOT):
@@ -110,14 +110,7 @@ def listed(rows):
 
 def files_below(root=ROOT):
     """Name every Lean file that the published theorems import, directly or through others."""
-    found, waiting = set(), [SOURCE]
-    while waiting:
-        name = waiting.pop()
-        if name in found or not (root / name).is_file():
-            continue
-        found.add(name)
-        waiting += [module.replace(".", "/") + ".lean" for module in IMPORTS["header"]((root / name).read_text())]
-    return sorted(found)
+    return IMPORTS["below"](root, SOURCE)
 
 
 def sources(root=ROOT):

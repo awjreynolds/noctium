@@ -8,6 +8,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 WORD = re.compile(r"(?:«[^»\n]*»|(?!--|/-)[^\s«»])+")
+SETTINGS = ("lakefile.lean", "lake-manifest.json", "lean-toolchain")
 MODIFIERS = {"module", "prelude", "public", "private", "meta"}
 
 
@@ -78,6 +79,18 @@ def read(root: Path, files: Iterable[str]) -> dict[str, tuple[str, ...]]:
             raise UnreadImports(f"{name}: Lean read {len(found[name])} of {len(named)} imports. "
                                 "Use spaces and no tab in the header.")
     return found
+
+
+def below(root: Path, source: str) -> list[str]:
+    """Name a Lean file and every file here that it imports, directly or through others."""
+    found, waiting = set(), [source]
+    while waiting:
+        name = waiting.pop()
+        if name in found or not (root / name).is_file():
+            continue
+        found.add(name)
+        waiting += [module.replace(".", "/") + ".lean" for module in header((root / name).read_text())]
+    return sorted(found)
 
 
 def local_source(source: str, module: str, files: set[str]) -> str | None:

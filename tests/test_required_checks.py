@@ -68,11 +68,12 @@ class RequiredChecks(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name) / "project"
-        (self.root / "scripts").mkdir(parents=True)
+        (self.root / "scripts/proofs").mkdir(parents=True)
         (self.root / "tests").mkdir()
         shutil.copy(ROOT / "scripts/run-python-tests.py", self.root / "scripts")
         for name in (*CHECKS["SCRIPTS"], "scripts/pending_evidence.py"):
             (self.root / name).write_text("import sys\nprint('ran', *sys.argv[1:])\n")
+        (self.root / CHECKS["NOTES"][0]).write_text("")
         self.flow = self.root / ".github/workflows/ci.yml"
         self.flow.parent.mkdir(parents=True)
         self.flow.write_text(FLOW)
@@ -144,6 +145,17 @@ class RequiredChecks(unittest.TestCase):
                 self.expect(1, f"FAIL {name}\nthe reason")
             (self.root / name).write_text(text)
             self.commit()
+
+    def test_a_note_is_shown_whole_and_is_not_red(self):
+        notes = self.root / CHECKS["NOTES"][0]
+        self.expect(0, "PASS scripts/proofs/stop-trace.py stale\n")
+        lines = "::warning title=x::first\n" + "more\n" * (CHECKS["SHOWN"] + 1)
+        notes.write_text(f"import sys\nassert sys.argv[1:] == ['stale']\nprint({lines!r}, end='')\n")
+        self.commit()
+        self.expect(0, f"NOTE scripts/proofs/stop-trace.py stale\n{lines}")
+        notes.write_text("print('a note')\nraise SystemExit('no such commit')\n")
+        self.commit()
+        self.expect(1, "FAIL scripts/proofs/stop-trace.py stale\n")
 
     def test_an_empty_list_is_refused(self):
         self.test.write_text(CASE.format(mark="", value=1))
