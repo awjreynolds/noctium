@@ -1130,7 +1130,7 @@ def acquire():
                     live["replay"], recorder=lambda: None), self.assertRaisesRegex(ReplayError, "duplicate or missing"):
                 live["run_workers"](None, {"a": {}, "b": {}}, None, None, set(), [5, 7])
 
-    def test_failed_node_replaced_and_results_ordered(self):
+    def test_failed_node_replaced_and_result_ordered(self):
         import threading
         started, seen = [], {}
         finished = threading.Event()
