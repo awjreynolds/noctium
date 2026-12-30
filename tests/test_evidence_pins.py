@@ -834,13 +834,14 @@ class Workflow(unittest.TestCase):
             return not all(fits(name) for name in changed)
         return "paths:" not in block[1] or any(fits(name) for name in changed)
 
-    def test_text_only_and_factory_only_changes_start_the_pin_check(self):
+    def test_text_only_and_agent_configuration_changes_start_the_pin_check(self):
         texts = {path.name: path.read_text() for path in (ROOT / ".github/workflows").glob("*.yml")}
         gates = [text for text in texts.values() if "scripts/pending_evidence.py" in text]
-        for changed in (["docs/README.md"], ["scripts/check-factory-ci-scope.py"], ["Noctium/IR.lean"]):
+        for changed in (["docs/README.md"], [".claude/settings.json"], ["Noctium/IR.lean"]):
             with self.subTest(changed=changed):
                 self.assertTrue(any(self.starts(text, changed) for text in gates))
-        self.assertFalse(self.starts(texts["ci.yml"], ["docs/README.md"]))
+        for skipped in ("docs/README.md", ".claude/settings.json"):
+            self.assertFalse(self.starts(texts["ci.yml"], [skipped]))
         self.assertTrue(self.starts(texts["ci.yml"], ["Noctium/IR.lean"]))
 
 

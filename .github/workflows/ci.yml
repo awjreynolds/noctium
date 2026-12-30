@@ -7,11 +7,6 @@ on:
       - 'docs/**/*.svg'
       - '.agents/**'
       - '.claude/**'
-      - '.github/workflows/factory-checks.yml'
-      - 'scripts/check-factory-*.py'
-      - 'scripts/check-factory-skills.rb'
-      - 'scripts/factory-queue-snapshot.py'
-      - 'tests/test_factory_*.py'
   workflow_dispatch:
 
 permissions:
