@@ -20,23 +20,25 @@ from tempfile import TemporaryDirectory
 from lean_imports import read
 
 ROOT = Path(__file__).resolve().parents[1]
-STATED: dict[str, tuple[str, str]] = {}
+SHARED = "proofs/FirstStates.lean"
+STATED = {
+    "EligibilityEscrow": ("FirstStates.eligibilityEscrow", SHARED),
+    "EligibilityRegistry": ("FirstStates.eligibilityRegistry", SHARED),
+    "EscrowVault": ("FirstStates.escrowVault", SHARED),
+    "OpenZeppelinPort.TokenMinter": ("FirstStates.tokenMinter", SHARED),
+    "PrivateClaim": ("FirstStates.privateClaim", SHARED),
+    "Token": ("FirstStates.token", SHARED),
+}
 OPAQUE = "exception: our source model does not run a constructor with opaque strings"
 FROZEN = "exception: FirstState in proofs/EitherKeyRules.lean, frozen until #2701 is closed"
-CURVE = "exception: it calculates a curve point, and our source model takes the curve functions from outside"
+CURVE = "exception: it stores curve points, and our source model takes the check of a point from outside"
 OPEN = "its published proof does not state the first state yet (#2761)"
 NO_PROOF = "it has no published proof"
 WITHOUT = {
     "EitherKey": FROZEN,
     "OpenZeppelinPort.ConfidentialToken": OPAQUE,
     "DirectedDisclosure.Inbox": CURVE,
-    "EligibilityEscrow": OPEN,
-    "EligibilityRegistry": OPEN,
-    "EscrowVault": OPEN,
     "Mine": OPEN,
-    "OpenZeppelinPort.TokenMinter": OPEN,
-    "PrivateClaim": OPEN,
-    "Token": OPEN,
     "AggregateSerialization.PaymentCaller": NO_PROOF,
     "CheckIn": NO_PROOF,
     "DoubleBooking": NO_PROOF,
@@ -62,6 +64,19 @@ def constructed(text):
             found.append(contract)
             contract = None
     return found
+
+
+def unread(root):
+    """Name each example file that declares more than this check reads. Lean is asked only about what it reads."""
+    for path in sorted((root / "examples").rglob("*.lean")):
+        text = path.read_text()
+        rows = SCOPE.findall(text)
+        for word, written, seen in (
+                ("noctium_contract", r"\bnoctium_contract\b", sum(row[0] == "noctium_contract" for row in rows)),
+                ("constructor(", r"\bconstructor\s*\(", sum(bool(row[2]) for row in rows))):
+            if (count := len(re.findall(written, text))) != seen:
+                yield (f"{path.relative_to(root)}: it writes {word} {count} times and this check reads {seen}. "
+                       "Start each declaration on its own line, with no comment before it")
 
 
 def examples(root):
@@ -164,7 +179,7 @@ def main():
     if sys.argv[1:] not in ([], ["--lean"]):
         raise SystemExit(__doc__)
     found = examples(ROOT)
-    wrong = list(problems(found, STATED, WITHOUT))
+    wrong = [*unread(ROOT), *problems(found, STATED, WITHOUT)]
     if not wrong and sys.argv[1:]:
         wrong = list(disagreements(found, elaborated(ROOT, found, STATED), STATED))
     if wrong:
