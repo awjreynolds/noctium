@@ -1,7 +1,8 @@
 use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
     CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
-    check, construct_state, environment, prepare_replay, refusal_reason, replay_state, size_or, zkir,
+    check, construct_state, environment, prepare_replay, refusal_reason, replay_state, size_or,
+    zkir,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
