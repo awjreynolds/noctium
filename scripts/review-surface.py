@@ -195,6 +195,7 @@ roots = {
         "prepare_proof",
         "resume_typed",
     },
+    "replay.rs": {"replay_pair"},
     "assembly.rs": {"prepare_call_for_target"},
     "output.rs": {"assemble_verified"},
     "artifacts.rs": {"load_circuit"},
