@@ -1,7 +1,7 @@
 {
   "claim": "examples/EitherKey/CLAIM.md",
   "claimSha256": "e637ed662abf14170b98ad0c2488c8fe301d7766e9f420e7c39bf12622623208",
-  "commit": "5198e1145ab1786c31904602eef34ce241aa79db",
+  "commit": "b18183ae04cf2dced4263cac605d44acb97d59d3",
   "replay": "scripts/proofs/replay-either-key.sh",
   "rows": [
     {
@@ -21,7 +21,7 @@
       "sentence": "1. Starts running",
       "carrier": "source, for the constructor; network, for the first state",
       "verdict": "weaker",
-      "reason": "FirstState proves that the modeled constructor stores the supplied fingerprints and stopped=false, and Audit checks the finalized deployment against that initial state at two fresh addresses, but the sampled network readback is not a universal deployment theorem.",
+      "reason": "FirstState proves that the modeled constructor stores the supplied fingerprints and stopped=false. The live run compares the finalized deployment byte by byte with that first state at two fresh addresses. On the state that was read back, Audit::refusals refuses an expectation with another stopped bit or with one changed byte of either fingerprint. Offline, another_deployment_is_refused refuses a deployment that is already stopped. This samples two deployments and is no universal deployment theorem.",
       "lean": [
         {
           "file": "proofs/EitherKeySource.lean",
@@ -37,7 +37,9 @@
           "Audit::new",
           "Audit::observe",
           "Audit::check_state",
-          "challenges::every_expectation_is_required"
+          "Audit::refusals",
+          "challenges::every_expectation_is_required",
+          "challenges::another_deployment_is_refused"
         ]
       }
     },
@@ -63,7 +65,7 @@
       "sentence": "2. One action",
       "carrier": "source; network, for what is installed",
       "verdict": "weaker",
-      "reason": "Interface.exports fixes the source entrypoint list to stop alone, and the network audit compares the installed operation list and verifier hash with the singleton expectation, but the readback checks specific installations rather than proving every future installation.",
+      "reason": "Interface.exports fixes the source entrypoint list to stop alone. The live run compares the installed operation list and the verifier key digest with that one operation, and Audit::refusals refuses an expectation with another key on the state that was read back. Offline, another_deployment_is_refused refuses a deployment without an operation and one without a key, and every_expectation_is_required refuses an expected list with a further operation. No test deploys a contract with a second operation. The readback checks specific installations rather than every future one.",
       "lean": [
         {
           "file": "proofs/EitherKeySource.lean",
@@ -78,7 +80,9 @@
         "checks": [
           "Audit::identity",
           "Audit::check_state",
-          "challenges::every_expectation_is_required"
+          "Audit::refusals",
+          "challenges::every_expectation_is_required",
+          "challenges::another_deployment_is_refused"
         ]
       }
     },
@@ -163,7 +167,7 @@
       "sentence": "5. Nobody can replace it",
       "carrier": "network only",
       "verdict": "weaker",
-      "reason": "The network audit checks finalized deployment and call state for an empty committee, counter zero and threshold one and the offline challenge rejects one maintenance key, but this checks installed authority rather than proving that future replacement is impossible under all ledger rules.",
+      "reason": "The live run compares the maintenance authority of both finalized states with an empty committee, counter zero and threshold one. Offline, another_deployment_is_refused refuses a deployment with one maintenance key, and every_expectation_is_required refuses each changed entry of the expected authority. This checks the installed authority rather than proving that a future replacement is impossible under all ledger rules.",
       "lean": [],
       "network": {
         "script": "scripts/proofs/replay-either-key-localnet.sh",
@@ -173,7 +177,8 @@
           "Audit::identity",
           "Audit::observe",
           "Audit::check_state",
-          "challenges::a_deployment_with_one_key_is_refused"
+          "challenges::every_expectation_is_required",
+          "challenges::another_deployment_is_refused"
         ]
       }
     }

@@ -100,7 +100,7 @@ class ClaimMap(unittest.TestCase):
         path = self.root / self.map["rows"][1]["network"]["test"]
         source = path.read_text()
         named = {name for row in self.map["rows"] for name in row.get("network", {}).get("checks", [])}
-        self.assertEqual(len(named), 6)
+        self.assertEqual(len(named), 7)
         for name in sorted(named):
             function = name.rpartition("::")[2]
             for replacement in (f"fn other_{function}(", f"// fn {function}("):
