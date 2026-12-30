@@ -20,7 +20,9 @@ from tempfile import TemporaryDirectory
 from lean_imports import read
 
 ROOT = Path(__file__).resolve().parents[1]
-STATED: dict[str, tuple[str, str]] = {}
+STATED: dict[str, tuple[str, str]] = {
+    "Mine": ("Mine.Accounting.firstState", "examples/Owned/Proof.lean"),
+}
 OPAQUE = "exception: our source model does not run a constructor with opaque strings"
 FROZEN = "exception: FirstState in proofs/EitherKeyRules.lean, frozen until #2701 is closed"
 CURVE = "exception: it calculates a curve point, and our source model takes the curve functions from outside"
@@ -33,7 +35,6 @@ WITHOUT = {
     "EligibilityEscrow": OPEN,
     "EligibilityRegistry": OPEN,
     "EscrowVault": OPEN,
-    "Mine": OPEN,
     "OpenZeppelinPort.TokenMinter": OPEN,
     "PrivateClaim": OPEN,
     "Token": OPEN,

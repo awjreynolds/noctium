@@ -156,7 +156,7 @@ The [Lean proof](../../examples/Owned/Proof.lean) checks the order of the contra
 
 Proved for the source contract, for the deployment and every accepted call after it:
 
-- A deployment with any 32-byte owner hash succeeds. It stores exactly that hash, with a supply of zero and no balances (`firstState`). State this for your own contract too: without it, a constructor that stores another owner passes every other theorem here.
+- A deployment succeeds for every owner hash of 32 bytes and refuses every other value. The ledger then holds exactly that hash, a supply of zero and no balances (`firstState`). State this for your own contract too, [as the next page shows](proof.md): without it, a constructor that stores another owner passes every other theorem here.
 - Only a secret whose hash is the stored owner can mint (`mintAuthorized`). No call changes the owner (`ownerKept`).
 - A mint raises the supply and the total balance by the requested amount (`mintSound`).
 - A transfer takes the amount from the sender and gives it to a different receiver. The sender had enough, and no other balance changes (`transferMoves`).

@@ -25,7 +25,7 @@ This says nothing about another contract or a public network.
 ## Outstanding
 
 - The comparison runs separately from the compiler, and Lean's kernel confirms it for only three operations. Its main gaps are text, Poseidon hashes, coins, Merkle trees and byte strings of lengths other than 32.
-- Only the [private claim](../proofs/PrivateClaimConstructor.lean) has a theorem about everything that a new contract stores. Other examples prove a part or test it.
+- Most examples have no theorem about everything that a new contract stores. A [check](../scripts/check-first-states.py) names each of them with the reason.
 - The [model of the ledger](trust.md#our-models-of-midnight) lacks gas and the stack limit. No proof says that our model of a circuit row equals Midnight's circuit.
 - The [general privacy rule](../Noctium/Verification.lean) leaves out which data a call reads. Only the emergency stop and the [private claim](development/private-claim-native-privacy-proofs.md) have a proof that includes it. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
 - None of our [220 requirements](compatibility/native-220.md) has accepted evidence for the target. [No result](compatibility/host-evidence.md) of the Rust, Node and Chrome hosts belongs to the present build.
