@@ -217,6 +217,78 @@ theorem accept_readCell_when {condition : Expr .bool} {chosen : Bool} {name dest
   | false =>
     exact runEffectsWithGuardsAndEnv_singleton_inactive_readCell _ _ _ _ _ _ _ evaluated small
 
+section Maps
+
+variable {name destination : String} {keyTy ty : Ty} {key : Expr keyTy} {place : keyTy.Denote}
+  {entries : List (Value × Value)} {value : ty.Denote}
+
+theorem accept_readMap (known : key.eval ctx env = .ok place)
+    (stored : state.maps.lookup name = some entries)
+    (found : entries.lookup (Value.pack keyTy place) = some (Value.pack ty value))
+    (fits : Fits ctx ty value) :
+    runEffectWithEnv ctx (.readMap name destination keyTy ty key) env state =
+      .ok ((destination, Value.pack ty value) :: env, state) := by
+  have good : (!Noctium.canonical ctx ty value) = false := by rw [fits]; rfl
+  simp only [runEffectWithEnv, known, Bind.bind, Except.bind, stored, found, pack_typed fits,
+    canonical_eq]
+  change (if (!Noctium.canonical ctx ty value) = true then _ else _) = _
+  rw [good]
+  rfl
+
+theorem accept_absent (known : key.eval ctx env = .ok place)
+    (stored : state.maps.lookup name = some entries)
+    (missing : entries.lookup (Value.pack keyTy place) = none) :
+    runEffectWithEnv ctx (.requireAbsent name keyTy key) env state = .ok (env, state) := by
+  simp only [runEffectWithEnv, known, Bind.bind, Except.bind, stored, missing]
+  rfl
+
+def TypedRows (ctx : EvalContext) (keyTy ty : Ty) (entries : List (Value × Value)) : Prop :=
+  ∀ row ∈ entries, ∃ k v, row = (Value.pack keyTy k, Value.pack ty v) ∧
+    Fits ctx keyTy k ∧ Fits ctx ty v
+
+theorem accept_writeMap {written : Expr ty} (known : key.eval ctx env = .ok place)
+    (evaluated : written.eval ctx env = .ok value) (stored : state.maps.lookup name = some entries)
+    (typed : TypedRows ctx keyTy ty entries) :
+    runEffectWithEnv ctx (.writeMap name keyTy ty key written) env state =
+      .ok (env, setMap state name (updateAssoc (Value.pack keyTy place) (Value.pack ty value)
+        entries)) := by
+  simp only [runEffectWithEnv, known, evaluated, Bind.bind, Except.bind, stored]
+  have walk : (forIn entries PUnit.unit fun row _ => do
+      if (row.1.as keyTy).isNone || (row.2.as ty).isNone then
+        throw s!"state map type mismatch '{name}'"
+      pure (ForInStep.yield PUnit.unit) : Except String PUnit) = .ok ⟨⟩ := by
+    apply walks
+    intro row inside
+    obtain ⟨k, v, rfl, a, b⟩ := typed row inside
+    simp only [pack_typed a, pack_typed b]
+    rfl
+  erw [walk]
+  rfl
+
+theorem accept_member (known : key.eval ctx env = .ok place)
+    (stored : state.maps.lookup name = some entries) (typed : TypedRows ctx keyTy ty entries) :
+    runEffectWithEnv ctx (.readMember name destination keyTy ty key) env state =
+      .ok ((destination, .bool (entries.lookup (Value.pack keyTy place)).isSome) :: env, state) := by
+  simp only [runEffectWithEnv, known, Bind.bind, Except.bind, stored, canonical_eq]
+  have walk : (forIn entries PUnit.unit fun row _ => do
+      let some k := row.1.as keyTy | throw s!"state map key type mismatch '{name}'"
+      let some v := row.2.as ty | throw s!"state map value type mismatch '{name}'"
+      if !Noctium.canonical ctx keyTy k || !Noctium.canonical ctx ty v then
+        throw s!"noncanonical state map entry '{name}'"
+      pure (ForInStep.yield PUnit.unit) : Except String PUnit) = .ok ⟨⟩ := by
+    apply walks
+    intro row inside
+    obtain ⟨k, v, rfl, a, b⟩ := typed row inside
+    simp only [pack_typed a, pack_typed b]
+    change (if (!Noctium.canonical ctx keyTy k ||
+      !Noctium.canonical ctx ty v) = true then _ else _) = _
+    rw [a, b]
+    rfl
+  erw [walk]
+  rfl
+
+end Maps
+
 theorem given_nil : Given ctx env [] := trivial
 
 theorem given_cons {input : Input} {rest : List Input} {value : input.ty.Denote}
@@ -271,5 +343,44 @@ theorem accept_construction {ctor : Constructor} {fields : List StateDecl}
     (quiet : ctor.runActions ctx env fields after = .ok after) :
     ctor.run ctx env fields = .ok after :=
   (Constructor.run_iff _ _ _ _ _).mpr ⟨alone, start, after, defaults, written, quiet⟩
+
+theorem actions_require {ctor : Constructor} {ctx : EvalContext} {env : EvalEnv}
+    {fields : List StateDecl} {state : LedgerState} {condition : Expr .bool} {good : Bool}
+    (only : ctor.actions = [.step (.require condition) none]) (maps : ctor.mapInserts = [])
+    (counters : ctor.counterIncrements = []) (sets : ctor.setInserts = [])
+    (known : condition.eval ctx env = .ok good) :
+    ctor.runActions ctx env fields state =
+      if good then .ok state else .error "state transition guard failed" := by
+  have effect : runEffectsWithGuardsAndEnv ctx [.require condition] [none] env state =
+      runEffectWithEnv ctx (.require condition) env state := by
+    cases ran : runEffectWithEnv ctx (.require condition) env state with
+    | ok result => exact accept_plain ran
+    | error reason => rw [← runEffectsWithEnv_singleton] at ran; exact ran
+  have step : runEffectWithEnv ctx (.require condition) env state =
+      if good then .ok (env, state) else .error "state transition guard failed" := by
+    cases good <;> simp [runEffectWithEnv, known] <;> rfl
+  unfold Constructor.runActions
+  simp only [only, maps, counters, sets]
+  cases good <;> simp [effect, step, Bind.bind, Except.bind, Pure.pure, Except.pure]
+
+inductive Assertions (ctx : EvalContext) (env : EvalEnv) : List ConstructorAction → Prop where
+  | nil : Assertions ctx env []
+  | cons {test : Expr .bool} {value : Bool} {rest : List ConstructorAction}
+      (known : test.eval ctx env = .ok value) (good : value = true)
+      (next : Assertions ctx env rest) : Assertions ctx env (.step (.require test) none :: rest)
+
+theorem accept_assertions {ctor : Constructor} {fields : List StateDecl}
+    (maps : ctor.mapInserts = []) (counters : ctor.counterIncrements = [])
+    (sets : ctor.setInserts = []) (checks : Assertions ctx env ctor.actions) :
+    ctor.runActions ctx env fields state = .ok state := by
+  unfold Constructor.runActions
+  simp only [maps, counters, sets]
+  generalize ctor.actions = actions at checks ⊢
+  induction checks with
+  | nil => rfl
+  | @cons test value rest known good next ih =>
+    have ran := accept_plain (accept_require (state := state) known good)
+    simp only [List.forIn_nil, List.forIn_cons, Bind.bind, Except.bind, Pure.pure, Except.pure, ran] at ih ⊢
+    exact ih
 
 end Noctium.Verification.Entry

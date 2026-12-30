@@ -465,7 +465,8 @@ class Join(unittest.TestCase):
         self.assertTrue(problems(lambda r, d: r["commands"][0].update(planted=1)))
         self.assertTrue(problems(lambda r, d: r["commands"][0].update(exitCode=False)))
         self.assertTrue(problems(lambda r, d: r["commands"].append(r["commands"][0])))
-        self.assertEqual(problems(lambda r, d: d.update(failing={"1301": ["ab"]})), ["seeds failed: 1301"])
+        self.assertEqual(problems(lambda r, d: d.update(failing={"1301": ["ab withheld"], "1302": ["cd no change tried"]})),
+                         ["seeds failed: 1301, 1302 (ab withheld; cd no change tried)"])
         self.assertEqual(problems(lambda r, d: d["counts"].update(compiled=1)), ["a seed has no verdict"])
 
     def test_every_number_keeps_its_kind_and_no_count_is_negative(self):
@@ -537,7 +538,7 @@ class Run(unittest.TestCase):
         }
         counts, failing = checks.seed_results(report)
         self.assertEqual(counts["refusedByCompiler"], 2)
-        self.assertEqual(failing, {"1300": [checks.digest("replay: a private fault")]})
+        self.assertEqual(failing, {"1300": [checks.digest("replay: a private fault") + " message withheld"]})
         self.assertNotIn("private", json.dumps(failing))
         report["failed"] = {"private words": ["replay: a private fault"]}
         self.assertEqual(list(checks.seed_results(report)[1]), [checks.digest("private words")])
@@ -548,6 +549,16 @@ class Run(unittest.TestCase):
                    "(('shown', ''), ('withheld', m.SEED_REPORT))]")
         log = subprocess.check_output([sys.executable, "-B", "-c", program], text=True)
         self.assertEqual(log.split(), ["shown"])
+
+    def test_a_message_about_the_test_itself_is_named_in_words(self):
+        kind = "replay: FAIL changed a#: no trial gave its wires another valid value"
+        self.assertEqual(checks.named(kind), checks.digest(kind) + " no change tried")
+        self.assertIn("message withheld", checks.named(kind + " of 7"))
+        judge = "".join((ROOT / name).read_text() for name in (
+            "runtime/src/bin/noctium-replay/dishonest.rs", "scripts/random_contracts.py"))
+        for words in checks.PUBLIC:
+            with self.subTest(words=words):
+                self.assertIn(words, judge)
 
     def test_a_part_outside_the_suite_is_refused(self):
         for part in ("0", "2", "-1"):

@@ -33,7 +33,7 @@ Each part uploads `result.json` and `details.json`, kept for 3 days. They hold t
 
 The last job is green only when every part ran every command with exit code 0. For `random-contracts` each seed must also stand in exactly one part and have a verdict. For `planted-faults` each part also uploads `faults.json`, and a last step prints one row for each fault and names every fault that no test caught or that did not run. It accepts finished parts of an earlier run of the same sources.
 
-Logs and results are public. So the output of `random-contracts.py` is not shown, and a failure is named by its seed and a digest of its message. Repeat the seed on your own machine to read it:
+Logs and results are public. So the output of `random-contracts.py` is not shown, and a failure is named by its seed and a digest of its message. Words stand beside the digest only when the message is about the test itself, such as `no change tried`. Repeat the seed on your own machine to read it:
 
 ```sh
 python3 scripts/random-contracts.py --seed SEED --count 1
