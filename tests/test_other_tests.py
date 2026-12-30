@@ -340,7 +340,7 @@ class OtherTests(unittest.TestCase):
 
         with patch.dict(CHECK["run"].__globals__, prepare=prepare), self.assertRaisesRegex(ValueError, "not prepared"):
             self.outcome(".py", "HEAD")
-        with self.assertRaises(subprocess.CalledProcessError):
+        with self.assertRaisesRegex(subprocess.CalledProcessError, "'worktree', 'add'"):
             CHECK["on_base"](self.root, "no-such-revision", [])
 
     def test_every_test_file_is_named_by_a_step_or_chosen(self):
