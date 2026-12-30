@@ -43,6 +43,7 @@ WITHOUT = {
     "AggregateSerialization.PaymentCaller": NO_PROOF,
     "CheckIn": NO_PROOF,
     "DoubleBooking": NO_PROOF,
+    "Escrow": NO_PROOF,
     "NoctiumExamples.PrivateClaim": NO_PROOF,
     "OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate": NO_PROOF,
     "SharedPrice": NO_PROOF,

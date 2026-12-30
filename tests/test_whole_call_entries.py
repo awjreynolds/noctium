@@ -10,7 +10,7 @@ EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/compatibility/whole-call-entries.md"
 HEADER = "| Source | Contract | Entry | Check | First detected reason | Reasons | Check stops at |"
-TABLE_SHA256 = "58bb0e9601218b675d7dd02689299245da69f947749b3efca6b1304cad921219"
+TABLE_SHA256 = "b03b22be036efe9cc9659b44847b4ac404fe9edfa0ec2cdeabadc162435ae7ba"
 NAME = r"(?:«[^»\n]+»|[\w.']+)"
 
 
@@ -168,7 +168,7 @@ class WholeCallEntries(unittest.TestCase):
         self.reject(page, "retained orchestrator table digest changed")
 
     def test_changed_total(self):
-        self.reject(self.page.replace("52 entries:", "53 entries:", 1),
+        self.reject(re.sub(r"^\d+ entries:", "9 entries:", self.page, count=1, flags=re.MULTILINE),
                     "reported totals disagree")
 
     def test_added_source_entry(self):
