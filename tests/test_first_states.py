@@ -76,7 +76,7 @@ class Names(unittest.TestCase):
         self.assertEqual(constructed(text), ["A.B.Odd", "Last"])
 
     def test_the_page_names_the_examples_without_a_proof(self):
-        for name in ("CheckIn", "DoubleBooking", "Escrow", "SharedPrice"):
+        for name in ("Ballot", "CheckIn", "DoubleBooking", "Escrow", "SharedPrice"):
             self.assertEqual(CHECK["WITHOUT"][name], CHECK["NO_PROOF"])
             self.assertIn(name, (ROOT / "docs/guide/proof.md").read_text())
 

@@ -303,6 +303,7 @@ jobs:
           python3 -B tests/project-report-memory.py
           python3 -B tests/project-review-pack.py
           python3 -B tests/test_guide_examples.py
+          python3 -B tests/test_guide_ballot.py
           python3 -B tests/test_replay_preparation.py
           python3 -B tests/test_site_lemma.py
           python3 -B tests/test_package_bindings.py

@@ -41,6 +41,7 @@ WITHOUT = {
     "OpenZeppelinPort.ConfidentialToken": OPAQUE,
     "DirectedDisclosure.Inbox": CURVE,
     "AggregateSerialization.PaymentCaller": NO_PROOF,
+    "Ballot": NO_PROOF,
     "CheckIn": NO_PROOF,
     "DoubleBooking": NO_PROOF,
     "Escrow": NO_PROOF,
