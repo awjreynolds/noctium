@@ -57,6 +57,12 @@ def Call.refusalSite (call : Call) (ctx : EvalContext) (before : LedgerState)
   let number := ((call.entry.effects.take i).filterMap (refusalField kind)).length + 1
   return Lean.Json.mkObj [("field", .str field), ("number", Lean.toJson number)]
 
+def Call.refusalFields (call : Call) (ctx : EvalContext) (before : LedgerState) (code : FailureCode) :
+    Option (List (String × Lean.Json)) := do
+  if code == .invalidPoint then return [("invalidPoint", .bool Bool.true)]
+  let some kind := code.preparation | return []
+  return [("preparationRefusal", .str kind), ("refusalSite", ← call.refusalSite ctx before kind)]
+
 private def valueJson : Value → Except String Lean.Json
   | .native n | .uint _ n => pure (Lean.toJson (toString n))
   | .bool b => pure (Lean.toJson b)
@@ -155,7 +161,8 @@ def Call.trials (call : Call) (before : LedgerState) (duplicates : List (String 
 
 abbrev Evaluated := EvalEnv × LedgerState × Array PendingCallClaim
 
-def Trial.json (trial : Trial) (result : Except String Evaluated) : Except String Lean.Json := do
+def Trial.json (trial : Trial) (result : Except String Evaluated)
+    (refusal : List (String × Lean.Json) := []) : Except String Lean.Json := do
   let (outputs, after, _) := result.toOption.getD ([], trial.start, #[])
   let refused : Lean.Json := match result with
     | .ok _ => .bool Bool.false
@@ -164,16 +171,20 @@ def Trial.json (trial : Trial) (result : Except String Evaluated) : Except Strin
     ("names", Lean.toJson trial.names), ("state", Lean.toJson trial.field),
     ("inputs", ← valuesJson trial.inputs), ("before", ← stateJson trial.start),
     ("after", ← stateJson after), ("outputs", ← valuesJson outputs), ("refused", refused)] ++
-    trial.mark.toList.map fun mark => (mark, .bool Bool.true))
+    trial.mark.toList.map (fun mark => (mark, .bool Bool.true)) ++ refusal)
 
 def Trial.judge (trial : Trial) («entry» : Entrypoint) (ctx : EvalContext) (session : Hash.Session) :
     IO (Lean.Json × Array PendingCallClaim) := do
-  let result ← Hash.resolve session fun table =>
-    Hash.capture do
-      let ctx := Hash.supply ctx table
+  let (result, refusal) ← Hash.resolve session fun table => do
+    let ctx := Hash.supply ctx table
+    let result ← Hash.capture do
       Native.validatePoints ctx trial.inputs
       Entrypoint.evaluate «entry» ctx trial.inputs trial.start
-  return (← IO.ofExcept (trial.json result), (result.toOption.map (·.2.2)).getD #[])
+    let refusal := match result with
+      | .ok _ => none
+      | .error reason => Call.refusalFields ⟨«entry», trial.inputs⟩ ctx trial.start (classify reason).code
+    return (result, refusal.getD [])
+  return (← IO.ofExcept (trial.json result refusal), (result.toOption.map (·.2.2)).getD #[])
 
 def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
     (sample : Option (List LedgerState)) (session : Hash.Session) : IO (DuplicateChecks × List Lean.Json) := do

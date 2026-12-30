@@ -14,6 +14,8 @@ pub(super) struct Variation {
     address: [u8; 32],
     seconds: Option<u64>,
     direct: bool,
+    #[serde(rename = "leftOut")]
+    left_out: Option<String>,
 }
 
 #[derive(Default, Serialize)]
@@ -44,9 +46,18 @@ const CONDITIONS: [(&str, &str); 4] = [
         ADDRESS,
         "no input of the parent moved its claim to another address",
     ),
-    (DIRECT, "the source cannot judge it"),
+    (DIRECT, "the trace has no such change"),
     (TIME, "the test sets no time"),
 ];
+const NO_VERDICT: &str = "no trial of it has a verdict";
+const NO_SOURCE: &str = "the source cannot judge it";
+const OTHER_STOP: &str = "not judged: the source and the compiled call stop for different reasons or at different places";
+
+#[derive(Default, Serialize)]
+struct LeftOut {
+    calls: usize,
+    names: BTreeSet<String>,
+}
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +71,7 @@ pub(super) struct Changed {
     same_claim_other_book: BTreeSet<String>,
     other_valid_pairs: BTreeSet<String>,
     not_tried_names: BTreeSet<String>,
+    left_out: BTreeMap<String, LeftOut>,
 }
 
 #[derive(Default, Serialize)]
@@ -112,7 +124,11 @@ impl Counts {
         changed
     }
 
-    pub(super) fn report(&self, labels: &[&str]) -> Result<()> {
+    pub(super) fn report(&mut self, labels: &[&str]) -> Result<()> {
+        let changed = self.operations.values_mut();
+        for changed in changed.filter_map(|tally| tally.changed.as_mut()) {
+            changed.name_missing_conditions();
+        }
         println!("  {} steps in order: {}", labels.len(), labels.join(", "));
         for (name, PairTally { verdicts, changed }) in &self.operations {
             println!(
@@ -144,6 +160,19 @@ impl Counts {
 const NOT_PINNED: &str = "Not compared with one value: seconds inside the allowed time, addresses before the first pair, child opening beside two equal claims, results that a parent claims for a refused child, inputs of a refused call after its first failing rule, words of a refusal before the circuit.";
 
 impl Changed {
+    fn name_missing_conditions(&mut self) {
+        for (condition, absent) in CONDITIONS {
+            let reason = match self.conditions.get(condition) {
+                None => absent,
+                Some(Tried { tried: 0, .. }) => NO_VERDICT,
+                Some(_) => continue,
+            };
+            self.conditions.remove(condition);
+            self.not_tried_names
+                .insert(format!("{condition} ({reason})"));
+        }
+    }
+
     fn print(&self, accepted: usize) {
         println!(
             "    changes to {} accepted pairs: {} refused by the ledger, {} valid, {} without a call and without a changed book, {} not tried",
@@ -163,6 +192,13 @@ impl Changed {
         }
         for other in &self.other_valid_pairs {
             println!("    valid with another value: {other}");
+        }
+        for (reason, LeftOut { calls, names }) in &self.left_out {
+            let names: Vec<_> = names.iter().map(String::as_str).collect();
+            println!(
+                "    child calls left out: {calls} ({reason}): {}",
+                names.join(", ")
+            );
         }
         for skipped in &self.not_tried_names {
             println!("    NOT TRIED: {skipped}");
@@ -196,7 +232,7 @@ impl Changed {
 enum Leg {
     Made(Box<ChangedCall>),
     Refused,
-    Unjudged,
+    Unjudged(&'static str),
 }
 
 struct Trials<'a> {
@@ -226,16 +262,17 @@ impl Trials<'_> {
             ..
         } = made.operation;
         match change.refused {
-            None => return Ok(Leg::Unjudged),
+            None => return Ok(Leg::Unjudged(NO_SOURCE)),
             Some(false) => (),
             Some(true) => {
                 let before = replay_state(plan, &call.before)?;
-                if let Ok(run) = call.execution(plan, &call.inputs, &before) {
-                    ensure!(
-                        circuit::refuses(compiled, &run.preimage, true)?,
-                        "the circuit accepts it, but the source refuses it"
-                    );
-                }
+                let judged = match call.execution(plan, &call.inputs, &before) {
+                    Err(error) => {
+                        let inputs = environment(plan, &call.inputs).err();
+                        refused_early(&call, plan, &error, inputs.as_ref()).is_ok()
+                    }
+                    Ok(_) => replay(&call, plan, compiled)?.is_none(),
+                };
                 let same_values = change.describe(made.call).is_empty();
                 if same_values {
                     let context = call.context(replay_state(plan, &call.before)?);
@@ -250,7 +287,11 @@ impl Trials<'_> {
                         bail!(other_read)
                     };
                 }
-                return Ok(Leg::Refused);
+                return Ok(if judged {
+                    Leg::Refused
+                } else {
+                    Leg::Unjudged(OTHER_STOP)
+                });
             }
         }
         let execution = replay(&call, plan, compiled)?
@@ -305,19 +346,24 @@ impl Trials<'_> {
         }
         legs.push(self.leg(1, variation, opening).map_err(fault)?);
         let mut calls = Vec::new();
-        let mut unjudged = false;
+        let mut unjudged = None;
         for leg in &legs {
             match leg {
                 Leg::Made(call) => calls.push(call.as_ref()),
-                Leg::Unjudged => unjudged = true,
+                Leg::Unjudged(reason) => unjudged = Some(*reason),
                 Leg::Refused => (),
             }
         }
-        let verdict = if unjudged {
+        if let Some(reason) = &variation.left_out {
+            let left_out = changed.left_out.entry(reason.clone()).or_default();
+            left_out.calls += 1;
+            left_out.names.insert(names.clone());
+        }
+        let verdict = if let Some(reason) = unjudged {
             changed.not_tried += 1;
             changed
                 .not_tried_names
-                .insert(format!("{names} (the source cannot judge it)"));
+                .insert(format!("{names} ({reason})"));
             None
         } else if calls.len() < legs.len() {
             Some(false)
@@ -335,10 +381,10 @@ impl Trials<'_> {
             (DIRECT, variation.direct),
             (TIME, variation.seconds.is_some()),
         ] {
-            if let (true, Some(valid)) = (met, verdict) {
+            if met {
                 let count = changed.conditions.entry(condition).or_default();
-                count.tried += 1;
-                count.valid += usize::from(valid);
+                count.tried += usize::from(verdict.is_some());
+                count.valid += usize::from(verdict == Some(true));
             }
         }
         Ok(())
@@ -362,12 +408,30 @@ pub(super) fn check(
     for variation in variations {
         trials.run(variation, changed)?;
     }
-    for (condition, reason) in CONDITIONS {
-        if !changed.conditions.contains_key(condition) {
-            changed
-                .not_tried_names
-                .insert(format!("{condition} ({reason})"));
-        }
-    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_condition_has_one_statement() {
+        let mut changed = Changed::default();
+        for (condition, tried) in [(ARGUMENTS, 2), (TIME, 0)] {
+            let count = Tried { tried, valid: 0 };
+            changed.conditions.insert(condition, count);
+        }
+        changed.name_missing_conditions();
+        assert_eq!(changed.conditions.keys().collect::<Vec<_>>(), [&ARGUMENTS]);
+        let names: Vec<_> = changed.not_tried_names.iter().cloned().collect();
+        assert_eq!(
+            names,
+            [
+                format!("{TIME} ({NO_VERDICT})"),
+                format!("{ADDRESS} (no input of the parent moved its claim to another address)"),
+                format!("{DIRECT} (the trace has no such change)"),
+            ]
+        );
+    }
 }

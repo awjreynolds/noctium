@@ -391,7 +391,7 @@ fn cost(ops: &Operations, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct RefusalSite {
     field: String,

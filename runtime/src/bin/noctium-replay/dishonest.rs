@@ -28,6 +28,12 @@ pub(super) struct Change {
     duplicate: bool,
     #[serde(default, rename = "refusalStart")]
     refusal_start: bool,
+    #[serde(default, rename = "invalidPoint")]
+    invalid_point: bool,
+    #[serde(rename = "preparationRefusal")]
+    preparation_refusal: Option<PreparationRefusal>,
+    #[serde(rename = "refusalSite")]
+    refusal_site: Option<RefusalSite>,
 }
 
 impl Change {
@@ -59,11 +65,11 @@ impl Change {
             before: self.before.clone(),
             after: self.after.clone(),
             outputs: self.outputs.clone(),
-            invalid_point: false,
-            refused: false,
-            any_constraint: false,
-            preparation_refusal: None,
-            refusal_site: None,
+            invalid_point: self.invalid_point,
+            refused: self.refused == Some(true),
+            any_constraint: self.refused == Some(true),
+            preparation_refusal: self.preparation_refusal,
+            refusal_site: self.refusal_site.clone(),
             changes: None,
         }
     }

@@ -76,20 +76,29 @@ private structure Called where
   opening : Nat
   address : List Nat
 
-private def Called.of (honest : Called) (claims : Array PendingCallClaim) : Option Called := do
-  let [claim] := claims.toList | none
-  guard (claim.entryPointHash == EntryPointHash.hash honest.request.entry.name)
+private def Called.decoded (honest : Called) (claim : PendingCallClaim) : Option Called := do
   let opening :: fields := claim.commitmentFields | none
-  guard (opening != 0)
   let mut rest := fields
   let mut inputs := honest.request.inputs
   for input in honest.request.entry.callArguments do
     let (value, next) ← decodeArgument input.ty rest
     rest := next
     inputs := inputs.map fun (name, old) => (name, if name == input.name then value else old)
-  let called : Called := ⟨{ honest.request with inputs }, opening, claim.address⟩
-  guard (called.opening != honest.opening || called.address != honest.address || inputs != honest.request.inputs)
-  return called
+  return ⟨{ honest.request with inputs }, opening, claim.address⟩
+
+private inductive Following where
+  | same | leftOut (reason : String) | next (called : Called)
+
+private def Called.of (honest : Called) (claims : Array PendingCallClaim) : Following := Id.run do
+  let claim :: more := claims.toList | return .same
+  unless more.isEmpty do return .leftOut "the parent makes more than one claim"
+  unless claim.entryPointHash == EntryPointHash.hash honest.request.entry.name do
+    return .leftOut "the claim names another entry"
+  if claim.commitmentFields.head? == some 0 then return .leftOut "the claim has the opening 0"
+  let some called := honest.decoded claim | return .leftOut "the claim holds no arguments of this entry"
+  if called.opening == honest.opening && called.address == honest.address &&
+      called.request.inputs == honest.request.inputs then return .same
+  return .next called
 
 private def otherTimes (seconds : Nat) : List Nat :=
   ([seconds + 1, seconds - 1, 0, 2 ^ 63].filter fun n => n != seconds && n < 2 ^ 64).eraseDups
@@ -104,12 +113,18 @@ private def pairChanges (parent : Done first) (child : Done second) (root target
     let row := Json.mkObj (sides ++ [("opening", .str (toString called.opening)),
       ("address", toJson called.address), ("direct", toJson direct)])
     seconds.elim row fun n => row.setObjVal! "seconds" (toJson n)
-  let follow := fun (left : Json) (claims : Array PendingCallClaim) (ctx : EvalContext) (seconds : Option Nat) => do
-    let some called := honest.of claims | return []
+  let withClaim := fun (left : Json) (right : Option Json) (claims : Array PendingCallClaim) (ctx : EvalContext)
+      (seconds : Option Nat) => do
+    let base := row (some left) right honest seconds Bool.false
+    let called ← match honest.of claims with
+      | .same => return [base]
+      | .leftOut reason => return [base.setObjVal! "leftOut" (.str reason)]
+      | .next called => pure called
     let names := called.request.inputs.filterMap fun (name, value) =>
       if child.request.inputs.lookup name == some value then none else some name
     let trial := { called.request.asTrial child.before.ledger with names }
-    return [row (some left) (some (← trial.judge called.request.entry (inner called.address ctx) session).1) called seconds Bool.false]
+    let (followed, _) ← trial.judge called.request.entry (inner called.address ctx) session
+    return [row (some left) (some followed) called seconds Bool.false, base]
   let mut rows := []
   let far := parent.request.inputs.filterMap fun
     | (name, .uint maximum n) =>
@@ -121,7 +136,7 @@ private def pairChanges (parent : Done first) (child : Done second) (root target
     | _ => none
   for trial in far ++ parent.request.trials parent.before.ledger do
     let (left, claims) ← trial.judge parent.request.entry parent.ctx session
-    rows := (← follow left claims parent.ctx none) ++ row (some left) none honest none Bool.false :: rows
+    rows := (← withClaim left none claims parent.ctx none) ++ rows
   for trial in child.request.trials child.before.ledger do
     let (right, _) ← trial.judge child.request.entry child.ctx session
     rows := row none (some right) honest none Bool.false :: rows
@@ -131,7 +146,7 @@ private def pairChanges (parent : Done first) (child : Done second) (root target
     let ctx := { parent.ctx with blockTimeSeconds := some seconds }
     let (left, claims) ← (parent.request.asTrial parent.before.ledger).judge parent.request.entry ctx session
     let (right, _) ← (child.request.asTrial child.before.ledger).judge child.request.entry (inner target ctx) session
-    rows := (← follow left claims ctx seconds) ++ row (some left) (some right) honest seconds Bool.false :: rows
+    rows := (← withClaim left (some right) claims ctx seconds) ++ rows
   let (right, _) ← (child.request.asTrial child.before.ledger).judge child.request.entry { child.ctx with caller := none } session
   return row none (some right) honest none Bool.true :: rows
 

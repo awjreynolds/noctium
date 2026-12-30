@@ -1,6 +1,7 @@
 import tests.PairContracts
 import tests.PairFaults
 import tests.PairFeatures
+import tests.PairStops
 import Noctium.Testing.Pair
 
 open Noctium.Testing
@@ -11,6 +12,8 @@ test_interface Shares
 test_interface Shop
 test_interface Coins
 test_interface Till
+test_interface Lots
+test_interface Office
 
 private def key (n : Nat) := List.replicate 32 n
 
@@ -84,6 +87,10 @@ private def one (action : Action Till) (amount : Nat) : Check Unit := do
 private def refusedOne (message : String) (coins : Nat) (action : Action Till) (amount : Nat) : Check Unit := do
   discard (refusePair (← till coins) message action (paid amount))
 
+private def office (action : Action Office) : Check Unit := do
+  let child ← atAddress (key 4) Lots.deploy
+  discard (callPair (← pair (← atAddress (key 5) (Office.deploy (key 4))) child) action (leg 11 (Lots.sell 7)))
+
 private def wide := 4294967296
 
 private def tills : List (String × Check Unit) :=
@@ -92,6 +99,12 @@ private def tills : List (String × Check Unit) :=
    ("no amount", one (Till.positive (key 4) (key 7) 20 false 11) 20),
    ("no clock", one (Till.timed (key 4) (key 7) 20 false 11) 20),
    ("clock", do warp 200; one (Till.timed (key 4) (key 7) 20 true 11) 20),
+   ("late clock", do
+     let p ← callPair (← till) (Till.exact (key 7) 20 11) (paid 20)
+     warp 100
+     discard (callPair p (Till.exact (key 7) 20 12) (leg 12 (Coins.pay (key 7) 20)))),
+   ("other stop", office (Office.send 7 false 11)),
+   ("other entry", office (Office.choose 7 false 11)),
    ("single call", do
      let p ← callRight (← till) (Coins.pay (key 8) 3)
      discard (callPair p (Till.exact (key 7) 20 11) (paid 20))),

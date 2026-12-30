@@ -393,7 +393,7 @@ Always check both books, as `books` does here. A claim says that the token call 
 
 `PASS unit deposit and withdraw` appears after both circuits and the offline ledger rules agree with every step.
 
-The command then takes up to four accepted steps of each kind and changes values in the vault call and in the token call. For each changed vault call it also builds the token call that the new claim describes, as an attacker would. Read these lines for each pair.
+The command then takes up to four accepted steps of each kind and changes values in the vault call and in the token call. If the new claim still names the same entry of the token, it also builds the token call that the claim describes, as an attacker would. It does not build a call of another entry. Read these lines for each pair.
 
 | Line | Meaning |
 | --- | --- |
@@ -403,7 +403,8 @@ The command then takes up to four accepted steps of each kind and changes values
 | `block time` | Both calls ran at other times. |
 | `valid with another value: parent.amount and child.amount` | Both amounts changed together, and the source of both contracts allows it. Ask for each such line whether you want it. |
 | `one claim for different values, with another book: parent.amount` | Two values gave the same token call but different vault books. Check that the user cannot get more credit for the same tokens. |
-| `NOT TRIED` | This has no verdict, for the reason in the line. |
+| `child calls left out: 1 (the claim names another entry): parent.rented` | The claim changed, but no token call was built for it. The line gives the number, the reason and the changed values. Write a pair test for the other entry. |
+| `NOT TRIED` | This has no verdict, for the reason in the line. With `not judged`, the source and the compiled call both refuse, but for different reasons or at different places. Often a read or a subtraction needs a guard with `when`. |
 
 The test fails with `credits without a call: parent.amount` if a changed vault call makes no claim and still writes its book. It also fails if a circuit or the ledger disagrees with the source. These changes are samples. A fault that starts at an amount that nobody tried stays hidden, so test your limits by name.
 

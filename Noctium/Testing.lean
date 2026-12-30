@@ -48,11 +48,9 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
         ("before", ← stateJson before), ("after", ← stateJson after),
         ("outputs", ← valuesJson outputs), ("refused", Lean.toJson result.toOption.isNone)])
     let mut record := record
-    if let .error ⟨.invalidPoint, _⟩ := result then record := record.setObjVal! "invalidPoint" (.bool Bool.true)
     if let .error reason := result then
-      if let some kind := reason.code.preparation then
-        let some site := call.refusalSite ctx before kind | throw "missing source refusal location"
-        record := (record.setObjVal! "preparationRefusal" (.str kind)).setObjVal! "refusalSite" site
+      let some fields := call.refusalFields ctx before reason.code | throw "missing source refusal location"
+      for (name, value) in fields do record := record.setObjVal! name value
     let timed := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)

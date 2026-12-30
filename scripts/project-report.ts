@@ -167,7 +167,7 @@ type PairTrace = { test: string, trace: object[] }
 type PairCounts = { accepted: number, refusedByCircuit: number, refusedBeforeCircuit: number, refusedByLedger: number }
 type PairChanges = { pairs: number, refusedByLedger: number, valid: number, withoutCall: number, notTried: number,
   conditions: Record<string, { tried: number, valid: number }>, sameClaimOtherBook: string[],
-  otherValidPairs: string[], notTriedNames: string[] }
+  otherValidPairs: string[], notTriedNames: string[], leftOut: Record<string, { calls: number, names: string[] }> }
 type PairResult = { test: string, operations: Record<string, PairCounts & { changed?: PairChanges }>, legs: Record<string, Sample> }
 
 function sourceTests(work: string, search: string):
@@ -544,6 +544,8 @@ function printPairs({ test, operations, legs }: PairResult) {
       console.log(condition + ": " + tried + " tried, " + valid + " valid")
     for (const same of changed.sameClaimOtherBook) console.log("one claim for different values, with another book: " + same)
     for (const other of changed.otherValidPairs) console.log("valid with another value: " + other)
+    for (const [reason, { calls, names }] of Object.entries(changed.leftOut))
+      console.log("child calls left out: " + calls + " (" + reason + "): " + names.join(", "))
     for (const skipped of changed.notTriedNames) console.log("changed pairs NOT TRIED: " + skipped)
   }
   printSamples(legs)

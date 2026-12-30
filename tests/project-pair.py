@@ -24,9 +24,10 @@ ORDERS = {
     **dict.fromkeys(("balance", "parent"), CIRCUIT)}
 ORDERS = {label: f"accepted, {verdict}, accepted" for label, verdict in ORDERS.items()} | {
     "shopping": f"accepted, {CLAIM}, refused before the circuit, accepted, accepted",
-    "two deployments": "accepted, accepted", "two claims": CLAIM,
+    "two deployments": "accepted, accepted", "late clock": "accepted, accepted", "two claims": CLAIM,
     "single call": "accepted, accepted"} | dict.fromkeys(
-        ("exact amount", "hashed amount", "no amount", "no clock", "clock", "wide amount", "chosen coins"), "accepted")
+        ("exact amount", "hashed amount", "no amount", "no clock", "clock", "wide amount", "chosen coins",
+         "other stop", "other entry"), "accepted")
 FAULTS = {
     "credit without a claim": "pair 2: Vault.silent made no contract call claim",
     "credit alone": "pair 2: Vault.silent made no contract call claim",
@@ -53,7 +54,13 @@ COUNTS = {
     "chosen coins": ((58, 45, 0, 0), {ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
     "no amount": ((53, 40, 5, 0), {ADDRESS: (2, 2), ARGUMENTS: (21, 21), DIRECT: (1, 1)}),
     "no clock": ((58, 44, 0, 1), {ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
-    "clock": ((58, 48, 0, 0), {TIME: (4, 3), ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)})}
+    "clock": ((58, 48, 0, 0), {TIME: (4, 3), ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
+    "other stop": ((42, 33, 0, 1), {ARGUMENTS: (15, 15), DIRECT: (1, 1)}),
+    "other entry": ((43, 32, 0, 1), {ARGUMENTS: (15, 15), DIRECT: (1, 1)}),
+    "late clock": ((97, 69, 0, 0), {TIME: (4, 4), ARGUMENTS: (35, 35), DIRECT: (2, 2)})}
+OTHER_STOP = ("parent.lot and child.lot (not judged: the source and the compiled call stop for different "
+              "reasons or at different places)")
+OTHER_ENTRY = "child calls left out: 1 (the claim names another entry): parent.rented"
 WITHDRAWAL = {"calls": 1, "tried": 2325, "refused": 2285}
 SECRETS = {"left": ("opening", "secret"), "right": ("secret", "sender", "receiver", "amount")}
 
@@ -90,7 +97,7 @@ def run(*args, trace=None, reject=None, env=None, private=None):
 
 def fixtures(directory, runner):
     bundles = {}
-    for name in ("PairContracts", "PairFaults", "PairFeatures"):
+    for name in ("PairContracts", "PairFaults", "PairFeatures", "PairStops"):
         bundles[name] = Path(directory) / name
         run(CLI, "compile", f"tests/{name}.lean", "--output", bundles[name])
         module = Path(directory) / f"tests/{name}.olean"
@@ -227,6 +234,13 @@ def check_counts(results):
     assert "parent.target and child address" in names, names
     assert found["wide amount"]["sameClaimOtherBook"] == ["parent.amount"]
     assert found["exact amount"]["sameClaimOtherBook"] == []
+    assert OTHER_STOP in found["other stop"]["notTriedNames"], found["other stop"]
+    assert OTHER_ENTRY in results["other entry"].stdout, results["other entry"].stdout
+    assert "the claim names another entry" not in results["other stop"].stdout
+    for label, row in found.items():
+        for condition in (ARGUMENTS, ADDRESS, DIRECT, TIME):
+            named = sum(name.startswith(condition) for name in row["notTriedNames"])
+            assert named + (condition in row["conditions"]) == 1, (label, condition, row)
 
 
 SCALE = 17335192
@@ -390,8 +404,8 @@ def main():
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
         bundles, traces = fixtures(directory, runner)
         bundle = lambda label: bundles[
-            "PairFeatures" if label == "shopping" else
-            "PairFaults" if traces[label][0]["deployed"] == "Coins" else "PairContracts"]
+            {"Coins": "PairFaults", "Shares": "PairFeatures", "Lots": "PairStops"}.get(
+                traces[label][0]["deployed"], "PairContracts")]
         run(runner, "check-replay", bundle("missing"), reject="operation claimcontractcall")
         typed = Path(directory) / "typed"
         run(CLI, "compile", "tests/ContractCaller.lean", "--output", typed)
