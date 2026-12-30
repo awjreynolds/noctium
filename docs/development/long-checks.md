@@ -1,0 +1,39 @@
+# Long checks on GitHub's machines
+
+[long-checks.yml](../../.github/workflows/long-checks.yml) runs our long checks on GitHub's free Linux machines. A person starts it. No push, pull request or schedule does.
+
+```sh
+gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
+```
+
+`commit` is the full id of a commit on a branch of this repository. A commit that only a fork or a deleted branch holds is refused.
+
+| Suite | Parts | What it runs |
+| --- | --- | --- |
+| `build` | 1 | The Lean library, `noctium`, short tests, the Rust programs, and `cargo check` over every Rust target |
+| `random-contracts` | 16 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 150 in each part |
+| `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) with `--kernel` |
+
+[long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines.
+
+`build` does not compile the Lean files outside `Noctium/`, except one test. It checks that the Rust tests compile and runs none of them. It does not run Clippy.
+
+## Limits
+
+- At most 16 machines work at once. All runs share one group, so a second run waits for the first. None is cancelled for another.
+- A part ends after 90 minutes.
+- The workflow has no secret, no write permission and no cache. Each part builds everything again, so a tested commit cannot leave a file that a later run of `main` reads.
+
+## Results
+
+Each part uploads `result.json` and `details.json`, kept for 3 days. They hold the commit, the suite, the part, each command with its exit code and minutes, and the memory. `peakMemoryMiB` is the most memory that the whole machine used, read once a second. `largestProcessMiB` is the peak of the largest single process. A command that did not run or did not finish has the exit code `null`.
+
+The last job is green only when every part ran every command with exit code 0. For `random-contracts` each seed must also stand in exactly one part and have a verdict.
+
+Logs and results are public. So the output of `random-contracts.py` is not shown, and a failure is named by its seed and a digest of its message. Repeat the seed on your own machine to read it:
+
+```sh
+python3 scripts/random-contracts.py --seed SEED --count 1
+```
+
+A result says what the commit did on that machine. The code of the commit runs beside the program that writes the result, so read the change first when you do not trust its author.
