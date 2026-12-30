@@ -6,7 +6,8 @@ The files are the test files of the repository without those that a pull request
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
 that fails here and not there is a fault of this change. A file that ends at the limit runs again alone first. The rest is named as RED BEFORE. When a file lacks
 its build on both sides, a test that the base does not have is NOT JUDGED, and so is a new file that a workflow job
-runs by name. A file that builds the whole
+runs by name. A file that ends at the limit while it waits for
+a build, and that a workflow job runs by name, is NOT JUDGED and does not run again. A file that builds the whole
 library itself is NOT RUN, because the limit is too short for that.
 
 After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
@@ -48,6 +49,7 @@ KNOWN = "tests/known-red-tests.json"
 OPEN = "docs/compatibility/pending-evidence.json"
 UNFINISHED = "not finished in time"
 NO_JOB = "no job runs it"
+ELSEWHERE = "runs it, not on a pull request"
 SLOWEST = 10
 REMOVALS = 20
 PAUSE = 0.5
@@ -55,6 +57,7 @@ BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
 UNBUILT = re.compile(r"/\.lake/build/\S+\W+of module \S+ does not exist|No such file or directory: \S*/\.lake/build/|"
                      r"Cannot find module '\S*/build/|build the compiler with `lake build` first")
 
+BUILDING = re.compile(r"\[\d+/\d+\] (?:Built|Building|Running) Noctium\b")
 UNPREPARED = re.compile(rf"(?:{UNBUILT.pattern}|No such file or directory: \S*/target/(?:debug|release)/|"
                         r"spawn(?:Sync)? \S*/(?:\.lake/build|target/(?:debug|release))/\S+ ENOENT|"
                         r"ENOENT: no such file or directory, \w+ '\S*/(?:\.lake/build|target/(?:debug|release))/|"
@@ -83,7 +86,7 @@ def other_jobs(root, name):
     """Name the workflow jobs that run a file, for a file that this program cannot judge."""
     jobs = {job for job, text in LISTER["SUITES"]["workflow_steps"](root)
             if any(fnmatch(name, pattern) for pattern in LISTER["named_patterns"]([("", text)]))}
-    return f"{', '.join(sorted(jobs))} runs it" if jobs else NO_JOB
+    return f"{', '.join(sorted(jobs))} {ELSEWHERE}" if jobs else NO_JOB
 
 
 def program(root, name):
@@ -192,10 +195,17 @@ def each(root, names):
     return {name: outcome for name, (outcome, _) in found.items()}
 
 
+def stopped_builds(root, found):
+    """Return each file that ended at the limit while it waited for a build, with the job that has the build."""
+    return {name: job for name, (failed, output) in found.items() if UNFINISHED in failed
+            and (BUILDING.search(output) or UNBUILT.search(output)) and (job := other_jobs(root, name)) != NO_JOB}
+
+
 def each_again_alone(root, names):
-    """Run the files side by side, and one that ended at the limit once more with nothing beside it."""
+    """Run the files side by side, and one that ended at the limit once more alone, unless it waited for a build."""
     found = each(root, names)
-    for name in [name for name, (failed, _) in found.items() if UNFINISHED in failed]:
+    waiting = stopped_builds(root, found)
+    for name in [name for name, (failed, _) in found.items() if UNFINISHED in failed and name not in waiting]:
         print(f"{name} ended at the limit and runs again alone")
         found |= each(root, [name])
     return found
@@ -246,7 +256,8 @@ def run(root, names, base):
     print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in left_out.items()), end="")
     names = [name for name in names if name not in left_out]
     here = each_again_alone(root, names)
-    red = [name for name, (failed, _) in here.items() if failed]
+    waited = stopped_builds(root, here)
+    red = [name for name, (failed, _) in here.items() if failed and name not in waited]
     there = on_base(root, base, red) if base and red else {}
     broken = {name: new_failures(here[name][0], there.get(name, (set(), ""))[0]) for name in red}
     unbuilt = {name for name, (_, output) in there.items() if UNBUILT.search(output) and UNBUILT.search(here[name][1])}
@@ -255,7 +266,9 @@ def run(root, names, base):
     added = {name: other_jobs(root, name) for name in red if base and name not in there and UNBUILT.search(here[name][1])}
     broken |= {name: set() for name, job in added.items() if job != NO_JOB}
     for name in names:
-        if name in added:
+        if name in waited:
+            print(f"NOT JUDGED {name}: it ended at the limit while it waited for a build, {waited[name]}")
+        elif name in added:
             print(f"{'NOT JUDGED' if not broken[name] else 'NO JOB'} {name}: the file is new and needs a build, {added[name]}")
         elif name not in red:
             print(f"PASS {name}")
@@ -271,7 +284,7 @@ def run(root, names, base):
             print(f"FAIL {name}", *sorted(tests), sep="\n  ")
             print(here[name][1][-4000:])
     new = [name for name, tests in broken.items() if tests]
-    print(f"{len(names)} files: {len(names) - len(red)} passed, {len(red) - len(new)} red before or not judged, {len(new)} broken here")
+    print(f"{len(names)} files: {len(names) - len(red) - len(waited)} passed, {len(red) + len(waited) - len(new)} red before or not judged, {len(new)} broken here")
     return not new
 
 

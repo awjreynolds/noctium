@@ -110,6 +110,50 @@ class OtherTests(unittest.TestCase):
             self.assertEqual(output.count("tests/test_a.py ended at the limit and runs again alone"), 1)
             self.assertEqual(output.count("1 files in"), 2 if passed else 3, output)
 
+    def test_a_file_that_waits_for_a_build_at_the_limit_is_not_judged_and_runs_once(self):
+        slow = self.slow()
+        progress = "ℹ [12/987] Built Noctium.Base (1.2s)"
+        job = [("ci:proofs", "python3 -B tests/test_a.py")]
+        for text, jobs, judged in ((progress, job, False), ("build the compiler with `lake build` first", job, False),
+                                   (progress, [], True), ("[12/987] Built Other.Base", job, True), ("", job, True)):
+            suites = {"SUITES": {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root, jobs=jobs: jobs}}
+            with self.subTest(text=text, jobs=jobs), patch.dict(CHECK["LISTER"], suites):
+                self.write(".py", 1, 1)
+                self.write(".py", f"[print({text!r}, flush=True), {slow}]", 1)
+                found, output = self.outcome(".py")
+                self.assertEqual(found, not judged, output)
+                self.assertEqual("NOT JUDGED tests/test_a.py: it ended at the limit while it waited for a build, "
+                                 "ci:proofs runs it, not on a pull request" in output, not judged, output)
+                self.assertEqual("FAIL tests/test_a.py" in output, judged, output)
+                self.assertEqual(output.count("1 files in"), 3 if judged else 1, output)
+                self.assertEqual("1 files: 0 passed, 1 red before or not judged, 0 broken here" in output, not judged, output)
+
+    def test_a_test_that_needs_the_compiler_fails_at_once_and_builds_nothing(self):
+        compiler = str(ROOT / "tests/compiler-core")
+        self.enterContext(patch.object(sys, "path", [compiler, *sys.path]))
+        editor = runpy.run_path(f"{compiler}/test_editor.py")
+        opened = []
+        server = editor["LanguageServer"].__new__(editor["LanguageServer"])
+        server.send = lambda **message: opened.append(message)
+        server.wait_for, server.unfinished = lambda request: [], lambda notices, uri: False
+        server.diagnostics(self.root / "scripts/run-python-tests.py")
+        self.assertEqual(opened[0]["params"]["dependencyBuildMode"], "never")
+        reported = lambda *parts: [{"method": "$/lean/fileProgress", "params": {
+            "textDocument": {"uri": "a"}, "processing": [{"kind": kind} for kind in parts]}}]
+        del server.unfinished
+        for parts, waits in (((), False), ((2,), False), ((1,), True), ((2, 1), True)):
+            self.assertEqual(server.unfinished(reported(*parts), "a"), waits, parts)
+        guide = runpy.run_path(str(ROOT / "tests/test_guide_examples.py"))["TokenGuide"]("test_walkthrough")
+        names = guide.test_walkthrough.__globals__
+        started = []
+        with (patch.dict(names, NOCTIUM=self.root / "no-compiler"), patch.dict(os.environ),
+              patch.object(names["subprocess"], "run", lambda *command, **_: started.append(command))):
+            os.environ.pop("NOCTIUM_RELEASE", None)
+            os.environ.pop("NOCTIUM_TRIAL", None)
+            with self.assertRaisesRegex(RuntimeError, CHECK["UNBUILT"]):
+                guide.test_walkthrough()
+        self.assertEqual(started, [])
+
     def test_the_limit_is_in_seconds(self):
         with patch.dict(CHECK["run"].__globals__, SECONDS=0.1):
             self.assertEqual(CHECK["finished"](["sleep", "600"], self.root)[0], None)
@@ -132,7 +176,7 @@ class OtherTests(unittest.TestCase):
             self.git("commit", "-qam", "change")
             found, output = self.outcome(".py")
             self.assertEqual(found, True, output)
-            self.assertIn("NOT RUN tests/test_a.py: builds the whole library itself, ci:proofs runs it", output)
+            self.assertIn("NOT RUN tests/test_a.py: builds the whole library itself, ci:proofs runs it, not on a pull request", output)
             self.assertIn("0 files: 0 passed", output)
             (self.root / "tests/test_a.py").write_text(slow.replace('"])', '"], cwd=self.root)'))
             self.git("commit", "-qam", "change")
@@ -189,7 +233,7 @@ class OtherTests(unittest.TestCase):
                     before_it, _, failed = output.partition(f"FAIL {name}")
                     lines = [line for line in before_it.splitlines() if line.startswith("NOT JUDGED")]
                     self.assertEqual(len(lines), not judged, output)
-                    self.assertTrue(all(line.startswith(f"NOT JUDGED {name}: {new}") and line.endswith("ci:proofs runs it")
+                    self.assertTrue(all(line.startswith(f"NOT JUDGED {name}: {new}") and line.endswith("ci:proofs runs it, not on a pull request")
                                         for line in lines), output)
                     named = failed.partition("Traceback")[0].partition("TAP version")[0]
                     self.assertEqual((old in named, new in named), (two == 2, judged), output)
@@ -199,7 +243,7 @@ class OtherTests(unittest.TestCase):
         lacks = "self.fail(\"object file '/a/.lake/build/lib/lean/A.olean' of module A does not exist\")"
         job = [("ci:proofs", "python3 -B tests/test_a.py")]
         for one, jobs, passed, text in (
-                (lacks, job, True, "NOT JUDGED tests/test_a.py: the file is new and needs a build, ci:proofs runs it"),
+                (lacks, job, True, "NOT JUDGED tests/test_a.py: the file is new and needs a build, ci:proofs runs it, not on a pull request"),
                 (lacks, [], False, "NO JOB tests/test_a.py: the file is new and needs a build, no job runs it"),
                 (2, job, False, "FAIL tests/test_a.py")):
             self.write(".py", one, "self.fail('noctium: command not found')")
