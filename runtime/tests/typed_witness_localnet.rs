@@ -172,7 +172,8 @@ impl Host<'_> {
         client: &mut WitnessClient,
         attempt: &str,
         address: &str,
-    ) -> Result<Option<Json>> {
+    ) -> Result<(Option<Json>, usize)> {
+        let mut broadcasts = 0;
         let private = (self.private_value()?, self.private_revision()?);
         let mut snapshot = None;
         let mut declined = None;
@@ -182,7 +183,9 @@ impl Host<'_> {
                 break;
             };
             let payload = || request.private_payload().context("request has no payload");
-            let reply = match request.metadata["operation"].as_str().unwrap_or_default() {
+            let operation = request.metadata["operation"].as_str().unwrap_or_default();
+            broadcasts += usize::from(operation == "chain.submit.v1");
+            let reply = match operation {
                 "chain.snapshot.v1" => {
                     let live = self.node.sync()?;
                     snapshot = Some(copy_snapshot(&live));
@@ -227,9 +230,12 @@ impl Host<'_> {
             (self.private_value()?, self.private_revision()?) == private,
             "a declined approval changed private state"
         );
-        Ok(declined.filter(|_| {
-            status["status"] == "step_error" && status["error"] == "noctium_client_Approval"
-        }))
+        Ok((
+            declined.filter(|_| {
+                status["status"] == "step_error" && status["error"] == "noctium_client_Approval"
+            }),
+            broadcasts,
+        ))
     }
 
     async fn commit_again(
@@ -412,7 +418,8 @@ impl Host<'_> {
         let mut submitted = None;
         let mut recovery = None;
         let mut reopened_store = None;
-        let mut restored = false;
+        let mut reloads = 0;
+        let initial_commits = self.private_commits.get();
         let mut finality_checked = false;
         let mut exchanged = false;
         let previous = self.private_value()?;
@@ -484,7 +491,7 @@ impl Host<'_> {
                     "journal.load.v1" => {
                         let (_, attempt, _) = restart.context("unexpected reload")?;
                         ensure!(
-                            !restored && submitted.is_some() && payload()? == attempt.as_bytes(),
+                            reloads == 0 && submitted.is_some() && payload()? == attempt.as_bytes(),
                             "wrong reload identity"
                         );
                         let record = reopened_store
@@ -494,7 +501,7 @@ impl Host<'_> {
                             .await
                             .map_err(|_| anyhow!("journal reload failed"))?;
                         revision = Some(record.revision);
-                        restored = true;
+                        reloads += 1;
                         Reply::Loaded(record)
                     }
                     "chain.observe.v1" => Reply::Observed(
@@ -561,14 +568,16 @@ impl Host<'_> {
                     if restart.is_some() {
                         let digest = artifacts::digest(&client.transaction()?);
                         ensure!(
-                            restored && submitted.as_ref() == Some(&digest),
+                            reloads == 1 && submitted.as_ref() == Some(&digest),
                             "recovered transaction differs from broadcast"
                         );
                         recovery = Some(json!({
                             "boundary": "clientDroppedBeforeSubmitAck",
                             "submittedSha256": submitted,
                             "recoveredSha256": digest,
-                            "journalReloaded": restored,
+                            "journalReloaded": reloads == 1,
+                            "journalReloadCount": reloads,
+                            "privateCommitsBeforeFinality": self.private_commits.get() - initial_commits,
                             "broadcasts": 1
                         }));
                     }
@@ -912,7 +921,17 @@ async fn run(scenario: Scenario) -> Result<Json> {
         required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,
     )?;
-    let parameters = cache.parameters(EXPECTED_K).await?;
+    let verifier = bundle.file(Role::VerifierKey)?;
+    ensure!(
+        verifier.starts_with(b"midnight:verifier-key[v8]:")
+            && verifier.len() >= 60
+            && verifier[53] == verifier[59],
+        "invalid verifier size"
+    );
+    let k = verifier[53];
+    ensure!(k == EXPECTED_K, "unexpected parameter size");
+    let verifier_digest = artifacts::digest(verifier);
+    let parameters = cache.parameters(k).await?;
     ensure!(
         parameters.sha256() == EXPECTED_PARAMETERS_SHA256,
         "unexpected trusted K9 parameter digest"
@@ -1084,7 +1103,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let mut client = proved.start_call_client(&descriptor)?;
     let context = zeroize::Zeroizing::new(client.recovery_context()?.to_vec());
     let deployed = node.finalized_contract_state(target.contract_address())?;
-    let approval = host
+    let (approval, declined_broadcasts) = host
         .decline_signing(&mut client, &attempt, target.contract_address())
         .await?;
     let approval_denied = approval.is_some();
@@ -1153,12 +1172,19 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "private value missing after journal reopen"
     );
     let _ = final_state;
+    let mut recovery = recovery.context("missing restart evidence")?;
+    let before_finality = recovery
+        .as_object_mut()
+        .context("invalid restart evidence")?
+        .remove("privateCommitsBeforeFinality")
+        .context("missing commit count")?;
 
     Ok(json!({
         "entrypoint": "TypedWitness.ScalarWitness.claim",
         "compilerDigest": compiler_digest,
         "witnessControlSha256": control_sha256,
-        "k": EXPECTED_K,
+        "k": k,
+        "verifierKeySha256": verifier_digest,
         "recovery": recovery,
         "profile": policy.profile,
         "genesis": policy.genesis,
@@ -1172,6 +1198,10 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "privateValue": "14",
         "approvalDenied": approval_denied,
         "approvalRequest": approval,
+        "approval": {
+            "brokerDecision": "approve", "declinedDecision": "deny",
+            "declinedBroadcasts": declined_broadcasts, "privateCommitsBeforeFinality": before_finality
+        },
         "privateCommits": private_commits,
         "privateRevision": private_revision,
         "deployment": deployment_receipt,

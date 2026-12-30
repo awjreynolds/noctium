@@ -44,7 +44,7 @@ type ProofStats = {
 }
 type Checkpoint = {
     attemptId: string, recoveryContext: Uint8Array, transactionDigest: string, expectedState: string,
-    transactionId: string, deployment: Receipt, proof: ProofStats,
+    transactionId: string, deployment: Receipt, proof: ProofStats, declinedBroadcasts: number, broadcasts: number,
 }
 
 const phases: Record<string, string[]> = {
@@ -111,7 +111,7 @@ export class Journal {
         return this.access("readonly", async store => await result(store.get(key)) as T | undefined)
     }
 
-    async saveTransaction(key: "deployment" | "checkpoint" | "acknowledged" | "initialRetry" | "followup", record: unknown) {
+    async saveTransaction(key: "deployment" | "checkpoint" | "acknowledged" | "initialRetry" | "followup" | "callbacks", record: unknown) {
         await this.access("readwrite", async store => { await result(store.add(record, key)) })
     }
 
@@ -202,11 +202,12 @@ export class Journal {
 
     // Give the real recovery driver a separate copy with a competing writer.
     // Only the copy starts at r1. Normal recovery still needs to commit at r0.
-    async checkStalePrivateRevision(attemptId: string, recover: (copy: Journal) => Promise<void>) {
+    async checkStalePrivateRevision(attemptId: string, recover: (copy: Journal) => Promise<void>, submitted?: Attempt) {
         const key = "attempt/" + attemptId
-        const original = await this.read<Attempt>(key)
-        check(original?.phase === "Uncertain" && !await this.read("state/noctium")
-            && !await this.read("cas/" + attemptId), "Expected an uncommitted browser attempt")
+        const original = submitted ?? await this.read<Attempt>(key)
+        check(original?.phase === (submitted ? "Submitted" : "Uncertain") && (submitted
+            ? submitted.revision === 2n : !await this.read("state/noctium") && !await this.read("cas/" + attemptId)),
+        "Expected an uncommitted browser attempt")
         const record = parse<RecordData>(original.bytes)
         check(record.identity.attemptId === attemptId && record.identity.baseRevision === "r0",
             "Unexpected recovery identity")
@@ -215,7 +216,7 @@ export class Journal {
         const values = { "cache/last": { value: "13" } }
         try {
             await copy.access("readwrite", async store => {
-                await result(store.add(original, key))
+                await result(store.add(submitted ? { ...original, revision: 3n } : original, key))
                 await result(store.add({ revision: 1n, values }, "state/noctium"))
             })
             let first: Attempt | undefined
@@ -237,6 +238,7 @@ export class Journal {
             copy.close()
             await result(indexedDB.deleteDatabase("noctium-localnet-" + runId))
         }
+        if (submitted) return
         const after = await this.read<Attempt>(key)
         check(after?.revision === original.revision && after.digest === original.digest
             && !await this.read("state/noctium") && !await this.read("cas/" + attemptId),
@@ -272,6 +274,8 @@ export class Journal {
             && hex(after.bytes) === hex(original.bytes) && !await this.read("state/noctium")
             && !await this.read("cas/" + attemptId),
         "Rejected journal request changed durable or private state")
+        return { status: "refused", reason: "stale-revision",
+            expectedRevision: (original.revision - 1n).toString(), actualRevision: after.revision.toString() }
     }
 
     async rejectMismatchedReceipt(attemptId: string) {
@@ -445,6 +449,11 @@ export async function refuseAlteredState(client: BrowserClient, journal: Journal
 export async function submitLocalnet(proved: BrowserProvedCall, runId: string, attemptId: string, proof: ProofStats,
     lostBroadcast?: () => Promise<never>) {
     const nativeDescriptor = await descriptor()
+    const manifest = await (await fetch("./bundle/manifest.json")).arrayBuffer()
+    check(await sha256(new Uint8Array(manifest)) === proof.manifestSha256, "Changed recovery manifest")
+    const entries = parse<{ entries: {role: string, sha256: string}[] }>(new Uint8Array(manifest)).entries
+    const measured = { ...proof, verifierKeySha256: entries.find(row => row.role === "verifierKey")?.sha256,
+        circuitSha256: entries.find(row => row.role === "circuit")?.sha256 }
     const journal = await Journal.open(runId)
     try {
         const setup = encode({ hostContext: {
@@ -493,8 +502,9 @@ export async function submitLocalnet(proved: BrowserProvedCall, runId: string, a
                         check(operation === "chain.submit.v1" && broadcasts.length === 0, "Unexpected transaction request")
                         broadcasts.push(binding)
                         await journal.checkpoint({ attemptId, recoveryContext, transactionId,
+                            broadcasts: broadcasts.length, declinedBroadcasts: requests.filter(op => op === "chain.submit.v1").length,
                             transactionDigest: await sha256(encoder.encode(binding.transaction)),
-                            expectedState: binding.expectedState, deployment, proof })
+                            expectedState: binding.expectedState, deployment, proof: measured })
                     },
                 }, "submit")
                 phase(submitted, "Submitted")
@@ -551,6 +561,7 @@ export async function recoverTransaction(runId: string) {
             check(restored.transactionId === checkpoint.transactionId && requests[0] === "journal.load.v1",
                 "Worker did not recover the submitted attempt")
             const alteredStateRefused = await refuseAlteredState(call, journal, observe, checkpoint.attemptId)
+            const privateCommitsBeforeFinality = journal.casCounts.created
             const receipt = await finalized(call, journal, observe)
             check(receipt.transactionId === checkpoint.transactionId && receipt.event === "Call"
                 && receipt.contractAddress === checkpoint.deployment.contractAddress
@@ -573,8 +584,12 @@ export async function recoverTransaction(runId: string) {
             const { policy } = parse<{ policy: { maxDust: string } }>(nativeDescriptor)
             return { passed: true, callbacks: 5, ...checkpoint.proof,
                 localnet: { deployment: checkpoint.deployment, receipt, approvalDenied: true,
+                    approval: { brokerDecision: "approve", declinedDecision: "deny",
+                        declinedBroadcasts: checkpoint.declinedBroadcasts, privateCommitsBeforeFinality },
+                    alteredStateRefusal: { reason: "finalized-state-mismatch", privateCommits: privateCommitsBeforeFinality },
+                    submittedSha256: checkpoint.transactionId, recoveredSha256: restored.transactionId,
                     alteredStateRefused, maxDust: policy.maxDust, recoveredWithoutReproof: true,
-                    broadcasts: 1, privateCommits, exactState: true } }
+                    broadcasts: checkpoint.broadcasts, privateCommits, exactState: true } }
         } finally {
             call.free()
         }
@@ -608,11 +623,16 @@ export async function raceLocalnet(runId: string, workerId: string) {
         const checkpoint = await journal.read<Checkpoint>("checkpoint")
         check(checkpoint, "Missing durable browser checkpoint")
         const requests: string[] = []
+        let sealedAfterSha256 = ""
+        let cachedSha256: string | undefined
+        let cachedBroadcasts = 0
+        let cachedPrivateCommits = 0
         const observe = {
             approve: false, requests,
             transaction: async (operation: string, binding: Transaction) => {
+                sealedAfterSha256 = await sha256(encoder.encode(binding.transaction))
                 check(operation === "chain.observe.v1"
-                    && await sha256(encoder.encode(binding.transaction)) === checkpoint.transactionDigest
+                    && sealedAfterSha256 === checkpoint.transactionDigest
                     && binding.expectedState === checkpoint.expectedState,
                 "Recovered sealed transaction bytes changed")
             },
@@ -636,7 +656,7 @@ export async function raceLocalnet(runId: string, workerId: string) {
                 && receipt.contractAddress === checkpoint.deployment.contractAddress
                 && hex(call.receiptState()) === checkpoint.expectedState,
             "Competing worker accepted a different final state")
-            if (workerId === "a") await journal.rejectBeforeMutation(loaded.attemptId)
+            const staleWriter = workerId === "a" ? await journal.rejectBeforeMutation(loaded.attemptId) : undefined
             check(!await journal.read("state/noctium"), "Private state changed before commit gate")
             await gate(workerId, "ready", "commit")
             try {
@@ -656,6 +676,8 @@ export async function raceLocalnet(runId: string, workerId: string) {
                 call = recover()
                 const loadedAfterRace = await drive(call, journal, observe)
                 phase(loadedAfterRace, "Committed")
+                const before = journal.casCounts.created
+                const offset = requests.length
                 const recoveredReceipt = await finalized(call, journal, observe, true)
                 check(hex(encode(recoveredReceipt)) === hex(encode(receipt)),
                     "Reload changed the finalized receipt bytes")
@@ -663,6 +685,9 @@ export async function raceLocalnet(runId: string, workerId: string) {
                 phase(committed, "Committed")
                 check(committed.privateCommitted && committed.privateAcknowledged,
                     "Cached private-state receipt did not recover")
+                cachedSha256 = recoveredReceipt.transactionId
+                cachedBroadcasts += requests.slice(offset).filter(op => op === "chain.submit.v1").length
+                cachedPrivateCommits += journal.casCounts.created - before
                 reloadedFromCachedReceipt = true
             }
             const state = await journal.read<PrivateState>("state/noctium")
@@ -676,6 +701,8 @@ export async function raceLocalnet(runId: string, workerId: string) {
             if (journal.casCounts.cached > 0) {
                 const reloaded = await drive(call, journal, observe, "reload")
                 phase(reloaded, "Committed")
+                const before = journal.casCounts.created
+                const offset = requests.length
                 const recoveredReceipt = await finalized(call, journal, observe, true)
                 check(hex(encode(recoveredReceipt)) === hex(encode(receipt)),
                     "Cached worker reload changed the finalized receipt bytes")
@@ -684,10 +711,14 @@ export async function raceLocalnet(runId: string, workerId: string) {
                 check(committed.privateCommitted && committed.privateAcknowledged
                     && (await journal.read<PrivateState>("state/noctium"))?.revision === 1n,
                 "Cached worker reload changed the private revision")
+                cachedSha256 = recoveredReceipt.transactionId
+                cachedBroadcasts += requests.slice(offset).filter(op => op === "chain.submit.v1").length
+                cachedPrivateCommits += journal.casCounts.created - before
                 reloadedFromCachedReceipt = true
             }
             check(!requests.includes("chain.submit.v1"), "Competing worker repeated the original broadcast")
-            return { passed: true, workerId, deployment: checkpoint.deployment,
+            return { passed: true, workerId, broadcasts: checkpoint.broadcasts, staleWriter, sealedAfterSha256, cachedSha256,
+                cachedBroadcasts, cachedPrivateCommits, submittedSha256: checkpoint.transactionId, deployment: checkpoint.deployment,
                 receipt, receiptSha256: await sha256(encode(receipt)),
                 transactionDigest: checkpoint.transactionDigest, privateRevision: "r1",
                 casCreated: journal.casCounts.created, casCached: journal.casCounts.cached,

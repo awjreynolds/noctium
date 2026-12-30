@@ -947,6 +947,7 @@ async function checkSigningRefusal(options, signal) {
   check(!await journal.read("attempt/" + attemptId) && !await journal.read("cas/" + attemptId) &&
     after?.revision === before?.revision && JSON.stringify(after?.values) === JSON.stringify(before?.values),
     "refusal changed durable private state")
+  return effects.filter(operation => operation === "chain.submit.v1").length
 }
 
 // Observe the real WASM invocation from the generated submit dispatcher. Count
@@ -1095,7 +1096,7 @@ async function begin(descriptor, journal, dropAck) {
     const initial = encode({state: config.state})
     try { target = new BrowserContractTarget(targetDescriptor, [manifest], [payloads], initial) }
     finally { initial.fill(0) }
-    let head, stagedWitnessCancelled = false, stagedWitnessRefused = false, signingRefused = false
+    let head, submitted, declinedBroadcasts, stagedWitnessCancelled = false, stagedWitnessRefused = false, signingRefused = false
     let deployment
     const contractAddress = target.contractAddress()
     const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
@@ -1169,11 +1170,19 @@ async function begin(descriptor, journal, dropAck) {
         return openProvedCall(proved, descriptor, signal, async call => {
           const options = {...common, client: call, event: "Call", attemptId, intentSha256: proved.intentSha256(), ...action("Call", descriptor),
             checkpoint: async record => journal.saveTransaction("checkpoint",
-              {...record, deployment, stagedWitnessCancelled, stagedWitnessRefused, signingRefused})}
-          await checkSigningRefusal(options, signal)
+              {...record, deployment, stagedWitnessCancelled, stagedWitnessRefused, signingRefused, declinedBroadcasts})}
+          declinedBroadcasts = await checkSigningRefusal(options, signal)
           signingRefused = true
           failure = "browser_submission_failed"
-          const sending = dropAck ? lostAcknowledgements(options) : browserAttempt(options)
+          const sending = dropAck ? lostAcknowledgements(options) : browserAttempt({...options,
+            async provider(operation, ...args) {
+              if (operation === "chain.submit.v1") {
+                check(!submitted, "repeated call submission")
+                submitted = await journal.read("attempt/" + attemptId)
+                check(submitted?.phase === "Submitted" && submitted.revision === 2n, "missing submitted attempt")
+              }
+              return options.provider(operation, ...args)
+            }})
           let receipt, closed = false
           return {
             attemptId, result: null,
@@ -1206,7 +1215,8 @@ async function begin(descriptor, journal, dropAck) {
     const scenario = await runFresh(async () => opened, attemptId, dropAck,
       {attemptId: refusedAttempt, cancelledAttemptId: cancelledAttempt})
     check(stagedWitnessCancelled && stagedWitnessRefused, "missing staged witness controls")
-    if (!dropAck) await journal.saveTransaction("acknowledged", {head, identity: receiptIdentity(scenario.receipt), ...controls})
+    if (!dropAck) await journal.saveTransaction("acknowledged", {head, submitted, identity: receiptIdentity(scenario.receipt), ...controls})
+    await journal.saveTransaction("callbacks", scenario.calls)
     return {restart: true}
   } finally {
     if (opened) await opened.close()
@@ -1238,7 +1248,7 @@ async function reload(client, journal) {
 
 // The recovery client loaded Submitted@2 before the writer persisted Uncertain@3.
 // Both phases allow Accepted. Only the stale revision should prevent persistence.
-async function delayedPersist(descriptor, context, copy, recovery, transactionId, submitted) {
+async function delayedPersist(descriptor, context, copy, recovery, transactionId, submitted, phase) {
   const {attemptId} = recovery
   const key = "attempt/" + attemptId
   const before = await copy.read(key)
@@ -1246,7 +1256,7 @@ async function delayedPersist(descriptor, context, copy, recovery, transactionId
   const client = BrowserClient.recover(descriptor, context, transactionId)
   let loaded = false, rejected = false
   try {
-    check(before?.phase === "Uncertain" && before.revision === 3n && submitted?.kind === "loaded" &&
+    check(before?.phase === phase && before.revision === 3n && submitted?.kind === "loaded" &&
       submitted.revision === "2" && !await copy.read("cas/" + attemptId), "wrong delayed snapshots")
     const attempt = browserAttempt({...recovery, client, journal: {async reply(request, bytes) {
       if (request.operation === "journal.load.v1") {
@@ -1275,7 +1285,7 @@ async function delayedPersist(descriptor, context, copy, recovery, transactionId
     const restored = await reload(client, copy)
     const after = await copy.read(key)
     try {
-      check(restored.status === "step_done" && restored.phase === "Uncertain" &&
+      check(restored.status === "step_done" && restored.phase === phase &&
         restored.attemptId === attemptId && restored.transactionId === transactionId &&
         restored.durableAcknowledged === true && client.detachable() &&
         after?.revision === before.revision && after.digest === before.digest &&
@@ -1430,11 +1440,13 @@ async function resume(descriptor, journal, dropAck) {
   let stalePrivateRevisionRejected = false, staleJournalRevisionRejected = false
   try {
     const {deployment, deploymentAttemptId} = await loadDeployment(journal, record)
-    if (dropAck) {
+    {
       failure = "browser_conflict_failed"
       await journal.checkStalePrivateRevision(attemptId, async copy => {
         if (!staleJournalRevisionRejected) {
-          await delayedPersist(descriptor, context, copy, recovery, transactionId, retryMarker.submitted)
+          const prior = dropAck ? retryMarker.submitted :
+            {kind: "loaded", revision: "2", record: hex(acknowledged.submitted.bytes)}
+          await delayedPersist(descriptor, context, copy, recovery, transactionId, prior, dropAck ? "Uncertain" : "Submitted")
           staleJournalRevisionRejected = true
         }
         const stale = BrowserClient.recover(descriptor, context, transactionId)
@@ -1446,10 +1458,10 @@ async function resume(descriptor, journal, dropAck) {
           terminal?.bytes.fill(0)
           check(terminal?.revision === 5n && terminal.phase === "Conflicted", "wrong terminal revision")
         } finally { stale.free() }
-      })
+      }, acknowledged?.submitted)
       stalePrivateRevisionRejected = true
       failure = "browser_recovery_failed"
-      applied = await losePrivateCommit(descriptor, context, journal, recovery, transactionId)
+      if (dropAck) applied = await losePrivateCommit(descriptor, context, journal, recovery, transactionId)
     }
     let cached = false, terminalLoss, terminalReceipt, terminalRetries = 0
     let terminalReobserved = false
@@ -1649,7 +1661,10 @@ async function resume(descriptor, journal, dropAck) {
     const followup = await runRecoveredFollowup({target: retainedTarget, client, config, descriptor,
       journal, plan, deployment, call, attemptIds, beforeContinuation, dropAck})
     await checkTransactionCheckpoint(journal, "checkpoint", record)
-    return {followup, report: {passed: true, manifestSha256: scalarFixture.trustedManifestSha256, planSha256,
+    const controls = {declinedBroadcasts: record.declinedBroadcasts, providerCalls: await journal.read("callbacks"),
+      ...(!dropAck && {normalStalePrivateRevisionRejected: stalePrivateRevisionRejected,
+        normalStaleJournalRevisionRejected: staleJournalRevisionRejected})}
+    return {followup, controls, report: {passed: true, manifestSha256: scalarFixture.trustedManifestSha256, planSha256,
       ...(!dropAck && {crossedApprovalsRefused: acknowledged.crossedApprovalsRefused,
         preparedCancellationDurable: acknowledged.preparedCancellationDurable,
         preparedProgressInterrupted: acknowledged.preparedProgressInterrupted}),
@@ -1658,7 +1673,9 @@ async function resume(descriptor, journal, dropAck) {
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest, finality: {deployment, call},
       recovered: true, recoveredTargetReused: true, privateCommits: Number(state.revision), staleRejected: !!applied,
-      stalePrivateRevisionRejected, staleJournalRevisionRejected, lostInitialPersistAcknowledgementRecovered,
+      stalePrivateRevisionRejected: dropAck && stalePrivateRevisionRejected,
+      staleJournalRevisionRejected: dropAck && staleJournalRevisionRejected,
+      lostInitialPersistAcknowledgementRecovered,
       lostPrivateCommitAcknowledgementRecovered: cached, dropAck}}
   } finally {
     try {
@@ -1672,7 +1689,7 @@ async function resume(descriptor, journal, dropAck) {
 }
 
 async function run() {
-  const {dropAck} = await (await fetch("./mode.json")).json()
+  const {dropAck, collectRecovery} = await (await fetch("./mode.json")).json()
   check(typeof dropAck === "boolean", "invalid scenario")
   await init()
   const query = new URLSearchParams(location.search)
@@ -1686,6 +1703,7 @@ async function run() {
     }
     if (!query.has("resume")) return await begin(descriptor, journal, dropAck)
     resumed = await resume(descriptor, journal, dropAck)
+    if (collectRecovery) Object.assign(resumed.report, resumed.controls)
   } finally { journal.close() }
   const {observed, refusals} = await checkFollowupWorker(resumed.followup)
   return {...resumed.report, ...refusals, followupCommitted: true, followupPrivateCommitInterrupted: dropAck,

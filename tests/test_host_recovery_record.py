@@ -40,7 +40,7 @@ def receipt(host, event):
             "contractStateBytes": 1486, "contractStateSha256": sha256(STATES[event])}
 
 
-RECORDED = {"stateBytes": 1486, "circuitSha256": sha256(b"circuit"),
+RECORDED = {"k": 9, "stateBytes": 1486, "circuitSha256": sha256(b"circuit"),
             "verifierKeySha256": sha256(KEY), "deploymentSha256": sha256(STATES["Deploy"]),
             "callSha256": sha256(STATES["Call"])}
 
@@ -106,14 +106,18 @@ class HostRecovery(unittest.TestCase):
         manifest = sha256((self.bundle / "manifest.json").read_bytes())
         shared = {"k": 9, "profile": live["PROFILE"], "manifestSha256": manifest,
                   "parametersSha256": sha256(b"srs")}
+        shared.update(verifierKeySha256=sha256(KEY), circuitSha256=sha256(b"circuit"))
+        transaction = receipt("rust", "Call")["transactionId"]
         self.rust = shared | {
+            "approval": {"brokerDecision": "approve", "declinedDecision": "deny",
+                         "declinedBroadcasts": 0, "privateCommitsBeforeFinality": 0},
             "entrypoint": "TypedWitness.ScalarWitness.claim", "approvalDenied": True,
             "privateCommits": 1, "maxDust": record["MAX_DUST"], "privateRevision": "r2",
             "privateCommitAfterFinality": True,
             "providerCalls": ["cache", "cache", "lookup", "cache", "lookup"],
             "exactState": {"bytes": 1486, "sha256": RECORDED["callSha256"]},
             "recovery": {"boundary": "clientDroppedBeforeSubmitAck", "journalReloaded": True,
-                         "submittedSha256": "4" * 64, "recoveredSha256": "4" * 64,
+                         "submittedSha256": transaction, "recoveredSha256": transaction, "journalReloadCount": 1,
                          "broadcasts": 1},
             "genesis": live["GENESIS"], "compilerDigest": "1" * 64,
             "circuitSha256": sha256(b"circuit"), "impactSha256": sha256(b"plan"),
@@ -122,7 +126,17 @@ class HostRecovery(unittest.TestCase):
             "approvalRequest": {"attemptId": "5" * 64, "contractAddress": sha256(b"rust")},
             "deployment": receipt("rust", "Deploy"), "receipt": receipt("rust", "Call")}
         self.browser = page_report(shared)
-        self.raced, self.races = subprocess.CompletedProcess([], 0, ""), []
+        self.browser.update(workerBeforeRestart="worker-1", workerAfterRestart="worker-2")
+        self.browser["localnet"]["approval"]["declinedBroadcasts"] = 0
+        self.browser["localnet"]["broadcasts"] = 1
+        self.race = {"workerIds": ["a", "b"], "broadcasts": 1, "privateCommits": 1,
+                     "sealedBeforeSha256": "7" * 64, "sealedAfterSha256": "7" * 64,
+                     "submittedSha256": "6" * 64, "cachedSha256": "6" * 64, "receiptId": "6" * 64,
+                     "cachedBroadcasts": 0, "cachedPrivateCommits": 0,
+                     "staleWriter": {"status": "refused", "reason": "stale-revision",
+                                     "expectedRevision": "2", "actualRevision": "3"}}
+        report = shared | {"twoWorkers": self.race, "receipt": {"transactionId": "6" * 64}}
+        self.raced, self.races = subprocess.CompletedProcess([], 0, json.dumps(report)), []
         self.node, self.states = Node(), self.root / "states.json"
         self.states.write_text(json.dumps(RECORDED))
 
@@ -152,7 +166,7 @@ class HostRecovery(unittest.TestCase):
         with patch.dict(live, replay=tools, rpc=self.node.rpc, observe=self.node.observe,
                         disposable_ledger=lambda *_: nullcontext(("http://n", "container"))), \
                 patch.dict(record["indexed"], browser_call=lambda *_: self.browser), \
-                patch.dict(recovery["check"].__globals__, STATES=self.states), \
+                patch.dict(recovery["check"].__globals__, reference_states=lambda: json.loads(self.states.read_bytes())), \
                 patch.dict(SCOPE, rust_call=lambda *_: self.rust,
                            web_directory=lambda *_: None), \
                 patch.object(subprocess, "run", self.start), \
@@ -190,6 +204,7 @@ class HostRecovery(unittest.TestCase):
     def test_the_record_holds_both_halves_and_measured_digests(self):
         value = self.record()
         self.assertEqual((value["rust"], value["browserResult"]), (self.rust, self.browser))
+        self.assertEqual(value["browserResult"]["twoWorkers"], self.race)
         self.assertEqual((value["k"], value["revision"]), (9, "2" * 40))
         self.assertEqual(value["browserWasmSha256"], sha256(b"wasm"))
         self.assertEqual(value["providerSha256"], sha256(b"provider"))
@@ -206,6 +221,63 @@ class HostRecovery(unittest.TestCase):
             self.assertEqual((environment["system"], environment["version"]), ("macOS", platform.mac_ver()[0]))
         else:
             self.assertEqual((environment["system"], environment["version"]), (platform.system(), platform.release()))
+
+    def test_each_sdk_worker_checks_both_replies(self):
+        for host, restart in (("node", "recoveredInFreshProcess"), ("browser", "workerRestarted")):
+            for dropped, prefix in ((False, "normalStale"), (True, "stale")):
+                report = {restart: True, "providerCalls": recovery["CALLBACKS"], "signingRefused": True,
+                          "declinedBroadcasts": 0, prefix + "PrivateRevisionRejected": True,
+                          prefix + "JournalRevisionRejected": True}
+                check = recovery["sdk_recovery"]
+                self.assertEqual(check(host, report, dropped)["declinedBroadcasts"], 0)
+                for field in report:
+                    for bad in (None, another(report[field])):
+                        with self.subTest(host=host, dropped=dropped, field=field, bad=bad):
+                            changed = dict(report)
+                            if bad is None:
+                                del changed[field]
+                            else:
+                                changed[field] = bad
+                            with self.assertRaises(recovery["RecoveryError"]):
+                                check(host, changed, dropped)
+
+    def test_sdk_record_requires_the_same_audit_and_all_four_workers(self):
+        row = {"declinedBroadcasts": 0, "stalePrivate": True, "staleJournal": True,
+               "signingRefused": True, "callbacks": recovery["CALLBACKS"], "restart": True}
+        summary = {"buildSha256": {key: "a" * 64 for key in (
+            "archive", "application", "binding", "web/app.js", "web/recover.js",
+            "web/TypedWitness.ScalarWitness.claim.js")}}
+        groups = {mode: {host: row.copy() for host in ("node", "browser")} for mode in ("normal", "dropped")}
+        record = {"qualification": summary, "recovery": groups}
+        check = recovery["check_sdk"]
+        check(record, summary)
+        with self.assertRaisesRegex(recovery["RecoveryError"], "qualification"):
+            check(record, {})
+        for key in summary["buildSha256"]:
+            changed = copy.deepcopy(summary)
+            del changed["buildSha256"][key]
+            with self.assertRaisesRegex(recovery["RecoveryError"], "digest"):
+                check(record | {"qualification": changed}, changed)
+        for mode, hosts in groups.items():
+            with self.assertRaisesRegex(recovery["RecoveryError"], "scenario"):
+                check(record | {"recovery": {mode: hosts}}, summary)
+            for host in hosts:
+                altered = copy.deepcopy(record)
+                del altered["recovery"][mode][host]
+                with self.assertRaisesRegex(recovery["RecoveryError"], "worker"):
+                    check(altered, summary)
+                for key in row:
+                    altered = copy.deepcopy(record)
+                    del altered["recovery"][mode][host][key]
+                    with self.assertRaisesRegex(recovery["RecoveryError"], "controls"):
+                        check(altered, summary)
+
+    def test_agreeing_hosts_cannot_change_the_key_size(self):
+        value = self.record()
+        for holder in (value, value["rust"], value["browserResult"]):
+            holder["k"] = 7
+        with self.assertRaisesRegex(recovery["RecoveryError"], "circuit size"):
+            recovery["check"](value, RECORDED)
 
     def test_a_failed_race_of_two_workers_leaves_no_record(self):
         self.record()
@@ -323,9 +395,28 @@ class HostRecovery(unittest.TestCase):
                 return ("another" if change == "absent" else "no digest for the") + \
                     " Rust approval request"
             if change == "absent":
+                if path[-2:-1] == ("twoWorkers",):
+                    return "another race fields"
+                if path[-2:-1] == ("staleWriter",):
+                    return "another stale fields"
                 return f"no {key}"
             if key in ("browserWasmSha256", "providerSha256"):
                 return "no digest for the measured files"
+            if "twoWorkers" in path:
+                if key in ("sealedBeforeSha256", "receiptId"):
+                    return "no digest for the race"
+                if key in ("expectedRevision", "actualRevision"):
+                    return "another order of the stale revisions"
+                if key == "sealedAfterSha256":
+                    return "another browser sealed bytes"
+                if key in ("submittedSha256", "cachedSha256"):
+                    return "another browser cached call"
+                if key in ("broadcasts", "privateCommits", "cachedBroadcasts", "cachedPrivateCommits"):
+                    return "another browser race " + key
+            if key == "verifierKeySha256":
+                return "another verifier key"
+            if path[0] == "browserResult" and key in ("submittedSha256", "recoveredSha256"):
+                return "another browser recovered call"
             if key == "submittedSha256":
                 return "no digest for the submitted Rust transaction"
             if path[0] == "nodeTransactions":

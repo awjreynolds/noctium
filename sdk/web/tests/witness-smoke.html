@@ -14,6 +14,7 @@
     const workers = new Map()
     const results = new Map()
     const stale = new Set()
+    let starts = 0
     let finished = false
     let recoverSent = false
 
@@ -32,7 +33,9 @@
             void fetch("./result", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ...data, workerRestarted: document.body.dataset.workerRestarted === "true" }),
+                body: JSON.stringify({ ...data, ...(data.passed && data.localnet && {
+                    workerBeforeRestart: "worker-1", workerAfterRestart: "worker-" + starts,
+                }), workerRestarted: document.body.dataset.workerRestarted === "true" }),
             })
         }
     }
@@ -49,12 +52,21 @@
         const casCreated = a.casCreated + b.casCreated
         const casCached = a.casCached + b.casCached
         const passed = a.receiptSha256 === b.receiptSha256
-            && a.transactionDigest === b.transactionDigest
+            && a.transactionDigest === b.transactionDigest && a.sealedAfterSha256 === b.sealedAfterSha256
+            && a.submittedSha256 === b.submittedSha256
             && a.privateRevision === "r1" && b.privateRevision === "r1"
             && casCreated === 1 && (a.reloadedFromCachedReceipt || b.reloadedFromCachedReceipt)
             && a.rejectionChecks && !b.rejectionChecks
             && Number(a.mismatchedReceiptRejected) + Number(b.mismatchedReceiptRejected) === 1
-        finish({ ...a, passed, workerId: undefined, casCreated, casCached,
+        const twoWorkers = {
+            workerIds: [a.workerId, b.workerId], broadcasts: a.broadcasts, privateCommits: casCreated,
+            sealedBeforeSha256: a.transactionDigest, sealedAfterSha256: b.sealedAfterSha256,
+            staleWriter: a.staleWriter, submittedSha256: a.submittedSha256,
+            cachedSha256: a.cachedSha256 ?? b.cachedSha256, receiptId: a.receipt.transactionId,
+            cachedBroadcasts: a.cachedBroadcasts + b.cachedBroadcasts,
+            cachedPrivateCommits: a.cachedPrivateCommits + b.cachedPrivateCommits,
+        }
+        finish({ ...a, passed, twoWorkers, workerId: undefined, casCreated, casCached,
             mismatchedReceiptRejected: true, localnet: {
             deployment: a.deployment, receipt: a.receipt, broadcasts: 1, privateCommits: casCreated,
             exactState: true, recoveredWithoutReproof: true,
@@ -70,6 +82,7 @@
         const url = new URL(script)
         if (resume) url.searchParams.set("resume", "1")
         if (workerId) url.searchParams.set("workerId", workerId)
+        starts++
         const worker = new Worker(url, { type: "module" })
         if (workerId) workers.set(workerId, worker)
         worker.onmessage = ({ data }) => {

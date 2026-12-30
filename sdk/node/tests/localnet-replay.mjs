@@ -289,6 +289,7 @@ async function checkSigningRefusal(client, localnet, attemptId, contractAddress,
   };
   const before = snapshot();
   const beforeSigning = ['chain.snapshot.v1', 'funding.native.v1'];
+  let submissions = 0;
   let resolved = 0, refusedRequestId, failureReported = false;
   const guarded = {
     advance: () => client.advance(),
@@ -297,6 +298,7 @@ async function checkSigningRefusal(client, localnet, attemptId, contractAddress,
       return client.command(name);
     },
     resolve(pending, host, options) {
+      if (readJson(pending).operation === 'chain.submit.v1') submissions++;
       assert.ok(resolved < beforeSigning.length && readJson(pending).operation === beforeSigning[resolved],
         'unexpected host request during signing refusal');
       resolved++;
@@ -331,6 +333,7 @@ async function checkSigningRefusal(client, localnet, attemptId, contractAddress,
     failed.status === 'step_error' && failed.error === 'noctium_client_Approval' && failed.busy === false &&
     failed.transactionId === undefined && failed.receipt === undefined);
   assert.equal(snapshot(), before, 'signing refusal changed the durable journal');
+  return submissions;
 }
 
 // Abort on a later turn. Keep the progress Promise pending while checking
@@ -628,7 +631,7 @@ async function delayedPersist(client, localnet, scratch, current, identity, cont
   const pending = client.command('reload');
   assert.equal(readJson(pending).operation, 'journal.load.v1');
   const restored = readJson(client.resolve(pending, localnet));
-  assert.ok(restored.status === 'step_done' && restored.phase === 'Uncertain' &&
+  assert.ok(restored.status === 'step_done' && restored.phase === (process.env.NOCTIUM_ACK_MODE === 'lost' ? 'Uncertain' : 'Submitted') &&
     restored.attemptId === attemptId && restored.transactionId === transactionId &&
     restored.durableAcknowledged === true && snapshot() === expected);
 }
@@ -1392,12 +1395,18 @@ async function runRecovery(scratch) {
   let stalePrivateRevisionRejected = false;
   let continueFromRecovery = false;
   try {
-    if (process.env.NOCTIUM_ACK_MODE === 'lost') {
+    const lost = process.env.NOCTIUM_ACK_MODE === 'lost';
+    {
       failure = 'node_conflict_failed';
-      const current = join(localnetConfig.journalDirectory, 'state.json');
-      const state = readJson(await readFile(current));
+      const current = lost ? join(localnetConfig.journalDirectory, 'state.json') : join(scratch, 'advanced.json');
+      const state = readJson(await readFile(lost ? current : join(delayedDirectory, 'state.json')));
       const original = state.attempts[identity.attemptId];
-      assert.ok(original.phase === 'Uncertain' && original.revision === 3 && !state.receipts[identity.attemptId]);
+      assert.ok(original.phase === (lost ? 'Uncertain' : 'Submitted') &&
+        original.revision === (lost ? 3 : 2) && !state.receipts[identity.attemptId]);
+      if (!lost) {
+        original.revision++;
+        await writePrivate(current, jsonBytes(state));
+      }
       delayed = Localnet.open(jsonBytes({...localnetConfig, journalDirectory: delayedDirectory}), Buffer.from(seed));
       let earlier;
       try {
@@ -1443,6 +1452,8 @@ async function runRecovery(scratch) {
       assert.ok(isDeepStrictEqual(retried.namespaces, conflict.namespaces), 'retry changed private state');
       stalePrivateRevisionRejected = true;
       failure = 'node_recovery_failed';
+    }
+    if (lost) {
       commitLoss = privateCommitLoss(addonPath, localnetConfig.journalDirectory, publicInfo.namespace, identity);
       const firstHost = Localnet.open(configBytes, Buffer.from(seed));
       let firstClient;
@@ -1809,7 +1820,7 @@ async function runQualification() {
     const providerCalls = [];
     const statePath = join(localnetConfig.journalDirectory, 'state.json');
     const targetStatePath = join(targetJournalDirectory, 'state.json');
-    let deployed, callBaseRevision, loss, acknowledgedHead;
+    let deployed, callBaseRevision, loss, acknowledgedHead, declinedBroadcasts;
     let stagedWitnessCancelled = false, stagedWitnessRefused = false, signingRefused = false, callQualified = false;
     transactionHost = openTransactionHost({
       metadata,
@@ -1899,7 +1910,7 @@ async function runQualification() {
           });
           callClient = prepared.client;
           failure = 'node_signing_failed';
-          await checkSigningRefusal(callClient, localnet, callAttempt, targetMetadata.contractAddress, scratch,
+          declinedBroadcasts = await checkSigningRefusal(callClient, localnet, callAttempt, targetMetadata.contractAddress, scratch,
             statePath, signal);
           signingRefused = true;
           providerCalls.push(...prepared.calls);
@@ -1907,7 +1918,21 @@ async function runQualification() {
           failure = 'node_submission_failed';
           if (dropAck) loss = lostAcknowledgements(callClient, addonPath, localnetConfig.journalDirectory,
             namespace, callAttempt, scratch);
-          const call = developmentAttempt(loss?.client ?? callClient, localnet, callAttempt, targetMetadata.contractAddress,
+          const normal = {
+            advance: () => callClient.advance(),
+            command: name => callClient.command(name),
+            recoveryContext: () => callClient.recoveryContext(),
+            reportServiceFailure: pending => callClient.reportServiceFailure(pending),
+            resolve(pending, host, options) {
+              if (readJson(pending).operation === 'chain.submit.v1') {
+                const copy = join(scratch, 'delayed-journal');
+                mkdirSync(copy, {mode: 0o700});
+                copyFileSync(statePath, join(copy, 'state.json'), constants.COPYFILE_EXCL);
+              }
+              return callClient.resolve(pending, host, options);
+            },
+          };
+          const call = developmentAttempt(loss?.client ?? normal, localnet, callAttempt, targetMetadata.contractAddress,
             'Call', scratch);
           const attempt = qualifiedSubmission(callClient, callAttempt, call, async (status, receipt) => {
             if (!receipt && (!dropAck || status.phase !== 'Uncertain')) return false;
@@ -1974,8 +1999,8 @@ async function runQualification() {
     assert.equal(recovered.recoveredInFreshProcess, true);
     assert.equal(recovered.recoveredTargetReused, true);
     assert.equal(recovered.committedProgressInterrupted, true);
-    assert.equal(recovered.stalePrivateRevisionRejected, dropAck);
-    assert.equal(recovered.staleJournalRevisionRejected, dropAck);
+    assert.equal(recovered.stalePrivateRevisionRejected, true);
+    assert.equal(recovered.staleJournalRevisionRejected, true);
     assert.equal(recovered.lostPrivateCommitAcknowledgementRecovered, dropAck);
     if (!dropAck) {
       assert.ok(BigInt(recovered.receipt.finalizedHeight) > BigInt(acknowledgedHead),
@@ -2008,7 +2033,7 @@ async function runQualification() {
       providerCalls,
       stagedWitnessCancelled,
       stagedWitnessRefused,
-      signingRefused,
+      signingRefused, declinedBroadcasts,
       ...Object.fromEntries(refusals.map(refusal => [refusal, recovered[refusal]])),
       alteredArtifactRejected: artifactRejection,
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
@@ -2017,8 +2042,10 @@ async function runQualification() {
       committedProgressInterrupted: recovered.committedProgressInterrupted,
       recoveredInFreshProcess: recovered.recoveredInFreshProcess,
       recoveredTargetReused: recovered.recoveredTargetReused,
-      stalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
-      staleJournalRevisionRejected: recovered.staleJournalRevisionRejected,
+      stalePrivateRevisionRejected: dropAck && recovered.stalePrivateRevisionRejected,
+      staleJournalRevisionRejected: dropAck && recovered.staleJournalRevisionRejected,
+      ...(!dropAck && {normalStalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
+        normalStaleJournalRevisionRejected: recovered.staleJournalRevisionRejected}),
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,
