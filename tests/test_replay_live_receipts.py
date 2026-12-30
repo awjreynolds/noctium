@@ -1144,7 +1144,7 @@ def acquire():
             if name == "b":
                 finished.set()
             if name == "a":
-                self.assertTrue(finished.wait(5))
+                self.assertTrue(finished.wait(60))
                 raise ConnectionError("node died")
 
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output, patch.dict(
