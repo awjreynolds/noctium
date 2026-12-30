@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -225,9 +226,10 @@ class OtherTests(unittest.TestCase):
         slow, mark = self.slow(), self.root.parent / "mark"
         shell = f'echo $$ > "{mark}.new"; mv "{mark}.new" "{mark}"; exec sleep 600'
         (self.root / "tests/helper.py").write_text(
-            "import os\nimport subprocess\nimport time\n\n\ndef start():\n"
-            f"    subprocess.Popen(['sh', '-c', {shell!r}])\n    while not os.path.isfile({str(mark)!r}):\n        time.sleep(0.01)\n    return 1\n")
-        for body in ("__import__('helper').start()", f"[__import__('helper').start(), {slow}]"):
+            "import os\nimport subprocess\nimport time\n\n\ndef start(apart=False):\n"
+            f"    subprocess.Popen(['sh', '-c', {shell!r}], start_new_session=apart)\n    while not os.path.isfile({str(mark)!r}):\n        time.sleep(0.01)\n    return 1\n")
+        stays, apart = "__import__('helper').start()", "__import__('helper').start(True)"
+        for body in (stays, f"[{stays}, {slow}]", f"[{apart}, {slow}]"):
             self.write(".py", body, 1)
             self.outcome(".py", None)
             child = int(mark.read_text())
@@ -297,6 +299,49 @@ class OtherTests(unittest.TestCase):
         self.assertEqual([self.root, "base"], [self.prepared[0], self.prepared[1].name])
         listed = subprocess.check_output(["git", "worktree", "list"], cwd=self.root, text=True)
         self.assertEqual(len(listed.splitlines()), 1)
+
+    def test_a_copy_that_cannot_be_removed_leaves_the_comparison(self):
+        self.write(".py", 2, 1)
+        self.write(".py", 3, 1)
+        for freed in (True, False):
+            stuck = []
+
+            def prepare(tree):
+                if tree != self.root:
+                    stuck.append(tree / "stuck")
+                    stuck[0].mkdir()
+                    (stuck[0] / "file").write_text("")
+                    stuck[0].chmod(0o500)
+
+            def pause(_):
+                if freed:
+                    stuck[0].chmod(0o700)
+
+            clock = SimpleNamespace(sleep=pause, monotonic=time.monotonic)
+            with self.subTest(freed=freed), patch.dict(CHECK["run"].__globals__, prepare=prepare, time=clock):
+                passed, output = self.outcome(".py")
+                folder = stuck[0].parents[1]
+                if not freed:
+                    self.addCleanup(shutil.rmtree, folder)
+                    self.addCleanup(stuck[0].chmod, 0o700)
+                self.assertTrue(passed, output)
+                self.assertIn("RED BEFORE tests/test_a.py", output)
+                self.assertEqual(f"LEFT BEHIND {folder}" in output, not freed, output)
+                self.assertEqual(folder.exists(), not freed)
+                listed = subprocess.check_output(["git", "worktree", "list"], cwd=self.root, text=True)
+                self.assertEqual(len(listed.splitlines()), 1)
+
+    def test_a_base_that_cannot_be_prepared_stays_an_error(self):
+        self.write(".py", 2, 1)
+
+        def prepare(tree):
+            if tree != self.root:
+                raise ValueError("not prepared")
+
+        with patch.dict(CHECK["run"].__globals__, prepare=prepare), self.assertRaisesRegex(ValueError, "not prepared"):
+            self.outcome(".py", "HEAD")
+        with self.assertRaises(subprocess.CalledProcessError):
+            CHECK["on_base"](self.root, "no-such-revision", [])
 
     def test_every_test_file_is_named_by_a_step_or_chosen(self):
         chosen = CHECK["chosen"]()
