@@ -19,6 +19,7 @@ docs/guide/audit.md	The report hashes the verifier and receipt.
 docs/guide/audit.md	Use your own contact and choices for real reviews.
 docs/guide/cheat-sheet.md	| Publish a sum | `disclose(add(base, bonus))` | Review what the total reveals |
 docs/guide/checks.md	Save a copy for review before adding a theorem on page 6.
+docs/guide/emergency-stop.md	The formal fourth rule was changed that day with the maintainer's approval.
 docs/guide/first.md	“Unqualified” means the project has yet to certify integration with this target.
 docs/guide/limits.md	Compact offers proof verification and accumulation in experimental Ledger 10 mode.
 docs/guide/limits.md	For one record argument, write each field by name: `call target.pay({amount := a, fee := f, approved := ok})`.
