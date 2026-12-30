@@ -241,7 +241,7 @@ function registeredRules(facts) {
 
 type Operations = Record<string, {
   planSha256: string, circuitSha256: string, sourceRules: string[], verifierKeySha256: string, coverage: string,
-  policyDescriptions: Record<string, string>, compiled: Counts
+  documentation: string | null, policyDescriptions: Record<string, string>, compiled: Counts
 }>
 
 function operationRows(project: string, artifacts: Files, facts, calls: Call[]) {
@@ -563,6 +563,15 @@ async function main([project, action, file, ...rest]: string[]) {
     console.log("Recorded replacement authority", maintenanceAuthority.choice)
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
       if (report[field] === missing) console.log(field + ": missing")
+    if (report.operations !== missing) {
+      const undocumented: string[] = []
+      for (const [name, row] of Object.entries(report.operations)) {
+        const sentence = row.documentation?.trim().replace(/\s+/g, " ")
+        if (sentence) console.log(name + " entry documentation: " + sentence)
+        else undocumented.push(name)
+      }
+      if (undocumented.length) console.log("Entries without documentation: " + undocumented.join(", "))
+    }
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
       for (const [rule, sentence] of Object.entries(row.policyDescriptions))

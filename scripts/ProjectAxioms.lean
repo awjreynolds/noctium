@@ -39,10 +39,15 @@ private def theorems (env : Environment) (module : Name) : CoreM Json := do
 private unsafe def values (facts : Facts) : CoreM Json := do
   let mut operations := #[]
   let mut policies := #[]
+  let docs := entriesOf entryDocumentation facts.env
   for name in entriesOf contractRegistry facts.env do
     let contract ← Evaluation.evalComplete Contract ``Contract name
     if facts.env.getModuleIdxFor? name == facts.env.getModuleIdx? facts.module then
-      operations := operations ++ (contract.entrypoints.map (fun ep => (PublicView.operation name ep (some facts.env) (some contract.state)).report)).toArray
+      for ep in contract.entrypoints do
+        let row := (PublicView.operation name ep (some facts.env) (some contract.state)).report
+        let doc := docs.findSome? fun (owner, entryName, text) =>
+          if owner == name && entryName == ep.name then some text else none
+        operations := operations.push (row.setObjVal! "documentation" (toJson doc))
     for (subject, r) in facts.registered do
       if subject == name then
         let policy ← Evaluation.evalComplete AuditPolicy ``AuditPolicy r.policy
