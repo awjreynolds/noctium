@@ -12,7 +12,7 @@ Source: [`EitherKeyRules.Interface`](../../proofs/EitherKeyRules.lean) describes
 
 > 2. There is one action: stop. It is allowed exactly when the contract is still running and the fingerprint of the code given equals A or B. Either code is enough. Who sends it does not matter.
 
-Source: [`EitherKeySource.interface`](../../proofs/EitherKeySource.lean) and [`EitherKeySource.source_rules`](../../proofs/EitherKeySource.lean) establish the one entry and the acceptance rule [`EitherKeyRules.SourceAccepts`](../../proofs/EitherKeyRules.lean). Circuit: [`EitherKeyProof.one_outcome_per_code`](../../proofs/EitherKeyProof.lean). The models take a code, not a sender. The network check reads back the installed operation.
+Source: [`EitherKeySource.interface`](../../proofs/EitherKeySource.lean) and [`EitherKeySource.source_rules`](../../proofs/EitherKeySource.lean) establish the one entry and the acceptance rule [`EitherKeyRules.SourceAccepts`](../../proofs/EitherKeyRules.lean). Circuit: [`EitherKeyProof.one_outcome_per_code`](../../proofs/EitherKeyProof.lean). Changing the sender leaves source acceptance unchanged. The circuit takes no sender. The network check reads back the installed operation.
 
 > 3. A successful stop stops the contract, answers "true" and changes nothing else. A second stop is refused. A refused call changes nothing in the contract.
 
@@ -94,16 +94,16 @@ Without `--kernel` it leaves out the two theorems about the compiled files. The 
 | `public-read leak refusal` | A version that reads one more cell for code A shows which code was used. |
 | `exact circuit` | The compiler wrote the exact file that the claim names. |
 | `circuit theorem` | The rules hold for that file, in our model. |
-| `plan comparison` | Each byte of the ledger plan file is the one that the compiler writes for this contract. |
+| `plan comparison` | Each byte of the ledger plan file is the one that the compiler writes for this contract. The file is the one that ran on the local network. |
 | `plan theorem` | The plan file holds the instructions of the typed `stop`, and five changed files are refused. |
 
 | You see | It means |
 | --- | --- |
 | eight times `passed`, exit status 0 | Everything ran and passed. |
 | `did not run` | Nothing is known about this part. It is not a pass. |
-| `failed:` after a part | The rest of the line is what Lean printed in place of the expected line. |
+| `failed:` after a part | The rest of the line is what stood in place of the expected line. It can come from the checker itself, not only from Lean. |
 | `changed since the record of the stop:` and a file | You have another version of this file. The claim is not about it. |
-| `accepted circuit digest mismatch` | The proofs are about another circuit file. |
+| `accepted circuit digest mismatch` | The circuit bytes rebuilt from the proof files disagree with the claim. The replay did not start. |
 | `replay exit` or `replay timed out` | The first error of the run follows. |
 
 The contract itself has two refusals: `already stopped` and `wrong code`. Both are correct behavior.

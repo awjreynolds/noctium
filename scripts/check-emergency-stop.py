@@ -19,6 +19,7 @@ PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak
          'plan comparison', 'plan theorem')
 THEOREMS = ('circuit theorem', 'plan theorem')
 REPLAY, PLAN = 'replay-either-key.sh', 'check-either-key-plan.sh'
+PLAN_NAME = 'EitherKey.stop.impact.json'
 PLAN_THEOREM = 'EitherKeyPlan.file_is_the_plan_of_stop'
 PLAN_FAULTS = ('slot', 'code', 'missing', 'order', 'other')
 AXIOMS = {'propext', 'Classical.choice', 'Quot.sound'}
@@ -118,10 +119,14 @@ def inspect(root, output, kernel, size):
     return [source_status, only, repeat, leak, circuit, theorem]
 
 
-def inspect_plan(output, kernel):
+def inspect_plan(output, kernel, recorded):
+    """Return the two plan parts. The emitted plan must be the one that ran on the local network."""
     lines = output.splitlines()
     compared = [line for line in lines if re.fullmatch(r'COMPARED \d+ bytes with the plan of the typed contract', line)]
-    comparison = 'passed' if len(compared) == 1 else 'did not run'
+    emitted = re.findall(rf'(?m)^SHA-256 ([0-9a-f]{{64}}) {re.escape(PLAN_NAME)}$', output)
+    comparison = 'passed' if len(compared) == len(emitted) == 1 else 'did not run'
+    if comparison == 'passed' and emitted != [recorded]:
+        comparison = f'failed: the plan that ran on the local network is {recorded}, this one is {emitted[0]}'
     theorem = axiom_marker(output, PLAN_THEOREM) if kernel else 'did not run'
     if theorem == 'passed' and any(lines.count(f'KERNEL REFUSED {fault}') != 1 for fault in PLAN_FAULTS):
         theorem = 'failed: a changed plan was not refused'
@@ -162,7 +167,8 @@ def main():
             name = PLAN
             code, output, seconds, rss, timed_out = run_replay(root, name, args.kernel, args.timeout)
             elapsed += seconds
-            statuses[6:] = inspect_plan(output, args.kernel)
+            recorded = json.loads((root / TRACE).read_text())['live']['planSha256']
+            statuses[6:] = inspect_plan(output, args.kernel, recorded)
     except (OSError, ValueError, KeyError, TypeError) as error:
         if preflight_part is not None:
             statuses[preflight_part] = f'failed: {error}'
