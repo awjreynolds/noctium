@@ -47,6 +47,9 @@ empty atom as zero, requires zero high limbs and checks the low limb against
 the destination range. Arithmetic and comparison use u64. Array positions
 and new use u8. The decoder covers the alignments Field and Bytes. It refuses Compress and
 Option values, which the VM can push and read.
+It counts the limbs of a Bytes value and does not bound them, so it also runs 256 as Bytes 1, which
+the VM cannot build. A lost range check still fails, because the [theorem](../../proofs/EffectCallExact.lean)
+says that every run that the model accepts is a call of the source, whose values fit their types.
 It excludes stack keys, cached map operations and Merkle trees. Cache pricing affects
 gas. The query stack order and address and time positions are in
 onchain-runtime/src/context.rs 859–870 and 981–987.
@@ -72,14 +75,14 @@ a branch, eq, member or counter change, and none carries a Field, Compress or Op
 compares alignment and bytes, so an accepted call shows that these slots hold Bytes. This is an
 argument, not a Lean theorem, and it takes the state to be an array of exactly these three slots.
 
-`effect_machine --forms` runs 46 cases with p, p + 5, 0 and 5 as an entering cell or as the
-expected value of popeq, and with other alignments. It prints the number that the bytes spell.
-In 34 cases the VM and Lean must agree. In the 12 cases whose label starts with `outside`, the
+`effect_machine --forms` runs 52 cases with p, p + 5, 0 and 5 as an entering cell or as the
+expected value of popeq, alone or between Bytes values, and with other alignments. It prints the number that the bytes spell.
+In 40 cases the VM and Lean must agree. In the 12 cases whose label starts with `outside`, the
 VM must accept and Lean must refuse.
 
 | Case | Ledger | Lean |
 | --- | --- | --- |
-| popeq expects p + 5, the cell holds 5, or the reverse | ReadMismatch | Refusal |
+| popeq expects p + 5, the cell holds 5, or the reverse, also between Bytes values | ReadMismatch | Refusal |
 | addi, subi, lt and new on p or p + 5 | Refusal | Refusal |
 | popeq expects p + 5, the cell holds p + 5 | Accepted | Refusal, outside |
 | branch 1 on p or p + 5 | Skips | Refusal, outside |
