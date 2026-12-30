@@ -409,6 +409,11 @@ class NewcomerMessages(unittest.TestCase):
         status, output = check(source.replace("ACTION", "when boolNot(claimed) insertDefault limits[account]\n    if claimed then {\n      insert limits[account][account] := amount\n    } else {\n    }"))
         self.assertEqual(status, 0, output)
 
+    def test_guard_reference(self):
+        guards = (ROOT / "docs/language/guards.md").read_text()
+        self.assertIn("when fresh insertDefault limits[owner]", guards)
+        self.assertIn("if enabled then { insert limits[owner][spender] := amount }", guards)
+
     def test_first_message(self):
         cases = [
             ("output amount : UInt 16", "output amount : UInt 8", "Expected UInt 8, found UIntRange 511", "cast(UInt 8, value)"),

@@ -86,11 +86,11 @@ function checkCompiler(imports: Set<string>) {
 
 type Files = Map<string, Buffer | string>
 type Counts = { accepted: number, refused: number, refusedBeforeCircuit: number }
-type Call = { operation: string, contract?: string, refused: boolean, preparationRefusal?: string }
+type Call = { operation: string, contract?: string, refused: boolean, preparationRefusal?: string, invalidPoint?: boolean }
 type ReplayRecord = Call | { refusedDeployment: string, constructor: object, reason?: string } | { deployed: string, constructor: object, after: object }
 type Span = { file: string, line: number, column: number }
 type Assertion = { message: string, span: Span }
-type AssertionRefusal = { contract?: string | null, operation: string, message: string, preparation?: string | null }
+type AssertionRefusal = { contract?: string | null, operation: string, message: string, preparation?: string | null, invalidPoint?: boolean }
 type Kept = { alone: number, withOthers: number }
 type Sample = { calls: number, tried: number, trials: number, refused: number, notRefused: Record<string, Record<string, Kept>> }
 
@@ -161,7 +161,8 @@ import Noctium.Testing
       let op ← (row.json.getObjVal? "operation").toOption
       guard ((row.json.getObjVal? "refused").toOption == some (.bool true))
       return Lean.Json.mkObj [("contract", Lean.toJson row.contractName), ("operation", op), ("message", .str message),
-        ("preparation", (row.json.getObjVal? "preparationRefusal").toOption.getD .null)])),
+        ("preparation", (row.json.getObjVal? "preparationRefusal").toOption.getD .null),
+        ("invalidPoint", (row.json.getObjVal? "invalidPoint").toOption.getD (.bool false))])),
     ("pairs", .arr pairs), ("calls", .arr changes), ("unjudgedDuplicateRules", Lean.toJson notices)]).compress
 `
 
@@ -204,7 +205,7 @@ export function pairRefusals(traces: PairTrace[]): AssertionRefusal[] {
       const name = call.contract + "." + call.operation + ": "
       if (!expected?.startsWith(name)) return []
       return [{ contract: call.contract, operation: call.operation, message: expected.slice(name.length),
-        preparation: call.preparationRefusal }]
+        preparation: call.preparationRefusal, invalidPoint: call.invalidPoint }]
     }))
 }
 
@@ -333,14 +334,15 @@ export function ruleList(sites: Sites, constraints: {tag: string, left?: unknown
     (c.tag === "let" && c.name?.startsWith("$byteRetain"))).length
   const unknown = "the test tool sees the refusal but not which rule caused it"
   const same = (a: Span, b: Span) => a.line === b.line && a.column === b.column && a.file === b.file
+  const silent = sites.guards.filter(span => !sites.entry.some(rule => same(rule.span, span)))
+  const hidden = (rule: Assertion) => silent.length > 0 && rule.message === "state transition guard failed"
   for (const rule of sites.circuit)
-    rules.push({ ...rule, reason: sites.named.some(s => same(s, rule.span)) ? undefined : unknown })
+    rules.push({ ...rule, reason: !hidden(rule) && sites.named.some(s => same(s, rule.span)) ? undefined : unknown })
   for (let i = sites.circuit.length + retained; i < constraints.length; i++)
     rules.push({ span: sites.declaration, reason: "the calculation has no refusal message" })
   for (const rule of sites.entry)
-    rules.push({ ...rule, reason: sites.guards.some(s => same(s, rule.span)) ? undefined : unknown })
-  for (const span of sites.guards)
-    if (!sites.entry.some(a => same(a.span, span))) rules.push({ span, reason: "this rule has no refusal message" })
+    rules.push({ ...rule, reason: !hidden(rule) && sites.guards.some(s => same(s, rule.span)) ? undefined : unknown })
+  for (const span of silent) rules.push({ span, reason: "this rule has no refusal message" })
   return rules
 }
 
@@ -348,8 +350,8 @@ export function findings() {
   return { [missed]: [] as string[], [unavailable]: [] as string[], [ambiguous]: [] as string[], [callGaps]: [] as string[] }
 }
 
-export function namedRefusal({ preparation, message }: AssertionRefusal) {
-  return !preparation || (preparation === "duplicateKey" && message !== preparation && message !== "state map key already present")
+export function namedRefusal({ preparation, invalidPoint }: AssertionRefusal) {
+  return !invalidPoint && (!preparation || preparation === "duplicateKey")
 }
 
 export function describeRules(result: ReturnType<typeof findings>, project: string, name: string, sites: Rule[],
@@ -558,6 +560,14 @@ export function savedReport(project: string, file: string) {
   return { saved, packFiles }
 }
 
+export function savedCheck(project: string, file: string) {
+  const { saved, packFiles } = savedReport(project, file)
+  return { packFiles, compare(report: object) {
+    const changed = difference(report, saved)
+    if (changed) fail("mismatch: " + changed)
+  } }
+}
+
 export function stagePack(project: string, work: string, sources: string[]) {
   const stage = join(work, "Review")
   const files: Files = new Map()
@@ -692,7 +702,7 @@ export function checkAssemblyInputs(evidence: Pick<ReturnType<typeof inspect>, "
   if (names.size) fail("Missing operation in assembly " + names.values().next().value)
 }
 
-async function main([project, action, file, ...rest]: string[]) {
+export async function main([project, action, file, ...rest]: string[]) {
   const usage = "Usage: noctium report <project> (--output <new-file> | --check <file> | --pack <new-directory> --public Contract.lean [Tests.lean] [other.lean ...])"
   if (project === "--help" || project === "-h") return console.log(usage)
   const packing = action === "--pack"
@@ -705,7 +715,7 @@ async function main([project, action, file, ...rest]: string[]) {
     const original = project
     const pack = packing ? stagePack(original, work, rest) : undefined
     if (pack) project = pack.stage
-    const checked = action === "--check" ? savedReport(project, file) : undefined
+    const checked = action === "--check" ? savedCheck(project, file) : undefined
     const contractBrief = brief(project)
     const { artifacts, gaps, ...evidence } = inspect(project, work)
     for (const theorem of Object.keys(contractBrief.ruleDescriptions ?? {}))
@@ -791,8 +801,7 @@ async function main([project, action, file, ...rest]: string[]) {
       if (pack) pack.files.set("report.json", text + "\n")
       else writeFileSync(file, text + "\n", { flag: "wx" })
     } else {
-      const changed = difference(report, checked.saved)
-      if (changed) fail("mismatch: " + changed)
+      checked.compare(report)
       if (deployment) {
         const { assemble, client, prepareArtifacts, installedParameters } = await import("./project-build.ts")
         const stage = mkdtempSync(join(work, "revision-"))

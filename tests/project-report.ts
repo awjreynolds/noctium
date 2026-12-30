@@ -5,7 +5,7 @@ import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { refused } from "./refused.mjs"
 
-import { namedRefusal, ruleList, findings, describeRules, difference, keptText, packListing, pairRefusals, replayCounts, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
+import { namedRefusal, ruleList, findings, describeRules, difference, keptText, packListing, pairRefusals, replayCounts, main, savedCheck, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -31,6 +31,11 @@ function invoke(args: string[], reason?: string) {
 const output = (name: string, reason?: string) => invoke(["report", project, "--output", path(name)], reason)
 const check = (name: string, reason?: string) => invoke(["report", project, "--check", path(name)], reason)
 
+function refuseSaved(name: string, report: object, label: string) {
+  const reason = "mismatch: " + label
+  assert.throws(() => savedCheck(project, path(name)).compare(report), (error: Error) => error.message === reason, reason)
+}
+
 function change(data: object, fields: (string | number)[], remove = false, command = true) {
   const changed = structuredClone(data)
   const parent = fields.slice(0, -1).reduce<object>((obj, key) => Reflect.get(obj, key), changed)
@@ -38,11 +43,10 @@ function change(data: object, fields: (string | number)[], remove = false, comma
   if (remove) Reflect.deleteProperty(parent, last)
   else Reflect.set(parent, last, "changed")
   const label = "report" + fields.map(key => typeof key === "number" ? "[" + key + "]" : "." + key).join("")
-  if (command) {
-    save("changed.json", changed)
-    check("changed.json", "mismatch: " + label)
-  } else assert.equal(difference(data, changed), label)
-  console.log("PASS refused", label)
+  save("changed.json", changed)
+  refuseSaved("changed.json", data, label)
+  if (command) check("changed.json", "mismatch: " + label)
+  console.log((command ? "PASS noctium report --check and the comparison of the saved file refused " : "PASS comparison of the saved file refused ") + label)
 }
 
 function duplicateRules() {
@@ -91,9 +95,27 @@ def tests := [unit "duplicates" do
   for (const lines of [...removals, [...expected, "extra"], [...expected].reverse()]) {
     const altered = structuredClone(report)
     altered.suite.unjudgedDuplicateRules = lines
-    assert.ok(difference(report, altered)?.startsWith("report.suite.unjudgedDuplicateRules"))
+    save("altered.json", altered)
+    assert.throws(() => savedCheck(project, path("altered.json")).compare(report), /^Error: mismatch: report\.suite\.unjudgedDuplicateRules/)
   }
   console.log("PASS test and report agree on unsampled and shadowed duplicate rules")
+}
+
+function oneComparison() {
+  mkdirSync(project)
+  const report = { suite: { calls: 1, replay: "pass" }, operations: {} }
+  save("same.json", report)
+  savedCheck(project, path("same.json")).compare(report)
+  const program = readFileSync("scripts/project-report.ts", "utf8")
+  assert.equal(program.split("savedCheck(").length, 3)
+  assert.equal(program.split("savedReport(").length, 3)
+  const command = main.toString()
+  assert.match(command, /const checked = action === "--check" \? savedCheck\(project, file\) : undefined/)
+  assert.match(command, /\} else \{\s+checked\.compare\(report\)/)
+  assert.doesNotMatch(command, /difference\(|savedReport\(/)
+  writeFileSync(path("same.json"), JSON.stringify(report).replace('"calls":1', '"calls":1.0'))
+  assert.throws(() => savedCheck(project, path("same.json")), /expected an exact integer/)
+  console.log("PASS noctium report --check has one comparison, the one that these tests call with a saved file")
 }
 
 function local() {
@@ -355,12 +377,11 @@ function failedSuites() {
     const value = sequence[key]
     sequence[key] = Array.isArray(value) ? ["mint()"] : typeof value === "number" ? value + 1 : "another invariant"
     const label = "report.suite.tests[2].sequence." + key
-    if (key === "seed") {
-      save("altered.json", altered)
-      check("altered.json", "mismatch: " + label)
-    } else assert.equal(difference(fixed, altered), label)
+    save("altered.json", altered)
+    refuseSaved("altered.json", fixed, label)
+    if (key === "seed") check("altered.json", "mismatch: " + label)
   }
-  console.log("PASS shortened counterexample, changed records and repaired campaign")
+  console.log("PASS shortened counterexample, repaired campaign, and the comparison of the saved file refused each changed sequence field")
 }
 
 function separation() {
@@ -469,6 +490,68 @@ function packContents() {
 
 const missed = "Rules without a test"
 const unavailable = "Rules the test tool cannot check"
+
+const point = { x: "28336281903124990867587793011069573392383982287722241916350956173377953689573",
+  y: "39385640392217313770878525135509063452020585410343666726093009378539878503883" }
+
+function failureKinds() {
+  mkdirSync(project)
+  cpSync("examples/SharedPrice/Brief.json", file("Brief.json"))
+  writeFileSync(file("Contract.lean"), `import Noctium
+open scoped Noctium
+noctium_circuit coordinates where
+  public x : Native
+  public y : Native
+  output o : JubjubPoint := disclose(jubjubFromCoordinates(x, y))
+end
+noctium_contract Probe where
+  entry go uses coordinates where
+    assert eq(x, 0), "no such point"
+  end
+end
+noctium_circuit mark where
+  public n : UInt 8
+end
+noctium_contract Registry where
+  map taken : UInt 8 => UInt 8
+  entry register uses mark where
+    assert missing(taken[n]), "state map key already present"
+    insert taken[n] := 0
+  end
+end
+`)
+  const validPoint = `(Probe.go ${point.x} ${point.y})`
+  const alone = `  unit "alone" do
+    let s ← call (← Probe.deploy) (Probe.go 0 1)
+    discard (refuse s "no such point" CALL)`
+  const paired = `  unit "in a pair" do
+    let first ← atAddress (List.replicate 32 4) Probe.deploy
+    let second ← atAddress (List.replicate 32 5) Registry.deploy
+    let p ← callLeft (← pair first second) (Probe.go 0 1)
+    let p ← refuseLeft p "Probe.go: no such point" CALL
+    let p ← callRight p (Registry.register 1)
+    discard (REGISTRY)`
+  const registered = 'refuseRight p "Registry.register: state map key already present" (Registry.register 1)'
+  const suite = (name: string, body: string) => {
+    writeFileSync(file("Tests.lean"), `import Contract
+import Noctium.Testing.Pair
+open Noctium.Testing
+test_interface Probe
+test_interface Registry
+def tests := [
+${body}
+]
+`)
+    output(name + ".json")
+    return (read(name + ".json")[missed] ?? []).map((line: string) => line.split(" ")[0])
+  }
+  const both = ["Probe.go", "Registry.register"]
+  assert.deepEqual(suite("point", alone.replace("CALL", "(Probe.go 0 0)")), both)
+  assert.deepEqual(suite("assertion", alone.replace("CALL", validPoint)), ["Registry.register"])
+  assert.deepEqual(suite("pairPoint", paired.replace("CALL", "(Probe.go 0 0)").replace("REGISTRY", "callRight p (Registry.register 2)")), both)
+  assert.deepEqual(suite("pairAssertion", paired.replace("CALL", validPoint).replace("REGISTRY", registered)), [])
+  console.log("PASS an invalid point credits no rule, and an assertion with the same text does, alone and in a pair")
+}
 
 function reportingLimits() {
   cpSync("examples/SharedPrice", project, { recursive: true })
@@ -689,8 +772,9 @@ function refusalCoverage() {
   assert.match(named[unavailable].join(), /^C.pay \(Rules\/Pay.lean:10:30\) "empty".*sees the refusal/)
   const step = { contract: "C", operation: "pay", refused: true }
   const trace = [{ expected: "C.pay: expired", left: step }, { expected: "C.pay: missingKey", right: { ...step, preparationRefusal: "missingKey" } },
-    { expected: "unmatched claim: arguments", left: { ...step, refused: false } }, { left: { ...step, contract: "D" }, expected: "C.pay: empty" }]
-  assert.deepEqual(pairRefusals([{ test: "pair", trace }]).filter(namedRefusal).map(row => row.message), ["expired"])
+    { expected: "unmatched claim: arguments", left: { ...step, refused: false } }, { left: { ...step, contract: "D" }, expected: "C.pay: empty" },
+    { expected: "C.pay: no such point", left: { ...step, invalidPoint: true } }, { expected: "C.pay: twice", right: { ...step, preparationRefusal: "duplicateKey" } }]
+  assert.deepEqual(pairRefusals([{ test: "pair", trace }]).filter(namedRefusal).map(row => row.message), ["expired", "twice"])
   const repeated = findings()
   describeRules(repeated, project, "C.pay", [a, a, b, b], new Set(["expired"]))
   assert.equal(repeated[missed].length, 1)
@@ -706,15 +790,16 @@ function refusalCoverage() {
   describeRules(sameLine, project, "C.pay", [a, b], new Set(), " Tests stop at transientHash.")
   assert.equal(sameLine[missed].length, 2)
   assert.match(sameLine[missed][0], /stop at transientHash/)
-  const preparationNames = { missingKey: "missing map key in 'stock'", emptyList: "cannot read the head of an empty List",
-    counterUnderflow: "Counter subtraction underflow", duplicateKey: "state map key already present" }
-  for (const [preparation, raw] of Object.entries(preparationNames)) {
-    for (const message of [preparation, raw]) {
-      assert.equal(namedRefusal({ operation: "pay", message, preparation }), false)
-      assert.equal(namedRefusal({ operation: "pay", message }), true)
-    }
+  for (const message of ["missingKey", "no such point", "state map key already present", "already claimed"]) {
+    for (const preparation of ["missingKey", "emptyList", "counterUnderflow", "wrongCaller", "a later kind"])
+      assert.equal(namedRefusal({ operation: "pay", message, preparation }), false, preparation)
+    assert.equal(namedRefusal({ operation: "pay", message, invalidPoint: true }), false)
+    assert.equal(namedRefusal({ operation: "pay", message }), true)
+    assert.equal(namedRefusal({ operation: "pay", message, preparation: "duplicateKey" }), true)
   }
-  assert.equal(namedRefusal({ operation: "pay", message: "already claimed", preparation: "duplicateKey" }), true)
+  const generic = { ...a, message: "state transition guard failed" }
+  assert.equal(ruleList({ ...empty, entry: [generic], guards: [span] }, [])[0].reason, undefined)
+  assert.match(ruleList({ ...empty, entry: [generic], guards: [span, second] }, [])[0].reason!, /not which rule/)
   describeRules(gap, project, "C.pay", ruleList({ ...empty, circuit: [a] }, [retained, { tag: "lt" }]), new Set())
   describeRules(gap, project, "C.pay", ruleList({ ...empty, entry: [b] }, []), new Set())
   describeRules(gap, project, "C.pay", ruleList({ ...empty, guards: [second] }, [{ tag: "lt" }]), new Set())
@@ -769,7 +854,7 @@ function reviewInputs() {
 }
 
 const selected = process.argv.slice(2)
-const known: Record<string, () => void> = { duplicateRules, refusalCoverage, reportingLimits, ruleSources, soleRefusal, reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
+const known: Record<string, () => void> = { oneComparison, duplicateRules, failureKinds, refusalCoverage, reportingLimits, ruleSources, soleRefusal, reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
   changedFields: () => changedFields(0), otherChangedFields: () => changedFields(1) }
 try {
   for (const name of selected.length ? selected : Object.keys(known)) {
