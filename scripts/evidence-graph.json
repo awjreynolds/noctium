@@ -554,9 +554,7 @@
       "R6-a1",
       "R6-a3"
     ],
-    "outputs": [
-      "docs/development/private-claim-ledger-review-2026-12-18.json"
-    ],
+    "outputs": [],
     "review": true,
     "requires": [
       "CLAIM_AUTHORITY",
@@ -567,8 +565,10 @@
     "overlap": [
       "lake"
     ],
-    "compares": true,
-    "seconds": "72"
+    "seconds": "72",
+    "products": [
+      "review"
+    ]
   },
   "R6-a2": {
     "after": [
@@ -1371,7 +1371,8 @@
       "tests/private-claim-restored.json",
       "scripts/record-pins/private-claim.json",
       "tests/fixtures/claim-manifests/deployment.json",
-      "scripts/record-pins/private-claim-manifest.sha256"
+      "scripts/record-pins/private-claim-manifest.sha256",
+      "docs/development/private-claim-ledger-review-2026-12-18.json"
     ],
     "port": 39944,
     "review": true,
@@ -1381,7 +1382,8 @@
       "CLAIM_CANDIDATE"
     ],
     "products": [
-      "run/records"
+      "run/records",
+      "review-pins"
     ],
     "seconds": "742"
   },

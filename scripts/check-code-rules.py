@@ -32,7 +32,7 @@ from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
 from code_rules.refusal_moves import moved_refusals
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
-from code_rules.source_size import DIVIDED, PROGRAM as SIZES, raised_sizes, size_hits
+from code_rules.source_size import DIVIDED, PROGRAM as SIZES, RULE as OVERSIZED, raised_sizes, size_hits
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
 from code_rules.tools import ast_grep, output, project_hits, ruff_hits, shell_hits, syntax_hits
 
@@ -60,7 +60,8 @@ RULES = {
     "unchecked-opcode": "Use operandGroup for variable four-bit ledger operands.",
     "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",
     "comment": "Say it in a name, a type, a test or a guide. A gap becomes a failing check.",
-    "private-doc": "Only the listed core promise belongs above this function.",
+    "private-doc": "Use one adjacent sentence for a Lean def or Rust fn.",
+    "function-doc": "Write one sentence of at most 140 characters immediately above the function.",
     "excuse": "Repair the gap, or make it a failing check or an issue.",
     "positioned-name": "Keep source positions out of generated names. Use a fresh binder.",
     "unproved": "The kernel did not check this claim. Prove it.",
@@ -127,10 +128,9 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:
-            allowed = promises(root)
+            promises(root)
         except (OSError, ValueError) as error:
             raise ToolError(str(error)) from error
-        found = [hit for hit in found if hit.rule != "private-doc" or (hit.path, hit.line) not in allowed]
     found += ruff_hits(root, ending(".py"))
     found += shell_hits(root, ending(".sh"))
     found += feature_hits(root, files)
@@ -155,6 +155,8 @@ def changes(found: Counts, known: Counts) -> tuple[list[tuple], list[tuple]]:
         now, before = found.get(path, {}), known.get(path, {})
         for rule in sorted(now.keys() | before.keys()):
             row = (path, rule, now.get(rule, 0), before.get(rule, 0))
+            if rule == OVERSIZED and 0 < row[2] < row[3]:
+                continue
             if row[2] != row[3] or rule not in now:
                 (grown if row[2] > row[3] else shrunk).append(row)
     return grown, shrunk
@@ -186,7 +188,8 @@ def written(counts: Counts) -> str:
 def lowered(found: Counts, known: Counts) -> Counts:
     """Return the known list without repaired hits. No count can rise."""
     rows = {
-        path: {rule: min(n, found.get(path, {}).get(rule, 0)) for rule, n in rules.items()}
+        path: {rule: n if rule == OVERSIZED and count else min(n, count)
+               for rule, n in rules.items() for count in [found.get(path, {}).get(rule, 0)]}
         for path, rules in known.items()
     }
     kept = {path: {rule: n for rule, n in rules.items() if n} for path, rules in rows.items()}
@@ -326,7 +329,11 @@ def raised(root: Path, base: str) -> list[str]:
             if count > limit + moved[path]:
                 problems.append(f"{path}: {count} bare Rust refusals, {limit} at the merge base.")
     if output(["git", "ls-tree", "--name-only", start, "--", SIZES], root, (0,)):
-        problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided_files(root))
+        problems += raised_sizes(
+            json.loads(base_list), json.loads(now_list), divided_files(root),
+            lambda path: int(output(["git", "cat-file", "-s", f"{start}:{path}"], root, (0,))),
+            lambda path: (root / path).stat().st_size,
+        )
     if output(["git", "ls-tree", "--name-only", start, "--", EXCEPTIONS], root, (0,)):
         allowed = output(["git", "show", f"{start}:{EXCEPTIONS}"], root, (0,))
         problems += added_exceptions(allowed, (root / EXCEPTIONS).read_text())
@@ -347,7 +354,7 @@ def raised(root: Path, base: str) -> list[str]:
     return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)
-        if now[rule] > before[rule] and f'"{rule}":' in old_check
+        if rule != OVERSIZED and now[rule] > before[rule] and f'"{rule}":' in old_check
     ]
 
 

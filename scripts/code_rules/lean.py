@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-from code_rules.hits import ALLOWED_COMMENT, Hit, excuses
+from code_rules.hits import ALLOWED_COMMENT, LEAN_DEF, Hit, excuses, valid_statement
 
 START = re.compile(
     r"""(?<![\w'!?.»])r(?P<hashes>#*)"|"|«[^»\n]*»|--[^\n]*|/-"""
@@ -23,6 +23,8 @@ DECLARATION = re.compile(
     re.MULTILINE,
 )
 PRIVATE_NEXT = re.compile(r"\s*(?:@\[[^\]]*\]\s*)*private\b")
+FUNCTION_NEXT = re.compile(r"\s*(?:@\[[^]]*\]\s*)*" + LEAN_DEF.pattern)
+CONTRACT_NEXT = re.compile(r"\s*^[ \t]*noctium_(?:contract|circuit)[ \t]+[\w«]", re.MULTILINE)
 GUARD_NEXT = re.compile(r"\s*#guard_msgs\b")
 PATTERNS = {
     "unchecked-opcode": re.compile(r"\b0x[3-9a][0-9a-f]\b[\s)]*\+|\+\s*0x[3-9a][0-9a-f]\b", re.I),
@@ -136,25 +138,50 @@ def blanked(text: str, found: list[Span]) -> str:
     return "".join([*parts, text[position:]])
 
 
-def comment_hits(path: str, text: str, code: str, found: list[Span], first: int) -> Iterator[Hit]:
+CONTRACT = re.compile(r"^([ \t]*)noctium_(?:(?:witness_)?circuit|contract|private_state|witness)\b", re.M)
+INPUT = re.compile(r"\s*private\s+(?:[\w'!?]+|«[^»]+»)\s*:")
+
+
+def contract_ranges(code):
+    ranges = []
+    for start in CONTRACT.finditer(code):
+        end = re.compile(r"^" + re.escape(start[1]) + r"end\b", re.M).search(code, start.end())
+        stop = end.end() if end and not start[0].endswith("_witness") else start.end()
+        ranges.append((start.start(), stop))
+    return ranges
+
+
+def comment_hits(path: str, text: str, code: str, found: list[Span], first: int, contract: bool) -> Iterator[Hit]:
     """Report comments, misplaced documentation and excuses."""
     declaration = DECLARATION.search(code)
     module_doc_end = declaration.start() if declaration else len(code)
+    ranges = contract_ranges(code) if contract else []
+    lines = text.splitlines()
     for span in found:
-        body, line = text[span.start : span.end], first + text.count("\n", 0, span.start)
-        if span.kind == "literal" or (span.kind == "line" and ALLOWED_COMMENT.match(body)):
+        if span.kind == "literal":
             continue
+        body, line = text[span.start : span.end], first + text.count("\n", 0, span.start)
+        yield from excuses(path, line, body)
+        if ALLOWED_COMMENT.match(body):
+            continue
+        inside = any(start <= span.start < stop for start, stop in ranges)
         if span.kind in ("line", "block"):
-            yield Hit("comment", path, line, body)
+            before = any(span.end <= start and not code[span.end:start].strip() for start, _ in ranges)
+            if not (inside or before or (ranges and span.start < module_doc_end)):
+                yield Hit("comment", path, line, body)
         elif span.kind == "module":
-            if span.start >= module_doc_end:
+            if span.start >= module_doc_end and not CONTRACT_NEXT.match(text, span.end):
                 yield Hit("comment", path, line, body)
             module_doc_end = 0
-            yield from excuses(path, line, body)
         elif not GUARD_NEXT.match(text, span.end):
+            if inside and INPUT.match(text, span.end):
+                continue
+            if valid_statement(lines, line - first + 1, True):
+                continue
             if PRIVATE_NEXT.match(text, span.end):
                 yield Hit("private-doc", path, line, body)
-            yield from excuses(path, line, body)
+            elif FUNCTION_NEXT.match(code, span.end):
+                yield Hit("function-doc", path, line, body)
 
 
 def applies(rule: str, path: str) -> bool:
@@ -194,11 +221,11 @@ def write_hits(path: str, code: str) -> Iterator[Hit]:
             yield Hit("second-write", path, 1 + code.count("\n", 0, found.start()), found[0])
 
 
-def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
+def lean_hits(path: str, text: str, first: int = 1, project: bool = False) -> Iterator[Hit]:
     """Report every rule that a Lean source breaks. The text starts at line first of the file."""
     found = list(spans(text))
     code = blanked(text, found)
-    yield from comment_hits(path, text, code, found, first)
+    yield from comment_hits(path, text, code, found, first, project or path.startswith("examples/"))
     yield from write_hits(path, code)
     if path.startswith("Noctium/Frontend"):
         for span in found:
@@ -223,7 +250,9 @@ def file_hits(source: tuple[Path, str]) -> list[Hit]:
     root, path = source
     text = (root / path).read_text()
     code = blanked(text, list(spans(text)))
-    return [*lean_hits(path, text), *catch_all_hits(path, code)]
+    file = root / path
+    project = file.name == "Contract.lean" and file.with_name("Brief.json").is_file()
+    return [*lean_hits(path, text, project=project), *catch_all_hits(path, code)]
 
 
 def all_file_hits(root: Path, files: list[str]) -> Iterator[Hit]:

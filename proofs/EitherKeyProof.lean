@@ -7,8 +7,8 @@ namespace EitherKeyProof
 open EitherKeyRules
 
 theorem rules : Rules EitherKey EitherKeyBytes.circuit :=
-  ⟨EitherKeySource.source_rules, EitherKeyCircuit.circuit_rules
-    (EitherKeySource.source_rules.accepts _ (List.getElem_mem _))⟩
+  ⟨EitherKeySource.source_rules, EitherKeyCircuit.accepts_the_same rfl EitherKeyKernel.checked,
+    EitherKeyCircuit.circuit_rules (EitherKeySource.source_rules.accepts _ (List.getElem_mem _))⟩
 
 theorem rules_with_the_earlier_form : Rules EitherKey EitherKeyBytes.circuit ∧
     ViewDependsOnStateAlone EitherKeyBytes.circuit :=

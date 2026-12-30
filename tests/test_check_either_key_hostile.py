@@ -1,17 +1,19 @@
 import copy
-import json
 from pathlib import Path
 import re
 import runpy
 import unittest
 
+from record_faults import refuse_every_change
+
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-hostile.py"))
 compare, check_record = CHECKER["compare"], CHECKER["check_record"]
 BYTES = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
 CIRCUIT = BYTES["read_literal"]({name: (ROOT / "proofs" / name).read_text()
                                  for name in BYTES["IMPORTED"]})
-KEPT = json.loads(CHECKER["RECORD"].read_text())
+KEPT = CHECKER["read"](CHECKER["RECORD"])
 EXPECTED = {"code A": (True, ["both"]), "wrong code": (False, [])}
 
 
@@ -177,62 +179,142 @@ class CompareHostileValues(unittest.TestCase):
                     self.assertNotEqual(found, expected)
 
 
-RECORD_ONLY = re.compile(
-    r"commit|statementCases|controlContract\.circuitSha256|testFiles\..+\.rs"
-    r"|wires\.%\w+\.values|named\.\d+\.(changed\.\d+( missing| twice)?|changed\.added|refusedBy)"
-    r"|situations\.wrong code\.publicTestCode"
-    r"|situations\.(wrong code|stopped, code B)\.publicInputs\.(%input__noctium_bytes_[ab]_[01])"
-    r"|situations\.(code A|equal fingerprints)\.publicInputs\.%input__noctium_bytes_b_[01]"
-    r"|situations\.(code B|equal fingerprints)\.publicInputs\.%input__noctium_bytes_a_[01]")
-
-
 class Record(unittest.TestCase):
-    def refuses(self, reason, record, circuit=CIRCUIT):
-        with self.assertRaisesRegex(SystemExit, "hostile record: " + reason):
+    def refuses(self, reason, change, circuit=CIRCUIT):
+        record = copy.deepcopy(KEPT)
+        change(record)
+        with self.assertRaisesRegex(SystemExit, "hostile record.*" + reason):
             check_record(record, circuit)
 
     def test_the_kept_record_fits_the_proved_circuit(self):
         check_record(KEPT, CIRCUIT)
+        self.refuses("another circuit", lambda record: None, CIRCUIT + b" ")
 
-    def test_every_other_change_is_refused(self):
-        accepted = set()
-        for place, changed in changes(KEPT):
-            try:
-                check_record(changed, CIRCUIT)
-            except REFUSED:
-                continue
-            accepted.add(place.removesuffix(".changed"))
-        self.assertEqual([place for place in accepted if not RECORD_ONLY.fullmatch(place)], [])
+    def test_every_single_change_is_refused_or_named(self):
+        a_count_edited_by_hand_is_not_found = {
+            ("changed", ("wires", wire, "values")) for wire, row in KEPT["wires"].items()
+            if row["values"] < row["cases"]}
+        a_wire_removed_by_hand_is_not_found = {
+            ("removed", ("named", i, "changed", j)) for i, row in enumerate(KEPT["named"])
+            for j in range(len(row["changed"]))
+            if any(int(row["refusedBy"].split()[1]) in CHECKER["reached_rows"](CIRCUIT, wire)
+                   for wire in row["changed"][:j] + row["changed"][j + 1:])}
+        refuse_every_change(self, KEPT, lambda record: check_record(record, CIRCUIT),
+                            a_count_edited_by_hand_is_not_found | a_wire_removed_by_hand_is_not_found)
 
-    def test_each_fault_has_its_reason(self):
-        self.refuses("another circuit", KEPT, CIRCUIT + b" ")
-        wires = KEPT["wires"]
-        first = wires["%v0"]
-        for reason, change in (
-                ("another list of entries", {"note": 1}),
-                ("another circuit", {"circuitSha256": "9" * 64}),
-                ("another list of wires", {"wires": wires | {"%v0": first | {"row": 1}}}),
-                ("another list of wires", {"wires": {"%v0": first}}),
-                ("%v0: the refused and", {"wires": wires | {"%v0": first | {"cases": 900}}}),
-                ("%v0 has no false value", {"wires": wires | {"%v0": first | {"values": 0}}}),
-                ("the circuit has no row 1 add", {"wires": wires | {"%v0": first | {
-                    "refusedBy": {"row 1 add, gate": first["cases"] - first["accepted"]}}}}),
-                ("%v0 has another entry", {"wires": wires | {"%v0": first | {"note": 1}}}),
-                ("another named case", {"named": [KEPT["named"][0] | {"note": 1}, *KEPT["named"][1:]]}),
-                ("the wires do not add up", {"changedCases": 5328}),
-                ("the two contracts do not add up", {"casesWithControlContract": 5334}),
-                ("no control contract", {"casesWithControlContract": 5334, "controlContract": {
-                    "circuitSha256": KEPT["circuitSha256"], "cases": 0}}),
-                ("Midnight and the model differ", {"differences": 1}),
-                ("another list of situations", {"situations": {}}),
-                ("code A: another honest verdict", {"situations": KEPT["situations"] | {
-                    "code A": KEPT["situations"]["wrong code"]}}),
-                ("wrong code: another start state", {"situations": KEPT["situations"] | {
-                    "wrong code": KEPT["situations"]["wrong code"] | {
-                        "publicInputs": KEPT["situations"]["stopped, code B"]["publicInputs"]}}}),
-                ("code A: another list of named", {"named": KEPT["named"][1:]})):
-            with self.subTest(reason=reason):
-                self.refuses(reason, KEPT | change)
+    def test_a_situation_is_no_copy_of_another(self):
+        for name in KEPT["situations"]:
+            for other in KEPT["situations"].keys() - {name}:
+                with self.subTest(name=name, other=other):
+                    copied = {name: KEPT["situations"][other]}
+                    self.refuses(f"situations.{name}", lambda record, copied=copied: record[
+                        "situations"].update(copied))
+
+    def test_the_codes_are_those_of_the_program(self):
+        source = (ROOT / "runtime/examples/hostile_wires/scenarios.rs").read_text()
+        self.assertIn(f"FIRST_CODE: [u8; 32] = [{CHECKER['FIRST']}; 32]", source)
+        self.assertIn(f"(FIRST_CODE, [{CHECKER['SECOND']}; 32], [{CHECKER['WRONG']}; 32])", source)
+        self.assertEqual({name: of[0] for name, of in CHECKER["SCENARIOS"].items()},
+                         {name: CHECKER["expected_situation"](*of)["accepted"]
+                          for name, of in CHECKER["SITUATIONS"].items()})
+
+    def test_the_control_circuit_is_the_one_that_lean_compares(self):
+        fields = (ROOT / "tests/EitherKey/Fields.lean").read_text()
+        self.assertIn(f'⟨EitherKeyControl, "{CHECKER["CONTROL"]}"', fields)
+        for value in ("not-a-digest", "9" * 64):
+            self.refuses("circuitSha256 has another text",
+                         lambda record, value=value: record["controlContract"].update(
+                             circuitSha256=value))
+
+    def test_every_file_of_the_test_is_named(self):
+        for name in KEPT["testFiles"]:
+            self.refuses(f"testFiles.{name} is missing",
+                         lambda record, name=name: record["testFiles"].pop(name))
+            self.refuses(f"{name} is another file",
+                         lambda record, name=name: record["testFiles"].update({name: "9" * 64}))
+
+    def test_no_count_is_below_its_limit(self):
+        def negative(record):
+            wire = record["wires"]["%input_code_byte_0"]
+            wire["accepted"] = -1
+            wire["refusedBy"][next(iter(wire["refusedBy"]))] += 1
+
+        self.refuses("accepted is not 0", negative)
+        for value in (-1, 0, True, 216):
+            self.refuses("statementCases is not 215",
+                         lambda record, value=value: record.update(statementCases=value))
+
+    def test_an_input_refuses_nothing(self):
+        for row in ("row 0 private_input, gate", "row 72 public_input, gate",
+                    "row 164 output, gate", "row 151 impact, gate", "row 1 add, gate",
+                    "row 148 or", "row 148 or, add and double mul or more", CHECKER["STATEMENT"]):
+            with self.subTest(row=row):
+                self.refuses("refusedBy has another entry: " + row, lambda record, row=row: record[
+                    "wires"]["%input_code_byte_0"].update(refusedBy={row: 1}))
+
+    def moved(self, wire, target):
+        """Return a change that moves one case of the largest refusal and keeps every sum."""
+        def change(record):
+            row = record["wires"][wire]
+            largest = max(row["refusedBy"], key=row["refusedBy"].get)
+            row["refusedBy"][largest] -= 1
+            if target == "accepted":
+                row["accepted"] += 1
+            else:
+                row["refusedBy"][target] = row["refusedBy"].get(target, 0) + 1
+        return change
+
+    def test_the_accepted_changes_follow_from_the_rule(self):
+        found = CHECKER["expected_accepted"]()
+        self.assertEqual({wire: row["accepted"] for wire, row in KEPT["wires"].items()},
+                         {wire: found[wire] for wire in KEPT["wires"]})
+        self.assertEqual(sum(found.values()), 41)
+        self.refuses("%v66.accepted is not 0", self.moved("%v66", "accepted"))
+        self.refuses("bytes_a_0.accepted is not 10",
+                     self.moved("%input__noctium_bytes_a_0", "accepted"))
+
+    def test_a_row_that_the_value_cannot_reach_refuses_nothing(self):
+        for wire, row in (("%v1", "row 73 constrain_to_boolean, Assign big"),
+                          ("%v75", "row 74 not, Linear combination"),
+                          ("%v63", "row 135 add, Linear combination")):
+            with self.subTest(wire=wire):
+                self.refuses(f"{wire}.refusedBy has another entry: {row}", self.moved(wire, row))
+        reached = CHECKER["reached_rows"]
+        self.assertEqual(reached(CIRCUIT, "%v0") & {72, 73, 74, 75, 76}, {74, 75})
+        self.assertNotIn(147, reached(CIRCUIT, "%v75"))
+        self.assertLessEqual({135, 136, 148, 150}, reached(CIRCUIT, "%input_code_byte_0"))
+
+    def test_a_named_case_names_a_row_that_its_values_reach(self):
+        place = next(i for i, row in enumerate(KEPT["named"]) if "%v75" in row["changed"])
+        self.refuses("named.refusedBy has another text", lambda record: record["named"][place].update(
+            refusedBy="row 74 not, Linear combination"))
+
+    def test_a_row_refuses_only_by_its_own_gadget(self):
+        self.refuses("refusedBy has another entry: row 76 mul, range checks",
+                     self.moved("%input_code_byte_30", "row 76 mul, range checks"))
+
+    def test_an_invented_named_case_is_refused(self):
+        def invented(record):
+            wire = record["wires"]["%input_code_byte_0"]
+            wire["cases"] -= 1
+            wire["refusedBy"][next(iter(wire["refusedBy"]))] -= 1
+            record["named"].append(record["named"][0] | {"situation": "never tested"})
+
+        self.refuses("another number of named cases", invented)
+        self.refuses("named.situation has another text",
+                     lambda record: record["named"][0].update(situation="never tested"))
+
+    def test_the_sums_are_checked(self):
+        self.refuses("%v0: the refused and",
+                     lambda record: record["wires"]["%v0"].update(cases=900))
+        self.refuses("%v0 has more values", lambda record: record["wires"]["%v0"].update(values=12))
+        self.refuses("the wires do not add up", lambda record: record.update(changedCases=5328))
+        self.refuses("the two contracts do not add up",
+                     lambda record: record.update(casesWithControlContract=5334))
+        for value in (1, False, None):
+            self.refuses("differences is not 0",
+                         lambda record, value=value: record.update(differences=value))
+        self.refuses("the named cases are missing", lambda record: record.pop("named"))
 
     def test_counts_the_cases_of_both_contracts(self):
         code = {f"%input_code_byte_{i}": ["3"] for i in range(32)}

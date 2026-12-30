@@ -1,0 +1,134 @@
+name: Long checks
+run-name: long-checks ${{ inputs.suite }} ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full 40-digit id of a commit on a branch of this repository
+        type: string
+        required: true
+      suite:
+        description: What to run
+        type: choice
+        required: true
+        options: [build, random-contracts, stop-proof, published-theorems, planted-faults]
+
+permissions:
+  contents: read
+
+cache-mode: none
+
+concurrency:
+  group: long-checks
+  cancel-in-progress: false
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Accept the request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+      count: ${{ steps.plan.outputs.count }}
+      machines: ${{ steps.plan.outputs.machines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Test this workflow and its script
+        run: python3 -B tests/test_long_checks.py
+      - name: Check the request and divide the work
+        id: plan
+        env:
+          COMMIT: ${{ inputs.commit }}
+          SUITE: ${{ inputs.suite }}
+        run: python3 -B scripts/long-checks.py plan "$COMMIT" "$SUITE" | tee -a "$GITHUB_OUTPUT"
+  part:
+    name: ${{ inputs.suite }} ${{ matrix.part }} of ${{ needs.plan.outputs.count }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.machines) }}
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keep the script of this workflow
+        run: cp scripts/long-checks.py "$RUNNER_TEMP/long-checks.py"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.commit }}
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Install the pinned Rust
+        working-directory: runtime
+        run: |
+          version=$(sed -n 's/^channel = "\([0-9.]*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$version" --profile minimal --no-self-update
+      - name: Run the part
+        env:
+          SUITE: ${{ inputs.suite }}
+          PART: ${{ matrix.part }}
+        run: python3 -B "$RUNNER_TEMP/long-checks.py" run "$SUITE" "$PART" "$RUNNER_TEMP/result"
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: long-checks-${{ inputs.suite }}-${{ matrix.part }}-of-${{ needs.plan.outputs.count }}
+          path: |
+            ${{ runner.temp }}/result/result.json
+            ${{ runner.temp }}/result/details.json
+            ${{ runner.temp }}/result/faults.json
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+  join:
+    name: Every part ran and passed
+    needs: [plan, part]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: long-checks-*
+          path: ${{ runner.temp }}/results
+      - name: Join the results
+        env:
+          COMMIT: ${{ inputs.commit }}
+          SUITE: ${{ inputs.suite }}
+          OUTCOME: ${{ needs.part.result }}
+        run: |
+          python3 -B scripts/long-checks.py join "$COMMIT" "$SUITE" "$RUNNER_TEMP/results" "$OUTCOME" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: always() && inputs.suite == 'planted-faults'
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.commit }}
+          path: tested
+      - name: Name every planted fault that no test caught
+        if: always() && inputs.suite == 'planted-faults'
+        working-directory: tested
+        run: python3 -B ../scripts/long-checks.py faults "$RUNNER_TEMP/results" | tee -a "$GITHUB_STEP_SUMMARY"
