@@ -35,15 +35,17 @@ GENERATOR = (
 )
 RESULT_LINK = "build/experiments/long-checks"
 RELEASE_RECORD = "release-live.json"
+STOP_RECORD = "either-key-live.json"
 HOST_RECORD = "host-run.json"
 RESULT_FILES = ("result.json", "details.json")
 EVIDENCE = {
     "planted-faults": "faults.json",
     "lean-files": "lean-files.json",
     "release-network": RELEASE_RECORD,
+    "stop-network": STOP_RECORD,
     "host-recovery": HOST_RECORD,
 }
-NAMES_COMMIT = {"release-network", "host-recovery"}
+NAMES_COMMIT = {"release-network", "stop-network", "host-recovery"}
 IMAGES = (
     "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
@@ -54,6 +56,7 @@ WHOLE_LIBRARY = "python3 -B scripts/check-unrun-lean.py --library"
 LEAN_FILES = "python3 -B scripts/check-unrun-lean.py --all"
 DIVIDED = {"random-contracts", "planted-faults", "lean-files"}
 RELEASE_CHECK = "python3 -B scripts/proofs/release-trace.py try"
+STOP_CHECK = "python3 -B scripts/proofs/stop-trace.py try"
 HOST_CHECK = "python3 -B scripts/localnet/check-host-run.py try"
 PULL_IMAGES = f"bash scripts/proofs/pull-localnet-images.sh {' '.join(IMAGES)}"
 FETCH_PARAMETERS = "python3 -B scripts/proving_parameters.py --fetch build/verified-params"
@@ -61,8 +64,23 @@ RECORDS = {
     "planted-faults": FAULTS,
     "lean-files": LEAN_FILES,
     "release-network": RELEASE_CHECK,
+    "stop-network": STOP_CHECK,
     "host-recovery": HOST_CHECK,
 }
+LIVE_RUN = "bash scripts/proofs/replay-either-key-localnet.sh"
+
+
+def network_run(command, record):
+    """Return the commands that prepare a machine, make one live run and keep its record."""
+    return [
+        PULL_IMAGES,
+        FETCH_PARAMETERS,
+        "cargo fetch --locked --manifest-path runtime/Cargo.toml",
+        command,
+        f"cp build/experiments/{record} {RESULT_LINK}/{record}",
+    ]
+
+
 SUITES = {
     "build": [
         "lake build",
@@ -91,13 +109,8 @@ SUITES = {
         "bash scripts/proofs/replay-cell-calls.sh --kernel",
         "bash scripts/proofs/replay-effect-calls.sh --kernel",
     ],
-    "release-network": [
-        PULL_IMAGES,
-        FETCH_PARAMETERS,
-        "cargo fetch --locked --manifest-path runtime/Cargo.toml",
-        "bash scripts/proofs/replay-either-key-localnet.sh --release",
-        f"cp build/experiments/{RELEASE_RECORD} {RESULT_LINK}/{RELEASE_RECORD}",
-    ],
+    "release-network": network_run(f"{LIVE_RUN} --release", RELEASE_RECORD),
+    "stop-network": network_run(LIVE_RUN, STOP_RECORD),
     "host-recovery": [
         PULL_IMAGES,
         FETCH_PARAMETERS,

@@ -3,7 +3,8 @@
 
   stop-trace.py              check docs/development/stop-trace.json, without a network
   stop-trace.py stale        name each record to renew before the step from next to main
-  stop-trace.py write LIVE   write it from the record of replay-either-key-localnet.sh
+  stop-trace.py try LIVE     check the record of replay-either-key-localnet.sh
+  stop-trace.py write LIVE   check it and write it to docs/development/stop-trace.json
 """
 from hashlib import sha256
 import json
@@ -67,6 +68,7 @@ LIVE = {"commit": COMMIT, "node": f"{NODE}@sha256:{DIGEST}", "profile": re.escap
         "planSha256": DIGEST, "manifestSha256": DIGEST,
         "expected": {"verifierSha256": DIGEST, "stateSha256": DIGEST},
         "stops": {"A": STOP, "B": STOP}}
+FRESH = LIVE | {"fingerprints": {"A": DIGEST, "B": DIGEST}}
 SECOND_KERNEL = {"commit": COMMIT, "theorem": re.escape(CHECKER["THEOREM"]), "exportSha256": DIGEST,
                  "declarations": Least(1), "axioms": re.escape(" ".join(sorted(CHECKER["AXIOMS"])))}
 UNCHECKED = (
@@ -76,7 +78,7 @@ UNCHECKED = (
     "the counts and names that come from a run, so a record edited by hand is not found",
     "addresses, blocks and transactions, except that no value stands for two things",
     "heights, except their order",
-    f"the two fingerprints in {FINGERPRINTS}, which come from the log of the run")
+    f"the two fingerprints, which come from the run, or from its log in {FINGERPRINTS}")
 
 
 def require(holds, reason):
@@ -88,12 +90,9 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
-def rebuilt_states(root):
+def rebuilt_states(key, fingerprints):
     """Rebuild both contract states from Midnight's source, without a record or our runtime."""
-    key = (root / VERIFIER_FILE).read_bytes()
-    require(digest(key) == VERIFIER, f"{VERIFIER_FILE} is not the key of the circuit")
-    known = read(root / FINGERPRINTS)
-    codes = [bytes.fromhex(known[f"fingerprint{name}"]) for name in "AB"]
+    codes = [bytes.fromhex(fingerprints[name]) for name in "AB"]
     return [digest(rebuild_stop_state.stop(key, *codes, stopped=stopped))
             for stopped in (False, True)]
 
@@ -110,6 +109,7 @@ def one_meaning(live):
     single += [entry["transaction"] for entry in entries] + [*hashes]
     single += [live[f"{name}Sha256"] for name in ("contract", "circuit", "plan", "manifest")]
     single += {entry["stateSha256"] for entry in entries} | {VERIFIER}
+    single += live.get("fingerprints", {}).values()
     twice = sorted({value for value in single if single.count(value) > 1})
     require(not twice, f"{twice and twice[0]} stands for two things")
 
@@ -173,7 +173,11 @@ def repository(root):
              for row in read(root / "midnight-releases.json")["releases"] if NODE in row.get("images", {})}
     network = re.search(r"That network ran Ledger ([^ ;]+);", claim)[1]
     plan = digest((root / PLAN_FILE).read_bytes())
-    return {"states": rebuilt_states(root), "nodes": nodes, "network": network, "plan": plan, "fixed": {
+    key = (root / VERIFIER_FILE).read_bytes()
+    require(digest(key) == VERIFIER, f"{VERIFIER_FILE} is not the key of the circuit")
+    known = read(root / FINGERPRINTS)
+    logged = {name: known[f"fingerprint{name}"] for name in "AB"}
+    return {"key": key, "fingerprints": logged, "nodes": nodes, "network": network, "plan": plan, "fixed": {
         "operation": "EitherKey.stop", "circuit": circuit,
         "files": {name: digest((root / name).read_bytes()) for name in (*FILES, *PLAN_FILES)},
         "theorem": {"name": kernel["theorem"], "statement": STATEMENT,
@@ -187,8 +191,10 @@ def repository(root):
 
 def build(facts, live):
     """Return the trace of one live run in this repository, or refuse the run."""
-    fit(live, LIVE, "live")
-    readbacks(live, facts["states"])
+    own = isinstance(live, dict) and "fingerprints" in live
+    fit(live, FRESH if own else LIVE, "live")
+    fingerprints = live["fingerprints"] if own else facts["fingerprints"]
+    readbacks(live, rebuilt_states(facts["key"], fingerprints))
     one_meaning(live)
     fixed = facts["fixed"]
     require((live["circuitBytes"], live["circuitSha256"])
@@ -291,9 +297,10 @@ def main():
     if sys.argv[1:] == ["stale"]:
         sys.stdout.writelines(f"{note}\n" for note in notes(ROOT))
         return
-    if len(sys.argv) == 3 and sys.argv[1] == "write":
+    if len(sys.argv) == 3 and sys.argv[1] in ("try", "write"):
         trace, unchecked = new_trace(ROOT, read(Path(sys.argv[2])))
-        (ROOT / TRACE).write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n")
+        if sys.argv[1] == "write":
+            (ROOT / TRACE).write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n")
     elif len(sys.argv) == 1:
         trace = read(ROOT / TRACE)
         unchecked = check(ROOT, trace)

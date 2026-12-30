@@ -38,4 +38,4 @@ if [[ ${1:-} == --offline ]]; then
 fi
 node scripts/proofs/either-key-localnet.mjs live "$work" "$subject" "$digest"
 cp -n "$work/live.json" "$record"
-if [[ $subject == release ]]; then python3 -B scripts/proofs/release-trace.py try "$record"; fi
+python3 -B "scripts/proofs/$subject-trace.py" try "$record"

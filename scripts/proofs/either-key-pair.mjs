@@ -72,5 +72,5 @@ export function checkPair(reports, fields, readback) {
 export const entry = ({ included, block, transaction, height, head, state, verifier }) =>
   ({ height: included, block, transaction, readAtHeight: height, readAtBlock: head, stateSha256: state, verifierSha256: verifier })
 
-export const stops = reports => Object.fromEntries(reports.map(([deploy, call], index) => [index ? "B" : "A", { address: deploy.address,
-  deploy: { ...entry(deploy), refused: deploy.refused }, stop: entry(call), secondStop: "StaleState/ReadMismatch/104" }]))
+export const stopRecord = (reports, prints) => ({ fingerprints: prints, stops: Object.fromEntries(reports.map(([deploy, call], index) => [index ? "B" : "A", { address: deploy.address,
+  deploy: { ...entry(deploy), refused: deploy.refused }, stop: entry(call), secondStop: "StaleState/ReadMismatch/104" }])) })
