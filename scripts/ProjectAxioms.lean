@@ -22,6 +22,7 @@ private def constructorRules (env : Environment) (project : String) : IO Json :=
     incomplete := incomplete || log.hasErrors
     if Parser.isTerminalCommand cmd then break
     parser := next
+    let cmd := withoutDocumentation cmd
     let `(noctium_contract $_:ident where $states:nlstate* $_:nlentry* end) := cmd | continue
     let owner := input.fileMap.toPosition (cmd.getPos?.getD 0)
     for state in states do
@@ -95,12 +96,18 @@ private unsafe def values (facts : Facts) : CoreM Json := do
   let mut operations := #[]
   let mut constructors := #[]
   let mut policies := #[]
+  let docs := entriesOf entryDocumentation facts.env
+  let generated := (entriesOf moduleBuildRegistry facts.env).map (·.contractName)
   for name in entriesOf contractRegistry facts.env do
     let contract ← Evaluation.evalComplete Contract ``Contract name
     if facts.env.getModuleIdxFor? name == facts.env.getModuleIdx? facts.module then
-      operations := operations ++ (contract.entrypoints.map fun ep =>
+      for ep in contract.entrypoints do
         let view := PublicView.operation name ep (some facts.env) (some contract.state)
-        view.report.setObjVal! "sites" (ruleSites facts.env name ep)).toArray
+        let row := view.report.setObjVal! "sites" (ruleSites facts.env name ep)
+        let doc := docs.findSome? fun (owner, entryName, text) =>
+          if owner == name && entryName == ep.name then some text else none
+        operations := operations.push (if generated.contains name then row else
+          row.setObjVal! "documentation" (toJson doc))
       constructors := constructors.push (name.toString, location contract.span)
     for (subject, r) in facts.registered do
       if subject == name then

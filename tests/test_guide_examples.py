@@ -381,7 +381,7 @@ class TokenGuide(unittest.TestCase):
                     self.assertIn("releaseSha256", report["packages"]["noctium"])
                 if name.startswith("from-"):
                     column = re.findall(r"^\|[^|]*\| `([^`]+)` \|$", page, re.M)
-                    self.assertEqual(column, [line for line in first if line], name)
+                    self.assertEqual(column, [line for line in first if line and "/--" not in line], name)
 
 
 class NewcomerMessages(unittest.TestCase):

@@ -8,9 +8,10 @@ open Lean Elab Command
 open Noctium.Frontend.Core.Internal Noctium.Surface
 open scoped Noctium
 
-@[command_elab contractCommand] unsafe def elabContract : CommandElab := fun stx => elaborateDeclaration stx do
-  match stx with
-  | `(noctium_contract $name:ident where $states:nlstate* $entries:nlentry* end) =>
+@[command_elab contractCommand, command_elab documentedContract] unsafe def elabContract : CommandElab := fun source => do
+  let (stx, doc?) ← readDocumentation source
+  elaborateDeclaration stx <| match stx with
+  | `(noctium_contract $name:ident where $states:nlstate* $entries:nlentry* end) => do
     let ⟨coinState, schema, nominalUIntCells, nominalFieldCells,
       nominalUIntLists, nominalCollections, contractRefState, recordFieldTypes,
       recordKeyFieldTypes, merkleLeafTypes, concreteSchema, constructorSyntax?,
@@ -284,7 +285,7 @@ open scoped Noctium
             contractRefState recordFieldTypes recordKeyFieldTypes merkleLeafTypes functions
     let span ← spanTerm stx
     let fullName := (← getCurrNamespace) ++ name.getId
-    elabCommand (← `(def $name : Noctium.Contract := Noctium.Contract.mk
+    elabCommand (← `($[$doc?:docComment]? def $name : Noctium.Contract := Noctium.Contract.mk
       $(stringTerm fullName.toString) $stateList $constructorTerm [$entryTerms,*] $span))
     unsafe checkGeneratedContract fullName interfaceSourceRefs coinState
     modifyEnv fun e => contractRegistry.addEntry e fullName
