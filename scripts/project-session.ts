@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline/promises"
 import { openProject, previewLimits } from "../sdk/node/project.mjs"
-import type { Authority, ProjectView, Quote } from "../sdk/node/project.mjs"
+import type { Authority, Bundles, ProjectView, Quote } from "../sdk/node/project.mjs"
 import { assemble, cache, client, compile, installedParameters, networkPins } from "./project-build.ts"
 import { scratch } from "./project-host.ts"
 import { nodeStatus, startNode, stopNode } from "./project-local-node.mjs"
@@ -56,18 +56,30 @@ async function node(action: string | undefined) {
   console.log("node " + state + (height === undefined ? "" : ", finalized height " + height))
 }
 
+async function inScratch<Result>(use: (work: string) => Promise<Result>) {
+  mkdirSync(scratch, { recursive: true })
+  const work = mkdtempSync(join(scratch, "build-"))
+  try { return await use(work) } finally { rmSync(work, { recursive: true, force: true }) }
+}
+
+export async function buildForComparison(build: () => Promise<Bundles>) {
+  console.error("Contract.lean changed since the deployment. Comparing its build with the deployed contract.")
+  try { return await build() } catch (error) {
+    console.error(error.message)
+    throw error
+  }
+}
+
 async function change(command: string, words: string[], project: string, session: ReturnType<typeof openProject>) {
   if (command === "upgrade" && words.join(" ") !== "--authority 1 dev-owner") throw Error(usage)
   const archive = words[0] === "--new"
   const [flag, ...authority] = archive ? words.slice(1) : words
   if (flag !== "--authority" || !authority.length) throw Error(usage)
-  mkdirSync(scratch, { recursive: true })
-  const work = mkdtempSync(join(scratch, "deploy-"))
-  try {
+  return inScratch(async work => {
     const bundles = assemble(work, await compile(project, work))
-    if (command === "upgrade") return await session.upgrade({ authority: authority.join(" "), bundles, approve })
-    return await session.deploy({ archive, authority: authority.join(" "), bundles, approve, inputs: readFileSync(INPUTS) })
-  } finally { rmSync(work, { recursive: true, force: true }) }
+    if (command === "upgrade") return session.upgrade({ authority: authority.join(" "), bundles, approve })
+    return session.deploy({ archive, authority: authority.join(" "), bundles, approve, inputs: readFileSync(INPUTS) })
+  })
 }
 
 function checkNetwork(project: string) {
@@ -94,11 +106,12 @@ export async function session([command, ...words]: string[]) {
   const project = process.cwd()
   if (command !== "read") checkNetwork(project)
   const open = openProject({ project, client, parameters: ["read", "preview"].includes(command) ? cache : await installedParameters() })
+  const present = (work: string) => () => buildForComparison(async () => assemble(work, await compile(project, work)))
   if (command === "deploy" || command === "upgrade") print(await change(command, words, project, open))
-  else if (command === "call") print(await open.call(words[0]!, { approve, inputs: readFileSync(INPUTS) }))
+  else if (command === "call") print(await inScratch(work => open.call(words[0]!, { approve, inputs: readFileSync(INPUTS), build: present(work) })))
   else if (command === "preview") {
     console.log("Preview only. State can change before a later call. A call needs separate approval.")
     console.log(previewLimits)
-    console.log(previewText(await open.preview(words[0]!, { inputs: readFileSync(INPUTS) })))
+    console.log(previewText(await inScratch(work => open.preview(words[0]!, { inputs: readFileSync(INPUTS), build: present(work) }))))
   } else print(await open.read())
 }

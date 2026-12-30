@@ -198,11 +198,43 @@ test("the SDK answers an identity question from its supervisor", async () => {
   } finally { rmSync(folder, { recursive: true }) }
 })
 
+test("the SDK builds only when the client asks, and a failed build gives no bundle", async () => {
+  const { folder, open } = scriptedClient("await next();if(process.env.ASK)say({build:true});" +
+    "say(process.env.ASK?{refusal:await next()}:{view:{}})")
+  const options = { approve: () => true }
+  let builds = 0
+  const build = async () => { builds += 1; return [{ bundle: "/built", manifestSha256: "a" }] }
+  try {
+    await open().call("mint", { ...options, build })
+    assert.equal(builds, 0)
+    process.env.ASK = "1"
+    for (const run of [() => open().call("mint", { ...options, build }), () => open().preview("mint", { build })])
+      await assert.rejects(run(), /^Error: {"bundles":\[{"bundle":"\/built","manifestSha256":"a"}\]}$/)
+    assert.equal(builds, 2)
+    await assert.rejects(open().call("mint", options), /^Error: {"bundles":\[\]}$/)
+    const failure = Error("unknown name")
+    await assert.rejects(open().call("mint", { ...options, build: async () => { throw failure } }),
+      error => error.message === '{"bundles":[]}' && error.cause === failure)
+    await assert.rejects(open().call("mint", { ...options, build: "yes" }), /^TypeError: build must be a function$/)
+  } finally { delete process.env.ASK; rmSync(folder, { recursive: true }) }
+})
+
+test("a comparison says in one line why it builds, and names a failed build", async t => {
+  const { buildForComparison } = await import("../scripts/project-session.ts")
+  const said = []
+  t.mock.method(console, "error", line => said.push(line))
+  const reason = "Contract.lean changed since the deployment. Comparing its build with the deployed contract."
+  assert.deepEqual(await buildForComparison(async () => ["bundle"]), ["bundle"])
+  assert.deepEqual(said, [reason])
+  await assert.rejects(buildForComparison(async () => { throw Error("unknown name") }), /^Error: unknown name$/)
+  assert.deepEqual(said, [reason, reason, "unknown name"])
+})
+
 for (const [name, body, expected] of [
   ["nonzero exit", "say({view:{}});process.exitCode=1", /stopped without a result/],
   ["signal", "say({view:{}});process.kill(process.pid,'SIGTERM')", /stopped without a result/],
   ["native refusal", "say({refusal:'declined'});process.exitCode=1", /^Error: declined$/],
-  ...["view", "refusal"].flatMap(first => ["quote", "identify", "view", "refusal"].map(next =>
+  ...["view", "refusal"].flatMap(first => ["quote", "identify", "build", "view", "refusal"].map(next =>
     [first + " then " + next, "say({" + first + ":'first'});say({" + next + ":'second'})", /after a terminal reply/])),
 ]) test("project client terminal response, " + name, async () => {
   const { folder, open } = scriptedClient("await next();" + body)

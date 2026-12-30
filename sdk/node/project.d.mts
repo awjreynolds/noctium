@@ -41,9 +41,16 @@ export interface CallOptions {
   readonly approve: (quote: Quote) => boolean | Promise<boolean>
 }
 
+export type Bundles = readonly { readonly bundle: string, readonly manifestSha256: string }[]
+
+/** `build` compiles the present Contract.lean. The client asks for it only when the source text changed. */
+export interface BuildOptions {
+  readonly build?: () => Promise<Bundles>
+}
+
 export interface DeployOptions extends CallOptions {
   readonly authority: string
-  readonly bundles: readonly { readonly bundle: string, readonly manifestSha256: string }[]
+  readonly bundles: Bundles
   readonly archive?: boolean
 }
 
@@ -51,8 +58,8 @@ export interface Project<State> {
   deploy(options: DeployOptions): Promise<ProjectView<State>>
   upgrade(options: Pick<DeployOptions, "authority" | "bundles" | "approve">): Promise<ProjectView<State>>
   verifyReport(address: string, authority: Authority, bundles: DeployOptions["bundles"]): Promise<Anchor>
-  call(operation: string, options: CallOptions): Promise<ProjectView<State>>
-  preview(operation: string, options?: Pick<CallOptions, "inputs">): Promise<{
+  call(operation: string, options: CallOptions & BuildOptions): Promise<ProjectView<State>>
+  preview(operation: string, options?: Pick<CallOptions, "inputs"> & BuildOptions): Promise<{
     readonly height: string
     readonly tokens: readonly string[]
     readonly changes: Readonly<Record<string, { readonly before: unknown, readonly after: unknown }>>

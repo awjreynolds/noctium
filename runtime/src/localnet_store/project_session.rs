@@ -3,8 +3,8 @@ pub use super::store::{Anchor, Deployment, Revision};
 #[cfg(all(test, unix))]
 pub(crate) use super::store::{BYTE_LIMIT, FAIL_PHASE, KILL_AFTER};
 use super::store::{
-    Checked, DirectoryJournal, FileLock, MAX_ATTEMPTS, Outcome, Pending, Record, Terminal,
-    byte_limit, hash, sync_directory,
+    Checked, DirectoryJournal, EqualSource, FileLock, MAX_ATTEMPTS, Outcome, Pending, Record,
+    Terminal, byte_limit, hash, sync_directory,
 };
 use crate::client::{
     ChainAdapter, ContractEvent, JournalStore, NetworkPolicy, ObservedReceipt, SubmissionAttempt,
@@ -46,17 +46,41 @@ impl PrivateState<'_> {
     }
 }
 
-pub(super) fn recorded_bundle(directory: &Path, preview: bool) -> Result<Option<String>> {
+pub(super) struct Recorded {
+    pub(super) bundle: String,
+    pub(super) source: String,
+    pub(super) equal_source: Option<EqualSource>,
+    pub(super) unsettled: bool,
+}
+
+impl Recorded {
+    /// Whether a call with this source text needs a comparison with the recorded bundle.
+    pub(super) fn needs_comparison(&self, source: &str) -> bool {
+        !self.unsettled
+            && self.source != source
+            && !is_noted(self.equal_source.as_ref(), &self.bundle, source)
+    }
+}
+
+fn is_noted(note: Option<&EqualSource>, bundle: &str, source: &str) -> bool {
+    note.is_some_and(|note| note.bundle == bundle && note.source == source)
+}
+
+/// Returns the last recorded revision, or nothing before the first deployment.
+pub(super) fn recorded_bundle(directory: &Path, preview: bool) -> Result<Option<Recorded>> {
     let (_guard, store) = open_session_mode(directory, preview)?;
     store
         .with_state(false, |state| {
-            let deployment = state
-                .project
-                .as_ref()
-                .and_then(|saved| saved.record.deployment.as_ref());
-            Ok(deployment
-                .and_then(|deployment| deployment.revisions.last())
-                .map(|revision| revision.bundle.clone()))
+            let Some(record) = state.project.as_ref().map(|saved| &saved.record) else {
+                return Ok(None);
+            };
+            let revision = record.deployment.as_ref().and_then(|d| d.revisions.last());
+            Ok(revision.map(|revision| Recorded {
+                bundle: revision.bundle.clone(),
+                source: revision.source.clone(),
+                equal_source: record.equal_source.clone(),
+                unsettled: record.pending.is_some(),
+            }))
         })
         .map_err(|_| STORE)
 }
@@ -86,6 +110,8 @@ pub trait ProjectAdapter: ChainAdapter {
     fn finalized_hash(&self, height: u64) -> Result<String>;
     fn public_state(&self, deployment: &Deployment) -> Result<Vec<u8>>;
     fn source(&self) -> Result<String>;
+    /// The digest of another source text whose build equals the recorded bundle.
+    fn equal_source(&self) -> Option<&str>;
     fn retain(&self, session: &Path) -> Result<()>;
     #[expect(
         async_fn_in_trait,
@@ -540,6 +566,7 @@ fn fresh(network: &Network) -> Record {
         account: ACCOUNT.into(),
         deployment: None,
         pending: None,
+        equal_source: None,
     }
 }
 
@@ -628,7 +655,7 @@ fn authorize_session_command(
     store: &DirectoryJournal,
     chain: &impl ProjectAdapter,
 ) -> Result<Authorized> {
-    let source =
+    let mut source =
         hash(&fs::read(project.join("Contract.lean")).map_err(|_| "Cannot read Contract.lean.")?);
     let mut authority = match command {
         Command::Deploy { authority, .. } => authority.clone(),
@@ -644,6 +671,12 @@ fn authorize_session_command(
     };
     if let Some(deployment) = &record.deployment {
         let revision = deployment.revisions.last().ok_or(STORE)?;
+        if matches!(command, Command::Call(_))
+            && (chain.equal_source() == Some(source.as_str())
+                || is_noted(record.equal_source.as_ref(), &revision.bundle, &source))
+        {
+            source.clone_from(&revision.source);
+        }
         if *command == Command::Upgrade {
             authority = revision.authority.successor()?;
         } else if revision.bundle != bundle || revision.source != source {
@@ -940,6 +973,13 @@ pub async fn run<'a>(
     } else if command != Command::Read {
         let authorized =
             authorize_session_command(project, bundle, &command, &record, &store, chain)?;
+        if let Some(source) = chain.equal_source() {
+            record.equal_source = Some(EqualSource {
+                bundle: bundle.into(),
+                source: source.into(),
+            });
+            record.save(&store)?;
+        }
         let event = authorized.event;
         let mut prepared = prepare_session_attempt(
             &command, bundle, authorized, &before, &record, &store, chain,

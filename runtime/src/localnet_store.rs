@@ -116,6 +116,15 @@ pub(super) struct Record {
     pub(super) deployment: Option<Deployment>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub(super) pending: Option<Pending>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) equal_source: Option<EqualSource>,
+}
+
+#[derive(Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EqualSource {
+    pub(super) bundle: String,
+    pub(super) source: String,
 }
 
 #[derive(Serialize, Deserialize)]

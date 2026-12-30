@@ -1,5 +1,5 @@
 use super::*;
-use crate::bundles::Fixture;
+use crate::{bundles::Fixture, localnet::store::hash};
 use futures::executor::block_on;
 use std::fs;
 
@@ -176,6 +176,9 @@ impl ProjectHost for Supervisor {
     fn approve(&self, _: &Json) -> bool {
         panic!("asked for approval")
     }
+    fn build(&self) -> Vec<BuiltBundle> {
+        panic!("asked for a build")
+    }
 }
 
 fn identity() -> Json {
@@ -278,6 +281,9 @@ impl ProjectHost for Swapped {
     fn approve(&self, _: &Json) -> bool {
         self.0
     }
+    fn build(&self) -> Vec<BuiltBundle> {
+        Vec::new()
+    }
 }
 
 #[test]
@@ -300,7 +306,7 @@ fn a_contract_names_the_source_inside_its_bundle() {
     let fixture = Fixture::new();
     let built = |folder: &str| {
         let bundles = ContractBundleSet::new(vec![fixture.verified(folder)]).unwrap();
-        Contract::new(bundles).unwrap().source()
+        source_digest(&bundles)
     };
     let mut recipe = fixture.recipe();
     for file in &mut recipe.files {

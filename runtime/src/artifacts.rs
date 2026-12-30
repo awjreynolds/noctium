@@ -1030,6 +1030,8 @@ mod plan_profile_tests {
 }
 
 mod operations;
+#[cfg(feature = "localnet")]
+mod same_contract;
 pub use operations::ContractBundleSet;
 mod assembly;
 pub use assembly::{assemble, assemble_without_prover_key};

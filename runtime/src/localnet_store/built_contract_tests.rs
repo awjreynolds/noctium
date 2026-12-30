@@ -1,0 +1,118 @@
+use super::*;
+use crate::bundles::{Fixture, circuit_with_conditions};
+use crate::{artifacts::Role, localnet::store::EqualSource};
+use std::fs;
+
+fn assembled(fixture: &Fixture, folder: &str, compiler: &str) -> BuiltBundle {
+    let mut recipe = fixture.recipe();
+    recipe.compiler_digest = compiler.repeat(64);
+    for file in &mut recipe.files {
+        if file.role == Role::Source {
+            file.name = "Contract.lean".into();
+        }
+    }
+    crate::bundles::assemble(recipe, &fixture.path(folder)).unwrap();
+    let manifest = fs::read(fixture.path(folder).join("manifest.json")).unwrap();
+    BuiltBundle {
+        bundle: fixture.path(folder),
+        manifest_sha256: hash(&manifest),
+    }
+}
+
+struct Case {
+    fixture: Fixture,
+    contract: ContractBundleSet,
+    recorded: Recorded,
+}
+
+impl Case {
+    fn new() -> Self {
+        let fixture = Fixture::new();
+        let (contract, _) = built_bundles(&[assembled(&fixture, "recorded", "c")]).unwrap();
+        let recorded = Recorded {
+            bundle: contract.identity().to_owned(),
+            source: source_digest(&contract).unwrap(),
+            equal_source: None,
+            unsettled: false,
+        };
+        fs::write(fixture.path("Contract.lean"), "import Noctium\n-- Text.\n").unwrap();
+        Self {
+            fixture,
+            contract,
+            recorded,
+        }
+    }
+    fn present(&self) -> String {
+        hash(&fs::read(self.fixture.path("Contract.lean")).unwrap())
+    }
+    fn compare(&self, bundles: Vec<BuiltBundle>) -> (Option<String>, usize) {
+        let mut asked = 0;
+        let project = self.fixture.path("");
+        let equal = equal_source(&self.recorded, &self.contract, &project, || {
+            asked += 1;
+            bundles
+        });
+        (equal, asked)
+    }
+}
+
+#[test]
+fn a_comment_leaves_the_contract_equal() {
+    let case = Case::new();
+    let built = assembled(&case.fixture, "built", "c");
+    let (contract, _) = built_bundles(std::slice::from_ref(&built)).unwrap();
+    assert_ne!(contract.identity(), case.recorded.bundle);
+    assert_eq!(case.compare(vec![built]), (Some(case.present()), 1));
+}
+
+#[test]
+fn another_rule_plan_or_compiler_is_not_equal() {
+    let refused = (None, 1);
+    let case = Case::new();
+    let compiler = assembled(&case.fixture, "compiler", "d");
+    assert_eq!(case.compare(vec![compiler]), refused);
+
+    let case = Case::new();
+    fs::write(case.fixture.path("entry.zkir"), circuit_with_conditions(1)).unwrap();
+    case.fixture
+        .record("call", "entry.impact.json", "entry.zkir");
+    let circuit = assembled(&case.fixture, "circuit", "c");
+    assert_eq!(case.compare(vec![circuit]), refused);
+
+    let case = Case::new();
+    let plan = fs::read_to_string(case.fixture.path("entry.impact.json")).unwrap();
+    fs::write(case.fixture.path("entry.impact.json"), format!("{plan}\n")).unwrap();
+    case.fixture
+        .record("call", "entry.impact.json", "entry.zkir");
+    let plan = assembled(&case.fixture, "plan", "c");
+    assert_eq!(case.compare(vec![plan]), refused);
+}
+
+#[test]
+fn a_missing_damaged_or_stale_build_is_not_equal() {
+    let case = Case::new();
+    assert_eq!(case.compare(Vec::new()), (None, 1));
+    let mut built = assembled(&case.fixture, "built", "c");
+    built.manifest_sha256 = "f".repeat(64);
+    assert_eq!(case.compare(vec![built]), (None, 1));
+    let stale = assembled(&case.fixture, "stale", "c");
+    fs::write(case.fixture.path("Contract.lean"), "edited later").unwrap();
+    assert_eq!(case.compare(vec![stale]), (None, 1));
+}
+
+#[test]
+fn a_known_text_or_an_unsettled_attempt_asks_for_no_build() {
+    let mut case = Case::new();
+    case.recorded.equal_source = Some(EqualSource {
+        bundle: case.recorded.bundle.clone(),
+        source: case.present(),
+    });
+    assert_eq!(case.compare(Vec::new()), (None, 0));
+    case.recorded.equal_source.as_mut().unwrap().bundle = "e".repeat(64);
+    assert_eq!(case.compare(Vec::new()), (None, 1));
+    case.recorded.unsettled = true;
+    assert_eq!(case.compare(Vec::new()), (None, 0));
+    case.recorded.unsettled = false;
+    case.recorded.source = case.present();
+    assert_eq!(case.compare(Vec::new()), (None, 0));
+}

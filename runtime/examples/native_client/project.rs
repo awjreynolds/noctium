@@ -1,6 +1,8 @@
 use anyhow::anyhow;
 use futures::executor::block_on;
-use noctium_runtime::localnet::journal::live_project::{self, NodeIdentity, ProjectHost, Request};
+use noctium_runtime::localnet::journal::live_project::{
+    self, BuiltBundle, NodeIdentity, ProjectHost, Request,
+};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value as Json, json};
 use std::{
@@ -19,6 +21,12 @@ fn say(message: &Json) -> std::io::Result<()> {
 #[serde(deny_unknown_fields)]
 struct Approval {
     approved: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Build {
+    bundles: Vec<BuiltBundle>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +55,9 @@ impl ProjectHost for Pipes {
     }
     fn approve(&self, quote: &Json) -> bool {
         ask(&json!({"quote": quote})).is_some_and(|answer: Approval| answer.approved)
+    }
+    fn build(&self) -> Vec<BuiltBundle> {
+        ask(&json!({"build": true})).map_or_else(Vec::new, |answer: Build| answer.bundles)
     }
 }
 

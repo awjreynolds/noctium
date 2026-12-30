@@ -12,6 +12,7 @@ use std::{
 
 mod writer;
 
+mod documented_call;
 mod upgrade;
 use upgrade::maintenance;
 
@@ -127,6 +128,7 @@ struct Fixture {
     approve: bool,
     altered: Cell<Option<u64>>,
     source: Cell<&'static str>,
+    equal_source: Option<String>,
     height: Cell<u64>,
     wait: bool,
     wrong_address: bool,
@@ -162,6 +164,7 @@ impl Fixture {
             approve: true,
             altered: Cell::new(None),
             source: Cell::new("first"),
+            equal_source: None,
             height: Cell::new(20),
             wait: false,
             wrong_address: false,
@@ -267,6 +270,9 @@ impl ProjectAdapter for Fixture {
     }
     fn source(&self) -> session::Result<String> {
         Ok(crate::artifacts::digest(self.source.get().as_bytes()))
+    }
+    fn equal_source(&self) -> Option<&str> {
+        self.equal_source.as_deref()
     }
     fn retain(&self, directory: &std::path::Path) -> session::Result<()> {
         if let Some(saved) = &self.retention {
@@ -612,6 +618,7 @@ fn child_process() {
         return;
     };
     let mut chain = Fixture::new();
+    chain.equal_source = std::env::var("NOCTIUM_TEST_EQUAL_SOURCE").ok();
     let (kind, n) = action.split_once(':').unwrap();
     let args = if kind == "replace" {
         chain.height.set(22);
