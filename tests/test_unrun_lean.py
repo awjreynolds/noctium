@@ -285,7 +285,9 @@ class UnrunLeanTests(unittest.TestCase):
 
     def test_the_sweep_finds_every_import_of_a_file_it_compiles_alone(self):
         files = check.repository_files(check.ROOT)
-        graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
+        lean = {name for name in files if name.endswith(".lean")}
+        graph = check.imports(check.ROOT, lean)
+        self.assertEqual(check.imports(check.ROOT, lean, check.named_imports), graph)
         self.assertEqual(check.unresolved(check.ROOT, graph, check.every(graph)), [])
         _, graph = self.unrun({"tests/exercises/New.lean": "import LooseQuota\n",
                                "tests/exercises/start/LooseQuota.lean": ""})

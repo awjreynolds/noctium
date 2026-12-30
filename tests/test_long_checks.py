@@ -280,11 +280,14 @@ class PlantedFaults(unittest.TestCase):
                                          f"--record {checks.RESULT_LINK}/lean-files.json"))
 
     def test_the_real_joiner_of_the_lean_files_names_the_parts_that_did_not_run(self):
+        folders = [folder for folder in os.environ["PATH"].split(os.pathsep)
+                   if not Path(folder, "lean").exists()]
         result = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "records", "lean-files", str(self.folder)],
-                                capture_output=True, text=True, check=False)
+                                capture_output=True, text=True, check=False,
+                                env={**os.environ, "PATH": os.pathsep.join(folders)})
         self.assertEqual(result.returncode, 1, result.stderr)
         for part in range(1, checks.MACHINES + 1):
-            self.assertIn(f"FAIL part {part}: no record", result.stdout)
+            self.assertIn(f"FAIL part {part}: no record", result.stdout, result.stderr)
 
     def test_a_command_writes_into_the_result_folder_at_once(self):
         os.chdir(self.folder)

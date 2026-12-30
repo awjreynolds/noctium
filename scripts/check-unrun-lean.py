@@ -172,14 +172,19 @@ def repository_files(root: Path) -> list[str]:
     return sorted({name for name in listed.stdout.split("\0") if name and (root / name).is_file()})
 
 
-def imports(root: Path, lean: set[str]) -> dict[str, dict[str, str]]:
+def named_imports(root: Path, files: list[str]) -> dict[str, tuple[str, ...]]:
+    """Map each file to the modules that its header names, on a machine without Lean."""
+    return {name: headers["header"]((root / name).read_text()) for name in files}
+
+
+def imports(root: Path, lean: set[str], read=read_imports) -> dict[str, dict[str, str]]:
     """Map each Lean file to its imported modules and their local files.
 
     Some test files import a sibling by its bare name, as if tests/ or their own directory
     were the root.
     """
     found = {}
-    for source, modules in read_imports(root, sorted(lean)).items():
+    for source, modules in read(root, sorted(lean)).items():
         local = {}
         for module in modules:
             candidate = local_source(source, module, lean)
@@ -580,7 +585,8 @@ def main() -> int:
         parser.error(f"no part {args.part}")
     os.chdir(ROOT)
     files = repository_files(ROOT)
-    graph = imports(ROOT, {name for name in files if name.endswith(".lean")})
+    lean = {name for name in files if name.endswith(".lean")}
+    graph = imports(ROOT, lean, named_imports if args.join else read_imports)
     expected = preflight(ROOT, graph)
     if refused := sorted(set(args.files) - every(graph)):
         raise SystemExit(f"cannot compile these files alone: {refused}")
