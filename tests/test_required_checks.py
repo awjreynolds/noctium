@@ -315,6 +315,57 @@ class RequiredChecks(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("FAIL git diff --check HEAD^1 HEAD", output)
 
+    def test_a_test_that_a_join_lost_is_red(self):
+        self.git("branch", "work")
+        path = self.root / "tests/test_a.py"
+        old = path.read_text()
+        path.write_text(old + "\n    def test_new(self):\n        pass\n")
+        self.commit()
+        self.git("switch", "-q", "work")
+        self.commit()
+        self.git("merge", "-q", "--no-ff", "--no-commit", "next")
+        path.write_text(old)
+        self.commit()
+        (self.root / "scripts/join-next.py").write_text(
+            f"import runpy, sys\nsys.path.insert(0, {str(ROOT / 'scripts')!r})\n"
+            f"runpy.run_path({str(ROOT / 'scripts/join-next.py')!r}, run_name='__main__')\n")
+        self.commit()
+        self.expect(1, "LOST tests/test_a.py: Example.test_new is in ", base="next")
+        path.write_text(old + "\n    def test_new(self):\n        pass\n")
+        self.commit()
+        self.expect(0, "PASS scripts/join-next.py --lost HEAD --since next", base="next")
+
+    def test_changed_files_without_a_step_run_without_the_build_of_this_computer(self):
+        others = self.root / CHECKS["OTHERS"]
+        others.write_text("""import os, pathlib, sys
+if "--list" in sys.argv:
+    print(end=pathlib.Path("names").read_text())
+elif pathlib.Path("build/noctium").exists() or "LAKE_CACHE_DIR" in os.environ:
+    print("PASS with a build")
+else:
+    print(pathlib.Path("outcome").read_text(), *sys.argv[1:])
+    sys.exit("FAIL" in pathlib.Path("outcome").read_text())
+""")
+        (self.root / ".gitignore").write_text("build/\n")
+        (self.root / "build").mkdir()
+        (self.root / "build/noctium").write_text("built")
+        self.enterContext(patch.dict(os.environ, LAKE_CACHE_DIR="shared"))
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        label = f"{CHECKS['OTHERS']} --changed in a clean clone: "
+        for names, outcome, code, text in (
+                ("", "FAIL", 0, f"PASS {label}0 files"),
+                ("a\n", "PASS a", 0, f"PASS {label}1 files"),
+                ("a\n", "NOT JUDGED a", 0, f"NOTE {label}1 files\nNOT JUDGED a --base {head} --changed"),
+                ("a\nb\n", "FAIL a", 1, f"FAIL {label}2 files\nFAIL a --base {head} --changed")):
+            with self.subTest(outcome=outcome, names=names):
+                (self.root / "names").write_text(names)
+                (self.root / "outcome").write_text(outcome)
+                self.commit()
+                self.expect(code, text, base=head)
+        (self.root / "outcome").write_text("FAIL a\n" + "line\n" * CHECKS["SHOWN"])
+        self.commit()
+        self.expect(1, "line\nFAIL a\n", base=head)
+
     def test_a_tool_that_is_here_and_a_part_without_it(self):
         with patch.object(QUICK, "NEEDS", {"tests/test_tool.py": "git"}):
             self.assertIn("PASS tests/test_tool.py: 1 passed", self.outcome(jobs=["quick"])[1])

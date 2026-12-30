@@ -64,6 +64,18 @@ class OtherTests(unittest.TestCase):
                     self.assertIn(f"{text} tests/", output)
                     self.assertEqual("two" in output or "second" in output, not passed, output)
 
+    def test_only_new_and_changed_files_are_taken(self):
+        self.write(".py", 1, 1)
+        self.write(".mjs", 1, 1)
+        names = ["tests/test_a.py", "tests/a.test.mjs", "tests/test_new.py"]
+        self.assertEqual(CHECK["changed"](self.root, names, "HEAD"), [])
+        (self.root / names[2]).write_text(CASE.format(one=1, two=1))
+        self.write(".py", 1, 2)
+        self.assertEqual(CHECK["changed"](self.root, names, "HEAD^"), [names[0], names[2]])
+        self.assertEqual(CHECK["changed"](self.root, names[1:2], "HEAD^"), [])
+        with self.assertRaisesRegex(ValueError, "git cannot compare with gone"):
+            CHECK["changed"](self.root, names, "gone")
+
     def test_a_new_file_has_no_excuse(self):
         self.git("commit", "-qm", "empty", "--allow-empty")
         self.write(".py", 1, 2)

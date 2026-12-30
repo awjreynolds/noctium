@@ -5,7 +5,9 @@
 
 `links` and `pins` are the jobs of links.yml and evidence-pins.yml, and both workflows only call
 this program. `quick` reads its commands from the jobs quick* of ci.yml. It names each command that
-stays out, with the reason. Without a job it runs all three against origin/next, as before a push.
+stays out, with the reason. With a base it also names each test that a join of this branch lost, and it
+runs the new and changed test files without a step of their own in a clean clone, which has no build.
+Without a job it runs all three against origin/next, as before a push.
 A test file joins `links` with the line EVERY_PULL_REQUEST = True and needs no other change.
 It takes Rust from this project's own toolchain when no other is here. Without the code rules the last
 line says so, because then "Changed lines and code rules" can still be red on GitHub.
@@ -20,6 +22,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import quick_commands
 
@@ -31,6 +34,11 @@ NEAR_MARK = re.compile(r"^\s*EVERY_PULL_REQUEST\b", re.M)
 RULES = "scripts/check-code-rules.py"
 TOOLCHAIN = "scripts/noctium-dev-env.sh"
 GUIDE = "scripts/build-site.py"
+JOIN = "scripts/join-next.py"
+OTHERS = "scripts/run-other-tests.py"
+OWN_BUILD = ("LAKE_", "NOCTIUM_", "CARGO_TARGET_DIR", "ELAN_TOOLCHAIN")
+UNSETTLED = ("NOT ", "RED BEFORE")
+BROKEN = ("FAIL ", "NO JOB ")
 WORKERS = 6
 SHOWN = 25
 
@@ -135,6 +143,35 @@ def guide(root):
     return outcome
 
 
+def lost_in_joins(root, base):
+    """Run the program that names each test that a join of this branch lost."""
+    return run_script(root, JOIN, "--lost", "HEAD", "--since", base)
+
+
+def in_clean_clone(root, base):
+    """Run the changed test files without a step of their own where no build output is, as a hosted job does."""
+    command = [sys.executable, "-B", OTHERS, "--base", git(root, "rev-parse", base).stdout.strip(), "--changed"]
+    state, _, names = run_script(root, *command[2:], "--list")
+    label = f"{OTHERS} --changed in a clean clone: {len(names.splitlines())} files"
+    if state == "FAIL" or not names:
+        return state, label, names
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        copy = Path(folder).resolve() / "clone"
+        cloned = git(root, "clone", "--quiet", "--shared", "--no-checkout", str(root), str(copy))
+        checked = git(copy, "checkout", "--quiet", "--detach", git(root, "rev-parse", "HEAD").stdout.strip()
+                      ) if not cloned.returncode else cloned
+        if checked.returncode:
+            return "FAIL", label, checked.stderr
+        clean = {key: value for key, value in os.environ.items() if not key.startswith(OWN_BUILD)}
+        done = subprocess.run(command, cwd=copy, env=clean, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, check=False)
+    lines = done.stdout.splitlines(keepends=True)
+    if done.returncode:
+        return "FAIL", label, "".join([*lines, *(line for line in lines if line.startswith(BROKEN))])
+    unsettled = [line for line in lines if line.startswith(UNSETTLED)]
+    return ("NOTE" if unsettled else "PASS"), label, "".join(unsettled)
+
+
 def sdk_packages(root, base):
     """Return whether the npm packages of the SDK are here and the change since the base touches sdk/."""
     return bool(base) and (root / quick_commands.PACKAGES).is_dir() and git(
@@ -150,6 +187,10 @@ def quick(root, base):
     work = [lambda line=line: ("LEFT OUT", f"{line}: not one Python command", "") for line in other]
     if base:
         work.append(lambda: run_git(root, "diff", "--check", base, "HEAD"))
+    if base and (root / JOIN).is_file():
+        work.append(lambda: lost_in_joins(root, base))
+    if base and (root / OTHERS).is_file():
+        work.append(lambda: in_clean_clone(root, base))
     if (root / GUIDE).is_file():
         work.append(lambda: guide(root))
     packages = sdk_packages(root, base)

@@ -3,8 +3,14 @@
 
 Each side must have read its own pages: its site builds and its page digests fit. Then a page that both
 sides changed in different paragraphs was read in every part. The join is undone, and nothing is guessed,
-when a page was not read, when both sides changed the same paragraph in two ways, or when another file
-conflicts.
+when a page was not read, when both sides changed the same paragraph in two ways, when another file
+conflicts, or when the join lost a test of one side or the workflow step of a test file.
+
+  join-next.py --lost REV [--since BASE]
+
+This looks for lost tests only, for a join by hand: in REV when it is a join, and in each join between BASE and
+REV. A test that the other side removed is not lost. A join that drops a test on purpose has the line
+`Removes-test: FILE TEST` in its message or in the message of a later commit.
 """
 import argparse
 import difflib
@@ -16,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 
+import lost_tests
 import pending_evidence
 
 LIST = pending_evidence.LIST
@@ -132,6 +139,10 @@ def join(root, revision):
         site = runpy.run_path(str(root / BUILD))
         (root / SITE).write_text(json.dumps(site["digests"](site["render"]()), indent=2) + "\n")
         git(root, "add", LIST, SITE)
+        parents = [word for side in sides for word in ("-p", side)]
+        planned = git(root, "commit-tree", git(root, "write-tree").strip(), *parents, "-m", "Planned join").strip()
+        if faults := list(lost_tests.lost(root, planned)):
+            raise Refused("\n".join([*faults, "Join by hand and keep these tests"]))
         git(root, "commit", "--quiet", "-m", f"Merge {revision} and write the page digests again")
     except BaseException:
         git(root, "merge", "--abort", check=False)
@@ -139,15 +150,32 @@ def join(root, revision):
     return f"joined {revision}: {git(root, 'rev-parse', 'HEAD').strip()}"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("revision", nargs="?", default="origin/next")
-    revision = parser.parse_args().revision
+def only_lost(root, revision, base):
+    """Print each lost test and return the exit status."""
     try:
-        print(join(Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip()), revision))
-    except (Refused, ValueError) as error:
+        merges, faults = lost_tests.lost_since(root, revision, base)
+    except lost_tests.Unreadable as error:
+        raise SystemExit(f"NOT COMPARED. {error}") from error
+    print("".join(f"LOST {fault}\n" for fault in faults), end="")
+    print(f"{len(merges)} joins, {len(faults)} tests lost")
+    return 1 if faults else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("revision", nargs="?", default="origin/next")
+    parser.add_argument("--lost", metavar="REV", help="only name the tests that the joins of REV lost")
+    parser.add_argument("--since", metavar="BASE", default="origin/next", help="with --lost, where the joins start")
+    arguments = parser.parse_args()
+    root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+    if arguments.lost:
+        return only_lost(root, arguments.lost, arguments.since)
+    try:
+        print(join(root, arguments.revision))
+        return 0
+    except (Refused, lost_tests.Unreadable, ValueError) as error:
         raise SystemExit(f"NOT JOINED. {error}") from error
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

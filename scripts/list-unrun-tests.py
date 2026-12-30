@@ -53,7 +53,7 @@ def words(text):
             yield word if item is None else f"{found[1]}{item}{found[3]}"
 
 
-def named_patterns(texts):
+def named_patterns(texts, root=ROOT):
     """Return the file names and patterns that the texts pass to a program."""
     found = set()
     for base, text in texts:
@@ -70,12 +70,12 @@ def named_patterns(texts):
         from paused_hosts import claim_tests
         found.update(claim_tests())
     if "scripts/required-checks.py" in found:
-        found.update(runpy.run_path(str(ROOT / "scripts/required-checks.py"))["marked_tests"]())
+        found.update(runpy.run_path(str(ROOT / "scripts/required-checks.py"))["marked_tests"](root))
     return {name for name in found if "test" in name.lower() or name.endswith((".kt", "scripts/release/check-local.sh"))}
 
 
 def unrun_files(root=ROOT):
-    patterns = named_patterns(reached_texts(root))
+    patterns = named_patterns(reached_texts(root), root)
     if OTHERS in SUITES["called_scripts"](root, SUITES["workflow_steps"](root)):
         patterns.update(runpy.run_path(str(root / OTHERS))["chosen"](root))
     swift = any("swift test" in text for _, text in reached_texts(root))
