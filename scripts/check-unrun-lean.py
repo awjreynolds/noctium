@@ -88,6 +88,7 @@ LOCAL |= {name: ("scripts/proofs/replay-either-key.sh", "--kernel") for name in 
 LOCAL |= {name: ("scripts/proofs/replay-cell-calls.sh", "--kernel") for name in (
     "proofs/TwoPersonBlindCircuit.lean", "proofs/TwoPersonBlind.lean",
     "tests/TwoPersonCalls.lean", "tests/TwoPersonAttempts.lean",
+    "tests/TwoPerson/EarlierRules.lean", "tests/TwoPerson/WrongPairs.lean",
     "tests/CellGate/Circuit.lean", "tests/CellGate/Proof.lean",
     "tests/CellSwitch/SwitchOn.lean", "tests/CellSwitch/Proof.lean")}
 LOCAL |= {name: ("scripts/proofs/check-either-key-plan.sh", "--kernel") for name in (

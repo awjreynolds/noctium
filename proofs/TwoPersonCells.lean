@@ -3,8 +3,8 @@ import proofs.CellCall
 
 namespace TwoPersonCells
 open TwoPersonRules
-open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape View viewOf Run)
-open Noctium (LedgerState)
+open EitherKeyRules (Bytes32 CodeHash context within bytesCell flagCell secretTape View viewOf Run)
+open Noctium (EvalContext LedgerState)
 open Noctium.Verification.NativeRelation (scalar bit)
 open Noctium.EffectCall
 open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
@@ -57,6 +57,20 @@ theorem one_owner {s : State} {digest : Bytes32} {who other : Owner} (apart : s.
     | exact absurd (one.1.symm.trans two.1) apart
     | exact absurd (two.1.symm.trans one.1) apart
 
+/-- A circuit run reads the hash and the curve functions of its setting, and nothing else. -/
+theorem runs_in_every_setting {bytes : Noctium.Verification.ArtifactBytes.Bytes} {H : CodeHash}
+    {around : EvalContext} {hash : Noctium.Verification.NativeRelation.Hash} {xs : List Node}
+    {run : Run} (curve : around.jubjub = (context H).jubjub) :
+    CellTrace.Runs bytes (within H around) hash xs run ↔
+      CellTrace.Runs bytes (context H) hash xs run := by
+  have row_ (w) (row : Noctium.Zkir.Constraint) :
+      Noctium.Zkir.Constraint.Holds (within H around) hash w row ↔
+        Noctium.Zkir.Constraint.Holds (context H) hash w row := by
+    obtain ⟨⟩ := around
+    cases curve
+    cases row <;> rfl
+  simp only [CellTrace.Runs, row_]
+
 theorem rules_for_cells {bytes : Noctium.Verification.ArtifactBytes.Bytes}
     {publicView : List Node → List Node → View}
     (source : SourceRules names contract) (inside : approve ∈ contract.entrypoints)
@@ -78,7 +92,7 @@ theorem rules_for_cells {bytes : Noctium.Verification.ArtifactBytes.Bytes}
   constructor
   · rintro ⟨env, results, next, ys, ran, cells, rfl⟩
     obtain ⟨code, t, value, rfl, ⟨who, fits, rfl, rfl⟩, outputs, kept⟩ :=
-      success H s _ _ _ _ stores apart ran
+      success H (context H) s _ _ _ _ stores apart ran
     cases Option.some.inj (cells.symm.trans (encoded declared kept))
     refine ⟨code, who, fits, ?_⟩
     rw [tape_is input]
@@ -86,9 +100,9 @@ theorem rules_for_cells {bytes : Noctium.Verification.ArtifactBytes.Bytes}
     | [(_, _)], outputs => cases outputs; rfl
   · rintro ⟨code, who, fits, rfl⟩
     obtain ⟨⟨results, next⟩, ran⟩ :=
-      (accepts H s _ _ stores apart).mpr ⟨code, who, rfl, fits⟩
+      (accepts H (context H) s _ _ stores apart).mpr ⟨code, who, rfl, fits⟩
     obtain ⟨found, t, value, same, ⟨other, eligible_, rfl, rfl⟩, outputs, kept⟩ :=
-      success H s _ _ _ _ stores apart ran
+      success H (context H) s _ _ _ _ stores apart ran
     have eq : code = found := Bytes32.ext (by
       simpa [arguments, Bytes32.value] using same)
     subst found

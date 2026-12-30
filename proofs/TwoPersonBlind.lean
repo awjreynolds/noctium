@@ -4,7 +4,7 @@ import proofs.TwoPersonBlindHistory
 namespace TwoPersonBlind
 
 theorem rules : TwoPersonRules.Rules TwoCodeRelease CircuitBytes.circuit :=
-  ⟨⟨names, sourceRules⟩, circuitRules, historyRule⟩
+  ⟨⟨names, sourceRules⟩, same, circuitRules, historyRule⟩
 
 run_cmd CellTrace.checkAxioms [``rules]
 
