@@ -16,7 +16,10 @@
     "proofs/EitherKeyView.lean": "435ce058d0305fa28abf8299fef3aaf55c44e77e5903a601e3433dbe18ab31fb",
     "proofs/EitherKeyCircuit.lean": "e594c2eea2fcf8e6bbf990e8c9fc50b9558fe60a848920fb60636e36c4b6ed67",
     "proofs/EitherKeyReader.lean": "fc1ccfb4409fe055302b35e56bab337b9e5d451fa3e7e866b4222e4883a21fc9",
-    "proofs/EitherKeyProof.lean": "5064848e79a37b2cfc89002eda024ed4fff3d9614e0b1a441ee3718ac8ecaea4"
+    "proofs/EitherKeyProof.lean": "5064848e79a37b2cfc89002eda024ed4fff3d9614e0b1a441ee3718ac8ecaea4",
+    "proofs/EitherKeyPlan.lean": "79e9719af72f183284169de8d9303f756e894b59649a52e4b1c96f5fc3d88fb4",
+    "tests/EitherKey/PlanRefusals.lean": "f77af9aeca695478dd9a5bc7c485b36eb6e5909f7b59b9e49526c8941799fb43",
+    "scripts/proofs/check-either-key-plan.sh": "d87468c508b5ac9b247e7fe7edfa422ce4b088e1b729bca22ea2c622fad838b1"
   },
   "theorem": {
     "name": "EitherKeyProof.rules",

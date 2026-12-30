@@ -19,7 +19,7 @@ read, repository, build, compare = (
 KEPT, HOSTILE = read(ROOT / TRACE["TRACE"]), read(ROOT / TRACE["HOSTILE"])
 FACTS = repository(ROOT)
 OTHER = "9" * 64
-COPIED = (*TRACE["FILES"], *HOSTILE["testFiles"],
+COPIED = (*TRACE["FILES"], *TRACE["PLAN_FILES"], *HOSTILE["testFiles"],
           *(TRACE[name] for name in ("HOSTILE", "KERNEL", "ACCEPTED", "VERIFIER_FILE",
                                        "FINGERPRINTS", "PLAN_FILE")),
           "midnight-releases.json", f"profiles/{TRACE['PROFILE']}-target.json")

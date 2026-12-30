@@ -15,6 +15,7 @@ CLAIM = 'examples/EitherKey/CLAIM.md'
 SOURCE = 'proofs/EitherKeySource.lean'
 RULES = 'proofs/EitherKeyRules.lean'
 TRACE = 'docs/development/stop-trace.json'
+PLAN = 'scripts/proofs/check-either-key-plan.sh'
 FILES = json.loads((ROOT / TRACE).read_text())['files']
 SOURCE_LINE = hashlib.sha256((ROOT / SOURCE).read_bytes()).hexdigest() + '  ' + SOURCE
 ONLY = 'EitherKeySourceCheats.only_a_breaks_accepts: [propext, Classical.choice, Quot.sound]'
@@ -40,7 +41,6 @@ class EmergencyStop(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
         self.replay = self.root / 'scripts/proofs/replay-either-key.sh'
-        self.replay.parent.mkdir(parents=True)
         self.plan = self.replay.with_name('check-either-key-plan.sh')
         self.write_plan(PLAN_LINES)
 
@@ -49,6 +49,7 @@ class EmergencyStop(unittest.TestCase):
 
     def write_plan(self, lines, exit_code=0):
         self.plan.write_text("#!/usr/bin/env bash\ncat <<'LOG'\n" + '\n'.join(lines) + f'\nLOG\nexit {exit_code}\n')
+        self.renew(PLAN)
 
     def run_check(self, lines=LINES, kernel=True, exit_code=0, script=None, timeout=60):
         if script is None:
@@ -91,7 +92,7 @@ class EmergencyStop(unittest.TestCase):
         self.write_plan((COMPARED, *REFUSED))
         self.expect(self.run_check(), 1, 'plan theorem: did not run')
         self.plan.unlink()
-        self.expect(self.run_check(), 1, 'FAILED: check-either-key-plan.sh: replay exit 127')
+        self.expect(self.run_check(), 1, "check-either-key-plan.sh'")
 
     def test_refused_plan_part(self):
         self.write_plan(PLAN_LINES[:1], exit_code=1)
