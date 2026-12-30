@@ -6,6 +6,11 @@ private def source (body : String) : String :=
   "noctium_contract Token where\n  cell reserve : UInt 16\n  entry claim uses request where\n" ++
   "    " ++ body ++ "\n  end\nend\n"
 
+private def witness (value : String) : String :=
+  "import Noctium.Frontend\nopen scoped Noctium\n" ++
+  "noctium_witness_circuit request where\n  public amount : UInt 8\n" ++
+  "  let v := " ++ value ++ "\n  output kept : UInt 8 := amount\nend\n"
+
 private def cases : List (String × String × String) := [
   ("state", source "read reserv as left",
     "9:9: error: Unknown state 'reserv'.\nhelp: Did you mean 'reserve'?"),
@@ -20,7 +25,15 @@ private def cases : List (String × String × String) := [
   ("type", (source "write reserve := amount").replace "amount : UInt 16" "amount : uint16",
     "4:18: error: Unknown type 'uint16'.\nhelp: Write UInt 16."),
   ("hash", source "assert hash(amount) == amount, \"different\"",
-    "9:14: error: Unknown function 'hash'.\nhelp: For a hash of Bytes32 use persistentHash32(...)."),
+    "9:11: error: Unknown function 'hash'.\nhelp: For a hash of Bytes32 use persistentHash32(...)."),
+  ("equal", source "assert eq(amount, amount), \"different\"",
+    "9:11: error: Unknown function 'eq'.\nhelp: Write a == b."),
+  ("subtract", source "write reserve := sub(reserve, amount)",
+    "9:21: error: Unknown function 'sub'.\nhelp: Write a - b."),
+  ("equal in a witness", witness "eq(amount, 3)",
+    "5:11: error: no compatible helper overload 'eq'\nhelp: Write a == b."),
+  ("subtract in a witness", witness "sub(amount, 3)",
+    "5:11: error: no compatible helper overload 'sub'\nhelp: Write a - b."),
   ("function", source "assert mystery(amount), \"different\"",
     "9:11: error: Unknown function 'mystery'.")
 ]

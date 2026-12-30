@@ -3,6 +3,12 @@ import Noctium.Frontend.Syntax
 namespace Noctium.Surface
 open Lean
 
+/-- Returns the help line for a call that an operator writes, and nothing for other names. -/
+def operatorHint (function : String) : String :=
+  if function == "eq" then "\nhelp: Write a == b."
+  else if function == "sub" then "\nhelp: Write a - b."
+  else ""
+
 inductive CallbackStep (α : Type)
   | bind (site : TSyntax `noctium_callback_step) (name : Ident) (value : α)
   | require (site : TSyntax `noctium_callback_step) (condition : α) (message : TSyntax `str)
