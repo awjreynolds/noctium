@@ -8,7 +8,7 @@ REPLAY = runpy.run_path(str(ROOT / "scripts/proofs/replay-always-on-rewrites.py"
 
 class ReuseBaseline(unittest.TestCase):
     def test_every_row_lookup_uses_the_switch_in_the_copy(self):
-        source = REPLAY["without_theorems"](REPLAY["LOWERER"].read_text())
+        source = REPLAY["without_theorems"](REPLAY["joined_lowerer"]())
         baseline = REPLAY["baseline_source"]()
         self.assertEqual(baseline.count(".findRow"), source.count(".expressions.lookup") + 1)
         self.assertEqual(baseline.count(".expressions.lookup"), 1)
