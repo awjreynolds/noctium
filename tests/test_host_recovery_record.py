@@ -283,6 +283,16 @@ class HostRecovery(unittest.TestCase):
         with self.assertRaisesRegex(recovery["RecoveryError"], "circuit size"):
             recovery["check"](value, RECORDED)
 
+    def test_reader_checks_the_race_against_its_own_call(self):
+        reader = runpy.run_path(str(ROOT / "scripts/localnet/read-recovery-record.py"))
+        refs = reader["read_reference"](ROOT, ROOT / reader["MANIFEST"])
+        value = self.record()
+        race = value["browserResult"]["twoWorkers"]
+        result = "cached recovery is submitted call"
+        self.assertEqual(reader["read"](value, refs)[result][0], "shown")
+        race["receiptId"] = self.browser["localnet"]["receipt"]["transactionId"]
+        self.assertEqual(reader["read"](value, refs)[result][0], "contradicted")
+
     def test_recovery_requires_a_different_worker(self):
         self.browser["submittedWorkerId"] = self.browser["recoveredWorkerId"]
         with self.assertRaisesRegex(recovery["RecoveryError"], "reused the submitting worker"):
