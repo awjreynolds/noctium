@@ -166,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pinned_ledger_reads_back_exactly_the_accepted_sizes() {
+    fn the_accepted_sizes_end_at_the_bound_of_the_pinned_ledger() {
         for atoms in [
             vec![LONGEST_TEXT - 1],
             vec![LONGEST_TEXT],

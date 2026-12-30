@@ -15,7 +15,7 @@ The circuit binds its field projection, and the Cell read decodes the logical by
 
 FAB stores one `Compress` atom. An empty payload projects to zero. A nonempty
 payload appends a `1` terminator before the length-bound transient commitment.
-The pinned Ledger reads back a cell of at most 32768 serialized bytes. Three
+Noctium limits a cell to 32768 serialized bytes, the bound of the pinned Ledger. Three
 length bytes, one alignment byte and the terminator leave 32763 logical bytes.
 A longer payload is refused before any state or call is built. The compiler
 marks these value plans `suffix-01-v1`.
