@@ -91,7 +91,8 @@ expect_failure 'Tests.lean'
 "$cli" test examples/Token | tee "$report"
 grep -Fq 'PASS sequences bounded debits' "$report"
 grep -Fq '2 passed, 0 failed' "$report"
-grep -Fq 'PASS compiled circuit replay (7 calls)' "$report"
+grep -Fq 'PASS compiled circuit replay (8 calls)' "$report"
+grep -Fq 'Token.debit compiled replay: 5 accepted, 3 refused' "$report"
 for suite in tests/ReplayCollections tests/ReplayPrivate; do
   "$cli" test "$suite" | tee "$report"
   grep -Fq '1 passed, 0 failed' "$report"

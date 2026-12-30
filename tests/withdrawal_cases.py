@@ -159,9 +159,11 @@ class NativeWithdrawals(unittest.TestCase):
     def test_quick_checkout_includes_native_run_ancestors(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         parts = re.split(r"\n  quick-\w+:\n", workflow.split("\n  quick:\n")[0])[1:]
-        self.assertEqual(len(parts), 3)
-        for part in parts:
-            self.assertIn("          fetch-depth: 0\n", part.split("      - run:", 1)[0])
+        self.assertEqual(len(parts), 4)
+        self.assertIn("      - &history\n", parts[0].split("      - run:", 1)[0])
+        self.assertIn("          fetch-depth: 0\n", parts[0].split("      - run:", 1)[0])
+        for part in parts[1:]:
+            self.assertIn("      - *history\n", part.split("      - run:", 1)[0])
 
     def test_quick_rehearsal_uses_the_merged_base(self):
         quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))

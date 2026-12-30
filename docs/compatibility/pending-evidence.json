@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "7885c77b3669b43fe13d133cd8bbcc9c5ecc60771e06b8cbb11cadbea3472037",
+    "docs/ROADMAP.md": "1320645f6725a09a9a349d87759d2c96da765032dd59d1b75bf6417974768a28",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -165,7 +165,7 @@
     "docs/development/web-witness-sdk.md": "c0e16db693357fb2728ce7bf41cc00fd13cff2f3e761fdbd870b580b9d4bcaa3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/guide/README.md": "e3d293d551359613a10eeaee729f06329d2b10edd33ef021d4d3f6f16a297b09",
-    "docs/guide/audit.md": "c28299b3172d6f3adba2018adde298496e4725bca5cec18c58afbd08d7d701d1",
+    "docs/guide/audit.md": "943c8f9ddc2c8a8ff4c557f027c6f0d0b0db92091f62f8418300541c011ce9c3",
     "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
     "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
     "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
@@ -174,11 +174,11 @@
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
     "docs/guide/localnet.md": "a80760748289b8de8957ba97896bfed1de359384de875c032a2862a3171f3e58",
-    "docs/guide/owner.md": "62a0ed8bc32925a5404e1947b01bf295507dc91259f040b1b4095609a7626e56",
+    "docs/guide/owner.md": "c85e1c062d3bf5dca32d549165f1e7b4b5ae6094852f6cd73804e40a28d2f9ee",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "ebfd8057df5c12b3eb0695bf6d26a82af1877c95567b8deaf13ba5f501b5a9a6",
+    "docs/guide/proof.md": "13ed961433cb14508dcd1fb06a4b5734c38b60ac665399e7d944e3ac4ca740cd",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "4b4f6917837776d097394a5c1f0ffdeb31c803bf28c224b9d92c6968cda95576",
+    "docs/guide/testing.md": "b049773ecd05a6b1b61cadc259d33ae4ac260429d0516e587c6715b4915ca21a",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -1999,32 +1999,32 @@
     {
       "record": "run:R1",
       "step": "R1",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R1a",
       "step": "R1a",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R2",
       "step": "R2",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-b",
       "step": "R7-b",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-c",
       "step": "R7-c",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-c2",
       "step": "R7-c2",
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "runtime/examples/claim_deployment/mod.rs",
@@ -2528,7 +2528,7 @@
       "record": "runtime/src/localnet/tests/refusals.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "beef855de26851520c1b3e15137eac68d9e5151f8a22c9560c204b342d8bc3f3"
+      "digest": "361f61c4eb2140d01ff0e24ac4129c608143cc057365517bdc8092f9c5bb6717"
     },
     {
       "record": "runtime/src/localnet/tests/sets.rs",
@@ -6361,7 +6361,7 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "34eabc4a1efa24d6580baff117e36c39643fe8e3125b8f30891fac95f6866912"
+      "digest": "0ccdbb13367834fa4964de4af4730e7705efbc81534992fe313638ebcaec4523"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
@@ -6379,7 +6379,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for documented contracts and for one sentence above a function, for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "59514e77243da1d92579c9befed5068c4c6c5fd563c61795d712d414e6833e6b"
+      "digest": "e150e4d63df4760539deb2b459e286d9653de79bc12cba89550c12c0dc408e63"
     },
     {
       "record": "docs/development/committed-returns.md",

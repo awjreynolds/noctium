@@ -1,0 +1,297 @@
+"""Run every Python and Node test file that no other step of a pull request runs.
+
+  run-other-tests.py [--base REV] [--list] [--built]
+
+The files are the test files of the repository without those that a pull request step or a script behind
+it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
+that fails here and not there is a fault of this change. A file that ends at the limit runs again alone first. The rest is named as RED BEFORE. When a file lacks
+its build on both sides, a test that the base does not have is NOT JUDGED. A file that builds the whole
+library itself is NOT RUN, because the limit is too short for that.
+
+After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
+be red, with the reason. The list can only shrink: a file that is green must leave it, and a new entry is refused.
+An entry names the evidence step that it waits for. Once that step is no longer open, the entry excuses nothing.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from fnmatch import fnmatch
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+from code_rules.paused_workflow_gaps import load as paused_gaps
+import paused_hosts
+import pull_request_steps
+
+ROOT = Path(__file__).resolve().parents[1]
+LISTER = runpy.run_path(str(ROOT / "scripts/list-unrun-tests.py"))
+KINDS = ("python", "node")
+SDK = "sdk/typescript"
+PREPARE = (("npm", "ci", "--prefix", SDK, "--ignore-scripts", "--no-audit", "--no-fund"),
+           (f"{SDK}/node_modules/.bin/tsc", "-p", f"{SDK}/tsconfig.json"))
+FAILED = re.compile(r"^(?:FAIL|ERROR): (.*?\))|^\s*not ok \d+ - (.*)$", re.MULTILINE)
+WHOLE = "the whole file"
+SECONDS = 120
+BUILT_SECONDS = 1500
+KNOWN = "tests/known-red-tests.json"
+OPEN = "docs/compatibility/pending-evidence.json"
+UNFINISHED = "not finished in time"
+SLOWEST = 10
+BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
+UNBUILT = re.compile(r"/\.lake/build/\S+\W+of module \S+ does not exist|No such file or directory: \S*/\.lake/build/|"
+                     r"Cannot find module '\S*/build/|build the compiler with `lake build` first")
+
+
+def chosen(root=ROOT):
+    """Return the test files that no pull request step names."""
+    steps = [(step.job, "\n".join(step.blocks)) for step in pull_request_steps.read(root, []).every]
+    scripts = LISTER["SUITES"]["called_scripts"](root, steps)
+    texts = [("", text) for _, text in steps]
+    texts += [("", (root / name).read_text()) for name in scripts if name.endswith(".sh")]
+    patterns = LISTER["named_patterns"](texts)
+    paused = set(paused_gaps(root)["files"])
+    found = [name for kind in KINDS for name in LISTER["tracked_files"](root)
+             if re.search(LISTER["KINDS"][kind], name) and name not in paused and not paused_hosts.paused(name)
+             and not any(fnmatch(name, pattern) for pattern in patterns)]
+    if not found:
+        raise ValueError("every test file has a step. Remove this program and its step")
+    return found
+
+
+def other_jobs(root, name):
+    """Name the workflow jobs that run a file, for a file that this program cannot judge."""
+    jobs = {job for job, text in LISTER["SUITES"]["workflow_steps"](root)
+            if any(fnmatch(name, pattern) for pattern in LISTER["named_patterns"]([("", text)]))}
+    return f"{', '.join(sorted(jobs))} runs it" if jobs else "no job runs it"
+
+
+def program(root, name):
+    """Say which script starts a file without tests, or return None."""
+    if not name.endswith(".py") or re.search(r"^\s+def test", (root / name).read_text(), re.MULTILINE):
+        return None
+    call = re.compile(rf"(?:python3 (?:-B )?|executable, (?:\"-B\", )?\"){re.escape(name)}\b")
+    starters = [file for file in LISTER["tracked_files"](root) if file.startswith("scripts/") and file.endswith((".py", ".sh"))
+                and call.search((root / file).read_text())]
+    return f"holds no test, {', '.join(starters)} starts it with arguments" if starters else None
+
+
+def not_run(root, name):
+    """Say why a file cannot run here, or return None. A file without tests needs a script that starts it."""
+    if BUILDS_ALL.search((root / name).read_text()):
+        return f"builds the whole library itself, {other_jobs(root, name)}"
+    return program(root, name)
+
+
+def prepare(root):
+    """Compile the SDK that the Node tests import. The base needs the same, or its tests would all be red."""
+    for command in PREPARE:
+        done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        if done.returncode:
+            raise ValueError(f"{' '.join(command)} failed\n{done.stdout[-2000:]}")
+
+
+def limited(process):
+    """Wait for a process and return its exit code, or None at the limit."""
+    try:
+        return process.wait(SECONDS)
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def finished(command, root):
+    """Run a command with a limit. Return its exit code, or None at the limit, and its output.
+
+    Everything that it started ends with it. A build that lives on would write into a folder that is removed.
+    """
+    with tempfile.TemporaryFile("w+") as log:
+        process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        code = limited(process)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        process.wait()
+        log.seek(0)
+        return code, log.read()
+
+
+def python_command(root, name, report):
+    """Return the command for a Python file, and what says whether its result is a fault."""
+    runner = runpy.run_path(str(root / "scripts/run-python-tests.py"))
+    reasons = runner["NOT_RUN"].get(name, {})
+    left_out = [test for test in reasons if test != "*"]
+
+    def fault(code):
+        counts = json.loads(report.read_text()) if not code and report.is_file() else None
+        return runner["problem"](counts, "*" in reasons)
+
+    return [sys.executable, "-B", "scripts/run-python-tests.py", "--child", name, str(report), *left_out], fault
+
+
+def failures(root, name):
+    """Run one file and return the names of its failed tests, with its output."""
+    with tempfile.TemporaryDirectory() as folder:
+        command, fault = python_command(root, name, Path(folder) / "report.json") if name.endswith(".py") else (
+            ["node", "--test", "--test-reporter=tap", name], lambda code: WHOLE if code else None)
+        code, output = finished(command, root)
+        if code is None:
+            return {UNFINISHED}, output
+        if not (found := fault(code)):
+            return set(), output
+    return {python or node for python, node in FAILED.findall(output)} or {found}, output
+
+
+def each(root, names):
+    """Run the files side by side, name the slowest and return the outcome of each."""
+    def timed(name):
+        started = time.monotonic()
+        outcome = failures(root, name)
+        return outcome, time.monotonic() - started
+
+    started = time.monotonic()
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        found = dict(zip(names, pool.map(timed, names), strict=True))
+    slowest = sorted(names, key=lambda name: -found[name][1])[:SLOWEST]
+    print(f"{len(names)} files in {time.monotonic() - started:.0f} s in {root.name}. Slowest:",
+          *(f"{name} {found[name][1]:.0f} s" for name in slowest), sep="\n  ", flush=True)
+    return {name: outcome for name, (outcome, _) in found.items()}
+
+
+def each_again_alone(root, names):
+    """Run the files side by side, and one that ended at the limit once more with nothing beside it."""
+    found = each(root, names)
+    for name in [name for name, (failed, _) in found.items() if UNFINISHED in failed]:
+        print(f"{name} ended at the limit and runs again alone")
+        found |= each(root, [name])
+    return found
+
+
+def on_base(root, base, names):
+    """Return what fails in these files on the base, with its output. A file that the base lacks is not there."""
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "base"
+        subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(copy), base], cwd=root, check=True)
+        try:
+            present = [name for name in names if (copy / name).is_file()]
+            prepare(copy)
+            return each(copy, present)
+        finally:
+            subprocess.run(["git", "worktree", "remove", "--force", str(copy)], cwd=root, check=True)
+
+
+def new_failures(here, there):
+    """Return the failures that the base does not have. A red file that ended at the limit cannot be compared."""
+    return set() if here and there and UNFINISHED in here | there else here - there
+
+
+def not_judged(root, base, name, tests):
+    """Return the tests that this change adds. A name that the file does not spell out may be on the base too."""
+    here, there = ((root / name).read_text(), subprocess.check_output(["git", "show", f"{base}:{name}"], cwd=root, text=True))
+    written = {test: test.partition(" (")[0] if name.endswith(".py") else test for test in tests}
+    return {test for test, word in written.items()
+            if (word.startswith("test") or not name.endswith(".py")) and word in here and word not in there}
+
+
+def run(root, names, base):
+    """Run the files, print one line for each and return whether this change broke none."""
+    prepare(root)
+    left_out = {name: reason for name in names if (reason := not_run(root, name))}
+    print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in left_out.items()), end="")
+    names = [name for name in names if name not in left_out]
+    here = each_again_alone(root, names)
+    red = [name for name, (failed, _) in here.items() if failed]
+    there = on_base(root, base, red) if base and red else {}
+    broken = {name: new_failures(here[name][0], there.get(name, (set(), ""))[0]) for name in red}
+    unbuilt = {name for name, (_, output) in there.items() if UNBUILT.search(output) and UNBUILT.search(here[name][1])}
+    unjudged = {name: not_judged(root, base, name, broken[name]) for name in unbuilt if broken[name]}
+    broken |= {name: broken[name] - tests for name, tests in unjudged.items()}
+    for name in names:
+        if name not in red:
+            print(f"PASS {name}")
+        elif not broken[name]:
+            limit = UNFINISHED in here[name][0] | there[name][0]
+            reason = f", needs a build, {other_jobs(root, name)}" if UNBUILT.search(here[name][1]) else ""
+            print(f"RED BEFORE {name}: {UNFINISHED if limit else f'{len(here[name][0] - unjudged.get(name, set()))} failures, none is new'}{reason}")
+    for name, tests in unjudged.items():
+        print("".join(f"NOT JUDGED {name}: {test} is new and the file needs a build, {other_jobs(root, name)}\n"
+                      for test in sorted(tests)), end="")
+    for name, tests in broken.items():
+        if tests:
+            print(f"FAIL {name}", *sorted(tests), sep="\n  ")
+            print(here[name][1][-4000:])
+    new = [name for name, tests in broken.items() if tests]
+    print(f"{len(names)} files: {len(names) - len(red)} passed, {len(red) - len(new)} red before, {len(new)} broken here")
+    return not new
+
+
+def grown(root, base):
+    """Return the entries of the red list that the base does not have. A base without the list has no say."""
+    shown = subprocess.run(["git", "show", f"{base}:{KNOWN}"], cwd=root, capture_output=True, text=True, check=False)
+    known = json.loads((root / KNOWN).read_text())
+    return sorted(known.keys() - json.loads(shown.stdout).keys()) if shown.returncode == 0 else []
+
+
+def excused(root, platform=sys.platform):
+    """Return the entries of the red list that count on this platform, and those whose step is closed."""
+    waiting = {item["step"] for item in json.loads((root / OPEN).read_text())["pending"]}
+    known = {name: entry for name, entry in json.loads((root / KNOWN).read_text()).items()
+             if entry.get("platform", platform) == platform}
+    closed = {name for name, entry in known.items() if "step" in entry and entry["step"] not in waiting}
+    return {name: " ".join(filter(None, (entry.get("step"), entry["reason"]))) for name, entry in known.items()
+            if name not in closed}, closed
+
+
+def run_built(root, names, known, closed=frozenset()):
+    """Run every file after a build. Only a file of the list may be red, and only while it is red."""
+    prepare(root)
+    programs = {name: reason for name in names if (reason := program(root, name))}
+    print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in programs.items()), end="")
+    here = each(root, [name for name in names if name not in programs])
+    wrong = [f"FAIL {name}: it is in {KNOWN} and no test file of this run" for name in sorted(known.keys() - here.keys())]
+    for name, (failed, output) in here.items():
+        if failed and name in known:
+            print(f"KNOWN RED {name}: {known[name]}")
+        elif name in closed:
+            wrong.append(f"FAIL {name}: its step is closed. " + ("Repair it" if failed else f"Take it off {KNOWN}"))
+        elif failed:
+            wrong.append("\n  ".join([f"FAIL {name}", *sorted(failed)]) + f"\n{output[-4000:]}")
+        elif name in known:
+            wrong.append(f"FAIL {name}: it is green. Take it off {KNOWN}")
+        else:
+            print(f"PASS {name}")
+    print(*wrong, f"{len(here)} files, {len(known)} known red, {len(wrong)} wrong", sep="\n")
+    return not wrong
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base", metavar="REV", help="compare each red file with this revision")
+    parser.add_argument("--list", action="store_true", help="print the files and stop")
+    parser.add_argument("--built", action="store_true", help="after a build, run all files without a base")
+    arguments = parser.parse_args()
+    names = chosen()
+    if arguments.list:
+        print(*names, sep="\n")
+        return 0
+    if arguments.built:
+        global SECONDS
+        SECONDS = BUILT_SECONDS
+        if chrome := shutil.which("google-chrome"):
+            os.environ.setdefault("CHROME", chrome)
+        return 0 if run_built(ROOT, names, *excused(ROOT)) else 1
+    if added := grown(ROOT, arguments.base) if arguments.base else []:
+        print(f"FAIL {KNOWN} may only shrink. New: {', '.join(added)}")
+        return 1
+    return 0 if run(ROOT, names, arguments.base) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

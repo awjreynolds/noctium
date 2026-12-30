@@ -4,6 +4,8 @@ Replace `Tests.lean` with this file. The test interface reads the names and type
 
 In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
 
+With `open Noctium.Testing`, write `let hash ← context.persistentHash32 (List.replicate 32 7)` inside a test to get the fingerprint of that code.
+
 Each test must record at least one typed call or refusal. A test with only Lean assertions fails with `no typed calls recorded`. Here `==` compares values. In a contract use `eq(a, b)`.
 
 - `private def` names a helper local to this file. `Nat` means a whole number starting at zero. `claim 7 9 3` passes three arguments in order.
@@ -118,5 +120,13 @@ noctium test
 Expect `2 passed, 0 failed` and replay of eight calls. Each test starts fresh.
 
 Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
+
+## Read the test gaps
+
+Open `report.json` in the [review pack](audit.md). “Rules without a test” lists rules which refused no test call. The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. Compiled replay checks only the outcome. An earlier rule might stop every input first.
+
+For example, if the report lists `SharedPrice.reprice (Contract.lean:16:5) "stale price"`, add a `refuse` test with an outdated price and expect `"stale price"`. Without `Tests.lean`, the report lists the gaps and marks the suite as missing. Gaps do not block a pack or a matching recheck.
+
+Use distinct messages. If several rules share a refusal, the report lists the possible locations together. A separate list explains which rules the tests cannot run or identify, including constructor refusals. This check covers assertions, not every possible error such as arithmetic failure or a missing key. A test result does not establish whether a rule is correct.
 
 [Next, try an owner and a transfer](owner.md)

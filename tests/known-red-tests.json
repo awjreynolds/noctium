@@ -1,0 +1,87 @@
+{
+  "sdk/typescript/test/test_installed_archive.py": {
+    "reason": "It holds digests of the compiled SDK that no evidence step renews."
+  },
+  "sdk/typescript/test/test_replay_graph.py": {
+    "reason": "It holds digests of the compiled SDK that no evidence step renews."
+  },
+  "tests/test_confidential_token_mint_case.py": {
+    "step": "R6-R6d-mint",
+    "reason": "The mint case names other proof files."
+  },
+  "tests/test_evidence_sandbox.py": {
+    "platform": "linux",
+    "reason": "It needs the sandbox of macOS."
+  },
+  "tests/test_native_assurance.py": {
+    "step": "R6-processor",
+    "reason": "The reviewed test driver changed."
+  },
+  "tests/test_private_counter_finality.py": {
+    "step": "R9d-Counters",
+    "reason": "The stored counter run is older than the check."
+  },
+  "tests/test_profile_upgrade.py": {
+    "step": "R9d-Initializer",
+    "reason": "The stored finality record cites an older deployment record."
+  },
+  "tests/test_release_manifest.py": {
+    "step": "R9d-Initializer",
+    "reason": "The stored finality record cites an older deployment record."
+  },
+  "tests/test_review_operation.py": {
+    "step": "R9d-deployment",
+    "reason": "The deployment receipt covers other artifacts."
+  },
+  "tests/test_sdk_caller_readback.py": {
+    "step": "R6-records",
+    "reason": "The stored readback is older than its pins."
+  },
+  "tests/test_sdk_constructor_conformance.py": {
+    "step": "R6-i0",
+    "reason": "The digests of the Rust and SDK inputs are out of date."
+  },
+  "tests/test_sdk_finalized_identity.py": {
+    "step": "R9d-Initializer",
+    "reason": "The stored finality record cites an older deployment record."
+  },
+  "tests/test_sdk_inspect_readback.py": {
+    "step": "R6-records",
+    "reason": "The stored readback is older than its pins."
+  },
+  "tests/test_sdk_pair_composition.py": {
+    "step": "R9d-Pairs",
+    "reason": "The stored pair run has another form or profile."
+  },
+  "tests/test_sdk_pair_readback.py": {
+    "step": "R6-i0",
+    "reason": "The digests of the Rust and SDK inputs are out of date."
+  },
+  "tests/test_sdk_pair_registration.py": {
+    "step": "R6-i",
+    "reason": "The digests of the Lean inputs are out of date."
+  },
+  "tests/test_sdk_pair_witness_call.py": {
+    "step": "R9d-Pairs",
+    "reason": "The stored pair run has another form or profile."
+  },
+  "tests/test_sdk_registration_receipt.py": {
+    "step": "R6-i",
+    "reason": "The digests of the Lean inputs are out of date."
+  },
+  "tests/test_sdk_scalar_builders.py": {
+    "reason": "It waits for a second builder. That run was decided against."
+  },
+  "tests/test_sdk_scalar_deployed_identity.py": {
+    "step": "R8-rebuild",
+    "reason": "The stored bundle has another subject."
+  },
+  "tests/test_sdk_scalar_readback.py": {
+    "step": "R6-records",
+    "reason": "The stored readback is older than its pins."
+  },
+  "tests/test_sdk_source_agreement.py": {
+    "step": "R6-i",
+    "reason": "The digests of the Lean inputs are out of date."
+  }
+}

@@ -193,6 +193,7 @@ case "$step" in
     bash "$P/replay-either-key.sh" --kernel
     bash "$P/check-either-key-plan.sh" --kernel
     bash "$P/replay-either-key-hostile.sh"
+    bash "$P/replay-cell-calls.sh" --kernel
     python3 -B scripts/check-compositions.py --effect-calls "$work/effects" ;;
   R7-b)
     RECORD_FIXED_BYTE_INDEX_DIAGNOSTIC=1 python3 -B scripts/run-compact-comparisons.py fixed-byte-index-diagnostic.mjs ;;

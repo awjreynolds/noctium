@@ -12,7 +12,7 @@ on:
         description: What to run
         type: choice
         required: true
-        options: [build, random-contracts, stop-proof, published-theorems, planted-faults]
+        options: [build, random-contracts, stop-proof, published-theorems, all-tests, planted-faults]
 
 permissions:
   contents: read
@@ -78,6 +78,10 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Install the pinned Rust
         working-directory: runtime
         run: |

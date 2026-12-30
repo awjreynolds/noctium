@@ -52,11 +52,21 @@ SUITES = {
         " --all-features",
     ],
     "random-contracts": ["lake build noctium Noctium:shared", JUDGE, GENERATOR],
-    "stop-proof": ["bash scripts/proofs/replay-either-key.sh --kernel"],
+    "stop-proof": [
+        "bash scripts/proofs/replay-either-key.sh --kernel",
+        "bash scripts/proofs/check-either-key-plan.sh --kernel",
+    ],
     "published-theorems": [
         "lake build noctium",
         "python3 -B scripts/proofs/published-statements.py",
         "python3 -B scripts/proofs/test-published-statements.py",
+    ],
+    "all-tests": [
+        "lake build noctium Noctium.Verification.FirstState",
+        JUDGE,
+        "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
+        "sh examples/CheckIn/build.sh",
+        "python3 -B scripts/run-other-tests.py --built",
     ],
     "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],
 }
@@ -64,6 +74,13 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 RESULT_FIELDS = {"commit", "suite", "part", "parts", "commands", "minutes", "peakMemoryMiB"}
 COMMAND_FIELDS = {"command", "exitCode", "minutes"}
 DETAIL_FIELDS = {"workflowCommit", "processors", "largestProcessMiB", "seeds", "counts", "failing"}
+PUBLIC = {
+    "no trial gave its wires another valid value": "no change tried",
+    "no wire of the circuit carries it": "an argument has no wire",
+    "no value of the source owns this wire": "a wire belongs to no value",
+    "a change was accepted and not judged": "a change was not judged",
+    "an entry was never replayed": "an entry was not replayed",
+}
 COUNTS = (
     "contracts",
     "compiled",
@@ -195,13 +212,19 @@ def digest(kind):
     return hashlib.sha256(kind.encode()).hexdigest()[:16]
 
 
+def named(kind):
+    """Name a failure in public: its digest, and words only when it is about the test itself."""
+    words = next((words for end, words in PUBLIC.items() if kind.endswith(end)), "message withheld")
+    return f"{digest(kind)} {words}"
+
+
 def seed_results(report):
-    """Keep the counts and name each failure by its seed and a digest of its message."""
+    """Keep the counts and name each failure by its seed, a digest and its public words."""
     counts = {name: report[name] for name in COUNTS}
     counts["refusedByCompiler"] = sum(report["compilerRefusals"].values())
     failing = {}
     for name, kinds in report["failed"].items():
-        wrong = sorted(digest(kind) for kind in kinds if not kind.startswith("refusal"))
+        wrong = sorted(named(kind) for kind in kinds if not kind.startswith("refusal"))
         if wrong:
             failing[name[1:] if re.fullmatch(r"r\d+", name) else digest(name)] = wrong
     return counts, failing
@@ -314,7 +337,8 @@ def count_problems(details):
     if not isinstance(details["failing"], dict):
         return [*found, "it does not say which seeds failed"]
     if details["failing"]:
-        found.append(f"seeds failed: {', '.join(details['failing'])}")
+        kinds = sorted({str(kind) for kinds in details["failing"].values() for kind in kinds})
+        found.append(f"seeds failed: {', '.join(details['failing'])} ({'; '.join(kinds)})")
     return found
 
 

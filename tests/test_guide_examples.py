@@ -174,7 +174,9 @@ class TokenGuide(unittest.TestCase):
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
-        "proof": ["lean import", "lean append", "sh", "lean token", "lean first state"],
+        "proof": ["lean import", "lean append", "sh", "lean token", "lean first state",
+                  "lean lamp", "text", "lean lamp proof", "lean switch", "text", "lean switch state", "lean switch circuit",
+                  "lean switch proof", "lean switch look", "text", "text"],
         "calls": ["lean", "sh"],
         "localnet": ["sh", "sh"],
         "audit": ["json", "sh"],
@@ -193,6 +195,24 @@ class TokenGuide(unittest.TestCase):
         fences = dict(FENCE.findall((ROOT / "docs/guide/proof.md").read_text()))
         self.assertEqual(fences["lean token"], (ROOT / "examples/Token/Proof.lean").read_text())
         self.assertIn(fences["lean first state"], (ROOT / "tests/FirstState.lean").read_text())
+
+    def test_cell_proof(self):
+        text = (ROOT / "docs/guide/proof.md").read_text()
+        fences = dict(FENCE.findall(text))
+        for name, path in {"lamp": "examples/CellProof/Contract.lean", "lamp proof": "proofs/CellLamp.lean",
+                           "switch": "tests/CellSwitch/Contract.lean",
+                           "switch state": "tests/CellSwitch/State.lean",
+                           "switch circuit": "tests/CellSwitch/SwitchOn.lean",
+                           "switch proof": "tests/CellSwitch/Proof.lean",
+                           "switch look": "tests/CellSwitch/Look.lean"}.items():
+            self.assertEqual(fences[f"lean {name}"], (ROOT / path).read_text())
+        gate = "".join((ROOT / f"tests/CellGate/{name}.lean").read_text() for name in ("Contract", "Proof"))
+        for shown in re.findall(r"^(?:assert|let|\(\(H).*$", text, re.MULTILINE):
+            self.assertIn(shown, gate)
+        commands = re.findall(r"^python3 (scripts/proofs/write-circuit-bytes.py .*)$", text, re.MULTILINE)
+        self.assertEqual(len(commands), 3)
+        for command in commands:
+            subprocess.run(["python3", "-B", *command.split(), "--check"], cwd=ROOT, check=True)
 
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
@@ -250,7 +270,7 @@ class TokenGuide(unittest.TestCase):
                         continue
                     if name in ("localnet", "audit") and not trial:
                         continue
-                    if kind in ("lean token", "lean first state"):
+                    if kind == "text" or kind.startswith(("lean token", "lean first state", "lean lamp", "lean switch")):
                         continue
                     if kind == "json":
                         (work / "Brief.json").write_text(body)
