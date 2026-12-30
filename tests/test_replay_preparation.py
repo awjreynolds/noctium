@@ -612,5 +612,60 @@ def tests := [unit "full even when closed" do
                 self.assertIn("refused starting state not judged", bad.stdout)
 
 
+
+class DocumentedRules(unittest.TestCase):
+    def test_a_doc_comment_keeps_the_place_of_its_rule(self):
+        source = """import Noctium
+open scoped Noctium
+
+/-- The limits of one amount. -/
+noctium_circuit bounded where
+  /-- The amount. -/
+  public n : UInt 32
+  let m : UInt 32 := n
+  /-- At most ten. -/
+  assert n <= 10, "too much"
+  /-- Not four. -/
+  assert boolNot(eq(n, 4)), "not four"
+end
+
+noctium_contract Doc where
+  cell total : UInt 32
+  constructor(start : UInt 32) where
+    /-- A start above zero. -/
+    assert start > 0, "no start"
+    initialize total := start
+  end
+  entry store uses bounded where
+    /-- Not seven. -/
+    assert boolNot(eq(n, 7)), "not seven"
+    write total := n
+  end
+end
+"""
+        tests = """import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Doc
+def tests := [unit "named" do
+  let s ← Doc.deploy 1
+  let s ← refuse s "too much" (Doc.store 11)
+  let s ← refuse s "not four" (Doc.store 4)
+  let s ← refuse s "not seven" (Doc.store 7)
+  discard (call s (Doc.store 3))]
+"""
+        with linked_repository("documented-") as work:
+            (work / "Contract.lean").write_text(source)
+            (work / "Tests.lean").write_text(tests)
+            result = shell("noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            (work / "Tests.lean").write_text(tests.replace("deploy 1", "deploy 0"))
+            result = shell("noctium test", work)
+            self.assertTrue(REFUSED(result), result.stdout)
+            line = source.splitlines().index('    assert start > 0, "no start"') + 1
+            self.assertRegex(result.stdout + result.stderr,
+                             rf"Deployment refused: no start at \S*Contract\.lean:{line}:5")
+
+
 if __name__ == "__main__":
     unittest.main()

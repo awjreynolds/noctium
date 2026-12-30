@@ -184,7 +184,10 @@ unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nlstate)
       contractRefs := result.contractRefBindings
       traces := result.traces
       for (i, site) in result.constructorRules do
-        sites := sites.push (orderedActionTerms.size + i, site)
+        let index := orderedActionTerms.size + i
+        sites := sites.push (← match initializer with
+          | `(nlconstructorinit| assert $_:nlexpr, $message:str) => ruleSite index initializer.raw message
+          | _ => pure (index, site))
       if !result.terms.isEmpty then
         orderedActionTerms := orderedActionTerms ++ result.terms
         hasOrderedActions := Bool.true
