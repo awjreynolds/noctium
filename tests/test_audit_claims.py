@@ -107,5 +107,5 @@ class AuditClaims(unittest.TestCase):
         self.assertIn('reviewed sentence absent: SECURITY.md\tNo independent audit covers this build.', result.stdout)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
