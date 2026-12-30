@@ -124,3 +124,7 @@ class DeploymentReview(unittest.TestCase):
             self.assertEqual(calls[0], calls[1])
             self.assertEqual((calls[0] / "step.log").read_bytes(), b"live audits complete\n")
             self.assertFalse((state / (step + ".pending")).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

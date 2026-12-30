@@ -4273,7 +4273,7 @@
       "record": "tests/check-private-claim-current.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "b3afaac0010f555afbaa48f8ac36b63889a16496a22632095570e1c5f0c22679"
+      "digest": "2b3bf75ffbe2c0eaa877813cf2d67fe004e9dd302606612518683e8e102a1b9e"
     },
     {
       "record": "tests/check-private-claim-hosts.py",
