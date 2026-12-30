@@ -86,7 +86,18 @@ end
             (dict(refused, after=dict(price="8")), "state after refusal")]:
         check(HOST, "replay", bundle, calls=[call, changed],
               refusal=f"call 2 Quote.update: {field}")
-    report = check(HOST, "replay", bundle, calls=[dict(call, changes=[])])
+    untried = check(HOST, "replay", bundle, calls=[dict(call, changes=[])],
+                    refusal="FAIL changed secret: no trial gave its wires another valid value")
+    assert untried.endswith("\n2 replay faults\n"), untried
+    for seen, secret in [("9", str(2 ** 32)), ("8", "08")]:
+        invalid = dict(names=["seen", "secret"], state=None, inputs=dict(seen=seen, secret=secret),
+                       before=call["before"], after=call["before"], outputs={}, refused=True)
+        report = check(HOST, "replay", bundle, calls=[dict(call, changes=[invalid])],
+                       refusal="call 1 Quote.update: changed values: invalid input 'secret'")
+        assert "accepted" not in report, report
+    other = dict(names=["seen", "secret"], state=None, inputs=dict(seen="9", secret="9"),
+                 before=call["before"], after=dict(price="9"), outputs=dict(quoted="9"), refused=False)
+    report = check(HOST, "replay", bundle, calls=[dict(call, changes=[other])])
     assert "Quote.update: " in report and "refused by the circuit" in report, report
     assert "Quote.verify: NOT CHECKED, no accepted call in the tests" in report, report
     lie = dict(names=["secret"], state=None, inputs=dict(seen="8", secret=SECRET),
@@ -121,9 +132,7 @@ def storage(work):
             ("AggregateState", ["operation indexRecordPath", "operation merkleTreeInsertHash", "state merkleTree"]),
             ("ConstructorLoops", ["constructor decrement"]),
             ("ConstructorMerkle", ["constructor merkleInsert", "state merkleTree"]),
-            ("NumberedMembers", ["state numberedSet", "operation numberedInsert"]),
-            ("CounterRaise", ["operation counterRaiseTo"]),
-            ("CounterLower", ["operation counterLowerTo"])]:
+            ("NumberedMembers", ["state numberedSet", "operation numberedInsert"])]:
         bundle = work / source
         check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
         check(CLI, "cost", bundle)
@@ -146,6 +155,17 @@ def storage(work):
         check(HOST, "check-replay", bundle)
         check(HOST, "replay", bundle, calls=[call])
         check(HOST, "replay", bundle, calls=[dict(call, after=before)], refusal="state after call")
+        print(f"PASS replay and wrong state refusal for {source}")
+    for source, bounded in [("CounterRaise", max), ("CounterLower", min)]:
+        bundle = work / source
+        check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
+        for before in (3, 11):
+            after = bounded(before, 7)
+            call = dict(operation="update", inputs=dict(limit="7"), before=dict(total=str(before)),
+                        after=dict(total=str(after)), outputs={}, refused=False)
+            check(HOST, "replay", bundle, calls=[call])
+            check(HOST, "replay", bundle, calls=[dict(call, after=dict(total=str(after + 1)))],
+                  refusal=f"call 1 {source}.update: state after call")
         print(f"PASS replay and wrong state refusal for {source}")
 
 
