@@ -144,7 +144,7 @@ The source and the compiled call must stop at the same field for the same reason
 
 ## Test a deadline
 
-Use a separate project. Save the contract as `Contract.lean`. A deadline of zero fails at deployment. At the deadline, `blockTimeBefore` returns false and `blockTimeAtOrAfter` returns true.
+Use a separate project. Save the contract as `Contract.lean`. The deadline is in Unix seconds, between 1700000000 and 100000000000. These bounds refuse zero and a time in milliseconds. A past date between them still deploys. At the deadline, `blockTimeBefore` returns false and `blockTimeAtOrAfter` returns true.
 
 ```lean deadline
 import Noctium
@@ -156,7 +156,8 @@ end
 noctium_contract Deadline where
   sealed cell cutoff : UInt 64
   constructor(second : UInt 64) where
-    assert second > 0, "zero deadline"
+    assert second > 1700000000, "deadline too early"
+    assert second < 100000000000, "deadline too late"
     initialize cutoff := second
   end
   entry claim uses tick where
@@ -177,18 +178,18 @@ open Noctium.Testing
 test_interface Deadline
 
 def tests : List Test := [
-  unit "reject zero" do
-    Deadline.refuseDeploy 0
-    discard (Deadline.deploy 1),
+  unit "reject early date" do
+    Deadline.refuseDeploy 1700000000
+    discard (Deadline.deploy 1700000001),
   unit "deadline" do
-    let s ← Deadline.deploy 100
-    warp 99
+    let s ← Deadline.deploy 1893456000
+    warp 1893455999
     let early ← refuse s "too early" Deadline.claim
-    warp 100
+    warp 1893456000
     discard (call early Deadline.claim)
 ]
 ```
 
-Expect two passing tests. `Deadline.refuseDeploy` takes the arguments of `Deadline.deploy` and passes when any assertion of the constructor fails. It does not check which one. Break one rule at a time, then deploy with the nearest allowed value, here 1. `discard (Deadline.deploy 1)` checks this success only in Lean. Replay checks a successful deployment together with the first call that follows it. A wrong type or a value out of range fails the test.
+Expect two passing tests. `Deadline.refuseDeploy` takes the arguments of `Deadline.deploy` and passes when any assertion of the constructor fails. It does not check which one. Break one rule at a time, then deploy with the nearest allowed value, here 1700000001. `discard (Deadline.deploy 1700000001)` checks this success only in Lean. Replay checks a successful deployment together with the first call that follows it. A wrong type or a value out of range fails the test.
 
 [Next, try an owner and a transfer](owner.md)
