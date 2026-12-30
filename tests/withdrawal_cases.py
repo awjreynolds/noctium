@@ -375,6 +375,65 @@ class NativeWithdrawals(unittest.TestCase):
             ["A: credit loss has no withdrawal entry"],
         )
 
+    def test_the_two_shared_branches_carry_the_withdrawal_checks(self):
+        accepted = {"rows": [{"id": "A", "status": "accepted", "result": {"revision": "old"}}]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", *args],
+                    cwd=root, text=True).strip()
+
+            def commit(message):
+                git("add", ".")
+                git("commit", "--allow-empty", "-qm", message)
+                return git("rev-parse", "HEAD")
+
+            def approved(base):
+                return base in WITHDRAWALS.load(root, base)["acceptedBaseRevisions"]
+
+            def rows(revision):
+                return {row["id"]: row for row in json.loads(git("show", f"{revision}:table.json"))["rows"]}
+
+            path = root / WITHDRAWALS.MANIFEST
+            path.parent.mkdir(parents=True)
+            path.write_bytes((ROOT / WITHDRAWALS.MANIFEST).read_bytes())
+            table = root / "table.json"
+            table.write_text(json.dumps(accepted))
+            git("init", "-q")
+            anchor = commit("anchor")
+            main = commit("main")
+            git("update-ref", "refs/remotes/origin/main", main)
+            table.write_text(json.dumps(accepted).replace('"accepted"', '"needs evidence"'))
+            following = commit("a loss of credit slips into next")
+            branch = commit("branch")
+            commit("change")
+            with patch.object(WITHDRAWALS, "MERGED_BASE", anchor):
+                self.assertTrue(approved(main))
+                self.assertFalse(approved(following), "without origin/next only main counts")
+                git("update-ref", "refs/remotes/origin/next", following)
+                self.assertTrue(approved(main))
+                self.assertTrue(approved(following))
+                self.assertFalse(approved(branch), "the same content on another branch does not count")
+                self.assertFalse(approved(anchor), "an older commit of a shared branch does not count")
+                later = git("commit-tree", "HEAD^{tree}", "-p", following, "-m", "next goes on")
+                git("update-ref", "refs/remotes/origin/next", later)
+                self.assertTrue(approved(following))
+                self.assertFalse(approved(later))
+                manifest = WITHDRAWALS.load(root, main)
+                manifest["rows"] = {}
+                self.assertEqual(WITHDRAWALS.problems(main, rows(main), rows("HEAD"), manifest),
+                                 ["A: credit loss has no withdrawal entry"])
+                git("update-ref", "refs/remotes/origin/next",
+                    git("commit-tree", "HEAD^{tree}", "-m", "unrelated"))
+                with self.assertRaisesRegex(subprocess.CalledProcessError, "merge-base.*returned non-zero exit status 1"):
+                    WITHDRAWALS.shared_bases(root)
+                git("update-ref", "refs/remotes/origin/next", anchor)
+                with patch.object(WITHDRAWALS, "MERGED_BASE", main):
+                    with self.assertRaisesRegex(subprocess.CalledProcessError, "merge-base.*returned non-zero exit status 1"):
+                        WITHDRAWALS.shared_bases(root)
+
     def test_only_a_shared_main_descendant_carries_the_withdrawal_checks(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
