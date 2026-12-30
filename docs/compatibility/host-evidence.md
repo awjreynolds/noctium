@@ -31,12 +31,14 @@ the chronological order of the two bundles or establish a new current build.
 
 The Rust source digest in its conformance record is
 `6a221515ea30f53515972c400c543d39e9eb5518dbe14f27c5a7da30a16a2597`;
-the current source inventory computes
+at commit `77191826a` the source inventory computes
 `c5e8313e8a05ff4f67d241a05d86cbabfd5eaed154e9b4a2e83defc63e75baaa`.
-Node's old and current source digests are respectively
+Node's old source digest and the one at that commit are respectively
 `b776d9e26c153e3d9118203d0245f96a42b60e91d2a66895e0b846ce3c35aa90` and
 `e03f8c6f948a756b046b5b63d445764a1c656011adcd030a8842185ce9da2f7a`.
 Their source inventories differ as well (164 versus 410 files, 212 versus 462).
+The table does not hold the two digests of that commit, because each change of a host changes
+them. The check computes them when a row could be "current".
 The recovery receipt does not carry a comparable host source inventory.
 The recorded compiler digest is old; the current emission identity requires
 Lean/Lake and was not measured here. No row is current.
@@ -57,9 +59,9 @@ reason and replay command.
 | Approval refusal | — | — | Older bundle: flag only | Older bundle: flag only |
 | No submission after refusal | — | — | — | — |
 | Normal reply | — | — | — | — |
-| Lost reply | Older bundle | Older bundle | Older bundle | Older bundle |
+| Lost reply | Older bundle | Older bundle | Older bundle | Older bundle: flag only |
 | Finality | Older bundle | Older bundle | Older bundle | Older bundle |
-| Restart | — | — | Older bundle: journal | Older bundle: worker |
+| Restart | — | — | Older bundle: journal flag only | Older bundle: worker flag only |
 | Stale write | — | — | — | — |
 | One private update | — | — | Older bundle | Older bundle |
 
@@ -79,9 +81,9 @@ builds, including the two Linux jobs linked under "Linux qualification
 results". Those are historical, not current ScalarWitness records. The
 page names [the pair-build record](sdk-pair-builds.json), but all four
 entries are null here. The page's constructor, inspection, scalar,
-PairWitness and PairCallArguments readback JSON records report native
-readbacks, not a host transaction and not a common installed app hash.
-The linked PairCaller readback record is absent on this base. The
+PairWitness, PairCallArguments and PairCaller readback JSON records report
+native readbacks, not a host transaction and not a common installed app hash.
+The
 [run review](../development/sdk-scalar-run-review.json) remains unsigned.
 
 The [counter replay](../development/typed-witnesses.md#private-counter-recovery-on-ledger-10)

@@ -76,21 +76,23 @@ def identity(root, host, path, record, states, manifest, manifest_hash):
         entries = {x["role"]: x["sha256"] for x in manifest["entries"]}
         circuit, key = (entries["circuit"], entries["verifierKey"]) if build == manifest_hash else (None, None)
         source = record["source"]["sha256"]
-    current_source = None
-    if source is not None:
-        fmt = runpy.run_path(str(root / "scripts/proofs/sdk_host_conformance.py"))
-        current_source = fmt["source_digest"](host, root)["sha256"]
     return {"bundle": build, "circuit": circuit, "key": key, "source": source,
-            "currentSource": current_source, "referenceBundle": states["manifestSha256"],
+            "referenceBundle": states["manifestSha256"],
             "referenceCircuit": states["circuitSha256"], "referenceKey": states["verifierKeySha256"]}
 
 
-def verdict(build, rebuilt):
+def source_now(root, host):
+    """The table does not store this digest: each change of a host would make the table wrong."""
+    known = runpy.run_path(str(root / "scripts/proofs/sdk_host_conformance.py"))
+    return known["source_digest"](host, root)["sha256"]
+
+
+def verdict(build, rebuilt, current_source):
     same_pair = (build["circuit"], build["key"]) == (build["referenceCircuit"], build["referenceKey"])
     if same_pair and build["bundle"] != build["referenceBundle"]:
         return "same circuit and key, older bundle"
     if (same_pair and build["bundle"] == build["referenceBundle"] and rebuilt
-            and build["source"] is not None and build["source"] == build["currentSource"]):
+            and build["source"] is not None and build["source"] == current_source()):
         return "current"
     return "older build"
 
@@ -124,7 +126,7 @@ def check(root=ROOT, table=None):
                 "field mapping")
         for name, pin in row["fields"].items():
             require(value_hash(field(record, name)) == pin, "changed field " + name)
-        expected_verdict = verdict(build, rebuilt) if row["fields"] else "no result"
+        expected_verdict = verdict(build, rebuilt, lambda: source_now(root, h)) if row["fields"] else "no result"
         require(row["verdict"] == expected_verdict, "incorrect verdict")
     require(seen == expected, "missing host, demand or record")
     return len(seen)

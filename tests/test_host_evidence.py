@@ -6,6 +6,9 @@ import unittest
 import tempfile
 import shutil
 
+from record_faults import refuse_every_change
+
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 M = runpy.run_path(str(ROOT / "scripts/check-host-evidence.py"))
 TABLE = json.loads((ROOT / M["TABLE"]).read_text())
@@ -65,6 +68,36 @@ class HostEvidenceTests(unittest.TestCase):
 
     def test_empty(self):
         self.changed(lambda rows: rows.clear())
+
+    def test_every_change_of_a_row_is_refused(self):
+        rows = TABLE["rows"]
+        kinds = {}
+        for index, row in enumerate(rows):
+            kinds.setdefault((row["host"], row["record"], bool(row["fields"])), index)
+        self.assertEqual(len(kinds), 8)
+        for index in kinds.values():
+            with self.subTest(row=index):
+                refuse_every_change(
+                    self, rows[index],
+                    lambda row: M["check"](ROOT, {**TABLE, "rows": [*rows[:index], row, *rows[index + 1:]]}),
+                    free={("changed", ("reason",)), ("changed", ("replay",))})
+
+    def test_each_replay_names_a_script_that_exists(self):
+        for replay in {row["replay"] for row in TABLE["rows"]}:
+            with self.subTest(replay=replay):
+                self.assertTrue((ROOT / replay.split()[2]).is_file())
+
+    def test_current_needs_every_digest_and_a_finished_rebuild(self):
+        build = {"bundle": "b", "circuit": "c", "key": "k", "source": "s",
+                 "referenceBundle": "b", "referenceCircuit": "c", "referenceKey": "k"}
+        self.assertEqual(M["verdict"](build, True, lambda: "s"), "current")
+        self.assertEqual(M["verdict"](build, True, lambda: "t"), "older build")
+        self.assertEqual(M["verdict"](build, False, lambda: "s"), "older build")
+        self.assertEqual(M["verdict"]({**build, "source": None}, True, lambda: None), "older build")
+        for name in ("circuit", "key"):
+            self.assertEqual(M["verdict"]({**build, name: "x"}, True, lambda: "s"), "older build")
+        self.assertEqual(M["verdict"]({**build, "bundle": "x"}, True, lambda: "s"),
+                         "same circuit and key, older bundle")
 
 
 if __name__ == "__main__":
