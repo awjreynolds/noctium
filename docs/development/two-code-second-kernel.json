@@ -1,0 +1,11 @@
+{
+  "commit": "350aa072bde885392a65f56f4097bff661d9b9b1",
+  "exportSha256": "dece586a998cd0d8d7be16f97a7c5f32cdf57983aafc6ce87c6cc99450fc4abd",
+  "declarations": 14249,
+  "axioms": "Classical.choice Quot.sound propext",
+  "theorems": [
+    "TwoPersonBlind.rules",
+    "TwoPersonBlind.source_history",
+    "TwoPersonBlind.circuit_history"
+  ]
+}
