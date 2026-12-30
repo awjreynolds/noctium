@@ -304,6 +304,8 @@ jobs:
         run: |
           python3 -B tests/proof-corpus/corpus.py
           python3 -B tests/operation-policy/edits.py claim
+      - name: Compare the list of public observations with every emitted circuit
+        run: python3 -B tests/public-completeness.py
       - name: Check all proofs and unrun files
         run: |
           lake build Proofs
@@ -399,7 +401,6 @@ jobs:
         run: |
           bash tests/public-check.sh
           bash tests/public-plans.sh
-          python3 -B tests/public-completeness.py
       - name: Check the private claim source-proof report
         run: |
           python3 tests/check-public-audit-assertions.py

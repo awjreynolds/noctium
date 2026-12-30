@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -49,7 +50,8 @@ def required(program, inputs):
     return used
 
 
-def check(source, lean, directory):
+def check(source, lean, scratch):
+    directory = Path(tempfile.mkdtemp(dir=scratch))
     text = Path(source).read_text()
     result = subprocess.run([*lean, "-D", "Elab.async=false", "--stdin", source],
                             input="import tests.disclosure.PublicCompleteness " + text + "\n#public_completeness\n",
@@ -110,7 +112,8 @@ def main():
     with tempfile.TemporaryDirectory(dir="build/experiments") as folder:
         scratch = Path(folder).resolve()
         lean = prepare(scratch, sources)
-        count = sum(check(source, lean, scratch) for source in sources)
+        with ThreadPoolExecutor(4) as pool:
+            count = sum(pool.map(lambda source: check(source, lean, scratch), sources))
         print(f"checked {len(sources)} tracked sources and {count} emitted relations")
 
 
