@@ -253,7 +253,7 @@ jobs:
         with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
-      - name: Run the build steps of the README
+      - name: Build from the README
         run: |
           set -euo pipefail
           steps=$(sed -n '/^cd noctium$/,/^```$/p' README.md | sed '1d;$d')
@@ -273,9 +273,9 @@ jobs:
           bash tests/shared-contracts.sh
           lake build Noctium.Verification
           lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
-      - name: Check that the export auditor refuses wrong, missing and weakened proofs
+      - name: Refuse wrong, missing and weakened exports
         run: python3 -B scripts/proofs/check-registration.py
-      - name: Replay the two scalar lowering theorems in a fresh kernel
+      - name: Replay scalar lowering in a fresh kernel
         run: python3 -B scripts/proofs/replay-scalar-roles.py
       - name: Check the value reuse and byte packing theorems
         run: bash scripts/proofs/check-reuse-theorems.sh
@@ -291,7 +291,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Check project author guide examples
+      - name: Check projects and guide
         run: |
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
           bash tests/project-new.sh
@@ -300,6 +300,7 @@ jobs:
           node --test tests/project-session*.test.mjs
           python3 -B tests/project-dishonest.py
           node tests/project-report.ts
+          python3 -B tests/compiler-core/test_documentation.py
           python3 -B tests/project-report-memory.py
           python3 -B tests/project-review-pack.py
           python3 -B tests/test_guide_examples.py

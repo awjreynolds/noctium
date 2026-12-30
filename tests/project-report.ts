@@ -178,7 +178,7 @@ function selectedReplay() {
   assert.ok(log.includes("DoubleBooking.bookBob compiled replay: 0 accepted, 1 refused"))
   assert.deepEqual(data.changedValues, { checked: {}, notChecked: ["DoubleBooking.bookAlice", "DoubleBooking.bookBob"] })
   for (const name of data.changedValues.notChecked) assert.ok(log.includes(name + " changed values: NOT CHECKED"))
-  assert.match(log, /DoubleBooking.bookAlice .*Contract.lean:21:5.*cancelled/)
+  assert.match(log, /DoubleBooking.bookAlice .*Contract.lean:25:5.*cancelled/)
   assert.match(log, /DoubleBooking.bookBob .*Contract.lean:7:3.*invalid ticket/)
   assert.doesNotMatch(log, /DoubleBooking.bookBob .*cancelled/)
   check("selected.json")

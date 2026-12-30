@@ -34,6 +34,22 @@ A circuit declares inputs and computes values. An entry selects a circuit and pe
 | [`entry ping uses shadowMethod arguments [] where end`](../../tests/InterfaceEligibility.lean#L72) | Specify argument order with arguments. Names must match the circuit. | After | <!-- nlentry nlentryEntry_Uses__[_]Where__End -->
 | [`entry ping from methodSource entry "indirect" end`](../../tests/InterfaceEligibility.lean#L51) | Import a helper entry. The named export must exist. | After | <!-- nlentry nlentryEntry_From_Entry_End -->
 
+## Documentation
+
+Put one doc comment directly above a subject. The editor shows it on hover. A comment changes no circuit and no plan. The line numbers in `noctium.json` follow the source. [The guide](../guide/first.md#document-a-contract) says what to write.
+
+| Syntax and example | Meaning and refusal | Check |
+| --- | --- | --- |
+| [`/-- Checks one size. -/ noctium_circuit documentedInputs where /-- Everyone sees the size. -/ public size : UInt 8 end`](../../tests/LanguageExamples.lean#L92) | Describe a circuit. Two comments in a row fail. | After | <!-- command documentedCircuit -->
+| [`/-- Checks one size. -/ noctium_circuit documentedInputs where /-- Everyone sees the size. -/ public size : UInt 8 end`](../../tests/LanguageExamples.lean#L92) | A doc comment without a subject fails. Put it directly above one. | Refused | <!-- command orphanDocumentation -->
+| [`/-- Keeps no state. -/ noctium_contract DocumentedPing where /-- Anyone may call. -/ entry ping uses documentedInputs where end end`](../../tests/LanguageExamples.lean#L98) | Describe a contract. Two comments in a row fail. | After | <!-- command documentedContract -->
+| [`/-- Everyone sees the size. -/ public size : UInt 8`](../../tests/LanguageExamples.lean#L94) | Describe an input, output or assertion. A comment on `let` fails. | After | <!-- nlcstmt documentedInput -->
+| [`/-- The largest accepted size. -/ cell limit : UInt 8`](../../tests/LanguageExamples.lean#L106) | Describe a cell, map, tree or constructor. Other state fails. | After | <!-- nlstate documentedState -->
+| [`/-- Anyone may call. -/ entry ping uses documentedInputs where end`](../../tests/LanguageExamples.lean#L100) | Describe an entry for its callers. The report prints the sentence. | After | <!-- nlentry documentedEntry -->
+| [`/-- The deployer chooses the limit. -/ start : UInt 8`](../../tests/LanguageExamples.lean#L109) | Describe a deployment argument. The comment stands inside the parentheses. | No | <!-- nlconstructorparam documentedParameter -->
+| [`/-- A limit of zero would refuse every call. -/ assert start > 0, "zero limit"`](../../tests/LanguageExamples.lean#L111) | Describe a deployment assertion. A comment on another action fails. | No | <!-- nlconstructorinit documentedInit -->
+| [`/-- Keeps large sizes out. -/ assert size <= most, "too large"`](../../tests/LanguageExamples.lean#L117) | Describe an entry assertion. A comment on another action fails. | After | <!-- nlstatement documentedStatement -->
+
 ## Statements
 
 | Syntax and example | Meaning and refusal | Check |

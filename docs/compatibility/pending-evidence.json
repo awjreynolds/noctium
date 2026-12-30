@@ -170,7 +170,7 @@
     "docs/guide/calls.md": "10a796229efd69a056b2d45fa323944e5da5526e37a60ceb67f64efad7b66068",
     "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
     "docs/guide/checks.md": "2e13aed3db77ab6fa0acf2488b38c523abe84bf5282630e48ebb43246ffb87fb",
-    "docs/guide/first.md": "bdb159baaaeb5da44db2ee1a031eb8127dc7725eaa28d9b8ad26ba87081f3298",
+    "docs/guide/first.md": "ebf33a089018689a7d5fa1defc68d4c1cadf25d94dcd964f3ccc02d1265e5440",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
@@ -7185,6 +7185,12 @@
       "step": "R6-core",
       "reason": "Replay the source checks after the division of the front end and the joins before it.",
       "digest": "fa65f2bd4656e301d5f18ab6f40786b040998329814be6bd1e2f18ca857249f2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Documentation.lean@b1fa7bf2b6d5",
+      "step": "R6-core",
+      "reason": "Contract documentation changes syntax and editor information. Recheck the front end and its imports.",
+      "digest": "b1fa7bf2b6d530815304ed14c88ee1e53620ef4d325ec14c2d5fbff739468913"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Effects.lean@ddb5dacdb57d",
