@@ -100,8 +100,9 @@ class HostResults(unittest.TestCase):
 
     def test_a_removed_row_is_missed_on_the_page(self):
         fewer = tuple(result for result in RESULTS["RESULTS"] if result.title != OLD)
-        with patch.dict(SCOPE, RESULTS=fewer), self.assertRaises(AssertionError):
-            self.test_the_page_has_each_required_row_with_its_words()
+        with patch.dict(SCOPE, RESULTS=fewer):
+            found = rows(self.run_)
+        self.assertEqual([row for row in REQUIRED if row not in found], [(OLD, 2673, OUT, YES, YES)])
 
     def test_a_row_of_the_wrong_case_is_noticed(self):
         wrong = tuple(replace(result, cases={"node": ("node-lost",), "chrome": ("chrome-lost",)})
