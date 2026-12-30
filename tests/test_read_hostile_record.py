@@ -6,6 +6,7 @@ import re
 import tempfile
 import unittest
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/proofs/read-hostile-record.py"
 SPEC = importlib.util.spec_from_file_location("hostile_reader", SCRIPT)
@@ -135,6 +136,43 @@ class ReaderTests(unittest.TestCase):
         r["wires"]["%v0"]["refusedBy"] = {}
         with self.assertRaisesRegex(ValueError, "cases !="):
             self.check(r)
+
+    def moved(self, wire, count=1):
+        """Count some refusals of a value as accepted and keep every sum."""
+        record = copy.deepcopy(self.record)
+        entry = record["wires"][wire]
+        label = max(entry["refusedBy"], key=entry["refusedBy"].get)
+        entry["refusedBy"][label] -= count
+        entry["accepted"] += count
+        return record
+
+    def test_accepted_change_with_correct_sums(self):
+        with self.assertRaisesRegex(ValueError, "%v66: changed non-public value accepted"):
+            self.check(self.moved("%v66"))
+        with self.assertRaisesRegex(ValueError, "accepted count differs"):
+            self.check(self.moved("%input__noctium_bytes_a_0"))
+
+    def test_named_case_with_correct_sums(self):
+        doubled = copy.deepcopy(self.record)
+        doubled["named"].append(copy.deepcopy(doubled["named"][0]))
+        with self.assertRaisesRegex(ValueError, "duplicate named case"):
+            self.check(doubled)
+        early = copy.deepcopy(self.record)
+        case = next(case for case in early["named"] if "%v75" in case["changed"])
+        case["changed"], case["refusedBy"] = ["%v75"], "row 74 not, Linear combination"
+        with self.assertRaisesRegex(ValueError, "named case refusal cannot be reached"):
+            self.check(early)
+
+    def test_another_circuit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "proofs").mkdir()
+            for part in ("Front", "Back"):
+                name = f"proofs/EitherKeyBytes{part}.lean"
+                text = (ROOT / name).read_text()
+                (root / name).write_text(text.replace("123, 34,", "123, 32,", 1) if part == "Front" else text)
+            with self.assertRaisesRegex(ValueError, "wrong circuit digest"):
+                reader.read_circuit(root)
 
     def test_missing_record(self):
         with tempfile.TemporaryDirectory() as directory:
