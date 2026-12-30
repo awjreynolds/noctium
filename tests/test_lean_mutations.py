@@ -470,19 +470,19 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         ):
             self.classify(source, expected, [(primary, mismatch), (site, mismatch)], key)
 
-    def test_unexpected_failure_stops_before_next_fault_and_restores(self):
+    def test_unexpected_failure_is_named_and_the_next_fault_still_runs(self):
         run = catalog["run"]
         compiler = Mock(return_value=subprocess.CompletedProcess([], 0))
-        check = Mock(side_effect=["pass", RuntimeError("unexpected guard"), "pass", "pass"])
+        check = Mock(side_effect=["pass", RuntimeError("unexpected guard"), "caught", RuntimeError("another"), "pass"])
         with tempfile.TemporaryDirectory() as work, patch.dict(os.environ), patch("builtins.print"), patch.dict(
             run.__globals__, lean=compiler, check=check, build_dependencies=Mock()
         ):
             base = Path(work) / "lib"
             (base / "Noctium").mkdir(parents=True)
-            with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: field1"):
-                run(base, ["field1", "field2"], work, None)
-            compiler.assert_called_once()
-            self.assertEqual(check.call_count, 3)
+            with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: field1 field3$"):
+                run(base, ["field1", "field2", "field3"], work, None)
+            self.assertEqual(compiler.call_count, 3)
+            self.assertEqual(check.call_count, 5)
             self.assertEqual(check.call_args.kwargs, {})
 
     def test_a_failed_program_counts_only_with_its_listed_message(self):

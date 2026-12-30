@@ -12,7 +12,7 @@ on:
         description: What to run
         type: choice
         required: true
-        options: [build, random-contracts, stop-proof]
+        options: [build, random-contracts, stop-proof, planted-faults]
 
 permissions:
   contents: read
@@ -96,6 +96,7 @@ jobs:
           path: |
             ${{ runner.temp }}/result/result.json
             ${{ runner.temp }}/result/details.json
+            ${{ runner.temp }}/result/faults.json
           if-no-files-found: error
           retention-days: 3
           overwrite: true
@@ -121,3 +122,13 @@ jobs:
         run: |
           python3 -B scripts/long-checks.py join "$COMMIT" "$SUITE" "$RUNNER_TEMP/results" "$OUTCOME" |
             tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: always() && inputs.suite == 'planted-faults'
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.commit }}
+          path: tested
+      - name: Name every planted fault that no test caught
+        if: always() && inputs.suite == 'planted-faults'
+        working-directory: tested
+        run: python3 -B ../scripts/long-checks.py faults "$RUNNER_TEMP/results" | tee -a "$GITHUB_STEP_SUMMARY"
