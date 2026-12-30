@@ -81,10 +81,13 @@ class ClaimMap(unittest.TestCase):
 
     def test_changed_claim(self):
         path = self.root / CLAIM
-        path.write_text(path.read_text().replace("\n---\n", "One more promise.\n\n---\n", 1))
-        self.refuses("accepted claim changed")
+        page = path.read_text()
+        for old in ("Either code is enough.", "\n---\n", "Note of 29 December 2026"):
+            with self.subTest(old=old):
+                path.write_text(page.replace(old, f"One more promise. {old}", 1))
+                self.refuses("claim SHA-256 changed")
 
-    def test_note_below_the_accepted_text(self):
+    def test_note_below_the_recorded_page(self):
         path = self.root / CLAIM
         path.write_text(path.read_text() + "\nA later note.\n")
         self.assertEqual(self.run_checker().returncode, 0)

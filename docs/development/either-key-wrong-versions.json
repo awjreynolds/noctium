@@ -1,6 +1,6 @@
 {
   "claimFile": "examples/EitherKey/CLAIM.md",
-  "claimSha256": "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5",
+  "claimSha256": "d619714e67cc7cb3f0bccd860d4d40652de3ea5420605f33d52dc1ef53c8d1b5",
   "circuitSha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
   "writtenAfterContract": true,
   "provenance": "This comparison record was written after the contract. It does not name an author of the accepted rules. Expected output was supplied by the orchestrator and checked against replay source; Dot did not run Lean.",
