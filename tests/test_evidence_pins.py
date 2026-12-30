@@ -12,6 +12,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import evidence_overlap
@@ -834,9 +835,25 @@ class Workflow(unittest.TestCase):
             return not all(fits(name) for name in changed)
         return "paths:" not in block[1] or any(fits(name) for name in changed)
 
+    @staticmethod
+    def compares_pins(text):
+        """Whether a step runs the pin check, alone or as the job `pins` of the required checks."""
+        return re.search(r"^ +(?:- run: |run: )?python3 -B scripts/(?:pending_evidence\.py(?: |$)"
+                         r"|required-checks\.py (?:links )?pins(?: |$))", text, re.M) is not None
+
+    def test_only_a_step_that_compares_pins_counts(self):
+        text = (ROOT / ".github/workflows/evidence-pins.yml").read_text()
+        self.assertTrue(self.compares_pins(text))
+        for other in ("required-checks.py", "required-checks.py links", "required-checks.py pinsx"):
+            with self.subTest(command=other):
+                changed = text.replace("required-checks.py pins", other)
+                self.assertNotEqual(changed, text)
+                self.assertFalse(self.compares_pins(changed))
+        self.assertFalse(self.compares_pins("    paths:\n      - 'scripts/pending_evidence.py'\n"))
+
     def test_text_only_and_factory_only_changes_start_the_pin_check(self):
         texts = {path.name: path.read_text() for path in (ROOT / ".github/workflows").glob("*.yml")}
-        gates = [text for text in texts.values() if "scripts/pending_evidence.py" in text]
+        gates = [text for text in texts.values() if self.compares_pins(text)]
         for changed in (["docs/README.md"], ["scripts/check-factory-ci-scope.py"], ["Noctium/IR.lean"]):
             with self.subTest(changed=changed):
                 self.assertTrue(any(self.starts(text, changed) for text in gates))

@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = Path(os.environ.get('WRONG_STOPS_SCRIPT', str(ROOT / 'scripts/proofs/check-wrong-stops.py')))
 RECORD = ROOT / 'docs/development/either-key-wrong-versions.json'
