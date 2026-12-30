@@ -6335,7 +6335,7 @@
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
       "reason": "Batch 25 adds the two grouped call compositions with record arguments. Run the native comparison with them.",
-      "digest": "0fc5867c100510df1c1bbf7282283993244f68368ae1f481976f93e020dcf81f"
+      "digest": "73d42c3c47a5aefbf29153f527fee4a7f1be5cb58c8f25c23d1ffb18b09c83be"
     },
     {
       "record": "docs/designs/code-map.md",
