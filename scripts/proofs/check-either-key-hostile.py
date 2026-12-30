@@ -8,6 +8,7 @@ verdicts of tests/EitherKey/Hostile.lean on the same assignments. The counts mus
 docs/development/either-key-hostile.json. --record writes that file.
 """
 from collections import Counter
+from functools import cache
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -49,6 +50,13 @@ SITUATIONS = {"code A": (FIRST, FIRST, SECOND, False), "code B": (SECOND, FIRST,
               "wrong code": (WRONG, FIRST, SECOND, False),
               "stopped, code B": (SECOND, FIRST, SECOND, True),
               "equal fingerprints": (SECOND, SECOND, SECOND, False)}
+GADGETS = {
+    "constrain_bits": ["range checks"], "constrain_to_boolean": ["Assign big"],
+    "assert": ["assign with shifted inverse"], "persistent_hash": ["range checks", "Assign fixed"],
+    "test_eq": ["is_equal (i)", "add and double mul"],
+    **dict.fromkeys(("add", "mul", "not", "bytes_into_natives"), ["Linear combination"]),
+    **dict.fromkeys(("cond_select", "or"), ["add and double mul"])}
+SHARED_CELLS = {"%v63": [136], "%v75": [148], "%v76": [136]}
 CONTROL = "574f466425ee67e20bb0eaee0b91ea90126cfbf26a2a6806d9f07982b6432517"
 
 
@@ -289,10 +297,78 @@ def expected_situation(code, a, b, stopped):
             "publicInputs": inputs | {"%input_already": str(int(stopped))}}
 
 
-def record_form(rows, tests):
+def limbs(digest):
+    return [digest[31], int.from_bytes(digest[:31], "little")]
+
+
+def opens(code, a, b, stopped):
+    return not stopped and code in (a, b)
+
+
+@cache
+def expected_accepted():
+    """Count for each public input the changes after which the contract still allows the call.
+
+    Midnight's constraints must accept exactly these: they name another state, and the ledger
+    refuses that. The harness tries the value plus one, zero, one, two and the value minus one.
+    """
+    found = Counter()
+    for code, a, b, stopped in SITUATIONS.values():
+        code, a, b = (limbs(sha256(bytes([byte]) * 32).digest()) for byte in (code, a, b))
+        for name, state in (("a", a), ("b", b)):
+            for limb, value in enumerate(state):
+                for other in {value + 1, 0, 1, 2, value - 1} - {value}:
+                    changed = [other if i == limb else kept for i, kept in enumerate(state)]
+                    left, right = (changed, b) if name == "a" else (a, changed)
+                    found[f"%input__noctium_bytes_{name}_{limb}"] += opens(
+                        code, left, right, stopped)
+        for other in {stopped + 1, 0, 1, 2, stopped - 1} - {int(stopped)}:
+            found["%input_already"] += opens(code, a, b, other != 0)
+    return found
+
+
+def names_in(value):
+    if isinstance(value, list):
+        return {name for item in value for name in names_in(item)}
+    return {value} if isinstance(value, str) and value.startswith("%") else set()
+
+
+@cache
+def instructions(circuit):
+    return json.loads(circuit)["instructions"]
+
+
+@cache
+def reached_rows(circuit, wire):
+    """Return the rows that a changed value of a wire can make false, by following the outputs."""
+    changed, reached = {wire}, set(SHARED_CELLS.get(wire, ()))
+    for i, row in enumerate(instructions(circuit)):
+        written = names_in(row.get("output")) | names_in(row.get("outputs"))
+        read_ = {name for key, value in row.items() if key not in ("output", "outputs")
+                 for name in names_in(value)}
+        if changed & (written | read_):
+            reached.add(i)
+            changed |= written
+    return reached
+
+
+@cache
+def refusing_places(circuit, wires):
+    """Return the pattern of the places that can refuse a change of these wires.
+
+    An assertion counts always: it is false in a refused situation before anything changes.
+    """
+    rows = instructions(circuit)
+    reached = {i for wire in wires for i in reached_rows(circuit, wire)}
+    reached |= {i for i, row in enumerate(rows) if row["op"] == "assert"}
+    return "|".join(f"row {i} {rows[i]['op']}, ({'|'.join(map(re.escape, GADGETS[rows[i]['op']]))})"
+                    for i in sorted(reached) if rows[i]["op"] in GADGETS)
+
+
+def record_form(circuit, tests):
     """Return the exact form of a record for the rows of a circuit and the files of the test."""
-    refusing = [f"row {i} {row['op']}, .+" for i, row in enumerate(rows) if can_refuse(row)]
-    place = "|".join([*refusing, re.escape(STATEMENT)])
+    rows = instructions(circuit)
+    accepted = expected_accepted()
     written = {wire: (i, row["op"]) for i, row in enumerate(rows)
                for wire in [row.get("output"), *row.get("outputs", [])] if wire}
     fields = 2 + sum(len(row["inputs"]) for row in rows if row["op"] == "impact")
@@ -303,11 +379,12 @@ def record_form(rows, tests):
                 key: re.escape(value) for key, value in state["publicInputs"].items()}}
                 for name, state in situations.items()},
             "wires": {wire: {"row": row, "role": op, "values": Least(1), "cases": Least(1),
-                             "accepted": Least(0), "refusedBy": Each(place, Least(1))}
+                             "accepted": accepted[wire],
+                             "refusedBy": Each(refusing_places(circuit, (wire,)), Least(1))}
                       for wire, (row, op) in written.items()},
             "statementCases": len(situations) * (fields + 1), "changedCases": Least(1),
             "casesWithControlContract": Least(1), "differences": 0,
-            "controlContract": {"circuitSha256": CONTROL, "cases": Least(1)}}, place, written
+            "controlContract": {"circuitSha256": CONTROL, "cases": Least(1)}}, written
 
 
 def check_record(record, circuit, root=ROOT):
@@ -317,7 +394,7 @@ def check_record(record, circuit, root=ROOT):
             raise SystemExit(f"hostile record: {reason}")
 
     tests = test_files(root)
-    form, place, written = record_form(json.loads(circuit)["instructions"], tests)
+    form, written = record_form(circuit, tests)
     named = record.get("named") if isinstance(record, dict) else None
     expect(isinstance(named, list), "the named cases are missing")
     fit({key: value for key, value in record.items() if key != "named"}, form, "hostile record")
@@ -335,7 +412,7 @@ def check_record(record, circuit, root=ROOT):
         expect(isinstance(changed, list) and changed and set(map(type, changed)) == {str}
                and changed == sorted(set(changed) & set(written)), f"{case}: another list of wires")
         fit({key: value for key, value in row.items() if key != "changed"},
-            {"situation": re.escape(situation), "case": re.escape(case), "refusedBy": place},
+            {"situation": re.escape(situation), "case": re.escape(case), "refusedBy": refusing_places(circuit, tuple(changed))},
             "hostile record.named")
     expect(record["changedCases"] == counted(record),
            "the wires do not add up to the changed cases")

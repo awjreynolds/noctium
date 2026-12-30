@@ -35,6 +35,7 @@ CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-second-kern
 STATEMENT = CHECKER["PRINTED"].split(" : ")[1].removesuffix(" := _\n")
 NODE = "midnightntwrk/midnight-node"
 VERIFIER_FILE = "tests/fixtures/stop-state/verifier-key.bin"
+FINGERPRINTS = "docs/development/either-key-state-digests.json"
 KEY_REFUSED = "EitherKey: the installed verifier key differs from the offline expectation"
 STATE_REFUSED = "EitherKey: the first state differs from the offline expectation"
 READBACK = {"height": Least(1), "block": DIGEST, "transaction": DIGEST, "readAtHeight": Least(1),
@@ -54,7 +55,7 @@ UNCHECKED = (
     "planSha256 and manifestSha256",
     "addresses, blocks and transactions, except that no value stands for two things",
     "heights, except their order",
-    "the two fingerprints in the first state, which come from the log of the run")
+    f"the two fingerprints in {FINGERPRINTS}, which come from the log of the run")
 
 
 def require(holds, reason):
@@ -70,7 +71,10 @@ def rebuilt_states(root):
     """Rebuild both contract states from Midnight's source, without a record or our runtime."""
     key = (root / VERIFIER_FILE).read_bytes()
     require(digest(key) == VERIFIER, f"{VERIFIER_FILE} is not the key of the circuit")
-    return [digest(rebuild_stop_state.stop(key, stopped=stopped)) for stopped in (False, True)]
+    known = read(root / FINGERPRINTS)
+    codes = [bytes.fromhex(known[f"fingerprint{name}"]) for name in "AB"]
+    return [digest(rebuild_stop_state.stop(key, *codes, stopped=stopped))
+            for stopped in (False, True)]
 
 
 def one_meaning(live):

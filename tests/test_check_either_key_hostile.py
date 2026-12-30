@@ -196,12 +196,11 @@ class Record(unittest.TestCase):
             if row["values"] < row["cases"]}
         only_the_run_knows_the_wires_that_follow = {
             ("removed", ("named", i, "changed", j)) for i, row in enumerate(KEPT["named"])
-            for j in range(len(row["changed"])) if len(row["changed"]) > 1}
-        only_the_run_knows_the_gadget_of_the_row = {
-            ("changed", ("named", i, "refusedBy")) for i in range(len(KEPT["named"]))}
+            for j in range(len(row["changed"]))
+            if any(int(row["refusedBy"].split()[1]) in CHECKER["reached_rows"](CIRCUIT, wire)
+                   for wire in row["changed"][:j] + row["changed"][j + 1:])}
         refuse_every_change(self, KEPT, lambda record: check_record(record, CIRCUIT),
-                            only_the_run_counts_them | only_the_run_knows_the_wires_that_follow
-                            | only_the_run_knows_the_gadget_of_the_row)
+                            only_the_run_counts_them | only_the_run_knows_the_wires_that_follow)
 
     def test_a_situation_is_no_copy_of_another(self):
         for name in KEPT["situations"]:
@@ -240,7 +239,7 @@ class Record(unittest.TestCase):
             wire["accepted"] = -1
             wire["refusedBy"][next(iter(wire["refusedBy"]))] += 1
 
-        self.refuses("accepted is no whole number from 0", negative)
+        self.refuses("accepted is not 0", negative)
         for value in (-1, 0, True, 216):
             self.refuses("statementCases is not 215",
                          lambda record, value=value: record.update(statementCases=value))
@@ -248,10 +247,51 @@ class Record(unittest.TestCase):
     def test_an_input_refuses_nothing(self):
         for row in ("row 0 private_input, gate", "row 72 public_input, gate",
                     "row 164 output, gate", "row 151 impact, gate", "row 1 add, gate",
-                    "row 148 or", CHECKER["STATEMENT"] + " or more"):
+                    "row 148 or", "row 148 or, add and double mul or more", CHECKER["STATEMENT"]):
             with self.subTest(row=row):
                 self.refuses("refusedBy has another entry: " + row, lambda record, row=row: record[
                     "wires"]["%input_code_byte_0"].update(refusedBy={row: 1}))
+
+    def moved(self, wire, target):
+        """Return a change that moves one case of the largest refusal and keeps every sum."""
+        def change(record):
+            row = record["wires"][wire]
+            largest = max(row["refusedBy"], key=row["refusedBy"].get)
+            row["refusedBy"][largest] -= 1
+            if target == "accepted":
+                row["accepted"] += 1
+            else:
+                row["refusedBy"][target] = row["refusedBy"].get(target, 0) + 1
+        return change
+
+    def test_the_accepted_changes_follow_from_the_rule(self):
+        found = CHECKER["expected_accepted"]()
+        self.assertEqual({wire: row["accepted"] for wire, row in KEPT["wires"].items()},
+                         {wire: found[wire] for wire in KEPT["wires"]})
+        self.assertEqual(sum(found.values()), 41)
+        self.refuses("%v66.accepted is not 0", self.moved("%v66", "accepted"))
+        self.refuses("bytes_a_0.accepted is not 10",
+                     self.moved("%input__noctium_bytes_a_0", "accepted"))
+
+    def test_a_row_that_the_value_cannot_reach_refuses_nothing(self):
+        for wire, row in (("%v1", "row 73 constrain_to_boolean, Assign big"),
+                          ("%v75", "row 74 not, Linear combination"),
+                          ("%v63", "row 135 add, Linear combination")):
+            with self.subTest(wire=wire):
+                self.refuses(f"{wire}.refusedBy has another entry: {row}", self.moved(wire, row))
+        reached = CHECKER["reached_rows"]
+        self.assertEqual(reached(CIRCUIT, "%v0") & {72, 73, 74, 75, 76}, {74, 75})
+        self.assertNotIn(147, reached(CIRCUIT, "%v75"))
+        self.assertLessEqual({135, 136, 148, 150}, reached(CIRCUIT, "%input_code_byte_0"))
+
+    def test_a_named_case_names_a_row_that_its_values_reach(self):
+        place = next(i for i, row in enumerate(KEPT["named"]) if "%v75" in row["changed"])
+        self.refuses("named.refusedBy has another text", lambda record: record["named"][place].update(
+            refusedBy="row 74 not, Linear combination"))
+
+    def test_a_row_refuses_only_by_its_own_gadget(self):
+        self.refuses("refusedBy has another entry: row 76 mul, range checks",
+                     self.moved("%input_code_byte_30", "row 76 mul, range checks"))
 
     def test_an_invented_named_case_is_refused(self):
         def invented(record):

@@ -20,7 +20,8 @@ KEPT, HOSTILE = read(ROOT / TRACE["TRACE"]), read(ROOT / TRACE["HOSTILE"])
 FACTS = repository(ROOT)
 OTHER = "9" * 64
 COPIED = (*TRACE["FILES"], *HOSTILE["testFiles"],
-          *(TRACE[name] for name in ("HOSTILE", "KERNEL", "ACCEPTED", "VERIFIER_FILE")),
+          *(TRACE[name] for name in ("HOSTILE", "KERNEL", "ACCEPTED", "VERIFIER_FILE",
+                                       "FINGERPRINTS")),
           "midnight-releases.json", f"profiles/{TRACE['PROFILE']}-target.json")
 FREE_VALUES = {
     "only a new build gives it": r"live\.(planSha256|manifestSha256)",
@@ -213,6 +214,25 @@ class Repository(unittest.TestCase):
         (self.root / TRACE["VERIFIER_FILE"]).write_bytes(b"another key")
         self.refuses("verifier-key.bin is not the key of the circuit")
 
+    def test_other_fingerprints_with_their_own_digests_do_not_fit_the_run(self):
+        known = read(ROOT / TRACE["FINGERPRINTS"])
+        for name in "AB":
+            changed = copy.deepcopy(known)
+            changed[f"fingerprint{name}"] = "e" + known[f"fingerprint{name}"][1:]
+            codes = [bytes.fromhex(changed[f"fingerprint{code}"]) for code in "AB"]
+            key = (ROOT / TRACE["VERIFIER_FILE"]).read_bytes()
+            states = {}
+            for state, stopped in (("before", False), ("after", True)):
+                states[state] = TRACE["digest"](
+                    TRACE["rebuild_stop_state"].stop(key, *codes, stopped=stopped))
+                changed["reconstruction"]["stop"][state] |= {
+                    "actualSha256": states[state], "expectedSha256": states[state]}
+            (self.root / TRACE["FINGERPRINTS"]).write_text(json.dumps(changed))
+            facts = repository(self.root)
+            self.assertEqual(facts["states"], list(states.values()))
+            self.assertEqual(refusal(compare, facts, KEPT),
+                             "stop trace: the expected first state is not the rebuilt one")
+
     def test_every_change_of_the_second_checkers_record_is_refused(self):
         kernel = read(ROOT / TRACE["KERNEL"])
         fit, form = TRACE["fit"], TRACE["SECOND_KERNEL"]
@@ -232,7 +252,8 @@ class Repository(unittest.TestCase):
             hostile |= {"changedCases": 5329 + more,
                         "casesWithControlContract": 5334 + more + control}
             hostile["controlContract"]["cases"] = control
-            hostile["wires"]["%v0"] |= {"cases": 11 + more, "accepted": more}
+            [(place, refused)] = hostile["wires"]["%v0"]["refusedBy"].items()
+            hostile["wires"]["%v0"] |= {"cases": 11 + more, "refusedBy": {place: refused + more}}
             (self.root / TRACE["HOSTILE"]).write_text(json.dumps(hostile))
             self.refuses("another number of values than the claim")
 
