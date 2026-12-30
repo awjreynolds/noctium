@@ -363,7 +363,8 @@ class Order(unittest.TestCase):
     def test_driver_reserves_the_tool_directory_and_builds_imports(self):
         driver = RUN["DRIVER"].read_text()
         self.assertNotIn('"$work/tools"', driver)
-        emission = driver.split("  R1)\n")[1].split(";;")[0]
+        self.assertIn("bash scripts/compare-emissions.sh", driver.split("  R1)\n")[1].split(";;")[0])
+        emission = (ROOT / "scripts/compare-emissions.sh").read_text()
         self.assertIn("examples/openzeppelin/ConfidentialToken.olean", emission.split("pin_review.py")[0])
         policy = driver.split("  R6-a0)\n")[1].split("proof check-bounded-scalars-policy")[0]
         for module in ("BoundedScalarsRelation", "BoundedScalarsImpact"):
