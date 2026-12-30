@@ -49,6 +49,8 @@ OPEN = "docs/compatibility/pending-evidence.json"
 UNFINISHED = "not finished in time"
 NO_JOB = "no job runs it"
 SLOWEST = 10
+REMOVALS = 20
+PAUSE = 0.5
 BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
 UNBUILT = re.compile(r"/\.lake/build/\S+\W+of module \S+ does not exist|No such file or directory: \S*/\.lake/build/|"
                      r"Cannot find module '\S*/build/|build the compiler with `lake build` first")
@@ -117,6 +119,18 @@ def limited(process):
         return None
 
 
+def descendants(process):
+    """Return every process below this one, also one that left its group."""
+    words = subprocess.check_output(["ps", "-A", "-o", "pid=,ppid="], text=True).split()
+    children = {}
+    for child, parent in zip(words[::2], words[1::2], strict=True):
+        children.setdefault(int(parent), []).append(int(child))
+    found = [process]
+    for parent in found:
+        found += children.get(parent, [])
+    return found[1:]
+
+
 def finished(command, root):
     """Run a command with a limit. Return its exit code, or None at the limit, and its output.
 
@@ -125,10 +139,12 @@ def finished(command, root):
     with tempfile.TemporaryFile("w+") as log:
         process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         code = limited(process)
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+        apart = descendants(process.pid) if code is None else []
+        for stop, target in [(os.killpg, process.pid), *((os.kill, child) for child in apart)]:
+            try:
+                stop(target, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
         process.wait()
         log.seek(0)
         return code, log.read()
@@ -185,17 +201,29 @@ def each_again_alone(root, names):
     return found
 
 
+def remove_copy(root, folder):
+    """Remove the copy of the base, and name the folder when it stays after a short time."""
+    subprocess.run(["git", "worktree", "remove", "--force", str(folder / "base")], cwd=root, capture_output=True, check=False)
+    for _ in range(REMOVALS):
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            subprocess.run(["git", "worktree", "prune"], cwd=root, check=True)
+            return
+        time.sleep(PAUSE)
+    print(f"LEFT BEHIND {folder}: it could not be removed", flush=True)
+
+
 def on_base(root, base, names):
     """Return what fails in these files on the base, with its output. A file that the base lacks is not there."""
-    with tempfile.TemporaryDirectory() as folder:
-        copy = Path(folder) / "base"
+    folder = Path(tempfile.mkdtemp())
+    copy = folder / "base"
+    try:
         subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(copy), base], cwd=root, check=True)
-        try:
-            present = [name for name in names if (copy / name).is_file()]
-            prepare(copy)
-            return each(copy, present)
-        finally:
-            subprocess.run(["git", "worktree", "remove", "--force", str(copy)], cwd=root, check=True)
+        present = [name for name in names if (copy / name).is_file()]
+        prepare(copy)
+        return each(copy, present)
+    finally:
+        remove_copy(root, folder)
 
 
 def new_failures(here, there):
