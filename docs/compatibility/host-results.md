@@ -2,7 +2,11 @@
 
 `python3 -B scripts/host-results.py write` writes this page. Do not edit it by hand.
 
-The results come from [one run](https://github.com/awjreynolds/noctium/actions/runs/52815523953) of commit `df3d8d70ce99`. Confirmed means: the check passed in that run. To see which host files changed since then, use `python3 -B scripts/host-results.py since`. The hosted record is deleted after three days. [Its numbers and its digest](host-run.json) stay here.
+The results come from [one run](https://github.com/awjreynolds/noctium/actions/runs/52815523953) of commit `df3d8d70ce99`. Confirmed means: the check passed in that run. [Its numbers](host-run.json) stay here.
+
+Another target, pinned node, circuit or key withdraws every result, and so does a commit outside this history. Later edits of a host or the compiler do not. To see them: `python3 -B scripts/host-results.py since`.
+
+It cannot be known offline that the link, the commit and the digest belong together. `gh run view 52815523953 --json displayTitle,conclusion` must give `long-checks host-recovery df3d8d70ce99aedb94470f559a5fce75226fb93f` and `success`. For three days after the run, `gh run download 52815523953` gets `host-run.json`. Its SHA-256 must be `f2b61346cb083b0fe8dc05856f77fc5e7ff092e31309e3b37d18638d26604f6e`. After that only a copy of that file shows it.
 
 | Host | Program | Build | Operation | Confirmed |
 | --- | --- | --- | --- | --- |
@@ -17,7 +21,7 @@ To repeat all hosts: `gh workflow run long-checks.yml -f commit=FULL_ID -f suite
 | One package archive, with the same digest before and after the run | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | not asked | confirmed | confirmed | [run-hosts.py](../../scripts/localnet/run-hosts.py) |
 | The package files that each host loaded | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | not asked | unconfirmed | unconfirmed | none |
 | The generated client is the unchanged output of the compiler | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | not asked | confirmed | confirmed | [check-host-run.py](../../scripts/localnet/check-host-run.py) |
-| The same app files | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | not asked | confirmed | confirmed | [check-host-run.py](../../scripts/localnet/check-host-run.py) |
+| The same app files in all four app cases | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | not asked | confirmed | confirmed | [check-host-run.py](../../scripts/localnet/check-host-run.py) |
 | The callbacks in the expected order | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | confirmed | confirmed | confirmed | [app.ts](../../sdk/typescript/test/proof/app.ts), [check-host-recovery.py](../../scripts/localnet/check-host-recovery.py) |
 | A declined approval is a refusal | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | confirmed | confirmed | confirmed | [replay_evidence.py](../../sdk/typescript/test/replay_evidence.py), [check-host-recovery.py](../../scripts/localnet/check-host-recovery.py) |
 | Nothing is sent after the refusal | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | confirmed | confirmed | confirmed | [check-host-run.py](../../scripts/localnet/check-host-run.py) |
@@ -30,11 +34,11 @@ To repeat all hosts: `gh workflow run long-checks.yml -f commit=FULL_ID -f suite
 | A person reviewed the run | [#2673](https://github.com/awjreynolds/noctium/issues/2673) | not asked | unconfirmed | unconfirmed | none |
 | The circuit size comes from the bundle | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | confirmed | not asked | confirmed | [record-host-recovery.py](../../scripts/localnet/record-host-recovery.py) |
 | The rows of the node agree with the receipts | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | confirmed | not asked | confirmed | [check-host-recovery.py](../../scripts/localnet/check-host-recovery.py) |
-| The same final states on every host | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | confirmed | confirmed | confirmed | [check-host-run.py](../../scripts/localnet/check-host-run.py) |
+| The same final states: deployment and first call on all hosts, second call on Node and Chrome | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | confirmed | confirmed | confirmed | [check-host-run.py](../../scripts/localnet/check-host-run.py) |
 | Two workers: one broadcast and one private update | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | not asked | not asked | confirmed | [check-host-recovery.py](../../scripts/localnet/check-host-recovery.py) |
 | Two workers: the sealed bytes stay the same | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | not asked | not asked | confirmed | [check-host-recovery.py](../../scripts/localnet/check-host-recovery.py) |
 | Two workers: the old writer is refused | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | not asked | not asked | confirmed | [check-host-recovery.py](../../scripts/localnet/check-host-recovery.py) |
-| Two workers: the other one gets the stored call and writes nothing | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | not asked | not asked | confirmed | [check-host-run.py](../../scripts/localnet/check-host-run.py), [check-host-recovery.py](../../scripts/localnet/check-host-recovery.py) |
+| Two workers: a cached receipt, no second broadcast, no new private commit | [#1657](https://github.com/awjreynolds/noctium/issues/1657) | not asked | not asked | confirmed | [check-host-run.py](../../scripts/localnet/check-host-run.py), [check-host-recovery.py](../../scripts/localnet/check-host-recovery.py) |
 
 ## Without a check
 

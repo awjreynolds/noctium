@@ -6,10 +6,12 @@
   host-results.py keep RECORD RUN COMMIT   check host-run.json of a hosted run, and keep its numbers
   host-results.py since                    name the host files that changed after the kept run
 
-A result without a case, a check or a fitting count is `unconfirmed`. So is every result when the
-run is of another target, node, circuit or key, or of a commit outside this history.
+A result without a case, a check, a fitting count or a build digest is `unconfirmed`. So is every
+result when the run is of another target, node, circuit or key, or of a commit outside this history
+or without the host suite.
 """
 from dataclasses import dataclass
+from functools import cache
 import hashlib
 import json
 from pathlib import Path
@@ -30,8 +32,11 @@ STATES = ROOT / "tests/fixtures/scalar-witness/states.json"
 PROJECT = "https://github.com/awjreynolds/noctium"
 RUN = re.escape(PROJECT) + "/actions/runs/[0-9]+"
 HOSTS = {"rust": "Rust", "node": "Node", "chrome": "Chrome"}
-SOURCES = ("Noctium", "contracts/WitnessSource.lean", "profiles", "runtime/src", "runtime/Cargo.lock",
-           "runtime/web", "sdk/node", "sdk/typescript", "sdk/web", "scripts/localnet")
+SOURCES = ("Noctium", "contracts/WitnessSource.lean", "midnight-releases.json", "profiles", "runtime/src",
+           "runtime/Cargo.toml", "runtime/Cargo.lock", "runtime/tests/typed_witness_localnet.rs",
+           "runtime/tests/typed_witness_localnet", "runtime/tests/common", "runtime/web", "sdk/node",
+           "sdk/typescript", "sdk/web", "scripts/localnet")
+EMPTY = ("0" * 64, hashlib.sha256(b"").hexdigest())
 RUN_CHECK, RECOVERY_CHECK = "scripts/localnet/check-host-run.py", "scripts/localnet/check-host-recovery.py"
 RECORDER, DRIVER = "scripts/localnet/record-host-recovery.py", "scripts/localnet/run-hosts.py"
 APP, REPORT = "sdk/typescript/test/proof/app.ts", "sdk/typescript/test/replay_evidence.py"
@@ -40,17 +45,23 @@ BOTH = {"node": NODE, "chrome": CHROME}
 RECOVERED = {"rust": ("rust-restart",), "chrome": ("chrome-restart",)}
 ALL = {"rust": ("rust-restart",), "node": NODE, "chrome": (*CHROME, "chrome-restart")}
 WORKERS = {"chrome": ("chrome-two-workers",)}
+APP_BUILD = ("bundle", "package", "client")
+USED = {"rust": ("bundle",), "node": APP_BUILD, "chrome": APP_BUILD}
 
 
 @dataclass(frozen=True)
 class Result:
-    """One line of a ticket: the cases of each host, and the text of each check that refuses its fault."""
+    """One line of a ticket: the cases of each host, and the text of each check that refuses its fault.
+
+    A line that compares its hosts needs the cases of all of them.
+    """
 
     title: str
     issue: int
     cases: dict
     checks: tuple = ()
     missing: str = ""
+    compares: bool = False
 
 
 RESULTS = (
@@ -60,7 +71,8 @@ RESULTS = (
            missing="Both hosts use one installed archive. The record does not name the files that each one loaded."),
     Result("The generated client is the unchanged output of the compiler", 2673, BOTH,
            ((RUN_CHECK, "def check_app("),)),
-    Result("The same app files", 2673, BOTH, ((RUN_CHECK, "def check_app("),)),
+    Result("The same app files in all four app cases", 2673, BOTH,
+           ((RUN_CHECK, "def check_app("),), compares=True),
     Result("The callbacks in the expected order", 2673, ALL,
            ((APP, "wrong callbacks"), (RECOVERY_CHECK, "def check_rust("))),
     Result("A declined approval is a refusal", 2673, ALL,
@@ -83,14 +95,15 @@ RESULTS = (
     Result("The circuit size comes from the bundle", 1657, RECOVERED, ((RECORDER, "bundle_identity("),)),
     Result("The rows of the node agree with the receipts", 1657, RECOVERED,
            ((RECOVERY_CHECK, "def check_node_rows("),)),
-    Result("The same final states on every host", 1657, ALL, ((RUN_CHECK, "def check_chain("),)),
+    Result("The same final states: deployment and first call on all hosts, second call on Node and Chrome",
+           1657, ALL, ((RUN_CHECK, "def check_chain("),), compares=True),
     Result("Two workers: one broadcast and one private update", 1657, WORKERS,
            ((RECOVERY_CHECK, "def check_race("),)),
     Result("Two workers: the sealed bytes stay the same", 1657, WORKERS,
            ((RECOVERY_CHECK, "browser sealed bytes"),)),
     Result("Two workers: the old writer is refused", 1657, WORKERS,
            ((RECOVERY_CHECK, "stale-revision"),)),
-    Result("Two workers: the other one gets the stored call and writes nothing", 1657, WORKERS,
+    Result("Two workers: a cached receipt, no second broadcast, no new private commit", 1657, WORKERS,
            ((RUN_CHECK, "def check_workers("), (RECOVERY_CHECK, "browser cached call"))),
 )
 
@@ -122,10 +135,15 @@ def kept(raw, run, commit):
             "limits": limits(record)}
 
 
-def in_history(commit):
-    """Tell whether this checkout descends from a commit."""
-    return subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=ROOT,
-                          capture_output=True, check=False).returncode == 0
+@cache
+def git_holds(*command):
+    """Tell whether a git command succeeds in this checkout."""
+    return subprocess.run(["git", *command], cwd=ROOT, capture_output=True, check=False).returncode == 0
+
+
+def measured(value):
+    """Tell whether a value is the digest of something."""
+    return misfit(value, DIGEST, "digest") is None and value not in EMPTY
 
 
 def stale(run):
@@ -135,6 +153,8 @@ def stale(run):
     form = {"run": RUN, "commit": COMMIT, "recordSha256": DIGEST}
     reasons = [f"The kept run has no correct {name}." for name, pattern in form.items()
                if misfit(run.get(name), pattern, name)]
+    if run.get("recordSha256") in EMPTY:
+        reasons.append("The kept run has no correct recordSha256.")
     build, node = run.get("build", {}), run.get("node", {})
     if run.get("target") != CHECK["target"]():
         reasons.append("The run is of another target.")
@@ -142,14 +162,23 @@ def stale(run):
         reasons.append("The run used another node.")
     if any(build.get(name) != value for name, value in contract().items()):
         reasons.append("The contract has another circuit or key now.")
-    if not reasons and not in_history(run["commit"]):
-        reasons.append("The commit of the run is not in this history.")
+    if reasons:
+        return reasons
+    if not git_holds("merge-base", "--is-ancestor", run["commit"], "HEAD"):
+        return ["The commit of the run is not in this history."]
+    if not all(git_holds("cat-file", "-e", f"{run['commit']}:{path}") for path in (DRIVER, RUN_CHECK)):
+        return ["The commit of the run had no host suite."]
     return reasons
 
 
-def ran(run, case):
-    """Tell whether the kept run has every count of a case with the expected number."""
-    return case in CHECK["CASES"] and misfit(run["counts"].get(case), CHECK["CASES"][case], case) is None
+def ran(run, host, cases):
+    """Tell whether a host has the digests of its build and every expected count of its cases."""
+    build, counts = run.get("build"), run.get("counts")
+    if not cases or not isinstance(build, dict) or not isinstance(counts, dict):
+        return False
+    return all(measured(build.get(name)) for name in USED[host]) and all(
+        case in CHECK["CASES"] and misfit(counts.get(case), CHECK["CASES"][case], case) is None
+        for case in cases)
 
 
 def checked(result):
@@ -161,8 +190,8 @@ def verdict(result, host, run):
     """Return what a kept run that fits this checkout says about one result of one host."""
     if host not in result.cases:
         return "not asked"
-    cases = result.cases[host]
-    holds = cases and checked(result) and all(ran(run, case) for case in cases)
+    needed = result.cases if result.compares else {host: result.cases[host]}
+    holds = checked(result) and all(ran(run, name, cases) for name, cases in needed.items())
     return "confirmed" if holds else "unconfirmed"
 
 
@@ -175,7 +204,7 @@ def counted(results):
 def table(run):
     """Return the verdicts of every host in the order of the results."""
     if stale(run):
-        run = {"counts": {}}
+        run = {}
     return {host: [verdict(result, host, run) for result in RESULTS] for host in HOSTS}
 
 
@@ -186,13 +215,29 @@ def link(path):
 def host_rows(run, results):
     """Return a row for each host with its program, build, operation and total."""
     build = (run or {}).get("build", {})
-    short = {name: f"{name} `{build[name][:12]}`" for name in ("bundle", "package", "client") if name in build}
-    used = {"rust": ("bundle",), "node": tuple(short), "chrome": tuple(short)}
+    short = {name: f"{name} `{build[name][:12]}`" if measured(build.get(name)) else f"{name} unconfirmed"
+             for name in APP_BUILD}
     for host, (confirmed, asked) in counted(results).items():
         programs = "; ".join(dict.fromkeys(CHECK["PROGRAMS"][case] for case in ALL[host]))
-        parts = ", ".join(short[name] for name in used[host] if name in short) or "unconfirmed"
+        parts = ", ".join(short[name] for name in USED[host])
         yield (f"| {HOSTS[host]} | {programs} | {parts} | "
                f"[`ScalarWitness.claim`](../../contracts/WitnessSource.lean) | {confirmed} of {asked} |")
+
+
+def provenance(run):
+    """Return what the page says about the kept run, its age and its proof."""
+    number = run["run"].rsplit("/", 1)[1]
+    return [
+        f"The results come from [one run]({run['run']}) of commit `{run['commit'][:12]}`. Confirmed means: the "
+        "check passed in that run. [Its numbers](host-run.json) stay here.", "",
+        "Another target, pinned node, circuit or key withdraws every result, and so does a commit outside this "
+        "history. Later edits of a host or the compiler do not. To see them: "
+        "`python3 -B scripts/host-results.py since`.", "",
+        "It cannot be known offline that the link, the commit and the digest belong together. "
+        f"`gh run view {number} --json displayTitle,conclusion` must give "
+        f"`long-checks host-recovery {run['commit']}` and `success`. For three days after the run, "
+        f"`gh run download {number}` gets `host-run.json`. Its SHA-256 must be `{run['recordSha256']}`. "
+        "After that only a copy of that file shows it.", ""]
 
 
 def page(run):
@@ -204,10 +249,7 @@ def page(run):
     if reasons:
         lines += ["Every result is unconfirmed:", "", *(f"- {reason}" for reason in reasons), ""]
     else:
-        lines += [f"The results come from [one run]({run['run']}) of commit `{run['commit'][:12]}`. Confirmed "
-                  "means: the check passed in that run. To see which host files changed since then, use "
-                  "`python3 -B scripts/host-results.py since`. The hosted record is deleted after three days. "
-                  "[Its numbers and its digest](host-run.json) stay here.", ""]
+        lines += provenance(run)
     lines += ["| Host | Program | Build | Operation | Confirmed |", "| --- | --- | --- | --- | --- |",
               *host_rows(run, results), "",
               "To repeat all hosts: `gh workflow run long-checks.yml -f commit=FULL_ID -f suite=host-recovery`. "
@@ -235,7 +277,10 @@ def keep(path, run, commit):
     if not re.fullmatch(RUN, run):
         raise SystemExit(f"host results: this is no link to a run: {run}")
     read(path)
-    KEPT.write_text(json.dumps(kept(path.read_bytes(), run, commit), indent=1) + "\n")
+    small = kept(path.read_bytes(), run, commit)
+    if reasons := stale(small):
+        raise SystemExit(f"host results: {' '.join(reasons)}")
+    KEPT.write_text(json.dumps(small, indent=1) + "\n")
 
 
 def main():
