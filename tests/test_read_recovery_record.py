@@ -14,7 +14,21 @@ SCRIPT = ROOT / "scripts/localnet/read-recovery-record.py"
 READER = runpy.run_path(str(SCRIPT))
 RECORD = json.loads((ROOT / READER["RECORD"]).read_text())
 REFS = READER["read_reference"](ROOT, ROOT / READER["MANIFEST"])
-PAGE = ROOT / "docs/development/host-recovery-reading.md"
+UNREAD = {
+    "qualification", "revision", "limits", "browser", "environment", "environment.system",
+    "environment.version", "environment.architecture", "environment.chrome", "browserWasmSha256",
+    "providerSha256", "rust.maxDust", "rust.privateRevision", "rust.witnessControlSha256",
+    "rust.providerCalls", *(f"rust.providerCalls.{index}" for index in range(5)),
+    "browserResult.callbacks", "browserResult.proofMs", "browserResult.publicIntentBytes",
+    "browserResult.localnet.maxDust",
+}
+DECLARATIONS = {
+    "rust.approvalDenied", "rust.privateCommitAfterFinality", "rust.recovery.journalReloaded",
+    "browserResult.passed", "browserResult.workerRestarted",
+    *(f"browserResult.localnet.{name}" for name in (
+        "approvalDenied", "alteredStateRefused", "pendingBeforeRestart", "recoveredWithoutReproof",
+        "exactState")),
+}
 
 
 def verdicts(record, reader=READER):
@@ -179,18 +193,18 @@ class RecoveryReaderTests(unittest.TestCase):
     def test_every_field_change_remove_add(self):
         changed, unchanged = mutation_totals()
         self.assertEqual(len(changed) + len(unchanged), 3 * len(list(nodes(RECORD))))
-        page = PAGE.read_text()
-        declared = set(page.split("<!-- BEGIN UNCHANGED -->\n")[1]
-                       .split("<!-- END UNCHANGED -->")[0].strip().splitlines())
-        self.assertEqual({f"- `{item}`" for item in unchanged}, declared)
-        print(f"single-field mutations: {len(changed)} verdict changed; {len(unchanged)} explicitly unused/nondecisive")
+        names = [".".join(map(str, path)) for path in nodes(RECORD)]
+        self.assertEqual({item for item in unchanged if not item.startswith("add ")},
+                         {f"{action} {name}" for name in UNREAD for action in ("change", "remove")}
+                         | {f"remove {name}" for name in DECLARATIONS})
+        self.assertEqual({item for item in unchanged if item.startswith("add ")},
+                         {f"add {name}" for name in names})
 
     def test_a_small_change_of_a_value_is_noticed_or_listed(self):
-        good, page = verdicts(RECORD), PAGE.read_text()
+        good = verdicts(RECORD)
         accepted = accepted_changes(RECORD, lambda record: verdicts(record) == good)
         changed = {".".join(map(str, path)) for kind, path in accepted if kind == "changed"}
-        unlisted = {name for name in changed if f"- `change {name}`" not in page}
-        self.assertEqual(unlisted, {f"{row}.extrinsicIndex" for row in (
+        self.assertEqual(changed - UNREAD, {f"{row}.extrinsicIndex" for row in (
             "rust.deployment", "rust.receipt", "browserResult.localnet.deployment",
             "browserResult.localnet.receipt")})
 
