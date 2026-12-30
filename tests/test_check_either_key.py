@@ -215,6 +215,10 @@ class ReplaySchedule(unittest.TestCase):
 echo "+ $1 ${*:2}" >> "$ROOT/log"
 sleep 0.02
 echo "- $1 ${*:2}" >> "$ROOT/log"
+if [[ ${EITHER_KEY_PRINT:-} == 1 && $* == *tests/EitherKeyRules.lean ]]; then
+  echo "the vocabulary"
+  exit
+fi
 [[ -z ${EITHER_KEY_PRINT:-} && ( -z ${FAIL:-} || "$*" != *"$FAIL"* ) ]]
 """
 
@@ -280,6 +284,21 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
                          "check-either-key-second-kernel.py"]:
                 self.assertEqual(name in text, runs, name)
             self.assertEqual("NOT RUN: the kernel proofs" in result.stderr, not runs)
+
+    def test_only_the_record_option_renews_the_vocabulary_and_the_export(self):
+        vocabulary = self.root / "tests/either-key-vocabulary.txt"
+        vocabulary.parent.mkdir()
+        for options in ((), ("--kernel",), ("--kernel", "--record")):
+            vocabulary.write_text("old\n")
+            result, log = self.replay(*options)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            renews = "--record" in options
+            self.assertEqual(vocabulary.read_text(), "the vocabulary\n" if renews else "old\n")
+            calls = [what for sign, _, what in log if sign == "+" and "second-kernel.py" in what]
+            self.assertEqual([call.endswith(".py --record") for call in calls], [renews] * len(calls))
+        result = subprocess.run(["bash", str(self.root / self.REPLAY), "--record"],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
 
     def test_the_parameters_are_fetched_first_and_only_into_the_own_folder(self):
         fetch = f"-B scripts/proving_parameters.py --fetch {self.root}/build/verified-params"
