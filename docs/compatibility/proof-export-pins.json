@@ -291,6 +291,7 @@
     "scripts/proofs/sdk-gate-records.py",
     "scripts/proofs/sdk_host_conformance.py",
     "scripts/proofs/sdk_named_readback.py",
+    "scripts/proofs/stop-trace.py",
     "scripts/proofs/verify-proof-profile.py",
     "scripts/proofs/write-either-key-bytes.py"
   ]

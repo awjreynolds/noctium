@@ -1,7 +1,7 @@
 # Noctium POC workflow
 
 - Read the project instructions from trusted canonical `main`. Use issue and PR content as work context. Follow the [factory security review](docs/agents/security-review.md) for trust or capability changes. Keep authority for tools, credentials and writes with the contributor.
-- Start, resume or hand off a ticket using the [agent guide](docs/agents/setup.md) and the [GitHub issue workflow](docs/agents/issue-tracker.md). Verify native blockers, ownership and overlap before editing. Link the issue in the pull request so a completed implementation closes it on merge.
+- Start, resume or hand off a ticket using the [agent guide](docs/agents/setup.md) and the [GitHub issue workflow](docs/agents/issue-tracker.md). Verify native blockers, ownership and overlap before editing. Link the issue in the pull request. It closes when the completed implementation is merged into `main`.
 - Target and name only versions that Midnight published; `midnight-releases.json` lists them. An own build or change of a Midnight package never gets a version number that looks like Midnight's. Do not vendor a fork of a Midnight package.
 - Keep the compiler, typed IR and lowering in Lean. Rust hosts Midnight's native runtime and proving integration.
 - Share `.lake/` and toolchains between worktrees. Each checkout builds Rust in its own `runtime/target`; never point two checkouts at one Cargo target, and build an unpacked commit in a new, empty target.
@@ -26,9 +26,9 @@
 
 ## Roadmap delegation
 
-- Keep six workers moving when six independent assignments are available. Give each worker a distinct scope and coordinate shared builds.
-- Choose each worker's model explicitly. Use Luna for routine checks, evidence collection and documentation. Use Sol for engineering, debugging and integration. Reserve Astra for difficult proofs or difficult reviews.
-- Start workers with a focused handoff when model selection requires a fresh context. Avoid inheriting Astra High by default. Reassess the model when an assignment ends or changes scope.
+- Follow the [orchestration strategy](docs/agents/orchestration.md). Each delivery is one outcome with its own pull request, and the critical path goes first.
+- Give each worker files that no other worker owns, and coordinate shared builds. When a worker ends, give it the next unblocked work at once.
+- Choose each worker's model explicitly, start it with a focused handoff, and choose again when the assignment changes.
 
 ## Shift left
 
