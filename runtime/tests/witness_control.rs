@@ -2411,9 +2411,9 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     let artifacts = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
     let read = |name: &str| {
         let pin = match name {
-            "noctium.json" => "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2",
+            "noctium.json" => "168b590c8f6993ab95e7a379e6338bd15113eaa9d444d197f076ab0f15ae3501",
             "TypedWitness.PairCallArguments.claim.impact.json" => {
-                "46622cd518d0ed66aa50f87d6ae3e5379cff640a6010acb85a39e89d657d31b0"
+                "09b93c459e08421e8ee481a43d89c1d836abdb581c7c32125ae25ad2512ffa85"
             }
             "TypedWitness.PairCallArguments.claim.witness.control.json" => {
                 "c5cdfa381bd73a1b71e2d18f816ab5e720a7edbfba8fb9a244531d9067dcb27b"

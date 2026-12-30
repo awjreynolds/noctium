@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
     assert data["contractBrief"] == brief
     assert data["suite"]["calls"] == 7 and data["suite"]["refusedBeforeCircuit"] == 1
     op = data["operations"]["Token.claim"]
-    assert op["coverage"] == "replayed" and op["compiled"] == {"accepted": 4, "refused": 3, "refusedBeforeCircuit": 1}
+    assert "coverage" not in op and op["compiled"] == {"accepted": 4, "refused": 3, "refusedBeforeCircuit": 1}
     rule = "functional payout for Token.claim.policy"
     assert op["policyDescriptions"][rule] == "Accepted payout postcondition. Progress for the sample claim only."
     assert "Contract.allClaims" in data["theoremAxioms"]

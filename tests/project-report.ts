@@ -5,7 +5,7 @@ import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { refused } from "./refused.mjs"
 
-import { coverage, difference, keptText, packListing, replayCounts, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
+import { namedRefusal, ruleList, findings, describeRules, difference, keptText, packListing, replayCounts, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -127,7 +127,8 @@ theorem registered : PrivacyObligation policy := by
   assert.equal(data.operations[bob].theoremRegistered, false)
   assert.deepEqual(first.publicValues.ledger.map((x: { effect: string }) => x.effect), ["readCell", "writeCell"])
   assert.equal(first.publicValues.outputs[0].expression.left.disclose.name, "ticket")
-  assert.doesNotMatch(JSON.stringify(first), /invalid ticket|"73"/)
+  assert.doesNotMatch(JSON.stringify(first), /"73"/)
+  assert.match(data[missed].join(" "), /invalid ticket/)
   console.log("PASS two operations, private names, release, ledger, registration, transitive sources and packages")
   check("first.json")
   change(data, ["operations", bob], true)
@@ -164,17 +165,21 @@ function selectedReplay() {
   assert.deepEqual(data.operations["DoubleBooking.bookAlice"].compiled, { accepted: 0, refused: 0, refusedBeforeCircuit: 0 })
   assert.deepEqual(data.operations["DoubleBooking.bookBob"].compiled, { accepted: 0, refused: 1, refusedBeforeCircuit: 0 })
   assert.ok(log.includes("DoubleBooking.bookAlice compiled replay: 0 accepted, 0 refused"))
-  assert.ok(log.includes("DoubleBooking.bookAlice compiled replay: NOT TESTED"))
-  assert.equal(data.operations["DoubleBooking.bookAlice"].coverage, "NOT TESTED")
-  assert.equal(data.operations["DoubleBooking.bookBob"].coverage, "REFUSED ONLY")
-  assert.ok(log.includes("DoubleBooking.bookBob compiled replay: REFUSED ONLY"))
+  assert.match(log, /DoubleBooking.bookAlice has no accepted call among the calls selected/)
+  assert.equal(data["Operations without an accepted test call"].length, 2)
+  assert.match(log, /DoubleBooking.bookBob has no accepted call among the calls selected/)
   assert.ok(log.includes("DoubleBooking.bookBob compiled replay: 0 accepted, 1 refused"))
   assert.deepEqual(data.changedValues, { checked: {}, notChecked: ["DoubleBooking.bookAlice", "DoubleBooking.bookBob"] })
   for (const name of data.changedValues.notChecked) assert.ok(log.includes(name + " changed values: NOT CHECKED"))
+  assert.match(log, /DoubleBooking.bookAlice .*Contract.lean:21:5.*cancelled/)
+  assert.match(log, /DoubleBooking.bookBob .*Contract.lean:7:3.*invalid ticket/)
+  assert.doesNotMatch(log, /DoubleBooking.bookBob .*cancelled/)
+  check("selected.json")
   console.log("PASS five source acceptances, one compiled refusal and one untouched operation")
   writeFileSync(file("Tests.lean"), source.slice(0, source.indexOf('  sequences "bookings"'))
     .replace("[alice, bob]", "[alice]") + "]\n")
   const mixed = output("mixed.json")
+  assert.match(mixed, /DoubleBooking.bookAlice .*invalid ticket/)
   const changed = read("mixed.json").changedValues
   assert.deepEqual(Object.keys(changed.checked), ["DoubleBooking.bookAlice"])
   assert.equal(changed.checked["DoubleBooking.bookAlice"].calls, 1)
@@ -396,6 +401,268 @@ function packContents() {
   console.log("PASS pack refuses added, changed, removed and linked files and a different report copy")
 }
 
+const missed = "Rules without a test"
+const unavailable = "Rules the test tool cannot check"
+
+function reportingLimits() {
+  cpSync("examples/SharedPrice", project, { recursive: true })
+  writeFileSync(file("Contract.lean"), `import Noctium
+open scoped Noctium
+
+noctium_circuit plain where
+  public n : UInt 32
+  let m : UInt 32 := n
+  output r : UInt 32 := m
+end
+
+noctium_circuit limited where
+  public n : UInt 32
+  let m : UInt 32 := n
+  assert n <= 10, "too much"
+  output r : UInt 32 := m
+end
+
+noctium_circuit hashInput where
+  public a : Native
+  assert eq(a, 10), "hash limit"
+  output h : Native := transientHashNativeVector([a])
+end
+
+noctium_circuit shifted where
+  public n : UInt 32
+  let m : UInt 32 := n
+  assert n <= 10, "first limit"
+  output r : UInt 32 := assert(n <= 20, "second limit", m)
+end
+
+noctium_circuit inlineOnly where
+  public n : UInt 32
+  let m : UInt 32 := n
+  output r : UInt 32 := assert(n <= 20, "inline limit", m)
+end
+
+noctium_contract Limits where
+  cell total : UInt 32
+  cell hashed : Native
+  map prices : UInt 32 => UInt 32
+  map stock : UInt 32 => UInt 32
+  constructor() where
+    insert prices[3] := 2
+    insert stock[3] := 1
+  end
+  entry shift uses shifted where
+    write total := r
+  end
+  entry embedded uses inlineOnly where
+    write total := r
+  end
+  entry lookup uses plain where
+    member prices[n] as known
+    read stock[n] as count
+    assert known, "missing map key in 'stock'"
+    write total := count
+  end
+  entry store uses plain where
+    write total := r
+  end
+  entry capped uses limited where
+    write total := r
+  end
+  entry digest uses hashInput where
+    write hashed := h
+  end
+  entry applyLimit uses plain where
+    assert n <= 10, "denied"
+    assert boolNot(eq(n, 4)), "denied"
+    assert n <= 20, "hard cap"
+    write total := n
+  end
+  entry inlineLimit uses plain where
+    write total := assert(n <= 8, "inline", n)
+  end
+end
+`)
+  writeFileSync(file("Tests.lean"), `import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Limits
+def tests : List Test := [
+  unit "limits" do
+    let s ← Limits.deploy
+    discard (call s (Limits.store 3))
+    discard (call s (Limits.capped 3))
+    discard (call s (Limits.applyLimit 3))
+    discard (refuse s "denied" (Limits.applyLimit 11))
+    discard (call s (Limits.lookup 3)),
+  sequences "shifted names" Limits.deploy {
+    seed := 42
+    runs := 4
+    depth := 8
+    calls := [fun g => Limits.shift (if (randBool g).1 then 3 else 11)]
+    invariants := [("bounded", fun s => (Limits.total s).any (· ≤ 10))]
+  }
+]
+`)
+  output("limits.json")
+  const report = read("limits.json")
+  assert.ok(report.operations["Limits.shift"].compiled.refused > 0)
+  assert.equal(report.operations["Limits.lookup"].compiled.accepted, 1)
+  assert.match(report[missed].join("\n"), /Limits.lookup.*"missing map key in 'stock'"/)
+  for (const message of ["first limit", "second limit", "inline limit"])
+    assert.ok(report[unavailable].some((line: string) => line.includes(JSON.stringify(message))), message)
+  assert.equal(report[missed].length, 3)
+  assert.match(report[missed].join("\n"), /hard cap/)
+  assert.match(report[missed].join("\n"), /hash limit.*stop at transientHash.*before that point/)
+  assert.match(report.scope, /all unit, property and scenario calls and one run of each sequence/)
+  assert.match(report.scope, /source test gives the reason.*For a refusal by the circuit, compiled replay checks only the outcome/)
+  for (const row of Object.values(report.operations)) assert.ok(!Object.hasOwn(row, "coverage"))
+  assert.match(report.scope, /earlier rule/)
+  assert.match(report["Same message, several rules: at least one was tested, the report cannot tell which"][0], /denied.*Contract.lean:67:5, Contract.lean:68:5/)
+  const limits = report[unavailable].join("\n")
+  assert.doesNotMatch(limits, /Limits.digest/)
+  assert.match(report["Operations without an accepted test call"].join("\n"), /Limits.digest.*transientHash/)
+  assert.match(limits, /too much.*sees the refusal/)
+  assert.match(limits, /inline.*sees the refusal/)
+  assert.doesNotMatch(limits, /Limits.store/)
+  check("limits.json")
+  console.log("PASS generated let, unnamed calculation, unavailable hash, equal messages, earlier rule and expression")
+}
+
+function ruleSources() {
+  cpSync("tests/ReplayPrivate", project, { recursive: true })
+  cpSync("examples/SharedPrice/Brief.json", file("Brief.json"))
+  output("private.json")
+  const report = read("private.json")
+  assert.equal(report[missed].length, 1)
+  assert.match(report[missed][0], /Contract.lean:26:5.*counter does not match expected increment/)
+  assert.equal(report[unavailable].length, 2)
+  assert.match(report[unavailable][0], /Contract.lean:15:3.*private counter must increase by one.*sees the refusal/)
+  assert.match(report[unavailable][1], /Contract.lean:16:3.*next does not match expected.*sees the refusal/)
+  console.log("PASS both private rules listed separately from the untriggered public rule")
+  rmSync(file("Tests.lean"))
+  const contract = readFileSync("examples/SharedPrice/Contract.lean", "utf8")
+  writeFileSync(file("Contract.lean"), contract.replace("initialize price := 5",
+    'initialize price := assert(eq(5, 5), "initial price", 5)'))
+  output("constructor.json")
+  const data = read("constructor.json")
+  assert.match(data[unavailable][0], /SharedPrice.constructor .*Contract.lean:12:25.*initial price.*deployment refusals/)
+  console.log("PASS inline constructor assertion names its source and limitation")
+}
+
+function soleRefusal() {
+  cpSync("examples/SharedPrice", project, { recursive: true })
+  const source = readFileSync(file("Tests.lean"), "utf8")
+  const suite = source.slice(0, source.indexOf('  scenario "retry')) + "]\n"
+  writeFileSync(file("Tests.lean"), suite)
+  output("complete.json")
+  assert.equal(read("complete.json")[missed], undefined)
+  check("complete.json")
+  writeFileSync(file("Tests.lean"), suite.slice(0, suite.indexOf('  unit "reject')) + suite.slice(suite.indexOf("  property")))
+  output("gap.json")
+  const gap = read("gap.json")
+  assert.ok(!Object.hasOwn(gap.operations[op], "coverage"))
+  assert.match(gap[missed][0], /SharedPrice.reprice .*Contract.lean:16:5.*stale price.*no test call was refused by this rule/)
+  const log = check("gap.json")
+  assert.match(log, /matches local evidence[\s\S]*Rules without a test/)
+  assert.ok(log.includes('SharedPrice.reprice (Contract.lean:16:5) "stale price": no test call was refused by this rule. Add a `refuse` test for this message.'))
+  invoke(["report", project, "--pack", path("gap"), "--public", "Contract.lean", "Tests.lean"])
+  assert.deepEqual(read("gap/report.json")[missed], gap[missed])
+  gap[missed].pop()
+  save("dropped.json", gap)
+  check("dropped.json", "mismatch: report." + missed)
+  console.log("PASS missing refusal shown after match and in pack, dropped rule rejected")
+  rmSync(file("Tests.lean"))
+  invoke(["report", project, "--pack", path("untested"), "--public", "Contract.lean"])
+  const untested = read("untested/report.json")
+  assert.equal(untested.suite, "missing")
+  assert.deepEqual(untested[missed], read("gap/report.json")[missed])
+  assert.match(invoke(["report", path("untested"), "--check", path("untested/report.json")]), /matches local evidence/)
+  console.log("PASS pack and check with no suite")
+}
+
+function refusalCoverage() {
+  const span = { file: join(project, "Rules", "Pay.lean"), line: 10, column: 5 }
+  const second = { ...span, column: 30 }
+  const a = { message: "expired", span }
+  const b = { message: "empty", span: second }
+  const sites = { circuit: [], entry: [a, b], guards: [span, second], declaration: span, operation: span }
+  const gap = findings()
+  const rules = ruleList(sites, [])
+  for (const rule of rules) {
+    const single = findings()
+    describeRules(single, project, "C.pay", rules, new Set([rule.message!]))
+    assert.equal(single[missed].length, 1)
+    assert.ok(single[missed][0].includes(rule === rules[0] ? "empty" : "expired"))
+  }
+  describeRules(gap, project, "C.pay", [a, { ...a, span: second }], new Set(["expired"]))
+  assert.match(gap["Same message, several rules: at least one was tested, the report cannot tell which"][0], /expired.*Rules\/Pay.lean:10:5, Rules\/Pay.lean:10:30/)
+  assert.deepEqual(gap[missed], [])
+  const shared = findings()
+  describeRules(shared, project, "C.pay", [a, { ...a, span: second, reason: "inside an expression" }], new Set(["expired"]))
+  assert.match(shared[unavailable].join(" "), /Pay.lean:10:30.*inside an expression/)
+  assert.deepEqual(shared["Same message, several rules: at least one was tested, the report cannot tell which"], [])
+  assert.deepEqual(shared[missed], [])
+  const empty = { ...sites, entry: [], guards: [] }
+  const retained = { tag: "eq", left: "n", right: "n" }
+  assert.deepEqual(ruleList(empty, [retained]), [])
+  const shifted = findings()
+  describeRules(shifted, project, "C.pay", ruleList({ ...empty, circuit: [a, b] }, [retained, { tag: "lt" }]), new Set(["empty"]))
+  assert.equal(shifted[unavailable].length, 2)
+  assert.deepEqual(shifted[missed], [])
+  const repeated = findings()
+  describeRules(repeated, project, "C.pay", [a, a, b, b], new Set(["expired"]))
+  assert.equal(repeated[missed].length, 1)
+  assert.equal(Object.values(repeated).flat().length, 1)
+  const distinct = findings()
+  describeRules(distinct, project, "C.pay", [a, { ...a, span: { ...span, line: 11 } },
+    { ...a, span: { ...span, file: "Other.lean" } }, { ...b, span }], new Set())
+  assert.equal(distinct[missed].length, 4)
+  const early = findings()
+  describeRules(early, project, "C.pay", [a], new Set(["expired"]), " Tests stop at transientHash.")
+  assert.deepEqual(early, findings())
+  const sameLine = findings()
+  describeRules(sameLine, project, "C.pay", [a, b], new Set(), " Tests stop at transientHash.")
+  assert.equal(sameLine[missed].length, 2)
+  assert.match(sameLine[missed][0], /stop at transientHash/)
+  const preparationNames = { missingKey: "missing map key in 'stock'", emptyList: "cannot read the head of an empty List",
+    counterUnderflow: "Counter subtraction underflow", duplicateKey: "state map key already present" }
+  for (const [preparation, raw] of Object.entries(preparationNames)) {
+    for (const message of [preparation, raw]) {
+      assert.equal(namedRefusal({ operation: "pay", message, preparation }), false)
+      assert.equal(namedRefusal({ operation: "pay", message }), true)
+    }
+  }
+  assert.equal(namedRefusal({ operation: "pay", message: "already claimed", preparation: "duplicateKey" }), true)
+  describeRules(gap, project, "C.pay", ruleList({ ...empty, circuit: [a] }, [retained, { tag: "lt" }]), new Set())
+  describeRules(gap, project, "C.pay", ruleList({ ...empty, entry: [b] }, []), new Set())
+  describeRules(gap, project, "C.pay", ruleList({ ...empty, guards: [second] }, [{ tag: "lt" }]), new Set())
+  assert.equal(gap[unavailable].length, 4)
+  assert.match(gap[unavailable][0], /expired.*sees the refusal/)
+  assert.match(gap[unavailable][1], /empty.*sees the refusal/)
+  assert.match(gap[unavailable][2], /Pay.lean:10:5.*no refusal message/)
+  assert.match(gap[unavailable][3], /Pay.lean:10:30.*no refusal message/)
+  describeRules(gap, project, "C.pay", rules, new Set(["empty!"]))
+  assert.equal(gap[missed].length, 2)
+  function tamper(value: object, verify: (changed: object) => void) {
+    for (const [key, item] of Object.entries(value)) {
+      const edit = (replacement: unknown) => {
+        const copy = structuredClone(value)
+        Reflect.set(copy, key, replacement)
+        verify(copy)
+      }
+      edit(null)
+      const shorter = structuredClone(value)
+      if (Array.isArray(shorter)) shorter.splice(Number(key), 1)
+      else Reflect.deleteProperty(shorter, key)
+      verify(shorter)
+      if (item && typeof item === "object") tamper(item, edit)
+    }
+    verify(Array.isArray(value) ? [...value, null] : { ...value, extra: null })
+  }
+  tamper(gap, changed => assert.ok(difference(gap, changed)))
+  console.log("PASS exact reasons, shifted names, preparation failures, repeated sites and altered report lists")
+}
+
 function reviewInputs() {
   mkdirSync(project)
   const secret = "planted-private-value"
@@ -415,18 +682,12 @@ function reviewInputs() {
   assert.throws(() => stagePack(project, work, ["../Price/Private.lean"]), /invalid public Lean source/)
   const early = replayCounts([{ operation: "pay", refused: true, preparationRefusal: "missingKey" }], "pay")
   assert.deepEqual(early, { accepted: 0, refused: 0, refusedBeforeCircuit: 1 })
-  assert.equal(coverage(early, "pay"), "CIRCUIT NOT CHECKED")
-  assert.throws(() => coverage({ ...early, refusedBeforeCircuit: -1 }, "pay"), /invalid replay counts/)
-  assert.equal(coverage({ accepted: 0, refused: 0 }, "unused"), "NOT TESTED")
-  assert.equal(coverage({ accepted: 0, refused: 1 }, "called"), "REFUSED ONLY")
-  assert.equal(coverage({ accepted: 1, refused: 1 }, "called"), "replayed")
-  assert.throws(() => coverage({ accepted: -1, refused: 1 }, "invalid"), /invalid replay counts/)
   assert.equal(difference({ compiled: { accepted: 0 } }, { compiled: { accepted: 1 } }), "report.compiled.accepted")
-  console.log("PASS public file selection, receipt filtering, brief fields, zero calls and changed count")
+  console.log("PASS public file selection, receipt filtering, brief fields and changed count")
 }
 
 const selected = process.argv.slice(2)
-const known: Record<string, () => void> = { reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
+const known: Record<string, () => void> = { refusalCoverage, reportingLimits, ruleSources, soleRefusal, reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
   changedFields: () => changedFields(0), otherChangedFields: () => changedFields(1) }
 try {
   for (const name of selected.length ? selected : Object.keys(known)) {

@@ -120,6 +120,14 @@ Expect `2 passed, 0 failed` with seven calls checked by the circuit and one refu
 
 Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
 
+## Read the test gaps
+
+Open `report.json` in the [review pack](audit.md). “Rules without a test” lists rules which refused no test call. The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. For a refusal by the circuit, compiled replay checks only the outcome. An earlier rule might stop every input first.
+
+For example, if the report lists `SharedPrice.reprice (Contract.lean:16:5) "stale price"`, add a `refuse` test with an outdated price and expect `"stale price"`. Without `Tests.lean`, the report lists the gaps and marks the suite as missing. Gaps do not block a pack or a matching recheck.
+
+Use distinct messages. If several rules share a refusal, the report lists the possible locations together. A separate list explains which rules the tests cannot run or identify, including constructor refusals. This check covers assertions, not every possible error such as arithmetic failure or a missing key. A test result does not establish whether a rule is correct.
+
 ## Refusals that come from the ledger
 
 Some calls stop at the ledger, before the circuit runs. For `assert missing(balances[account]), "already claimed"` put your own text in `refuse`. A stored zero counts as present. Three operations have a fixed name instead. You cannot use these names as assertion texts.

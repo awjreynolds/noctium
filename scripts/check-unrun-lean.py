@@ -86,7 +86,8 @@ LOCAL |= {name: ("scripts/proofs/replay-either-key.sh", "--kernel") for name in 
     "tests/EitherKeyBlind/Kernel.lean",
     "tests/EitherKeyBlind/View.lean", "tests/EitherKeyBlind/Proof.lean")}
 LOCAL |= {name: ("scripts/proofs/check-either-key-plan.sh", "--kernel") for name in (
-    "proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean")}
+    "proofs/EitherKeyPlan.lean", "tests/EitherKey/PlanRefusals.lean",
+    "tests/EitherKey/PlanFields.lean")}
 LOCAL["tests/EitherKey/Hostile.lean"] = ("scripts/proofs/replay-either-key-hostile.sh", "")
 EVIDENCE = "scripts/evidence-steps.sh"
 BY_HAND = "long-checks:"

@@ -55,16 +55,26 @@ export LEAN_PATH="$scratch/oleans:$base_lean_path"
 mkdir -p "$scratch/oleans/tests/EitherKeyBlind"
 lean -D warningAsError=true -o "$scratch/oleans/tests/EitherKeyBlind/Contract.olean" \
   tests/EitherKeyBlind/Contract.lean
-measured comparison lean -D warningAsError=true tests/EitherKey/PlanRefusals.lean
+mkdir -p "$scratch/oleans/tests/EitherKey"
+measured comparison lean -D warningAsError=true \
+  -o "$scratch/oleans/tests/EitherKey/PlanRefusals.olean" tests/EitherKey/PlanRefusals.lean
 
 if [[ $kernel == 0 ]]; then
   echo "comparison only. Pass --kernel for the theorem"
   exit
 fi
-measured theorem lean -D warningAsError=true proofs/EitherKeyPlan.lean
-refusal=' error: (kernel) application type mismatch
- error: unapproved axiom EitherKeyPlan.same_meaning'
+measured theorem lean -D warningAsError=true -o "$scratch/oleans/proofs/EitherKeyPlan.olean" \
+  proofs/EitherKeyPlan.lean
+measured fields lean -D warningAsError=true tests/EitherKey/PlanFields.lean
+mismatch=' error: (kernel) application type mismatch'
 for fault in slot code missing order other; do
+  refusal="$mismatch
+ error: unapproved axiom EitherKeyPlan.same_meaning"
+  if [[ $fault == other ]]; then
+    refusal="$mismatch
+$mismatch
+ error: unapproved axiom EitherKeyPlan.other_fields"
+  fi
   refused "$scratch/$fault.log" "$scratch/$fault.log" env EITHER_KEY_PLANS="$scratch/plans/$fault" \
     lean -D warningAsError=true proofs/EitherKeyPlan.lean
   if [[ $(grep -o ' error: .*' "$scratch/$fault.log") != "$refusal" ]]; then

@@ -33,7 +33,7 @@ PERMISSIONS = {"contents": "read"}
 COMPUTER = "ubuntu-24.04"
 LAST_JOB = {
     "if": "${{ always() }}", "runs-on": COMPUTER,
-    "steps": [{"env": {"RESULTS": "${{ join(needs.*.result, ' ') }}"}, "run": '[ "$RESULTS" = "success success success" ]'}],
+    "steps": [{"env": {"RESULTS": "${{ join(needs.*.result, ' ') }}"}, "run": '[ "$RESULTS" = "success success success success" ]'}],
 }
 SHELLS = {None: ("-e",), "bash": ("-eo", "pipefail")}
 FOLDERS = {".", "runtime"}

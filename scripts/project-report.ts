@@ -84,17 +84,13 @@ function checkCompiler(imports: Set<string>) {
   }
 }
 
-export function coverage({ accepted, refused, refusedBeforeCircuit = 0 }: { accepted: number, refused: number, refusedBeforeCircuit?: number }, name: string) {
-  if (![accepted, refused, refusedBeforeCircuit].every(n => Number.isSafeInteger(n) && n >= 0))
-    fail("invalid replay counts for " + name)
-  if (accepted) return "replayed"
-  return refused ? "REFUSED ONLY" : refusedBeforeCircuit ? "CIRCUIT NOT CHECKED" : "NOT TESTED"
-}
-
 type Files = Map<string, Buffer | string>
 type Counts = { accepted: number, refused: number, refusedBeforeCircuit: number }
 type Call = { operation: string, refused: boolean, preparationRefusal?: string }
 type ReplayRecord = Call | { refusedDeployment: string, constructor: object }
+type Span = { file: string, line: number, column: number }
+type Assertion = { message: string, span: Span }
+type AssertionRefusal = { operation: string, message: string, preparation?: string | null }
 type Kept = { alone: number, withOthers: number }
 type Sample = { calls: number, tried: number, trials: number, refused: number, notRefused: Record<string, Record<string, Kept>> }
 
@@ -154,22 +150,28 @@ import Noctium.Testing
       if let some sequence := test.sequenceResult then row := row.setObjVal! "sequence" (Lean.toJson sequence)
       rows := rows.push row
   IO.FS.writeFile ${JSON.stringify(output)} (Lean.Json.mkObj [("tests", .arr rows),
+    ("refusals", .arr (calls.filterMap fun row => do
+      let message ← row.refusalMessage
+      let op ← (row.json.getObjVal? "operation").toOption
+      guard ((row.json.getObjVal? "refused").toOption == some (.bool true))
+      return Lean.Json.mkObj [("operation", op), ("message", .str message),
+        ("preparation", (row.json.getObjVal? "preparationRefusal").toOption.getD .null)])),
     ("calls", .arr (Noctium.Testing.withChanges calls))]).compress
 `
 
-function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[] } {
+function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[], refusals: AssertionRefusal[] } {
   const output = join(work, "calls.json")
   run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
     { ...process.env, LEAN_PATH: work + delimiter + search }, suiteCommand(output))
   return parseReplay(readFileSync(output, "utf8"))
 }
 
-function moduleFacts(modules: string[], work: string, search: string) {
+function moduleFacts(project: string, modules: string[], work: string, search: string) {
   const lines = run(leanCmd, ["--run", join(scripts, "ProjectAxioms.lean"), work, ...modules],
-    { ...process.env, LEAN_PATH: search }).split("\n")
-  if (lines.length !== 2) fail("expected two rows of module facts")
-  const [proved, read] = lines.map(line => exact(line, "module facts"))
-  return modules.map(name => ({ name, ...proved[name], ...read[name] }))
+    { ...process.env, LEAN_PATH: search, NOCTIUM_REPORT_PROJECT: project }).split("\n")
+  if (lines.length !== 3) fail("expected three rows of module facts")
+  const [constructors, proved, read] = lines.map(line => exact(line, "module facts"))
+  return modules.map(name => ({ name, ...proved[name], ...read[name], constructorRules: constructors }))
 }
 
 export function replayCounts(calls: Call[], operation: string): Counts {
@@ -212,8 +214,8 @@ function inspect(project: string, work: string) {
   const replayRunnerSha256 = tested ? digest(runnerPath) : missing
   const search = library()
   const { source, artifacts } = compileModules(project, work, deps, search)
-  const { tests, calls: records } = tested ? sourceTests(work, search) : { tests: [], calls: [] }
-  const facts = moduleFacts(Object.keys(source).map(file => file.slice(0, -5).replaceAll(sep, ".")), work, search)
+  const { tests, calls: records, refusals } = tested ? sourceTests(work, search) : { tests: [], calls: [], refusals: [] }
+  const facts = moduleFacts(project, Object.keys(source).map(file => file.slice(0, -5).replaceAll(sep, ".")), work, search)
   for (const [file, sha256] of Object.entries(source))
     if (digest(join(project, file)) !== sha256) fail("source changed during the report: " + file)
   if (digest(cli) !== frontExecutableSha256) fail("front executable changed during the report")
@@ -223,10 +225,10 @@ function inspect(project: string, work: string) {
   checkCompiler(imports)
   const axioms: Record<string, string[]> = Object.create(null)
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
-  const { target, operations } = operationRows(project, artifacts, facts, calls)
+  const { target, operations, gaps } = operationRows(project, artifacts, facts, calls, refusals)
   const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
   const suite = tested ? { tests, replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.length - calls.length } : missing
-  return { artifacts, source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
+  return { artifacts, gaps, source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
     suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
 }
@@ -245,26 +247,122 @@ function registeredRules(facts) {
 }
 
 type Operations = Record<string, {
-  planSha256: string, circuitSha256: string, sourceRules: string[], verifierKeySha256: string, coverage: string,
+  planSha256: string, circuitSha256: string, sourceRules: string[], verifierKeySha256: string,
   policyDescriptions: Record<string, string>, compiled: Counts
 }>
 
-function operationRows(project: string, artifacts: Files, facts, calls: Call[]) {
+const missed = "Rules without a test"
+const unavailable = "Rules the test tool cannot check"
+const ambiguous = "Same message, several rules: at least one was tested, the report cannot tell which"
+const callGaps = "Operations without an accepted test call"
+const scope = "The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. For a refusal by the circuit, compiled replay checks only the outcome. A rule can also be listed because an earlier rule stops every input first."
+
+function location(project: string, span: Span) {
+  const path = relative(project, resolve(project, span.file))
+  const file = path.startsWith(".." + sep) ? basename(path) : path.split(sep).join("/")
+  return (file || "unknown file") + ":" + span.line + ":" + span.column
+}
+
+function unsupported(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return
+  for (const [key, child] of Object.entries(value)) {
+    if ((key === "tag" || key === "op") && typeof child === "string" &&
+        /^(transientHash|poseidon2|jubjub(?!Scalar)|curve$|hashToCurve|keccak256|sha512|readContractAddress|claimContractCall|opaqueBytesCompress)/.test(child))
+      return child === "readContractAddress" ? "readSelf" : child
+    const found = unsupported(child)
+    if (found) return found
+  }
+}
+
+type Sites = { circuit: Assertion[], entry: Assertion[], guards: Span[], declaration: Span, operation: Span }
+type Rule = { span: Span, message?: string, reason?: string }
+
+export function ruleList(sites: Sites, constraints: {tag: string, left?: unknown, right?: unknown, name?: string}[]) {
+  const rules: Rule[] = []
+  const retained = constraints.filter(c => (c.tag === "eq" && !difference(c.left, c.right)) ||
+    (c.tag === "let" && c.name?.startsWith("$byteRetain"))).length
+  const unknown = "the test tool sees the refusal but not which rule caused it"
+  const mismatch = retained > 0 || sites.circuit.length !== constraints.length
+  for (const rule of sites.circuit)
+    rules.push({ ...rule, reason: mismatch ? unknown : undefined })
+  for (let i = sites.circuit.length + retained; i < constraints.length; i++)
+    rules.push({ span: sites.declaration, reason: "the calculation has no refusal message" })
+  const same = (a: Span, b: Span) => a.line === b.line && a.column === b.column && a.file === b.file
+  for (const rule of sites.entry)
+    rules.push({ ...rule, reason: sites.guards.some(s => same(s, rule.span)) ? undefined : unknown })
+  for (const span of sites.guards)
+    if (!sites.entry.some(a => same(a.span, span))) rules.push({ span, reason: "this rule has no refusal message" })
+  return rules
+}
+
+export function findings() {
+  return { [missed]: [] as string[], [unavailable]: [] as string[], [ambiguous]: [] as string[], [callGaps]: [] as string[] }
+}
+
+export function namedRefusal({ preparation, message }: AssertionRefusal) {
+  return !preparation || (preparation === "duplicateKey" && message !== preparation && message !== "state map key already present")
+}
+
+export function describeRules(result: ReturnType<typeof findings>, project: string, name: string, sites: Rule[],
+    reasons: Set<string>, limitation = "") {
+  const rules = [...new Map(sites.map(rule => {
+    const { file, line, column } = rule.span
+    return [JSON.stringify([file, line, column, rule.message]), rule] as const
+  })).values()]
+  for (const rule of rules) {
+    const label = name + " (" + location(project, rule.span) + ")" +
+      (rule.message === undefined ? "" : " " + JSON.stringify(rule.message))
+    if (!rule.reason && rule.message !== undefined && reasons.has(rule.message)) {
+      const matches = rules.filter(other => !other.reason && other.message === rule.message)
+      if (matches.length > 1) {
+        if (matches[0] === rule) result[ambiguous].push(name + " " + JSON.stringify(rule.message) +
+          " was triggered at one or more of these locations: " + matches.map(r => location(project, r.span)).join(", "))
+      }
+      continue
+    }
+    if (rule.reason) result[unavailable].push(label + ": " + rule.reason + ".")
+    else result[missed].push(label + ": no test call was refused by this rule. Add a `refuse` test for this message." + limitation)
+  }
+}
+
+function operationRows(project: string, artifacts: Files, facts, calls: Call[], refusals: AssertionRefusal[]) {
   const entries = new Map()
-  for (const { name, ...row } of facts.find(row => row.name === "Contract").operations) {
+  const gaps = findings()
+  const module = facts.find(row => row.name === "Contract")
+  for (const { name, ...row } of module.operations) {
     if (entries.has(name)) fail("duplicate operation " + name)
     entries.set(name, row)
   }
   const { registered, rules } = registeredRules(facts)
   const metadata = exact(String(artifacts.get("noctium.json")), "noctium.json")
   const operations: Operations = Object.create(null)
+  for (const contract of metadata.contracts) {
+    const span = module.constructors[contract.name]
+    const actions = contract.constructor?.actions ?? []
+    const count = actions.filter(a => a.effect?.op === "require").length
+    if (module.constructorRules.incomplete && contract.constructor)
+      gaps[unavailable].push(contract.name + ".constructor (" + location(project, span) +
+        "): the report could not read all constructor rules. Check the source for additional assertions.")
+    const constructors: Rule[] = module.constructorRules.rules.filter(rule => rule.owner === span.line && rule.ownerColumn === span.column)
+    while (constructors.length < count) constructors.push({ span })
+    describeRules(gaps, project, contract.name + ".constructor", constructors.map(rule =>
+      ({ ...rule, reason: "deployment refusals do not identify the rule" })), new Set())
+  }
   for (const contract of metadata.contracts) for (const entry of contract.entrypoints) {
     const name = contract.name + "." + entry.name
     if (!entries.has(name)) fail("unknown or repeated operation " + name)
     const key = join(project, "keys", name + ".verifier")
-    const counts = replayCounts(calls, entry.name)
-    const row = { ...entries.get(name), compiled: counts, theoremRegistered: registered.has(name),
-      coverage: coverage(counts, name),
+    const plan = JSON.parse(String(artifacts.get(entry.nativePlanFile)))
+    const { sites, ...fields } = entries.get(name)
+    const compiled = replayCounts(calls, entry.name)
+    const assertions = ruleList(sites, plan.circuit.constraints)
+    const feature = unsupported([plan.circuit, plan.guards, entry.effects, entry.returns, plan.constructor])
+    const limitation = feature ? " Tests of this operation stop at " + feature + ", so only a refusal before that point can be tested." : ""
+    const reasons = new Set(refusals.filter(r => r.operation === entry.name && namedRefusal(r)).map(r => r.message))
+    describeRules(gaps, project, name, assertions, reasons, limitation)
+    if (!compiled.accepted)
+      gaps[callGaps].push(name + " has no accepted call among the calls selected for this report." + limitation)
+    const row = { ...fields, compiled, theoremRegistered: registered.has(name),
       policyDescriptions: Object.fromEntries(rules.get(name) ?? []),
       sourceRules: [...(registered.get(name) ?? [])].sort(),
       verifierKeySha256: existsSync(key) ? digest(key) : missing }
@@ -279,7 +377,7 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[]) 
     entries.delete(name)
   }
   if (entries.size) fail("unlisted operation " + entries.keys().next().value)
-  return { target: metadata.targetProfile, operations }
+  return { target: metadata.targetProfile, operations, gaps }
 }
 
 export function validSample({ calls, tried, trials, refused, notRefused }: Sample, accepted: number) {
@@ -518,11 +616,11 @@ export function checkAssemblyInputs(evidence: Pick<ReturnType<typeof inspect>, "
 }
 
 async function main([project, action, file, ...rest]: string[]) {
-  const usage = "Usage: noctium report <project> (--output <new-file> | --check <file> | --pack <new-directory> --public Contract.lean Tests.lean [other.lean ...])"
+  const usage = "Usage: noctium report <project> (--output <new-file> | --check <file> | --pack <new-directory> --public Contract.lean [Tests.lean] [other.lean ...])"
   if (project === "--help" || project === "-h") return console.log(usage)
   const packing = action === "--pack"
   if (!project || !file || (packing ? rest.shift() !== "--public" || !rest.includes("Contract.lean") ||
-      !rest.includes("Tests.lean") : !["--output", "--check"].includes(action) || rest.length)) fail(usage)
+      (existsSync(join(project, "Tests.lean")) && !rest.includes("Tests.lean")) : !["--output", "--check"].includes(action) || rest.length)) fail(usage)
   project = resolve(project)
   mkdirSync(scratch, { recursive: true })
   const work = mkdtempSync(join(scratch, "report-"))
@@ -532,7 +630,7 @@ async function main([project, action, file, ...rest]: string[]) {
     if (pack) project = pack.stage
     const checked = action === "--check" ? savedReport(project, file) : undefined
     const contractBrief = brief(project)
-    const { artifacts, ...evidence } = inspect(project, work)
+    const { artifacts, gaps, ...evidence } = inspect(project, work)
     for (const theorem of Object.keys(contractBrief.ruleDescriptions ?? {}))
       if (evidence.theoremAxioms === missing || !Object.hasOwn(evidence.theoremAxioms, theorem))
         fail("Brief.json ruleDescriptions names unknown theorem " + theorem)
@@ -553,7 +651,8 @@ async function main([project, action, file, ...rest]: string[]) {
     if (pack && deployment) pack.files.set("deployment.json", JSON.stringify(deployment, null, 2) + "\n")
     const packFiles = pack ? Object.fromEntries([...pack.files].map(([name, bytes]) => [name, sha256(bytes)])) :
       checked?.packFiles ?? notPacked
-    const report = { summary, warning, schema: 5, packFiles,
+    const lists = Object.fromEntries(Object.entries(gaps).filter(([, lines]) => lines.length))
+    const report = { summary, ...lists, ...(Object.keys(lists).length ? { scope } : {}), warning, schema: 5, packFiles,
       leanVersion: run(leanCmd, ["--version"]),
       repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
         "From the same built checkout, run noctium report <project> --check <report.json>",
@@ -576,7 +675,6 @@ async function main([project, action, file, ...rest]: string[]) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
       for (const [rule, sentence] of Object.entries(row.policyDescriptions))
         console.log(name + " policy description " + rule + ": " + sentence)
-      if (row.coverage !== "replayed") console.log(name + " compiled replay: " + row.coverage)
       console.log(name + " verifierKey: " + (row.verifierKeySha256 === missing ? missing : "derivation unchecked"))
       console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused +
         " refused by the circuit, " + row.compiled.refusedBeforeCircuit + " refused before the circuit")
@@ -627,8 +725,12 @@ async function main([project, action, file, ...rest]: string[]) {
       }
       console.log("Verification report matches local evidence.")
     }
+    if (Object.keys(lists).length) console.log(scope)
+    for (const [heading, lines] of Object.entries(lists)) {
+      console.log(heading)
+      for (const line of lines) console.log("  " + line)
+    }
     if (pack) {
-      if (report.suite === missing) fail("missing test suite")
       writePack(file, pack.files)
       console.log("Review public sources and brief before sharing. " + report.repeat)
     }
