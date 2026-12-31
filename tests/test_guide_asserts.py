@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import tempfile
 import unittest
@@ -291,6 +292,118 @@ noctium_contract Shelf where
 end
 """
 
+BOUNDS = """import Noctium
+open scoped Noctium
+
+noctium_circuit request where
+  public amount : UInt 16
+  public value : Native
+  public flag : Bool
+end
+
+noctium_contract Bounds where
+  cell small : UIntRange 10
+  cell left : UInt 16
+  cell share : UInt 16
+  cell root : Native
+  constructor() where
+    initialize left := 20
+  end
+  noctium_function store(n : UInt 16) : Unit where
+    assert n <= 9, "called"
+    write small := cast(UIntRange 10, n)
+  end
+  entry narrow uses request where
+    assert amount <= 9, "narrow"
+    write small := cast(UIntRange 10, amount)
+  end
+  entry called uses request where
+    store(amount)
+    store(amount)
+  end
+  entry loop uses request where
+    for i in 0 ..< 2 do
+      assert amount <= 9, "loop"
+      write small := cast(UIntRange 10, amount)
+    end
+  end
+  entry branch uses request where
+    if flag then {
+      assert amount <= 9, "branch"
+      write small := cast(UIntRange 10, amount)
+    } else { }
+  end
+  entry guarded uses request where
+    assert amount <= 9, "guarded"
+    when flag write small := cast(UIntRange 10, amount)
+  end
+  entry minus uses request where
+    read left as a
+    assert a - amount <= 9, "minus"
+    write small := cast(UIntRange 10, a - amount)
+  end
+  entry total uses request where
+    assert add(amount, 1) <= 9, "total"
+    write small := cast(UIntRange 10, add(amount, 1))
+  end
+  entry product uses request where
+    assert mul(amount, 2) <= 9, "product"
+    write small := cast(UIntRange 10, mul(amount, 2))
+  end
+  entry mixed uses request where
+    assert amount <= 9, "mixed"
+    write left := assert(amount != 3, "inside", amount)
+    write small := cast(UIntRange 10, amount)
+  end
+  entry inverse uses request where
+    assert value != 0, "inverse"
+    when flag write root := inv(value)
+  end
+  entry limit uses request where
+    read left as a
+    assert amount <= a, "limit"
+    when a - amount > 5 read share as b
+  end
+  entry limitSum uses request where
+    read left as a
+    assert amount <= a, "limitSum"
+    when a > add(amount, 5) read share as b
+  end
+  entry limitWrite uses request where
+    read left as a
+    assert amount <= a, "limitWrite"
+    when a - amount > 5 write share := amount
+  end
+end
+"""
+
+WALL = """import Noctium.Frontend
+open scoped Noctium
+noctium_witness_circuit wall where
+  public flag : Bool
+  public amount : UInt 8
+  if flag then
+    assert amount != 3, "three"
+  end
+@OUTPUT@end
+noctium_contract Wall where
+  cell small : UIntRange 10
+  entry run uses wall where
+    assert amount <= 9, "entry"
+    write small := cast(UIntRange 10, amount)
+  end
+end
+"""
+
+WALL_TESTS = """import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Wall
+def tests : List Test := [
+%s
+]
+"""
+
 TESTS = """import Contract
 import Noctium.Testing
 open Noctium.Testing
@@ -318,6 +431,7 @@ def tests : List Test := [
 ]
 """
 
+BOUNDS_TESTS = SHELF_TESTS.replace("Shelf", "Bounds")
 TILL_TESTS = TESTS.split("def tests")[0] + "def tests : List Test := [\n%s\n]\n"
 
 COVERED = [
@@ -375,8 +489,35 @@ ABSENT = [
 ]
 
 
+RANGES = [
+    ("narrow", "narrow", 10, "[DirectCheck]"),
+    ("narrow", "narrow", 12, "[DirectCheck]"),
+    ("narrow", "narrow", 16, "[DirectCheck]"),
+    ("called", "called", 12, "[DirectCheck]"),
+    ("loop", "loop", 12, "[DirectCheck]"),
+    ("branch", "branch", 12, "[DirectCheck]"),
+    ("guarded", "guarded", 12, "[DirectCheck]"),
+    ("minus", "minus", 8, "[DirectCheck]"),
+    ("total", "total", 11, "[DirectCheck]"),
+    ("product", "product", 6, "[DirectCheck]"),
+    ("mixed", "mixed", 12, "[DirectCheck]"),
+]
+
+
 def call(entry, amount, fee, cap):
     return f"(Till.{entry} (amount := {amount}) (fee := {fee}) (flag := true) (cap := {cap}))"
+
+
+def bounds(entry, amount, flag="true"):
+    return f"(Bounds.{entry} (amount := {amount}) (value := 0) (flag := {flag}))"
+
+
+def attempt(name, source, tests, unit):
+    with linked_repository("attempt-") as work:
+        (work / "Contract.lean").write_text(source)
+        (work / "Tests.lean").write_text(tests % f'  unit "{name}" do\n{unit}')
+        result = shell("noctium test", work)
+        return result, result.stdout + result.stderr
 
 
 def run(lines):
@@ -389,7 +530,7 @@ def run(lines):
 
 def without(source, entry, text):
     """Return the contract with one assert of one entry removed."""
-    start = source.index(f"  entry {entry} uses")
+    start = re.search(rf"  (entry {entry} uses|noctium_function {entry}\()", source).start()
     end = source.index("\n  end\n", start)
     body = source[start:end].splitlines(keepends=True)
     kept = [line for line in body if f'"{text}"' not in line]
@@ -491,6 +632,52 @@ class AssertCovers(unittest.TestCase):
                            units, [without(CONTRACT, entry, text) for entry, text, *_ in LOST])
         self.assert_verdicts([(case[:3], case[-1]) for case in LOST], results)
 
+    def test_a_range_check_of_the_compiler_is_no_assert(self):
+        units = [f'    discard (refuse (← Bounds.deploy) "{text}" {bounds(entry, amount)})'
+                 for entry, text, amount, _ in RANGES]
+        changed = [without(BOUNDS, "store" if text == "called" else entry, text)
+                   for entry, text, *_ in RANGES]
+        cases = [(case[:3], case[-1]) for case in RANGES]
+        with ThreadPoolExecutor(1) as pool:
+            honest = pool.submit(attempt, "Bounds", BOUNDS, BOUNDS_TESTS, "\n".join(units))
+            self.assert_verdicts(cases, verdicts(BOUNDS, BOUNDS_TESTS, units, changed))
+            result, output = honest.result()
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("Bounds.narrow compiled replay: 0 accepted, 3 refused by the circuit", output)
+
+    def test_a_wallet_circuit_keeps_its_asserts_apart_from_a_range_check(self):
+        output = "  output result.amount : UInt 8 := amount\n"
+        units = [f'    discard (refuse (← Wall.deploy) "{text}" (Wall.run true {amount}))'
+                 for text, amount in (("three", 3), ("entry", 12))]
+        cases = [(("run", "three"), "[WitnessCompletion]"), (("run", "entry"), "[DirectCheck]")]
+        for outputs in ("", output):
+            source = WALL.replace("@OUTPUT@", outputs)
+            lost = [source.replace('assert amount != 3, "three"', 'assert amount != 200, "three"'),
+                    without(source, "run", "entry")]
+            with self.subTest(outputs=outputs):
+                result, text = attempt("wall", source, WALL_TESTS, "\n".join(units))
+                self.assertEqual(result.returncode, 0, text)
+                self.assertIn("0 accepted, 2 refused by the circuit", text)
+                self.assert_verdicts(cases, verdicts(source, WALL_TESTS, units, lost))
+
+    def test_an_inverse_under_a_false_when_does_not_hide_a_lost_assert(self):
+        text = "inverse"
+        unit = f'    discard (refuse (← Bounds.deploy) "{text}" {bounds(text, 0, "false")})'
+        [result] = verdicts(BOUNDS, BOUNDS_TESTS, [unit], [without(BOUNDS, text, text)])
+        self.assert_verdicts([((text, text), "[CircuitAccepted]")], [result])
+
+    def test_the_condition_of_a_read_is_judged_before_the_assert(self):
+        def judge(entry):
+            unit = f'    discard (refuse (← Bounds.deploy) "{entry}" {bounds(entry, 21)})'
+            return attempt("read", BOUNDS, BOUNDS_TESTS, unit)
+
+        with ThreadPoolExecutor(3) as pool:
+            (read, output), *others = pool.map(judge, ("limit", "limitSum", "limitWrite"))
+        self.assertEqual(read.returncode, 1, output)
+        self.assertIn('stopped at "Bit bound failed", not at an assertion', output)
+        for result, written in others:
+            self.assertEqual(result.returncode, 0, written)
+
     def test_a_changed_limit_shows_at_the_limit(self):
         rule = 'assert amount <= 10, "amount"'
         self.assertEqual(CONTRACT.count(rule), 1)
@@ -504,28 +691,35 @@ class AssertCovers(unittest.TestCase):
         self.assertIn("test later, step 1: call 2 Till.apart", results[0][1])
 
     def test_the_report_names_an_assert_that_never_stood_alone(self):
-        def unit(text, amount, cap):
-            return f'  unit "{amount} {cap}" do discard (refuse (← Till.deploy) "{text}" {call("apart", amount, 0, cap)})'
+        def refusal(name, text, action):
+            return f'  unit "{name}" do discard (refuse (← {action[1:].split(".")[0]}.deploy) "{text}" {action})'
 
-        def attempt(units):
+        def gaps(source, tests, entries, units):
             with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as folder:
                 work = Path(folder)
-                (work / "Contract.lean").write_text(CONTRACT)
-                (work / "Tests.lean").write_text(TILL_TESTS % ",\n".join(units))
+                (work / "Contract.lean").write_text(source)
+                (work / "Tests.lean").write_text(tests % ",\n".join(units))
                 fields = json.loads((ROOT / "scripts/Brief.json").read_text())
                 (work / "Brief.json").write_text(json.dumps(dict.fromkeys(fields, "Limits test")))
                 result = noctium("report", work, "--output", work / "report.json")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 rules = json.loads((work / "report.json").read_text())["Rules without a test"]
-                return [line for line in rules if line.startswith("Till.apart ")]
+                return [line for line in rules if line.startswith(entries)]
 
-        both, cap, amount = unit("amount", 11, 11), unit("cap", 10, 11), unit("amount", 11, 10)
-        with ThreadPoolExecutor(3) as pool:
-            hidden, half, none = pool.map(attempt, ([both], [both, cap], [both, cap, amount]))
+        both = refusal("both", "amount", call("apart", 11, 0, 11))
+        cap = refusal("cap", "cap", call("apart", 10, 0, 11))
+        amount = refusal("amount", "amount", call("apart", 11, 0, 10))
+        copies = [refusal(entry, entry, bounds(entry, 12)) for entry in ("loop", "called")]
+        till = (CONTRACT, TILL_TESTS, ("Till.apart ",))
+        with ThreadPoolExecutor(4) as pool:
+            hidden, half, none, copied = pool.map(lambda case: gaps(*case), [
+                (*till, [both]), (*till, [both, cap]), (*till, [both, cap, amount]),
+                (BOUNDS, BOUNDS_TESTS, ("Bounds.loop ", "Bounds.called "), copies)])
         self.assertRegex("\n".join(hidden), r'"amount": it refused a test call, but .*\n.*"cap": no test call was refused')
         self.assertEqual(len(half), 1, half)
         self.assertRegex(half[0], r'"amount": it refused a test call, but .* the only false rule')
         self.assertEqual(none, [])
+        self.assertEqual(copied, [])
 
     def test_a_lost_membership_assert_is_reported(self):
         start = {"no inner": "call (← Shelf.deploy) (Shelf.table 7 0)"}

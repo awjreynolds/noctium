@@ -6,13 +6,14 @@ An `assert` needs a true or false condition. A false condition refuses the call 
 
 Put an `assert` above the lines that need it. The contract below has `assert amount <= left` and then `write reserve := left - amount`, without a second condition.
 
-**The first false condition refuses the call and gives the text. A subtraction, a cast to a smaller type or a read below it that also fails changes nothing. If every condition holds and such a line still fails, that line stops the call.**
+**The first false condition refuses the call and gives the text, also when a subtraction, a cast to a smaller type or a read below it fails too. If every condition holds and such a line still fails, that line stops the call.**
 
 With 88 left and a request for 89, the circuit refuses the claim with “reserve too low”. The circuit also checks each subtraction and each cast itself, so a changed client can’t skip them. To let the test ask the circuit, `noctium test` works on with zero in place of the value that doesn’t exist. It does so only for a call that the source has already refused. A real client stops at once.
 
 - The place of the `assert` decides the text. If the subtraction stands above the check, `noctium test` reports “Subtraction below zero. Write 'assert b <= a' above a - b.”
 - To refuse an unknown account, write `member balances[account] as known`, then `assert known, "unknown account"`, then a plain `read`. To start at zero instead, write [`when known read`](state.md).
-- Some lines still stop the test before the circuit, even below a false `assert`: the head of an empty list, a `decrement` below zero, the inverse of zero, an insert under `assert missing(...)` for a key that is already there, and `requireContractCaller` with another caller. The test names the operation and the reason. Put these checks first or use `when`.
+- Some lines still stop the test before the circuit, even below a false `assert`: the head of an empty list, a `decrement` below zero, the inverse of zero, a point that is not on its curve, an insert under `assert missing(...)` for a key that is already there, and `requireContractCaller` with another caller. The test names the operation and the reason. Put these checks first or use `when`.
+- The circuit computes the condition of a `read` before it checks any `assert`. With `assert amount <= a, "limit"` and then `when a - amount > 5 read share as b`, a refused call stops the test at the subtraction. Write the condition without a subtraction or a cast: `when a > add(amount, 5) read share as b`.
 
 ```lean
 import Noctium
