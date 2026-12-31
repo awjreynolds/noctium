@@ -132,4 +132,5 @@ bash tests/project-compare.sh
 wait "$token" || { cat "$scratch/token"; exit 1; }
 token=
 grep -Fq 'PASS compiled circuit replay (' "$scratch/token"
+[[ $(grep -c '^OpenZeppelinPort.*: circuit compared with contract: no. Not compared: the comparison itself contains the name OpenZeppelinPort' "$scratch/token") == 16 ]]
 printf '%s\n' 'Project tests passed for source execution, contract faults and broken projects.'

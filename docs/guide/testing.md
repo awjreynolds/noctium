@@ -105,7 +105,7 @@ Before the test results, `noctium test` prints one line for each entry. This nee
 | `yes, in our model of Midnight, for this entry and this circuit file` | In that model, the circuit file of this run accepts the same calls as the entry, with the same results. |
 | The same words, then `if Midnight gives the block time …` | The same, with one more [assumption about the block time](../trust.md#our-models-of-midnight). |
 | `no.` with a line and a statement | The comparison stops there. The text says what it does not know. |
-| `no. Not compared:` with a reason | No comparison took place. The comparison is not built, or the files are not of this build. |
+| `no. Not compared:` with a reason | No comparison took place. The comparison is not built, the files are not of this build, or the comparison itself contains a name of the contract, as for the ConfidentialToken example. |
 
 A “no” does not mean that the circuit is wrong. The comparison knows a [part of the language](../compatibility/whole-call-entries.md). For example, it follows only one copy of a computation. A contract that subtracts the same `amount` twice under one condition gets `no.` with this text: line 18, `write total`: the circuit computes `amount` for `sum - amount` again after line 17, and the comparison follows only the first copy.
 

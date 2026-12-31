@@ -450,6 +450,12 @@ private def checkAnswers (entries lines : List String) : Except String Unit := d
   unless lines.length == entries.length do
     throw s!"the comparison printed {lines.length} lines for {entries.length} entries"
 
+/-- Returns the name of the contract that a module of the comparison declares too. -/
+private def takenName (line : String) : Option String :=
+  match line.splitOn "import Contract failed, environment already contains '" with
+  | [_, rest] => (rest.splitOn "' from ").head?
+  | _ => none
+
 /-- Compares the compiled files with the module `Contract` and returns one line for each entry. -/
 private def comparison (install : Option Installation) (search artifacts : String)
     (entries : List String) : IO (List String) := do
@@ -467,6 +473,8 @@ private def comparison (install : Option Installation) (search artifacts : Strin
   } (some s!"import {comparisonModule}\nimport Contract\n#compare_circuits {(Lean.toJson artifacts).compress} in Contract\n")
   if result.exitCode != 0 then
     let lines := (result.stdout ++ "\n" ++ result.stderr).splitOn "\n"
+    if let some name := lines.findSome? takenName then
+      return all s!"the comparison itself contains the name {name}. Rename it in the contract."
     let found := (lines.find? fun line => (line.splitOn "error").length > 1).getD "no message"
     throw (IO.userError s!"Lean exit {result.exitCode}: {found}")
   let lines := result.stdout.trimAscii.toString.splitOn "\n"
