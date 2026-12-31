@@ -117,6 +117,28 @@ private def arguments (name : String) (functions : List Function) (kinds : List 
           scope := {variables := results ++ values, kinds}
           promise := {promise with start}}
 
+private def eventValue (scope : Scope) (field : Noctium.EventFieldType) : Gen String := do
+  if let .bytes 256 := field then
+    let half := exact scope (.bytes 128) 0
+    return ((← half).concat (← half)).published.tree.text
+  let type := match field with
+    | .bytes length => Ty.bytes length
+    | .flag => .bool
+    | .amount => .uint (2 ^ 128 - 1)
+  return (← exact scope type 0).published.tree.text
+
+private def emission (scope : Scope) : Gen String := do
+  let (name, kind) : String × Noctium.EventKind ← match ← below 4 with
+    | 0 | 1 => pure ("ShieldedSpend", .shieldedSpend)
+    | 2 => pure ("Misc", .misc)
+    | _ => pure ("ShieldedBurn", .shieldedBurn)
+  let fields ← kind.fields.mapM fun (key, field) =>
+    return s!"{key} := {← eventValue scope field}"
+  let guardText ← if ← oneIn 3 then do
+      pure s!"when {← eventValue scope .flag} "
+    else pure ""
+  return s!"{guardText}emitEvent({name}, {String.intercalate ", " fields})"
+
 private def entryText (name circuit : String) (item : Arguments) (fields : List Field)
     (procedures : List Procedure) : Gen (Lines × Promise) := do
   let (lines, body) ← statements {scope := item.scope, fields, procedures} 2 (1 + (← below 5))
@@ -127,7 +149,9 @@ private def entryText (name circuit : String) (item : Arguments) (fields : List 
     let value ← assignable body.scope type 1
     results := results ++ [s!"return out{index} : {typeText type} := {value.published.tree.text}"]
     returns := (s!"out{index}", value.meaning) :: returns
-  return ([s!"entry {name} uses {circuit} where"] ++ indent 1 (lines ++ results) ++ ["end"],
+  let events ← variation do
+    if ← oneIn 2 then several (1 + (← below 2)) (emission body.scope) else pure []
+  return ([s!"entry {name} uses {circuit} where"] ++ indent 1 (lines ++ events ++ results) ++ ["end"],
     {item.promise with entry := name, act := body.act, returns})
 
 private def procedureText (fields : List Field) : Gen (Procedure × Lines) := do
