@@ -29,11 +29,6 @@ noctium_contract Till where
     assert value <= a, "function"
     write left := a - value
   end
-  noctium_function drop(value : UInt 16) : Unit where
-    read left as a
-    let amount := value
-    write left := a - amount
-  end
   entry one uses payment where
     read left as a
     read sum as s
@@ -163,8 +158,9 @@ noctium_contract Till where
   end
   entry shadowed uses payment where
     read share as b
+    read left as a
     assert amount <= b, "shadowed"
-    drop(fee)
+    write left := let amount := fee in a - amount
   end
   entry same uses payment where
     read left as a
