@@ -51,7 +51,7 @@ async function loadDriver() {
       if (url !== worker.href) return loaded;
       // The worker stub keeps this test offline and allows direct use of the intact driver.
       return {...loaded, source: Buffer.from(loaded.source).toString('utf8') +
-        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, journalFingerprint, restartJournal, spawn, spawnRecovery, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata}\n'};
+        '\nexport {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, journalFingerprint, privateRevisions, restartJournal, spawn, spawnRecovery, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata}\n'};
     },
   });
   try {
@@ -61,7 +61,7 @@ async function loadDriver() {
   }
 }
 
-const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, journalFingerprint, restartJournal, spawn, spawnRecovery, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata} = await loadDriver();
+const {checkSigningRefusal, driveClaimWitness, hostContext, prepareClaimClient, qualifiedSubmission, journalFingerprint, privateRevisions, restartJournal, spawn, spawnRecovery, recoverFinalizedFollowup, runRecoveredContinuation, stagedCancellationProbe, workerMetadata} = await loadDriver();
 const key = 'cache/last';
 const schema = 'UIntRange<256>';
 
@@ -854,6 +854,16 @@ test('second recovery reopens only the exact journal left by another process', (
   journal.attempts.second.phase = 'Committed';
   record.journalDigest = journalFingerprint(journal);
   assert.equal(restartJournal(record, journal, 'second', false), undefined);
+});
+
+test('second call reads the final revision of the same private namespace', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'revisions-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const path = join(dir, 'state.json');
+  for (const revision of [2, 3, 4]) {
+    await writeFile(path, json({namespaces: {other: {revision: 7}, claim: {revision}}}));
+    assert.deepEqual(privateRevisions(path, 'claim', 2), {first: 2, second: revision});
+  }
 });
 
 test('second recovery waits for exit and preserves inclusion across a new head', async () => {

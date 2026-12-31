@@ -128,10 +128,6 @@ function hostContext(namespace, id, providers, baseRevision = 'r0') {
   return context;
 }
 
-function parseStatus(bytes) {
-  return readJson(bytes);
-}
-
 function privateValue(localnet, namespace, key) {
   const bytes = localnet.privateValue(namespace, key);
   try {
@@ -617,6 +613,10 @@ async function delayedPersist(client, localnet, scratch, current, identity, cont
 function readJournal(path) {
   const bytes = readFileSync(path);
   try { return readJson(bytes); } finally { zero(bytes); }
+}
+
+function privateRevisions(path, namespace, first) {
+  return {first, second: readJournal(path).namespaces[namespace].revision};
 }
 
 function journalPhase(path, attemptId) {
@@ -1282,13 +1282,18 @@ function restartJournal(record, journal, attemptId, interrupted) {
   return {...journal, attempts};
 }
 
-async function runFollowupRecovery(scratch) {
-  failure = 'node_recovery_failed';
-  const {Target, Client, Witness, Localnet} = await openRuntime();
+async function recoveryInputs(scratch) {
   const configBytes = await readFile(join(scratch, 'localnet-config.json'));
   const localnetConfig = readJson(configBytes);
   const descriptorBytes = await readFile(join(scratch, 'client-descriptor.json'));
   const publicInfo = readJson(await readFile(join(scratch, 'public-info.json')));
+  return {configBytes, localnetConfig, descriptorBytes, publicInfo};
+}
+
+async function runFollowupRecovery(scratch) {
+  failure = 'node_recovery_failed';
+  const {Target, Client, Witness, Localnet} = await openRuntime();
+  const {configBytes, localnetConfig, descriptorBytes, publicInfo} = await recoveryInputs(scratch);
   const firstIdentity = readJson(await readFile(join(scratch, 'Call-identity.json')));
   const checkpoint = join(scratch, 'followup');
   const record = readJson(await readFile(join(checkpoint, 'restart.json')));
@@ -1342,10 +1347,7 @@ async function spawnRecovery(scratch, launch = recoveryProcess) {
 async function runRecovery(scratch) {
   failure = 'node_recovery_failed';
   const { Target, Witness, Client, Localnet, addonPath } = await openRuntime();
-  const configBytes = await readFile(join(scratch, 'localnet-config.json'));
-  const localnetConfig = readJson(configBytes);
-  const descriptorBytes = await readFile(join(scratch, 'client-descriptor.json'));
-  const publicInfo = readJson(await readFile(join(scratch, 'public-info.json')));
+  const {configBytes, localnetConfig, descriptorBytes, publicInfo} = await recoveryInputs(scratch);
   const contextPath = join(scratch, 'Call-recovery.bin');
   const identity = readJson(await readFile(join(scratch, 'Call-identity.json')));
   const recoveryContext = await readFile(contextPath);
@@ -1523,7 +1525,7 @@ async function runRecovery(scratch) {
     assert.equal(committed.privateCommitted, true);
     assert.equal(committed.receipt.event, 'Call');
     assert.equal(committed.receipt.contractAddress, publicInfo.contractAddress);
-    const journalAfterCommit = readJson(await readFile(journalPath));
+    const journalAfterCommit = readJournal(journalPath);
     commitLoss?.verifyCommit(journalAfterCommit, committed);
     const revisionAfterCommit = journalAfterCommit.namespaces[publicInfo.namespace]?.revision;
     assert.equal(revisionAfterCommit, 2, 'recovered commit did not advance the namespace to r2');
@@ -1532,10 +1534,7 @@ async function runRecovery(scratch) {
     requirePublic('finalized_state_sha256', digest(finalizedState), STATE_SHA256);
     assert.equal(committed.receipt.contractStateSha256, digest(finalizedState));
     assert.equal(committed.receipt.contractStateBytes, finalizedState.length);
-    const privateBytes = localnet.privateValue(publicInfo.namespace, KEY);
-    const privateValue = readJson(privateBytes);
-    zero(privateBytes);
-    assert.ok(privateValue.value === '14', 'private write mismatch');
+    assert.ok(privateValue(localnet, publicInfo.namespace, KEY).value === '14', 'private write mismatch');
     const storeAgain = options => {
       ++storeRetries;
       return recoveryHost.transport.recover(identity.attemptId, options);
@@ -1553,7 +1552,7 @@ async function runRecovery(scratch) {
         interrupted.privateAcknowledged === true && interrupted.privateRevision === 'r2' &&
         interrupted.durableAcknowledged === true && isDeepStrictEqual(inclusion, original) &&
         BigInt(finalizedHeight) >= BigInt(head) && (finalizedHeight === head) === (finalizedHash === hash));
-      const journal = readJson(await readFile(journalPath));
+      const journal = readJournal(journalPath);
       assert.ok(isDeepStrictEqual(journal, journalAfterCommit), 'interrupted retry changed the journal');
       commitLoss?.verifyCommit(journal, interrupted);
     } finally { progress.close(); }
@@ -1599,16 +1598,13 @@ async function runRecovery(scratch) {
     assert.deepEqual(retried, included);
     assert.ok(BigInt(later) >= BigInt(finalizedHeight));
     assert.equal(later === finalizedHeight, laterHash === finalizedHash);
-    const journalAfterRetry = readJson(await readFile(journalPath));
+    const journalAfterRetry = readJournal(journalPath);
     const lostPrivateCommitAcknowledgementRecovered = commitLoss?.verifyCommit(journalAfterRetry, retriedCommit) ?? false;
     assert.ok(isDeepStrictEqual(journalAfterRetry, journalAfterCommit),
       'repeat recovery changed a terminal journal record');
     const revisionAfterRetry = journalAfterRetry.namespaces[publicInfo.namespace]?.revision;
     assert.equal(revisionAfterRetry, revisionAfterCommit, 'retry changed the private namespace revision');
-    const retriedPrivateBytes = localnet.privateValue(publicInfo.namespace, KEY);
-    const retriedPrivateValue = readJson(retriedPrivateBytes);
-    zero(retriedPrivateBytes);
-    assert.ok(retriedPrivateValue.value === '14', 'private retry mismatch');
+    assert.ok(privateValue(localnet, publicInfo.namespace, KEY).value === '14', 'private retry mismatch');
     const srs = await readFile(join(fixture, 'web/srs'));
     assert.equal(digest(srs), SRS_SHA256);
     const {runContinuation} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
@@ -1622,6 +1618,7 @@ async function runRecovery(scratch) {
       staleWritesRefused: refused.journal + refused.private,
       host: process.release.name, phaseAtRestart, storeRetries,
       privateCommits: revisionAfterRetry - revisionBeforeCommit,
+      firstPrivateRevision: revisionAfterRetry,
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
       receipt: committed.receipt,
@@ -2014,6 +2011,7 @@ async function runQualification() {
       staleJournalRevisionRejected: dropAck && recovered.staleJournalRevisionRejected,
       ...(!dropAck && {normalStalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
         normalStaleJournalRevisionRejected: recovered.staleJournalRevisionRejected}),
+      privateRevisions: privateRevisions(statePath, namespace, recovered.firstPrivateRevision),
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,
