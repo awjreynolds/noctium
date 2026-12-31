@@ -35,7 +35,7 @@ async function trace(platform, action, exchanges, outcome) {
 
 for (const platform of ["node", "chrome"]) {
   const check = (action, exchanges, outcome) => trace(platform, action, exchanges, outcome)
-  const empty = [read, view("0")]
+  const empty = [read, { ...view("0"), approvedTransaction: undefined }]
   const full = [read, view("42")]
   const lost = [call, Error("Reply lost. Read the original deployment.")]
   test(platform + " generated constructor, operation and read", async () => {
@@ -45,7 +45,7 @@ for (const platform of ["node", "chrome"]) {
     await check("arrive", [full], "42")
   })
   test(platform + " before send reads empty and never retries", () =>
-    check("arrive", [empty, lost, empty], /No matching change.*read/))
+    check("arrive", [empty, lost, empty], /No matching approval.*read/))
   test(platform + " after send unresolved stops at read", () =>
     check("arrive", [empty, lost, [read, Error("Unsettled attempt. Run read to observe the original transaction.")],
       [read, Error("Run noctium node start.")]], /node start.*Run read/))
@@ -53,7 +53,8 @@ for (const platform of ["node", "chrome"]) {
     check("arrive", [empty, lost, full], "42"))
   test(platform + " same visitor from another transaction is insufficient", async () => {
     for (const target of ["d".repeat(64), undefined, "", null])
-      await check("arrive", [empty, lost, [read, { ...view("42"), approvedTransaction: target }]], /No matching change.*read/)
+      await check("arrive", [empty, lost, [read, { ...view("42"), approvedTransaction: target }]],
+        target ? /may have landed.*Do not repeat.*read/ : /No matching approval.*read/)
   })
   test(platform + " wrong address before send and on recovery", async () => {
     await check("arrive", [[read, view("0", other)]], /Wrong contract address.*Use/)

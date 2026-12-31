@@ -1,10 +1,12 @@
 import { transact, transactions } from "../src/transaction.js"
 import type { Driver, MaintenanceRecoveryDriver } from "../src/transaction.js"
-import type { Receipt } from "../src/index.js"
+import type { Cancellation, Receipt } from "../src/index.js"
 
 declare const maintenance: MaintenanceRecoveryDriver
 declare const fresh: Driver
 declare const checkpoint: string
+declare const signal: Cancellation
+maintenance.step("observe", signal)
 
 const recovery = transactions(maintenance)
 const receipt: Promise<Receipt> = recovery.recover(checkpoint)
