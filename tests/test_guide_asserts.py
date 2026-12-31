@@ -768,6 +768,7 @@ class AssertCovers(unittest.TestCase):
         cap = refusal("cap", "cap", call("apart", 10, 0, 11))
         amount = refusal("amount", "amount", call("apart", 11, 0, 10))
         copies = [refusal(entry, entry, bounds(entry, 16)) for entry in ("loop", "called")]
+        copies[0] = copies[0].replace(" do ", " do\n    ") + f'\n    discard (refuse (← Bounds.deploy) "loop" {bounds("loop", 12)})'
         casts = [refusal(entry, text, bounds(entry, 12))
                  for entry, text in (("named", "named"), ("inline", "inline"), ("scale", "scaled"))]
         till = (CONTRACT, TILL_TESTS, ("Till.apart ",))
