@@ -17,7 +17,7 @@
   "cost": ["Circuit size and proving cost", "Look up", "site/pages/cost.md", "ARTIFACT-ZKIR ARTIFACT-LEDGER DIAGNOSTIC LANG-UINT"],
   "errors": ["Error messages", "Look up", "site/pages/errors.md", "DIAGNOSTIC PRIVATE-DISCLOSURE ADT-CELL-READ ADT-MAP-MEMBER ADT-MAP-LOOKUP LANG-CAST LANG-ASSERT STDLIB-PERSISTENTHASH"],
   "from-solidity": ["Coming from Solidity", "Look up", "docs/guide/from-solidity.md", "LANG-UINT ADT-CELL-WRITE"],
-  "compact": ["Coming from Compact", "Look up", "docs/guide/from-compact.md", "LANG-UINT ADT-CELL-WRITE"],
+  "compact": ["Coming from Compact", "Look up", "docs/guide/from-compact.md", "LANG-UINT LANG-CAST LANG-ASSERT STATE-SEALED STATE-CONSTRUCTOR ADT-CELL-READ ADT-CELL-WRITE ADT-MAP-MEMBER ADT-MAP-LOOKUP ADT-MAP-INSERT PRIVATE-INPUT PRIVATE-DISCLOSURE STDLIB-PERSISTENTHASH"],
   "limits": ["What you cannot do yet", "Look up", "docs/guide/limits.md", "LANG-ORDER STATE-ENUM LANG-LEDGER-LOCAL CONTRACT-CALL-EXPRESSION CONTRACT-CALL STDLIB-SERIALIZE STDLIB-DESERIALIZE TOOL-SOURCE-MAP"],
   "examples": ["Contract examples", "Look up", "site/pages/examples.md", "LANG-UINT ADT-MAP-INSERT LANG-ASSERT PRIVATE-DISCLOSURE PRIVATE-STATE PRIVATE-WITNESS"],
   "clients": ["Applications", "Look up", "site/pages/clients.md", "SDK-INTEGRATION SDK-MAINTENANCE"],
