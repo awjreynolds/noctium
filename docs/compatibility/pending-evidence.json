@@ -720,7 +720,7 @@
     "tests/compact/bounded-fab-hash-commit.mjs": "3380a2985a416c21a8fedadad43be624f743c6330668a838a3d5b29ccd61bd67",
     "tests/compact/caller-artifact.mjs": "f6936a6935d6cb8fa9cdebbb941fdf5ca505d95aa3b07f7a8391a4eacdd52e04",
     "tests/compact/checkpoint-artifact.mjs": "a81264f296fed8c9b591ad9dee58286a652da61f4d25f053297d42004f2c90a0",
-    "tests/compact/comparisons.json": "c6fe6d3d94a8ee66b1ee3e61caa320471f8d8b14029a28c2b28286a156bf5ad3",
+    "tests/compact/comparisons.json": "e2e6939067ee9520e84d33cc18ca6754dce582ec7a0e7d07ae6c62f7343c374c",
     "tests/compact/composite-either-nested-maybe-cases.json": "580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12",
     "tests/compact/constructor-merkle.mjs": "5963670e4fa4dc58868da327e517ae015334dd9399367582308548a05564346a",
     "tests/compact/curve25519-non-generator.mjs": "9175b5b6f3eb81e772722560292363f5132ebdbb1e02bf268d476b9d879bea1c",
@@ -5311,6 +5311,12 @@
       "digest": "3800f61b5f8a3db2d7d136349c366ff9e66e29ea719d74a34051b8b8e15fc5dc"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/TypeScriptBinding.lean@f09a150c3c92",
+      "step": "R6-core",
+      "reason": "Pure function bindings changed compiler imports. Independent review and R6-core refresh are pending.",
+      "digest": "f09a150c3c92c362a44cc16488a83642b3c3133d463cd1f9dc749ab3ba70a952"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Witness/Ledger.lean@066ab7f30f3f",
       "step": "R6-core",
       "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
@@ -7259,6 +7265,12 @@
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "13aed35bde3f4ccb3dd0a902d3d1d74f80bb7d4444a5129f2a486431ef62fe11"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/TypeScriptPure.lean@96a969eb0509",
+      "step": "R6-core",
+      "reason": "Pure function bindings changed compiler imports. Independent review and R6-core refresh are pending.",
+      "digest": "96a969eb0509261b33e8f699938f8a7c2c4d25a30c309d4ecd9570768f6665fe"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Disclosure.lean@c153e2da5370",
