@@ -201,6 +201,43 @@ class JoinNext(unittest.TestCase):
                     self.change("work" if branch == "next" else "next", (PAGE, "Third.", "Third, read."))
                     self.refused(f"{name}: nobody read this", "owner")
 
+    def crossed(self, ours, theirs, *resolved):
+        """Join both branches into each other after these changes, so that they have two common ancestors."""
+        self.change("next", theirs)
+        self.change("work", ours)
+        heads = [self.git("rev-parse", branch) for branch in ("work", "next")]
+        for branch, other in zip(("work", "next"), reversed(heads)):
+            self.git("switch", "-q", branch)
+            subprocess.run(["git", "merge", "--no-commit", other], cwd=self.root, capture_output=True)
+            self.write(dict(resolved))
+            self.read()
+            self.commit(f"join into {branch}")
+        self.assertEqual(sorted(self.git("merge-base", "--all", "work", "next").split()), sorted(heads))
+
+    def test_two_common_ancestors_and_a_page_that_one_side_changed(self):
+        page = "docs/notes.md"
+        for branch in ("work", "next"):
+            with self.subTest(branch):
+                self.setUp()
+                self.git("switch", "-q", "next")
+                self.write({page: "First.\n\nSecond.\n\nThird.\n"})
+                self.commit("a page that the list does not name")
+                self.git("branch", "-f", "work", "next")
+                self.crossed((page, "First.", "First, by work."), (page, "Third.", "Third, by next."))
+                self.change(branch, (page, "by work", "again"), (page, "by next", "again"))
+                self.accepted()
+                self.assertEqual((self.root / page).read_text(), "First, again.\n\nSecond.\n\nThird, again.\n")
+
+    def test_two_common_ancestors_and_the_same_paragraph(self):
+        self.crossed(("other.txt", "one", "two"), (PAGE, "First.", "First, by next."))
+        self.change("next", (PAGE, "Second.", "By next."))
+        self.change("work", (PAGE, "Second.", "By work."))
+        self.refused(f'{PAGE}: both sides changed "Second."')
+
+    def test_two_common_ancestors_that_conflict(self):
+        self.crossed(("other.txt", "one", "two"), ("other.txt", "one", "three"), ("other.txt", "four\n"))
+        self.refused("the common ancestors of both sides conflict in other.txt: join by hand")
+
     def test_another_file_conflicts(self):
         self.change("next", ("other.txt", "one", "two"))
         self.change("work", ("other.txt", "one", "three"))
