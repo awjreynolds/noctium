@@ -1,6 +1,10 @@
 """Tests that prove nothing and right ones beside them, with the hits of the code rules."""
 
 REFUSALS = {
+    "tests/test_idle.py": (
+        "import unittest\nclass Idle(unittest.TestCase):\n    def test_value(self): self.assertTrue(True)\n",
+        {"missing-unittest-main": 1},
+    ),
     "runtime/src/doc.rs": ('#[doc = "unlisted"]\npub fn f() {}\n', {"doc-attribute": 1}),
     "Noctium/Testing.lean": (
         'def verdict r := match r with\n  | .error "failed" => true\n'
