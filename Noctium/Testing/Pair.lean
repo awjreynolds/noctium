@@ -191,7 +191,9 @@ private def step (p : PairState parent child) (expected : Option String)
     let checks := (left.toList ++ right.toList).flatMap Prod.fst
     return (checks, [row (left.map Prod.snd) (right.map Prod.snd) [("changes", .arr rows.toArray)]])
   let json := row (a.map (·.row.replayJson)) (b.map (·.row.replayJson)) []
-  modify fun state => { state with calls := state.calls.push { json, changes := sampled } }
+  let skippedWrites := if expected.isSome then [] else
+    (a.toList.flatMap (·.row.skippedWrites)) ++ (b.toList.flatMap (·.row.skippedWrites))
+  modify fun state => { state with calls := state.calls.push { json, changes := sampled, skippedWrites } }
   return next
 
 private def transact (p : PairState parent child) (first : Action parent)

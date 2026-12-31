@@ -221,6 +221,9 @@ partial def elaborateStatements (schema : List (String × StateKind))
         throwErrorAt effect "nominal Field effects require a direct scalar Cell write"
       let before := state.terms.size
       state ← elaborateEntryEffect schema parent depth state effect
+      if startsWith "when" effect then
+        for index in [before:state.terms.size] do
+          state := {state with whenSites := state.whenSites.push (index, parent.isSome)}
       if state.constructing then
         unless state.terms.size == before + 1 do throwErrorAt effect "unsupported constructor operation"
         if let `(nleffect| assert $_:nlexpr, $msg:str) := effect then

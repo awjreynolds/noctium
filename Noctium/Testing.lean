@@ -57,7 +57,9 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
     updateCalls (·.push {
-      json := timed, changes := call.changes ctx before fields, refusalMessage := message,
+      json := timed
+      changes := call.changes ctx before fields
+      refusalMessage := message
       refusalStart := if result.isOk then none else some before })
     return (after, result.toOption.isNone, outputs, claims)
   | .error failure =>
@@ -344,6 +346,7 @@ def run (tests : List Test) (artifacts runner : String)
             IO.println e.toString
             row := row.setObjVal! "counterexampleReplay" (.str "fail")
         | .error message => IO.println s!"failed to record counterexample: {message}"
+    for note in (recorded.toList.flatMap Record.skippedWrites).eraseDups do IO.println note
     results := results.push row
   let omitted := if matchText.isSome then s!", {total - tests.length} not selected" else ""
   IO.println s!"{tests.length - failures} passed, {failures} failed{omitted}"
@@ -371,7 +374,7 @@ structure WalletSnapshot where
 structure Snapshot (contract : Contract) where
   ledger : LedgerState
   deployment : Option EvalEnv := none
-  wallet : WalletSnapshot := ⟨0, []⟩
+  wallet : WalletSnapshot := { id := 0, cells := [] }
   lastCall : Option (String × EvalEnv) := none
 
 structure Action (contract : Contract) where
@@ -382,6 +385,7 @@ structure Action (contract : Contract) where
   stages : List (String × String)
   schedule : Except String (List Helpers.WitnessStep) := .ok []
   expectedWallet : Option (List EvalEnv) := none
+  whenSites : WhenSites := []
 
 def expectWallet (args : List EvalEnv) (action : Action contract) : Action contract :=
   {action with expectedWallet := some args}
@@ -427,7 +431,7 @@ def deployContract (contract : Contract) (args wallet : EvalEnv)
   let row := Lean.Json.mkObj [("deployed", .str contract.name), ("constructor", encoded), ("after", after)]
   let id := (← get).calls.size
   updateCalls (·.push { json := row, changes := fun _ _ => pure ([], []) })
-  return ⟨state, some args, ⟨id, wallet⟩, none⟩
+  return { ledger := state, deployment := some args, wallet := { id, cells := wallet } }
 
 def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEnv)
     (sites : List RuleLocation := []) : Check Unit := do
@@ -530,8 +534,10 @@ private def performIn (scope : Option Scope) (before : Snapshot contract) (actio
       | _ => if scope.isSome then observed else none
     Assertions.checkCall action.request ctx before.ledger action.constraints wanted fun changed =>
       ({ action with request := changed } : Action contract).message ctx before.ledger
+  let skippedWrites := if refused then [] else
+    action.request.skippedWrites ctx before.ledger outputs action.whenSites
   updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
-    { row with contractName := some contract.name, json := trace.record action.expectedWallet row.json }
+    { row with contractName := some contract.name, skippedWrites, json := trace.record action.expectedWallet row.json }
   if let some args := before.deployment then
     let encoded ← liftM (argumentsJson args)
     updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
@@ -549,7 +555,8 @@ private def performIn (scope : Option Scope) (before : Snapshot contract) (actio
         walletId := some before.wallet.id,
         json := (row.json.setObjVal! "wallet" prior).setObjVal! "walletAfter" next }
   let lastCall := if refused then none else some (operation.name, outputs)
-  return { before, after := ⟨after, none, { before.wallet with cells := wallet }, lastCall⟩, refused, request := action.request, ctx, claims }
+  let snapshot : Snapshot contract := { ledger := after, wallet := { before.wallet with cells := wallet }, lastCall }
+  return { before, after := snapshot, refused, request := action.request, ctx, claims }
 
 private def perform (before : Snapshot contract) (action : Action contract) (expected : Expectation)
     (testSite : String := "") : Check (Snapshot contract × _root_.Bool) := do
@@ -872,8 +879,18 @@ elab "test_interface " source:ident : command => do
       else plan.assertions
     Assertions.register operation constraints
     let schedule := plan.schedule?.getD (← `(Except.ok []))
+    let sites := (whenRegistry.getState (← getEnv)).find? fun row =>
+      row.1 == name && row.2.1 == «entry».name
+    let whens := ((sites.map (·.2.2)).getD []).filter fun (i, _) =>
+      («entry».effects[i]?.bind Effect.writeTarget).isSome
     elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action $source :=
-      ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], $(quote constraints), $(quote plan.reads), $(quote plan.stages), $schedule, none⟩))
+      { request := { «entry» := ($source).entrypoints[$(quote index)]'(by decide), inputs := $args }
+        guards := [$guards,*]
+        constraints := $(quote constraints)
+        reads := $(quote plan.reads)
+        stages := $(quote plan.stages)
+        schedule := $schedule
+        whenSites := $(quote whens) }))
   for state in contract.state do
     let reader := if contract.entrypoints.any (·.name == state.name) then "state_" ++ state.name else state.name
     if reader != state.name && (contract.state.any (·.name == reader) ||

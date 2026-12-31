@@ -14,6 +14,7 @@ structure Record where
   contractName : Option String := none
   refusalStart : Option LedgerState := none
   walletId : Option Nat := none
+  skippedWrites : List String := []
 
 def Record.isDeployment (row : Record) : _root_.Bool :=
   (row.json.getObjVal? "deployed").isOk

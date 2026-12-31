@@ -64,7 +64,7 @@ private def missingReceipt := failure do
 private def source := Accounts.span.file
 
 #guard missing ==
-  s!"expected refusal: no balance, actual: missingKey\n  withdraw(account=9, amount=1) at {source}:53:12, read balances[9] at {source}:31:5\nhelp: Key absent. Check membership with 'member' and guard the read with 'when'."
+  s!"expected refusal: no balance, actual: missingKey\n  withdraw(account=9, amount=1) at {source}:53:12, read balances[9] at {source}:31:5\nhelp: Key absent. Use 'member ... as known' then 'assert known, \"unknown account\"' before a plain 'read'. To start at zero, use 'when known read'."
 
 #guard limit ==
   s!"unexpected refusal: over cap (expected acceptance)\n  deposit(account=7, amount=20) at {source}:56:12\n  expected 20 < 20 at {source}:36:5"
@@ -73,7 +73,7 @@ private def source := Accounts.span.file
   s!"unexpected refusal: wrong pin (expected acceptance)\n  unlock(expected=25) at {source}:59:12\n  expected pin (private) == 25 at {source}:20:3"
 
 #guard missingReceipt ==
-  s!"missing or non-scalar nested map value 'receipts'\n  lookup(serial=11) at {source}:62:12, read receipts[0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f][11] at {source}:39:5\nhelp: Key absent. Check membership with 'member' and guard the read with 'when'."
+  s!"missing or non-scalar nested map value 'receipts'\n  lookup(serial=11) at {source}:62:12, read receipts[0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f][11] at {source}:39:5\nhelp: Key absent. Use 'member ... as known' then 'assert known, \"unknown account\"' before a plain 'read'. To start at zero, use 'when known read'."
 
 /--
 error: Unknown circuit 'paymnt'.
@@ -123,7 +123,7 @@ private def missingTicket := failure do
   let op := Tickets.entrypoints[0]'(by decide)
   let request : Call := ⟨op, [("owner", .bytes 32 (List.range 32)), ("serial", .uint 255 7)]⟩
   let initial : Snapshot Tickets := {ledger := {trees := [("tickets", .map [])]}}
-  discard (call initial ⟨request, [], [], [], [], .ok [], none⟩)
+  discard (call initial {request, guards := [], constraints := [], reads := [], stages := []})
 
 #guard missingTicket.contains
   "tickets[fields(0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, 7)]"

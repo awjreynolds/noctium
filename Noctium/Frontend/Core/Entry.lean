@@ -128,6 +128,7 @@ structure EntryEffects where
   terms : Array (TSyntax `term) := #[]
   spans : Array (TSyntax `term) := #[]
   guards : Array (TSyntax `term) := #[]
+  whenSites : Array (Nat × _root_.Bool) := #[]
   returns : Array (TSyntax `term) := #[]
   returnContractRefs : List (String × Name) := []
   returnNominalUInts : List (String × NominalUIntType) := []

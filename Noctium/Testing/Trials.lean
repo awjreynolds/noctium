@@ -22,6 +22,28 @@ def Entrypoint.evaluate (entry : Entrypoint) (ctx : EvalContext) (inputs : EvalE
   let (outputs, after) ← entry.run ctx inputs state encodeIssue
   return (outputs, after, #[])
 
+private def parentActive (ctx : EvalContext) (env : EvalEnv) : Expr .bool → _root_.Bool
+  | .letE (source := .bool) _ parent _ => (parent.eval ctx env).toOption == some Bool.true
+  | _ => Bool.false
+
+/-- Returns the writes an explicit false `when` skipped along the path of an accepted call. -/
+def Call.skippedWrites (call : Call) (ctx : EvalContext) (before : LedgerState) (outputs : EvalEnv)
+    (sites : List (Nat × _root_.Bool)) : List String := Id.run do
+  let some (last, _) := sites.getLast? | return []
+  let mut env := outputs.take call.entry.circuit.outputs.length ++ call.inputs
+  let mut state := before.resetCallEffects
+  let mut notes := #[]
+  for effect in call.entry.effects, span in call.entry.effectSpans, i in [:last + 1] do
+    let condition := call.entry.effectGuardAt i
+    if let (some nested, some target, some test) := (sites.lookup i, effect.writeTarget, condition) then
+      if (!nested || parentActive ctx env test) && (test.eval ctx env).toOption == some Bool.false then
+        notes := notes.push s!"Note: {call.entry.name}, line {span.line} skipped the write to {target} because 'when' was false. An 'assert' would refuse this call."
+    if i == last then break
+    let .ok (nextEnv, nextState) := runEffect ctx effect [condition] env state | break
+    env := nextEnv
+    state := nextState
+  return notes.toList
+
 def Call.failureSite (call : Call) (ctx : EvalContext) (before : LedgerState) :
     SourceSpan × Option Nat := Id.run do
   let «entry» := call.entry
