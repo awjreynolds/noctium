@@ -1,0 +1,39 @@
+{
+ "fault": null,
+ "cases": [
+  {
+   "before": {
+    "balance": "18446744073709551614"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "balance": {
+      "leaves": [
+       "18446744073709551615"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "amount": "1"
+   },
+   "operation": "increase"
+  },
+  {
+   "before": {
+    "balance": "18446744073709551615"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "amount": "1"
+   },
+   "operation": "increase"
+  }
+ ]
+}

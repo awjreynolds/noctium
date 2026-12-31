@@ -161,10 +161,30 @@ class Verdict(unittest.TestCase):
 
 def summary_of(**tally):
     plain = {"calls": 1, "tried": 0, "trials": 0, "refused": 0, "outcomes": {}, "untried": {}}
-    return json.dumps({"Subject.e0": plain | tally}).encode()
+    return json.dumps({
+        "changedValues": {"Subject.e0": plain | tally},
+        "refusedAlone": {"Subject.e0": {"rule": "judged"}},
+    }).encode()
 
 
 class Judge(unittest.TestCase):
+    def test_refusal_summary_has_no_changed_values(self):
+        self.assertEqual(random.changes(b'{"changedValues":{},"refusedAlone":{"e0":{}}}'), {})
+
+    def test_missing_change_counts_stop_the_run(self):
+        for summary in (b"", b"{}", b'{"refusedAlone":{}}', b'{"changedValues":[]}'):
+            with self.subTest(summary=summary), self.assertRaisesRegex(random.Broken, "changedValues"):
+                random.changes(summary)
+
+    def test_counts_every_entry_in_the_replay_summary(self):
+        summary = json.loads(summary_of(tried=2, refused=2))
+        counts = summary["changedValues"]
+        counts["Subject.e1"] = dict(counts["Subject.e0"], tried=3, outcomes={"other call": 1})
+        self.assertEqual(
+            random.changes(json.dumps(summary)),
+            {"tried": 5, "refused by the circuit": 4, "other call": 1},
+        )
+
     def test_a_joint_change_counts_once_and_an_untried_one_apart(self):
         kept = {
             "another call": {

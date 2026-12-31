@@ -319,7 +319,13 @@ def replay(artifacts, calls):
 def changes(summary):
     """Count each different change once. Every tried change must have exactly one outcome."""
     found = Counter()
-    for tally in json.loads(summary or b"{}").values():
+    try:
+        tallies = json.loads(summary)["changedValues"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise Broken("noctium-replay summary lacks changedValues") from error
+    if not isinstance(tallies, dict):
+        raise Broken("noctium-replay changedValues must be an object")
+    for tally in tallies.values():
         outcomes = tally["outcomes"]
         if tally["tried"] != tally["refused"] + sum(outcomes.values()):
             raise Broken(f"noctium-replay counts {tally['tried']} changes but not their outcomes")

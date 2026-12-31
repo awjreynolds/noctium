@@ -1,0 +1,98 @@
+{
+ "fault": null,
+ "cases": [
+  {
+   "before": {
+    "nested": [
+     [
+      "0",
+      []
+     ]
+    ]
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "nested": {
+      "entries": [
+       [
+        "0",
+        {
+         "entries": []
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "key": "0"
+   },
+   "operation": "measure"
+  },
+  {
+   "before": {
+    "nested": []
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "key": "0"
+   },
+   "operation": "measure"
+  },
+  {
+   "before": {
+    "nested": [
+     [
+      "0",
+      [
+       [
+        "0",
+        "255"
+       ]
+      ]
+     ]
+    ]
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "nested": {
+      "entries": [
+       [
+        "0",
+        {
+         "entries": []
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "key": "0"
+   },
+   "operation": "erase"
+  },
+  {
+   "before": {
+    "nested": []
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "key": "0"
+   },
+   "operation": "erase"
+  }
+ ]
+}
