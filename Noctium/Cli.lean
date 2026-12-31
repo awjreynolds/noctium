@@ -1,4 +1,5 @@
 import Noctium.Installation
+import Noctium.EntryPointHash
 import Noctium.Verification
 import Noctium.Target
 import Noctium.Semantics
@@ -299,6 +300,8 @@ private def operatorHelp (message line : String) (column : Nat) : Option (Nat ×
 
 private def authorHelp (message line : String) : Option String := do
   let code := line.trimAscii.toString
+  if message.startsWith "unknown module prefix '" then
+    return "For a local helper, put its noctium_function above the circuit in this file. For a package rule, write 'import Proof' in Rules.lean and run noctium test."
   if message.startsWith "unexpected token 'set'" && code.startsWith "entry " then
     return "'set' is reserved. Rename the entry, for example to 'update'."
   if message == "unexpected identifier; expected command" && code.startsWith "noctium_" then
@@ -473,7 +476,7 @@ private def newProject (install : Option Installation) (project : System.FilePat
     return 0
   catch e => error e.toString
 
-private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. For Name.lean, use Name/Tests.lean. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could. Say for each entry whether its circuit was compared with the contract."
+private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. With Dependency.json, also check the pinned package and Rules.lean. For Name.lean, use Name/Tests.lean. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could. Say for each entry whether its circuit was compared with the contract."
 
 private def comparisonModule := "proofs.EffectCallLine"
 
@@ -529,6 +532,101 @@ private def comparison (install : Option Installation) (search artifacts : Strin
   IO.ofExcept (checkAnswers entries lines)
   return lines
 
+namespace ContractPackage
+
+open Lean Elab Command System
+
+private structure Pin where
+  name : String
+  commit : String
+  deriving FromJson
+
+private structure Receipt where
+  noctium : String
+  contractSha256 : String
+  deriving FromJson
+
+/-- Checks each declaration in the current source file before Lean exports the module. -/
+def checkRules (doneFile : String) : CommandElabM Unit := do
+  let env ← getEnv
+  checkSourceApiRequirements env
+  let mod := env.mainModule
+  let localDecls ← env.getLocalConstantInfos
+  if mod != `Contract then
+    let dependency := if mod == `Rules then `Proof else `Contract
+    unless (env.getModuleIdx? dependency).isSome do throwError "missing import {dependency}"
+    unless localDecls.any (·.kind == .thm) do throwError "{mod}.lean must prove a theorem"
+  for decl in localDecls do
+    for axiomName in ← collectAxioms decl.name do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains axiomName do
+        throwError "{mod}.lean declaration {decl.name} depends on {axiomName}"
+  IO.FS.writeFile doneFile "ok"
+
+private def git (repo : FilePath) (args : Array String) : IO String :=
+  IO.Process.run {cmd := "git", cwd := some repo, args := #["--no-replace-objects"] ++ args}
+
+private def pinnedFile (repo : FilePath) (rev file : String) : IO String := do
+  let source ← git repo #["show", rev ++ ":" ++ file]
+  unless source.toUTF8 == (← IO.FS.readBinFile (repo / file)) do
+    throw (IO.userError s!"{file} differs from commit {rev}")
+  return source
+
+private def sources (repo : FilePath) (pin : Pin) (version : String) : IO (String × String) := do
+  unless ← (repo / ".git").pathExists do
+    throw (IO.userError s!"expected a Git checkout at {repo}")
+  let head := (← git repo #["rev-parse", "--verify", "HEAD"]).trimAscii.toString
+  unless head == pin.commit do
+    throw (IO.userError s!"expected commit {pin.commit}, found {head}")
+  let metadata ← pinnedFile repo head "Proof.json"
+  let receipt : Receipt ← IO.ofExcept (Json.parse metadata >>= fromJson?)
+  unless receipt.noctium == version do
+    throw (IO.userError s!"requires Noctium {receipt.noctium}, running {version}")
+  let contract ← pinnedFile repo head "Contract.lean"
+  unless EntryPointHash.sha256Hex contract.toUTF8 == receipt.contractSha256 do
+    throw (IO.userError "Contract.lean differs from the source recorded in Proof.json")
+  return (contract, ← pinnedFile repo head "Proof.lean")
+
+private def build (lean search : String) (dir : FilePath) (name source : String) : IO Unit := do
+  let input := dir / (name ++ ".lean")
+  let doneFile := dir / (name ++ ".checked")
+  let check := s!"run_cmd Noctium.Cli.ContractPackage.checkRules {(toJson doneFile.toString).compress}"
+  IO.FS.writeFile input s!"import Noctium.Cli {source}\n{check}\n"
+  let result ← IO.Process.output {
+    cmd := lean
+    args := #["-D", "Elab.async=false", s!"--root={dir}", "-o",
+      (dir / (name ++ ".olean")).toString, input.toString]
+    env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
+  }
+  unless result.exitCode == 0 do
+    throw (IO.userError s!"Lean failed checking {name}.lean (Lean exit {result.exitCode})\n{result.stdout}{result.stderr}")
+  unless ← doneFile.pathExists do
+    throw (IO.userError s!"{name}.lean ended before checking its declarations")
+  (← IO.getStdout).putStr result.stdout
+  (← IO.getStderr).putStr result.stderr
+
+/-- Rebuilds one pinned contract and its proofs apart from the project's own Contract module. -/
+def check (project : FilePath) (lean library : String) : IO Unit := do
+  let lock := project / "Dependency.json"
+  let rules := project / "Rules.lean"
+  unless ← lock.pathExists do
+    if ← rules.pathExists then throw (IO.userError "Rules.lean needs Dependency.json")
+    return
+  let pin : Pin ← IO.ofExcept (Json.parse (← IO.FS.readFile lock) >>= fromJson?)
+  try
+    unless pin.name.toList.head?.any Char.isUpper && pin.name.toList.all Char.isAlphanum do
+      throw (IO.userError "use a package name with an uppercase initial and ASCII letters or digits")
+    let (contract, proof) ← sources (project / pin.name) pin version
+    IO.FS.withTempDir fun dir => do
+      let search := SearchPath.toString (dir :: SearchPath.parse library.trimAscii.toString)
+      let compile := build lean search dir
+      compile "Contract" contract
+      compile "Proof" proof
+      compile "Rules" (← IO.FS.readFile rules)
+    IO.println s!"PASS package {pin.name} at {pin.commit} and Rules.lean"
+  catch e => throw (IO.userError s!"package {pin.name}: {e}")
+
+end ContractPackage
+
 private def testProject (install : Option Installation) (path : System.FilePath)
     (matchText : Option String := none) : IO UInt32 := do
   try
@@ -556,6 +654,8 @@ private def testProject (install : Option Installation) (path : System.FilePath)
           match frontend.bind (fun (_, env) => env.toList.lookup "LEAN_PATH" |>.join) with
           | some path => pure path
           | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}
+      unless standalone do
+        ContractPackage.check project ((install.map (·.lean.toString)).getD "lean") path
       let search := System.SearchPath.toString (dir :: System.SearchPath.parse path.trimAscii.toString)
       let doneFile := dir / "passed"
       let native ← match install with
