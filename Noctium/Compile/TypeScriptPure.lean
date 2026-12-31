@@ -86,13 +86,14 @@ private def bytesExpression (render : Render) {ty : Ty} (expr : Expr ty) : Emit 
   | _, .transientHash values => transient (← values.mapM render)
   | ty, _ => throw s!"unsupported pure expression returning '{NativeExpression.typeName ty}'"
 
-private partial def expression (names : Names) {ty : Ty} (expr : Expr ty) : Emit String := do
-  let render : Render := fun {_} e => expression names e
+private def expression (fuel : Nat) (names : Names) {ty : Ty} (expr : Expr ty) : Emit String := do
+  let fuel + 1 := fuel | throw "pure expression exceeds the expanded helper budget"
+  let render : Render := fun {_} e => expression fuel names e
   match ty, expr with
   | _, .ref key =>
     let some value := names.lookup key | throw s!"unknown reference '{key}'"
     return value
-  | _, .letE key value body => expression ((key, ← render value) :: names) body
+  | _, .letE key value body => expression fuel ((key, ← render value) :: names) body
   | _, .assertE test body =>
     requireTrue (← render test)
     render body
@@ -135,9 +136,10 @@ private def functionBody (circuit : Circuit) : Emit (List String) := do
     signature := type :: signature
     let value ← save s!"checked({arg}, args[{i}])"
     names := (input.name, value) :: names
+  let fuel := ({} : Helpers.Limits).maxExpandedNodes
   for constraint in circuit.constraints do
-    requireTrue (← expression names constraint)
-  let value ← expression names result.value
+    requireTrue (← expression fuel names constraint)
+  let value ← expression fuel names result.value
   line s!"return checked({← scalarCodec result.ty}, {value})"
   return signature.reverse
 

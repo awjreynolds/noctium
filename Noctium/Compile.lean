@@ -1,7 +1,7 @@
 import Noctium.Compile.Accepted
 import Noctium.Compile.Metadata
 import Noctium.Compile.Resolve
-import Noctium.TypeScriptPure
+import Noctium.Compile.TypeScriptPure
 
 namespace Noctium.Compile
 

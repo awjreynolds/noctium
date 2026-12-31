@@ -5,12 +5,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [compactc] = process.argv.slice(2);
+const [compactc, runtimePath, noctium = '.lake/build/bin/noctium'] = process.argv.slice(2);
 assert.ok(compactc, 'usage: node tests/compact/pure-bindings.mjs <compactc-0.38.0>');
 const fixture = 'tests/compact/PureBindings.lean';
 const read = file => readFileSync(file, 'utf8');
 const sdk = resolve('sdk/typescript');
-const runtime = resolve('scripts/compact-reference/node_modules/@midnightntwrk/compact-runtime-v2');
+const runtime = resolve(runtimePath ?? 'scripts/compact-reference/node_modules/@midnightntwrk/compact-runtime-v2');
 const tsc = join(sdk, 'node_modules/.bin/tsc');
 const run = (command, args, refusal) => {
   const { status, error, stdout, stderr } = spawnSync(command, args, { encoding: 'utf8' });
@@ -34,7 +34,7 @@ const write = (name, text) => {
 };
 
 function compile(name, file, refusal) {
-  run('.lake/build/bin/noctium', ['compile', file, '--bindings', 'typescript', '--output', local(name)], refusal);
+  run(noctium, ['compile', file, '--bindings', 'typescript', '--output', local(name)], refusal);
   return local(name + '/bindings/typescript/pureCircuits.ts');
 }
 
@@ -94,7 +94,9 @@ function compare(p, reference, samples) {
     ['difference', 0n, 1n], ['smaller', 1n, 1n, 1n], ['smaller', -1n, 0n], ['smaller', 256n, 0n],
   ]) {
     assert.throws(() => p[name](...args), /invalid_value/, name + ' ' + args);
-    assert.throws(() => reference[name](...args), name + ' ' + args);
+    assert.throws(() => reference[name](...args),
+      /type error:|expected 2 arguments|failed assert:|cast from Field or Uint value to smaller Uint value failed/,
+      name + ' ' + args);
   }
 }
 
