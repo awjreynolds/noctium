@@ -6832,7 +6832,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for documented contracts and for one sentence above a function, for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "e13b254fa3b19694df78b44df236650facf91096d5c37610612205249999d560"
+      "digest": "448361228932744b494e1844d32790988587bfacb665ad23b87ae2c778c95553"
     },
     {
       "record": "docs/development/committed-returns.md",
