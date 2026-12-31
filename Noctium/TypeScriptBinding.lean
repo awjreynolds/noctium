@@ -39,18 +39,26 @@ private def uintCodec (bound : Nat) : Except String String := do
   if bound == 0 then throw "empty integer range"
   return s!"sdk.integer({bound}n)"
 
-private partial def layoutCodec (layout : Json) : Except String String := do
+private partial def layoutCodec (layout : Json) (stored : Bool := false) : Except String String := do
   match ← str layout "kind" with
   | "struct" =>
     let obj ← fields (← rows layout "fields") fun field => do
-      layoutCodec (← field.getObjVal? "layout")
+      layoutCodec (← field.getObjVal? "layout") stored
+    if stored then return "sdk.record(" ++ obj ++ ")"
     return "sdk.structure(" ++ quoteName (← str layout "id") ++ ", " ++ obj ++ ")"
+  | "bytes" =>
+    unless stored do throw "unsupported layout 'bytes'"
+    return s!"sdk.fixedBytes({← (← layout.getObjVal? "length").getNat?})"
   | "scalar" =>
     let leaf ← layout.getObjVal? "leaf"
     match ← str leaf "kind" with
-    | "bool" => return "sdk.structBoolean"
+    | "native" =>
+      unless stored do throw "unsupported scalar 'native'"
+      return "sdk.nativeField"
+    | "bool" => return if stored then "sdk.boolean" else "sdk.structBoolean"
     | "uint" =>
       let some maximum := (← str leaf "maximum").toNat? | throw "invalid unsigned maximum"
+      if stored then return ← uintCodec (maximum + 1)
       return s!"sdk.structInteger({maximum}n)"
     | kind => throw s!"unsupported scalar '{kind}'"
   | kind => throw s!"unsupported layout '{kind}'"
@@ -60,6 +68,7 @@ private def parameter (token tag : String) : Option Nat := do
   ((token.drop tag.length).dropEnd 1).toString.toNat?
 
 def codec (types : Array Json) (token : String) : Except String String := do
+  if token == "OpaqueString" then return "sdk.opaqueString"
   if token == "Bool" then return "sdk.boolean"
   if token == "Native" then return "sdk.nativeField"
   if let some n := parameter token "UIntRange<" then return ← uintCodec n
@@ -70,9 +79,40 @@ def codec (types : Array Json) (token : String) : Except String String := do
     return ← layoutCodec (← (← found[0]!.getObjVal? "schema").getObjVal? "layout")
   throw s!"unsupported type '{token}'"
 
-private def record (types items : Array Json) : Except String String := do
-  let obj ← fields items fun item => do codec types (← str item "type")
+private def record (types items : Array Json) (constructorArgs := false) : Except String String := do
+  let obj ← fields items fun item => do
+    let token ← str item "type"
+    if constructorArgs && token == "OpaqueString" then return "sdk.constructorString"
+    codec types token
   return "sdk.record(" ++ obj ++ ")"
+
+private def ledgerRecord (schema : Json) : Except String String := do
+  if let .ok layout := schema.getObjVal? "layout" then return ← layoutCodec layout true
+  record #[] (← rows schema "fields")
+
+private def ledgerKey (key : Json) : Except String String := do
+  if let .str token := key then return ← codec #[] token
+  let some [("composite", schema)] := key.getObj?.toOption.map (·.toList)
+    | throw s!"unsupported ledger key '{key.compress}'"
+  ledgerRecord schema
+
+private def ledgerTree (tree : Json) (depth : Nat := 16) : Except String String := do
+  let depth + 1 := depth | throw "collection path exceeds the native index limit of 15 keys"
+  match tree.getObj?.toOption.map (·.toList) with
+  | some [("scalar", Json.str token)] => codec #[] token
+  | some [("composite", schema)] => ledgerRecord schema
+  | some [("map", Json.arr #[key, value])] =>
+    let name := if (value.getObjVal? "scalar").isOk || (value.getObjVal? "composite").isOk
+      then "ledgerMap" else "ledgerIndex"
+    return s!"sdk.{name}({← ledgerKey key}, {← ledgerTree value depth})"
+  | some [("set", key)] => return s!"sdk.ledgerSet({← ledgerKey key})"
+  | some [("list", value)] =>
+    unless (value.getObjVal? "scalar").isOk || (value.getObjVal? "composite").isOk do
+      throw s!"unsupported ledger kind '{(Json.mkObj [("tree", tree)]).compress}'"
+    return s!"sdk.ledgerList({← ledgerTree value depth})"
+  | some [("counter", Json.bool true)] => return "sdk.ledgerCounter"
+  | _ => throw s!"unsupported ledger kind '{(Json.mkObj [("tree", tree)]).compress}'"
+termination_by structural depth
 
 /-- Emit the source interface. Never expose lowered helper inputs or private returns. -/
 def generate (profile : String) (plan : Json) (control : Option Json) : Except String String := do
@@ -111,8 +151,12 @@ def generate (profile : String) (plan : Json) (control : Option Json) : Except S
   let state ← fields (← rows plan "state") fun item => do
     let kind ← item.getObjVal? "kind"
     match kind.getObj?.toOption.map (·.toList) with
+    | some [("opaqueString", Json.bool true)] => pure "sdk.opaqueString"
     | some [("cell", Json.str token)] => codec types token
     | some [("map", Json.arr #[Json.str "Native", Json.str "Bool"])] => pure "sdk.nativeBoolMap"
+    | some [("map", Json.arr #[Json.str key, Json.str value])] =>
+      return s!"sdk.ledgerMap({← codec #[] key}, {← codec #[] value})"
+    | some [("tree", tree)] => ledgerTree tree
     | _ => throw s!"unsupported ledger kind '{kind.compress}'"
   let returns ← match (plan.getObjVal? "returns").toOption with
     | some value => value.getArr?
@@ -130,7 +174,7 @@ def generate (profile : String) (plan : Json) (control : Option Json) : Except S
     "  public: " ++ (← record types pub) ++ ",",
     "  private: " ++ (← record types priv) ++ ",",
     "  witnesses: " ++ providers ++ ",",
-    "  constructor: " ++ (← record types params) ++ ",",
+    "  constructor: " ++ (← record types params true) ++ ",",
     "  state: sdk.record(" ++ state ++ "),",
     "  result: " ++ result,
     "} as const",

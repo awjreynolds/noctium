@@ -64,6 +64,34 @@ pub(super) fn submit_bytes(node: &Node, transaction: &[u8]) -> Json {
         .unwrap()
 }
 
+pub(super) fn replay_refused(error: &Json) -> bool {
+    const INTENT_ALREADY_EXISTS: &str = "Custom error: 244";
+    let banned = error["code"] == 1012
+        && error["message"] == "Transaction is temporarily banned"
+        && error.get("data").is_none();
+    banned || (error["code"] == 1010 && error["data"] == INTENT_ALREADY_EXISTS)
+}
+
+#[test]
+fn replay_refused_by_pool_or_existing_intent() {
+    let ban = "Transaction is temporarily banned";
+    assert!(replay_refused(&json!({"code":1012, "message":ban})));
+    assert!(replay_refused(&json!({
+        "code":1010, "message":"Invalid Transaction", "data":"Custom error: 244"
+    })));
+    for error in [
+        json!({"code":1010, "message":"Invalid Transaction", "data":"Custom error: 104"}),
+        json!({"code":1012, "message":ban, "data":"Custom error: 244"}),
+        json!({"code":1012, "message":ban, "data":null}),
+        json!({"code":1010, "message":"Invalid Transaction"}),
+        json!({"code":1012, "message":"Transaction is not banned"}),
+        json!({"code":1013, "message":ban}),
+        json!({"code":1011, "data":"Custom error: 244"}),
+    ] {
+        assert!(!replay_refused(&error), "{error}");
+    }
+}
+
 fn refused(name: &str, answer: &Json, code: u8) -> Json {
     let expected = json!(format!("Custom error: {code}"));
     assert_eq!(answer["error"]["data"], expected, "{name}: {answer}");

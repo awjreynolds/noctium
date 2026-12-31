@@ -7,6 +7,41 @@ loads browser declarations. The consumer models a binding for
 [ScalarWitness.claim](../../contracts/WitnessSource.lean). Compiler generation and
 host execution have separate acceptance tests. The [replay record](../../docs/development/typescript-sdk-replay.md) lists their results and gaps.
 
+## Try the generated TypeScript client
+
+After [building Noctium](../../examples/README.md#build-and-test-a-project), use Node 24 in the checkout root to build the local SDK and generate bindings for [the owner example](../../docs/guide/owner.md). Start with a fresh output directory.
+
+```sh
+(cd sdk/typescript && npm ci --ignore-scripts && ./node_modules/.bin/tsc -p tsconfig.json)
+.lake/build/bin/noctium compile examples/Owned/Contract.lean --bindings typescript --emit ledger --emit witness --output build/experiments/owned-client
+mkdir -p build/experiments/owned-client/node_modules/@noctium
+ln -s "$PWD/sdk/typescript" build/experiments/owned-client/node_modules/@noctium/sdk
+cp sdk/typescript/examples/owner.mts build/experiments/owned-client/bindings/typescript/
+node build/experiments/owned-client/bindings/typescript/owner.mts
+```
+
+Expect `{"code":"invalid_value"}`. Node runs [owner.mts](examples/owner.mts) beside
+the generated `Mine.mint.ts`. The public codec rejects a negative amount before
+the host sees a request. This step needs no Docker.
+
+To run the same file with real proofs, follow [the client-network setup](../../docs/development/long-checks.md#the-record-of-client-network).
+Use `--client --offline` for local state. For a funded disposable node, start
+Docker with the [local network prerequisites](../../docs/guide/localnet.md) and run
+`python3 -B scripts/proofs/replay-usual-localnet.py --client` from the checkout root.
+This runs the whole suite and writes `build/experiments/client-live.json`.
+
+The [Node host](../../scripts/proofs/usual-client.mjs) calls `runOwner` on a fresh
+deployment. The example passes the secret privately and mints 521 units to
+a 32-byte address. On the node, the host supplies the finalized receipt's
+[serialized state](#read-a-serialized-ledger-snapshot). The recipient has
+`521n`. A different key returns `undefined`, distinct from a stored `0n`.
+
+The second mint uses a different secret. Rust checks the compiled assertion
+before broadcast. The example returns `contract_refused` with the message
+`not the owner`. This typed refusal comes from the suite's host. An SDK
+`uncertain` result carries the attempt ID instead. Save the ID and check
+the outcome before trying another mint.
+
 ## Call a pure contract function
 
 Run `noctium compile Contract.lean --bindings typescript`. For files with
@@ -243,9 +278,10 @@ describes each statement.
 ## Value mapping
 
 The generator currently accepts `Bool`, `Native`, bounded unsigned integers,
-fixed bytes, and records of Bool or unsigned fields. Ledger state may use cells
-of these types and `Map<Native, Bool>`. Any other type stops compilation with an
-`unsupported` error. The remaining rows describe the planned mapping.
+fixed bytes, and records of Bool or unsigned fields. For ledger snapshots,
+the generator also accepts maps, sets and lists of supported scalars and
+records, plus counters and nested maps. Unsupported types stop compilation.
+The table includes planned mappings.
 
 | Lean value | Application value |
 | --- | --- |
@@ -254,8 +290,9 @@ of these types and `Map<Native, Bool>`. Any other type stops compilation with an
 | Fixed bytes, opaque bytes | Uint8Array copied at the boundary, exact width for fixed bytes |
 | Opaque string | string without normalization |
 | Record, tuple | readonly named fields, readonly positional tuple |
-| Vector, list | readonly array in source order, validate declared length or limit |
-| Map, set | readonly array of readonly key/value tuples, readonly array of values in ledger iteration order |
+| Vector | readonly array in source order |
+| Ledger list | iterable from head to tail, including duplicates |
+| Ledger map, set | read-only views in ledger iteration order for scalar and record entries |
 | Maybe | Optional with presence bit and payload, including the inactive payload |
 | Either | readonly record with a boolean isLeft and both left and right payloads |
 
@@ -387,7 +424,58 @@ Both hosts use the same generated client to read total from the finalized
 receipt. The checked cell getter takes pins for the Impact plan and state.
 The browser also exercises stale IndexedDB revisions and receipt mismatches.
 
-## Read a root map
+## Read a serialized ledger snapshot
+
+Pass the Compact runtime and the serialized `ContractState` to a generated
+client. Select the contract and verify the source of the bytes before reading.
+This local operation checks the encoding and field layouts. It gives no
+evidence of the address, network or finalization.
+
+```ts
+import * as runtime from "@midnightntwrk/compact-runtime-v2"
+import { client } from "./Token.debit.js"
+
+export function balances(bytes: Uint8Array) {
+  const { balances } = client.ledger(runtime, bytes)
+  return { count: balances.size(), owner: balances.get(7n), entries: [...balances] }
+}
+```
+
+Maps and sets expose `isEmpty()`, `size()` and `member(key)`. Map `get(key)`
+returns `undefined` on a miss and `lookup(key)` throws. Iterate over a map
+of scalars or records for key and value pairs. For nested collections and
+counters, look up the outer key first. A counter exposes `read()`.
+
+Lists expose `isEmpty()`, `length()` and `head()`. An empty list returns
+`{ is_some: false, value: ... }` with the element type's default value.
+Lengths and sizes use bigint. Each read copies byte arrays. The reader
+validates all entries up front, so memory use grows with the state.
+
+For [CallerText](../../tests/CallerText.lean), pass JavaScript strings to
+the constructor and to `store`. Read `view.note`, look up a slot with
+`view.notes.lookup(slot)` or iterate over `view.notes` for pairs of
+`Uint8Array` and `string`. The `amounts` map uses text keys. The client
+preserves the byte order mark, embedded zero bytes and distinct Unicode
+spellings. A lone surrogate, a final zero byte or more than 32,764 UTF-8
+bytes stops the call before proof. Invalid UTF-8 in a snapshot raises
+`invalid_reply`.
+
+For the [local commands](../../docs/guide/localnet.md), send the JSON
+encoding of `schema.constructor.encode({name})` to `noctium deploy`
+on descriptor 3. Send `schema.public.encode({slot, text})` as JSON to
+`noctium call store` on the same descriptor. The constructor takes a
+plain string. The call uses `{"kind":"opaqueString","value":"é"}`
+for the text field.
+
+The [comparison](test/collection-client.mjs) checks the usual contracts
+and collection fixtures against Compact 0.38.0 with runtime 0.23.0. After
+building Noctium and the SDK, run from the repository root
+
+```sh
+node sdk/typescript/test/collection-client.mjs "$COMPACTC" "$COMPACT_RUNTIME"
+```
+
+## Read a root map after recovery
 
 A generated `Map<Native, Bool>` field exposes a point lookup. After
 recovery, use `const spent = (await client.read()).spent.get(key)` with

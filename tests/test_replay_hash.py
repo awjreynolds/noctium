@@ -196,7 +196,7 @@ REFUSED_VALUES = [
     *((circuit, f"private value : {kind}", HASH, WHOLE) for circuit, kind in [
         (CORE, "Vector(2, Bytes32)"), (CORE, "Maybe(Bytes32)"), (CORE, "Either(Bool, Bytes32)"),
         (READABLE, "Vector(2, Bytes32)"), (READABLE, "Maybe(Bytes32)"), (READABLE, "[Bool, UInt 8]")]),
-    (CORE, "private value : [Bool, UInt 8]", HASH,
+    (CORE, "private value : [Bool, UInt 8]", "disclose(persistentHash32(value))",
      "tuple input 'value' requires an index.\nhelp: Write 'tupleAt(value, 0)' for one member. For a whole value, "),
     *((circuit, f"private value : {kind}\n  private opening : Bytes32", output,
        f"{operation} does not accept OpaqueBytes or OpaqueString.\n"
@@ -218,6 +218,22 @@ REFUSED_VALUES = [
        "nominal UInt values require an explicit cast before this operation")
       for kind, opening in (("Paint", "opening"), ("Paint", "cast(Native, opening)"),
                             ("Amount", "cast(UInt 64, opening)"))),
+    *((CORE, f"private value : {kind}\n  private opening : Bytes32",
+       output.replace("value", "tuple(true, tuple(value, false))"),
+       f"{operation} does not accept OpaqueBytes or OpaqueString.\n"
+       "help: Declare the value as 'Bytes n' with a fixed length.")
+      for kind in ("OpaqueBytes", "OpaqueString")
+      for operation, output in [("persistentHash", HASH), ("persistentCommit", BARE)]),
+    (CORE, "private value : Amount", HASH.replace("value", "tuple(true, value)"),
+     "nominal UInt values require an explicit cast before"),
+    (CORE, "private value : Bool", HASH.replace("value", "tuple(value, 7)"),
+     "a literal here needs its leaf type, for example cast(Native, 7)"),
+    (CORE, "private value : Bool", "persistentHash(tuple(true, value))",
+     "undisclosed private parameter 'value'"),
+    (CORE, "private value : Bool", HASH.replace("value", "tuple()"),
+     "persistentHash needs at least one tuple member"),
+    (CORE, "private value : Bool", HASH.replace("value", "tuple(..value)"),
+     "persistentHash needs explicit tuple members"),
     (READABLE, "private opening : Bytes32", HASH.replace("value", "default(Unit)"),
      "persistentHash requires a value, and Unit has none"),
 ]
@@ -269,6 +285,82 @@ noctium_witness_circuit disclosed where
   output digest : Bytes32 := {BARE}
 end
 """
+
+
+TUPLES = """import Noctium
+open scoped Noctium
+noctium_enum Paint where red green blue end
+noctium_circuit mixedArgs where
+  private flag : Bool
+  private small : UInt 8
+  private large : UInt 64
+  private word : Bytes32
+  private wide : Bytes 33
+  private number : Native
+  private paint : Paint
+  output hashed : Bytes32 := disclose(persistentHash(tuple(flag, small, large, word, wide, number, paint)))
+end
+noctium_circuit nestedArgs where
+  private marker : Bytes 1
+  private number : UInt 16
+  private octets : Bytes 3
+  private flag : Bool
+  private tail : UInt 8
+  output hashed : Bytes32 := disclose(persistentHash(tuple(marker, tuple(number, octets, flag), tail)))
+end
+noctium_circuit pairArgs where
+  private pair : [Bool, UInt 16]
+  private opening : Bytes32
+  output hashed : Bytes32 := disclose(persistentHash(pair))
+  output committed : Bytes32 := disclose(persistentCommit(pair, opening))
+end
+noctium_circuit voteArgs where
+  private voter : Bytes32
+  private salt : Bytes32
+  private choice : UInt 8
+  output hashed : Bytes32 := disclose(persistentHash(tuple(voter, salt, toBytes(choice, 32))))
+end
+noctium_contract Tuples where
+  entry mixed uses mixedArgs where
+    return digest : Bytes32 := hashed
+  end
+  entry nested uses nestedArgs where
+    return digest : Bytes32 := hashed
+  end
+  entry pair uses pairArgs where
+    return digest : Bytes32 := hashed
+    return commitment : Bytes32 := committed
+  end
+  entry vote uses voteArgs where
+    return digest : Bytes32 := hashed
+  end
+end
+"""
+
+
+def tuple_tests():
+    """Compare with Compact 0.38.0, including the padded choice from Ballot.opening."""
+    first = {name: cases[0] for name, _, _, _, cases in TYPED_VALUES}
+    mixed = [first[name][0][0] for name in ("boolean", "byte", "long", "word", "wide", "field", "color")]
+    cases = [
+        ("mixed", mixed, "0319ab02a6d984f0cf5e9595539fff90fe3c7c58c52bbff068fc582010a172da"),
+        ("nested", first["outer"][0], first["outer"][1]),
+        ("vote", [WORD, SHIFTED, 1], "1f42e6dff28dd61dbf3cd8fc38218f8dd1677f357b5ea4f7da7e1d17e62ec803"),
+        ("pair", [*first["pair"][0], OPENING], first["pair"][1]),
+    ]
+    checks = []
+    for entry, values, digest in cases:
+        arguments = " ".join(map(lean_value, values))
+        checks.append(f"""  unit "{entry}" do
+    let s ← call (← Tuples.deploy) (Tuples.{entry} {arguments})
+    unless Tuples.{entry}.digest s == some {list(bytes.fromhex(digest))} do throw "wrong {entry} hash"
+""")
+        if entry == "pair":
+            checks[-1] += f"""    unless Tuples.pair.commitment s == some {list(bytes.fromhex(first["pair"][2]))} do
+      throw "wrong pair commitment"
+"""
+    return ("import Contract\nimport Noctium.Testing\nopen Noctium.Testing\ntest_interface Tuples\n"
+            "def tests : List Test := [\n" + ",\n".join(checks) + "]\n")
 
 
 def typed_contract():
@@ -421,6 +513,15 @@ class ReplayHash(unittest.TestCase):
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
             self.assertIn("PASS compiled circuit replay (32 calls)", output)
+
+    def test_tuple_values(self):
+        with linked_repository("tuple-hash-") as work:
+            (work / "Contract.lean").write_text(TUPLES)
+            (work / "Tests.lean").write_text(tuple_tests())
+            result = shell(f"ulimit -t {SECONDS}; noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("PASS compiled circuit replay (4 calls)", output)
 
     def test_typed_value_refusals(self):
         code, output = check(refused_source())

@@ -174,3 +174,5 @@ include!("tests/mint_recipients.rs");
 include!("tests/record_maps.rs");
 include!("tests/refusals.rs");
 include!("tests/sets.rs");
+
+mod usual;

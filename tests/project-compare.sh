@@ -57,20 +57,43 @@ lake build +proofs.EffectCallLine >"$scratch/build.out" || {
   cat "$scratch/build.out" >&2
   exit 1
 }
-"$cli" test "$scratch/Vault" >"$scratch/vault.out" || {
+real_lake=$(command -v lake)
+real_lean=$(command -v lean)
+cat >"$scratch/tools/lake" <<SHELL
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$scratch/starts"
+exec "$real_lake" "\$@"
+SHELL
+cat >"$scratch/tools/lean" <<SHELL
+#!/usr/bin/env bash
+if [[ \${!#} == */Tests.lean ]]; then printf '%s\n' "\$@" >"$scratch/test-args"; fi
+exec "$real_lean" "\$@"
+SHELL
+chmod +x "$scratch/tools/lake" "$scratch/tools/lean"
+PATH="$scratch/tools:$PATH" "$cli" check "$scratch/Vault/Contract.lean"
+diff - "$scratch/starts" <<'TEXT'
+--no-build -J query noctiumFrontend
+TEXT
+echo 'PASS check starts Lake once for a current library'
+: >"$scratch/starts"
+PATH="$scratch/tools:$PATH" "$cli" test "$scratch/Vault" >"$scratch/vault.out" || {
   cat "$scratch/vault.out"
   exit 1
 }
+diff - "$scratch/starts" <<'TEXT'
+--no-build -J query noctiumFrontend
+--no-build build +proofs.EffectCallLine
+TEXT
+echo 'PASS test starts Lake once for the frontend and once for the comparison'
+grep -q '^--load-dynlib=' "$scratch/test-args"
 says "$scratch/vault.out" "Vault.store: $line $yes"
-says "$scratch/vault.out" "Vault.withdraw: $line no. line 18, \`write total\`: the circuit computes \
-\`amount\` for \`sum - amount\` again after line 17, and the comparison follows only the first copy"
+says "$scratch/vault.out" "Vault.withdraw: $line $yes"
 
 "$cli" test "$scratch/Escrow" >"$scratch/escrow.out"
 says "$scratch/escrow.out" "Escrow.release: $line $premise"
 says "$scratch/escrow.out" "Escrow.refund: $line $premise"
 echo 'PASS noctium test compares the circuits of a project outside the repository'
 
-real_lake=$(command -v lake)
 cat >"$scratch/tools/lake" <<SHELL
 #!/usr/bin/env bash
 [[ \$1 == --no-build ]] && exit 1
@@ -78,6 +101,7 @@ exec "$real_lake" "\$@"
 SHELL
 chmod +x "$scratch/tools/lake"
 PATH="$scratch/tools:$PATH" "$cli" test "$scratch/Vault" >"$scratch/unbuilt.out"
+refused "$scratch/native.out" "$scratch/native.err" grep '^--load-dynlib=' "$scratch/test-args"
 for entry in store withdraw; do
   says "$scratch/unbuilt.out" "Vault.$entry: $line no. Not compared: the comparison is not built. \
 Run lake build +proofs.EffectCallLine in the checkout."
@@ -134,7 +158,6 @@ def tests : List Test := [
     let _ ← call (← Pair.deploy) (Pair.first (account := 1))
 ]
 LEAN
-real_lean=$(command -v lean)
 cat >"$scratch/faults/lean" <<SHELL
 #!/usr/bin/env bash
 set -euo pipefail

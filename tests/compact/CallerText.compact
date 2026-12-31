@@ -1,0 +1,21 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export sealed ledger title: Opaque<"string">;
+export ledger note: Opaque<"string">;
+export ledger notes: Map<Bytes<32>, Opaque<"string">>;
+export ledger amounts: Map<Opaque<"string">, Uint<64>>;
+
+constructor(name: Opaque<"string">) {
+  title = disclose(name);
+}
+
+export circuit store(slot: Bytes<32>, text: Opaque<"string">): [] {
+  note = disclose(text);
+  notes.insert(disclose(slot), disclose(text));
+  amounts.insert(disclose(text), 7);
+}
+
+export circuit fetch(slot: Bytes<32>): Opaque<"string"> {
+  return notes.lookup(disclose(slot));
+}

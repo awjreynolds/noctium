@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the checks of a pull request that need Git and Python only.
+"""Run pull request checks. Changed SDK bundle inputs also need Node and npm.
 
   required-checks.py [links] [pins] [quick] [--base REV]
 
@@ -34,6 +34,38 @@ NEAR_MARK = re.compile(r"^\s*EVERY_PULL_REQUEST\b", re.M)
 RULES = "scripts/check-code-rules.py"
 TOOLCHAIN = "scripts/noctium-dev-env.sh"
 GUIDE = "scripts/build-site.py"
+BUNDLE_CHECK = "sdk/typescript/test/check-bundle-pins.py"
+BUNDLE_INPUTS = (
+    BUNDLE_CHECK, "sdk/typescript/src", "sdk/typescript/package.json", "sdk/typescript/package-lock.json",
+    "sdk/typescript/tsconfig.json", "sdk/typescript/test/generated/TypedWitness.ScalarWitness.claim.ts",
+    "sdk/typescript/test/proof/app.ts", "sdk/typescript/test/proof/recover.ts", "sdk/typescript/test/proof/scalar-fixture.mjs",
+    "sdk/typescript/test/replay_graph.py", "sdk/typescript/test/replay_corpus.py", "sdk/typescript/test/replay_evidence.py",
+    "sdk/typescript/test/shared-client.mjs", "sdk/node/transaction.mjs", "sdk/node/tests/localnet-replay.mjs",
+    "sdk/node/tests/replay-worker.mjs", "sdk/web/transaction.mjs", "sdk/web/tests/witness-smoke.html",
+    "sdk/web/tests/run-localnet.py", "sdk/web/tests/transaction-replay.mjs",
+)
+WORKFLOW_TESTS = (
+    ("tests/test_rehearse_quick.py", "Reading.test_every_run_of_a_pull_request_job_is_a_step",
+     "Reading.test_the_vocabulary_holds_nothing_that_no_workflow_uses",
+     "Reading.test_a_filter_decides_as_on_the_hosted_computer",
+     "Reading.test_example_replay_follows_the_sources_and_script", "Reading.test_the_last_job_requires_every_part",
+     "Reading.test_a_slow_command_runs_for_a_file_behind_its_scripts"),
+    ("tests/test_workflow_files.py",),
+    ("tests/test_quick_jobs.py",),
+    ("tests/test_paused_hosts.py", "PausedHosts.test_workflow_check_matches_current_paused_names",
+     "PausedHosts.test_workflows_keep_node_and_exclude_package_commands"),
+    ("tests/test_localnet10_images.py",),
+    ("tests/test_library_builds.py", "EncodingBuildTests"),
+    ("tests/test_sdk_qualification_stages.py", "QualificationStages.test_indexer_step_installs_the_block_reader_before_recording",
+     "QualificationStages.test_hosted_job_uploads_only_the_public_records",
+     "QualificationStages.test_workflow_requires_preflight_in_the_selected_policy_before_ledger",
+     "QualificationStages.test_workflow_requires_browser_maintenance_after_the_ledger_replay",
+     "QualificationStages.test_the_node_writer_is_terminated_only_on_request",
+     "QualificationStages.test_ledger_replay_step_keeps_the_failure_and_the_summary"),
+    ("tests/test_receipt_selection.py", "Selection.test_hosted_ignored_test_requires_its_pass"),
+    ("tests/test_random_contracts.py", "Workflow"),
+    ("tests/test_check_literals.py", "Literals.test_a_job_runs_every_replayed_checker"),
+)
 JOIN = "scripts/join-next.py"
 OTHERS = "scripts/run-other-tests.py"
 OWN_BUILD = ("LAKE_", "NOCTIUM_", "CARGO_TARGET_DIR", "ELAN_TOOLCHAIN", "PYTHONPATH", "NODE_PATH")
@@ -116,6 +148,44 @@ def run_command(root, command):
         file = quick_commands.file_of(command)
         return "NOT RUN", f"{file}: needs {tool}. Add it to NEEDS in scripts/quick_commands.py", ""
     return outcome
+
+
+def bundle_pins(root):
+    """Install missing SDK tools in a fresh checkout and check the rebuilt bundles against open evidence."""
+    if not (root / quick_commands.PACKAGES).exists():
+        command = ["npm", "ci", "--prefix", "sdk/typescript", "--ignore-scripts", "--no-audit", "--no-fund"]
+        if not shutil.which("npm"):
+            return "NOT RUN", f"{BUNDLE_CHECK}: needs npm", ""
+        done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        if done.returncode:
+            return "FAIL", " ".join(command), done.stdout
+    return run_script(root, BUNDLE_CHECK, "--report-pending")
+
+
+def changed_paths(root, base, *paths):
+    """Return changed paths since the base or all tracked inputs without a branch point."""
+    base = base or git(root, "merge-base", "origin/next", "HEAD").stdout.strip()
+    command = ("diff", "--no-renames", "--name-only", base, "HEAD") if base else ("ls-files",)
+    changed = git(root, *command, "-z", "--", *paths)
+    if changed.returncode:
+        raise ValueError(f"cannot compare check inputs with {base}: {changed.stderr.strip()}")
+    return changed.stdout.split("\0")[:-1]
+
+
+def changed_checks(root, base, jobs):
+    """Return the extra guide, workflow and bundle checks for the changed files."""
+    work = []
+    if "pins" in jobs and changed_paths(root, base, *BUNDLE_INPUTS):
+        if "quick" not in jobs or not sdk_packages(root, base):
+            work.append(lambda: bundle_pins(root))
+    if "links" not in jobs:
+        return work
+    paths = changed_paths(root, base, "docs/guide", "site", ".github/workflows")
+    if "quick" not in jobs and any(path.startswith(("docs/guide/", "site/")) for path in paths):
+        work.append(lambda: guide(root))
+    if any(path.startswith(".github/workflows/") for path in paths):
+        work.extend(lambda command=command: run_script(root, *command) for command in WORKFLOW_TESTS)
+    return work
 
 
 def links(root, base):
@@ -250,7 +320,7 @@ def run(root, jobs, base):
         print("REQUIRED CHECKS NOT GREEN")
         return 2
     try:
-        work = [part for job in jobs for part in JOBS[job](root, base)]
+        work = changed_checks(root, base, jobs) + [part for job in jobs for part in JOBS[job](root, base)]
     except ValueError as error:
         print(f"FAIL {error}\nREQUIRED CHECKS NOT GREEN")
         return 1

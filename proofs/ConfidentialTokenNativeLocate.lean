@@ -142,10 +142,137 @@ def chosen (steps : List Constraint) (g a b : Operand) : Option Operand :=
   | some d => some (.reference d)
   | none => if a = b then some a else none
 
+/-- Checks whether two wires select the same alternatives under the same condition. -/
+def sameSelection (steps : List Constraint) (a b : Operand) : _root_.Bool :=
+  a = b || match a, b with
+    | .reference x, .reference y => steps.any fun
+      | .select c yes no d => d = x && steps.contains (.select c yes no y)
+      | _ => Bool.false
+    | _, _ => Bool.false
+
+/-- Finds the sum of the left operand and a negation of the selected right operand. -/
+def differenceWire (steps : List Constraint) (a b : Operand) : Option String :=
+  steps.findSome? fun
+    | .add left (.reference n) d =>
+      if left = a && steps.any (fun
+          | .neg amount m => m = n && sameSelection steps b amount
+          | _ => Bool.false) then some d else none
+    | _ => none
+
+private theorem sameSelection_read {ctx : EvalContext} {w : Witness} {steps : List Constraint}
+    (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a b : Operand} (same : sameSelection steps a b = Bool.true) :
+    a.read w.native = b.read w.native := by
+  simp only [sameSelection, Bool.or_eq_true, decide_eq_true_eq] at same
+  rcases same with rfl | same
+  · rfl
+  split at same <;> try contradiction
+  rename_i x y
+  obtain ⟨row, mem, eq⟩ := List.any_eq_true.mp same
+  split at eq <;> try contradiction
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.contains_iff_mem] at eq
+  obtain ⟨rfl, inside⟩ := eq
+  have value {c yes no : Operand} {d : String} (h : Constraint.select c yes no d ∈ steps) :
+      w.native d = if c.read w.native = one then yes.read w.native else no.read w.native :=
+    defined _ h _ (List.mem_cons_self ..)
+  exact (value mem).trans (value inside).symm
+
+theorem differenceWire_read {ctx : EvalContext} {w : Witness} {steps : List Constraint}
+    (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a b : Operand} {d : String} (found : differenceWire steps a b = some d) :
+    w.native d = scalar ((a.read w.native).val + (scalar (Field.modulus - (b.read w.native).val)).val) := by
+  obtain ⟨row, mem, eq⟩ := List.exists_of_findSome?_eq_some found
+  split at eq <;> try contradiction
+  split at eq <;> try contradiction
+  rename_i left n out checked
+  have result := Option.some.inj eq
+  subst d
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at checked
+  obtain ⟨leftEq, row, inside, same⟩ := checked
+  subst left
+  split at same <;> try contradiction
+  rename_i amount m
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at same
+  obtain ⟨nameEq, same⟩ := same
+  subst m
+  have neg : w.native n = scalar (Field.modulus - (amount.read w.native).val) :=
+    defined _ inside _ (List.mem_cons_self ..)
+  have sum : w.native out = _ := defined _ mem _ (List.mem_cons_self ..)
+  rw [sum, sameSelection_read defined same]
+  simp only [Operand.read, neg]
+
 /-- Decode a point, then compare its coordinates with the operands. -/
 def pointRows (a b : Operand) (d x y : String) : List Constraint :=
   [.fromCoordinates a b d, .intoCoordinates d x y, .equal a (.reference x),
     .equal b (.reference y)]
+
+structure ByteRun where
+  args : List Operand
+  rows : List Constraint := []
+  bits : List Operand := []
+
+/-- Finds the multiplication for a run of low zero bytes. -/
+def shiftBytes (steps : List Constraint) (count : Nat) (a : Operand) : Option Operand := do
+  if count = 0 ∨ a = .immediate zero then return a
+  return .reference (← wire steps fun d => .mul (.immediate (scalar (256 ^ count))) a d)
+
+/-- Finds the little-endian packing rows, skipping literal zeros. -/
+def packChunk (steps : List Constraint) (skip : Nat) : List Operand → Option Operand
+  | [] => some (.immediate zero)
+  | b :: rest => do
+    if b = .immediate zero then packChunk steps (skip + 1) rest
+    else
+      let tail ← packChunk steps 0 rest
+      let scaled ← shiftBytes steps 1 tail
+      shiftBytes steps skip (← sumOf steps b scaled)
+
+/-- Returns the high byte and the packed low 31 bytes in hash operand order. -/
+def alignRun (steps : List Constraint) (n : Nat) (run : ByteRun) : Option Found := do
+  guard (n = 32)
+  let hi ← run.args[31]?
+  let lo ← packChunk steps 0 (run.args.take 31)
+  return ⟨.bytes hi lo, run.rows, run.bits⟩
+
+/-- Returns one immediate per byte of a well-formed literal. -/
+def literalRun (n : Nat) (values : List Nat) : Option ByteRun := do
+  guard ((n ≤ maxByteLiteralLength && values.length == n && values.all (· ≤ 255)) = Bool.true)
+  return {args := values.map fun b => .immediate (scalar b)}
+
+abbrev FindUnsigned := {m : Nat} → Expr (.uint m) → Option Found
+
+def widenedRun (find : FindUnsigned) : {ty : Ty} → Expr ty → Option ByteRun
+  | .native, .cast (source := .uint m) .native value => do
+    guard (m ≤ 255)
+    let f ← find value
+    let .field a := f.rep | none
+    return ⟨a :: List.replicate 31 (.immediate zero), f.rows, f.bits⟩
+  | _, _ => none
+
+/-- Locates individual bytes before the circuit packs a 32-byte value. -/
+def byteRun (find : FindUnsigned) : Nat → {n : Nat} → Expr (.bytes n) → Option ByteRun
+  | 0, _, _ => none
+  | _ + 1, _, .bytesLiteral n values => literalRun n values
+  | _ + 1, _, .toBytes32 value => widenedRun find value
+  | fuel + 1, _, .sliceBytes (length := length) value start stop => do
+    guard (start ≤ stop ∧ stop ≤ length)
+    let run ← byteRun find fuel value
+    return {run with args := (run.args.drop start).take (stop - start)}
+  | fuel + 1, _, .concatBytes left right => do
+    let a ← byteRun find fuel left
+    let b ← byteRun find fuel right
+    return ⟨a.args ++ b.args, a.rows ++ b.rows, a.bits ++ b.bits⟩
+  | _ + 1, _, _ => none
+
+def locateRun (steps : List Constraint) (find : FindUnsigned) (fuel : Nat) {n : Nat}
+    (e : Expr (.bytes n)) : Option Found := do
+  alignRun steps n (← byteRun find fuel e)
+
+def locateBytes (steps : List Constraint) (find : FindUnsigned) (fuel : Nat) :
+    {ty : Ty} → Expr ty → Option Found
+  | _, e@(.bytesLiteral ..) => locateRun steps find fuel e
+  | _, e@(.sliceBytes ..) => locateRun steps find fuel e
+  | _, e@(.concatBytes ..) => locateRun steps find fuel e
+  | _, _ => none
 
 def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found
   | 0, _, _, _ => none
@@ -297,8 +424,7 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
       let .field b := u.rep | none
       let k := Nat.log2 (m + 1)
       guard (m + 1 = 2 ^ k ∧ m + 1 + n ≤ Field.modulus)
-      let neg ← wire steps fun d => .neg b d
-      let d ← wire steps fun d => .add a (.reference neg) d
+      let d ← differenceWire steps a b
       guard (Constraint.bits (.reference d) k ∈ steps)
       return ⟨.field (.reference d), (.bits (.reference d) k) :: (v.rows ++ u.rows),
         v.bits ++ u.bits⟩
@@ -365,6 +491,6 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
       let .field b := u.rep | none
       return ⟨.field (← chosen steps g a b), c.rows ++ v.rows ++ u.rows,
         g :: (c.bits ++ v.bits ++ u.bits)⟩
-    | _, _ => none
+    | _, other => locateBytes steps (fun x => locate steps fuel Γ x) fuel other
 
 end OpenZeppelinPort.ConfidentialTokenNative

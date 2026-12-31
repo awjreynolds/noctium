@@ -64,3 +64,11 @@ After [building the tools](../../examples/README.md#build-and-test-a-project), s
 3. Run the tests with `.lake/build/bin/noctium test examples/Ballot`.
 
 If you see “cannot read target manifest” inside the project folder, return to the checkout root. The source build looks for the default profile relative to your working directory.
+
+## Reuse an owner rule
+
+A [call to a second contract](calls.md) does not pin another project or add an entry to an imported contract. For a second operation on the same balances, put both entries in one contract, as in [mint and transfer](owner.md). Test each entry against the rule you need. The owner check on mint does not protect transfer.
+
+## Generate a TypeScript client
+
+Follow the [Node example for mint](../../sdk/typescript/README.md#try-the-generated-typescript-client) to generate the client and handle a refused input without Docker. To read a balance you need a serialized ledger snapshot. For live calls, start with the [Docker requirements](localnet.md).

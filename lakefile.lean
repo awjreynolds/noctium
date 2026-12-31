@@ -15,6 +15,11 @@ lean_exe noctium where
   root := `NoctiumMain
   needs := #[`@/Noctium:shared]
 
+target noctiumFrontend pkg : Lean.Json := do
+  let some lib := pkg.findLeanLib? `Noctium | error "missing Noctium library"
+  let env ← getAugmentedEnv
+  return (← lib.shared.fetch).map fun library => Lean.toJson (library, env)
+
 lean_lib Comparison where
   roots := #[`proofs.EffectCallLine]
   globs := #[.submodules `proofs, .one `examples.openzeppelin.ConfidentialToken]

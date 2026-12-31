@@ -135,13 +135,19 @@ const fields = [{ name: "cash", kind: { cell: "Native" } }, { name: "paid", kind
   { name: "count", kind: { tree: { counter: true } } }, { name: "keys", kind: { tree: { set: "Native" } } }]
 const inspect = (plan, operation = "private_state.read.v1", resultType = "Bool") => supported(metadata, file =>
   file === "wallet.json" ? { witnesses: [{ operation, name: "source", resultType, privateKey: "wallet/last" }] } : file === "mint.json" ? plan : { state: fields })
+const textFields = [{ name: "title", kind: { opaqueString: true } }, { name: "note", kind: { cell: "OpaqueString" } },
+  { name: "notes", kind: { tree: { map: ["Bytes<32>", { scalar: "OpaqueString" }] } } },
+  { name: "amounts", kind: { map: ["OpaqueString", "UIntRange<256>"] } }]
+assert.equal(inspect({ state: textFields }).operations.length, 2)
+console.log("PASS local deploy and call accept text fields and maps")
 const { operations } = inspect({ state: fields })
 assert.deepEqual(operations.map(op => op.label), ["Credit.pay", "Credit.mint"])
 assert.deepEqual(operations[0].files, [["plan", "plan.json"], ["circuit", "pay.zkir"]])
 assert.deepEqual(operations[1].files, [["plan", "mint.json"], ["circuit", "mint.zkir"],
   ["witnessBinding", "binding.json"], ["witnessControl", "wallet.json"]])
 for (const kind of [{ tree: { list: "Native" } }, { tree: { set: { composite: {} } } }, { tree: { counter: false } },
-  { map: ["Native", { map: ["Native", "Bool"] }] }, { cell: "OpaqueBytes" }])
+  { map: ["Native", { map: ["Native", "Bool"] }] }, { cell: "OpaqueBytes" }, { opaqueString: false },
+  { tree: { map: ["Native", { scalar: "OpaqueString" }] } }, { tree: { map: ["Bytes<32>", { scalar: "OpaqueBytes" }] } }])
   assert.throws(() => inspect({ state: [...fields, { name: "extra", kind }] }), /Credit.mint: state extra/)
 assert.throws(() => inspect({ state: fields, constructor: { witness: {} } }), /constructor witness/)
 assert.throws(() => inspect({ state: fields }, "external.v1"), /Credit.mint: host witness source/)

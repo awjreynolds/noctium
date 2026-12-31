@@ -14,6 +14,7 @@ structure Record where
   contractName : Option String := none
   refusalStart : Option LedgerState := none
   walletId : Option Nat := none
+  skippedWrites : List String := []
 
 def Record.isDeployment (row : Record) : _root_.Bool :=
   (row.json.getObjVal? "deployed").isOk
@@ -27,7 +28,14 @@ def Record.localnetJson (row : Record) : Lean.Json :=
   let json := row.walletId.elim row.json fun id => row.json.setObjVal! "walletId" (Lean.toJson id)
   row.refusalMessage.elim json fun message => json.setObjVal! "message" (.str message)
 
+inductive Removal where
+  | accepted
+  | refused (reason : String) (noticed : _root_.Bool)
+  | unknown
+  deriving BEq
+
 structure TestState where
+  removals : List (SourceSpan × Removal) := []
   calls : Array Record
   seconds : Option Nat := none
   hashes : Hash.Table := {}

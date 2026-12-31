@@ -1,4 +1,5 @@
 import Noctium.Installation
+import Noctium.EntryPointHash
 import Noctium.Verification
 import Noctium.Target
 import Noctium.Semantics
@@ -107,7 +108,16 @@ private def error (message : String) : IO UInt32 := do
   (← IO.getStderr).putStrLn s!"noctium: error: {message}"
   return 1
 
-private def runFrontend (install : Option Installation) (input source command : String)
+private abbrev Frontend := String × Array (String × Option String)
+
+/-- Returns the current native library and Lake environment together, or neither. -/
+private def checkoutFrontend (install : Option Installation) : IO (Option Frontend) := do
+  if install.isSome then return none
+  let result ← IO.Process.output {cmd := "lake", args := #["--no-build", "-J", "query", "noctiumFrontend"]}
+  if result.exitCode != 0 then return none
+  return (Lean.Json.parse result.stdout >>= Lean.fromJson?).toOption
+
+private def runFrontend (install : Option Installation) (frontend : Option Frontend) (input source command : String)
     (extra : Array String := #[]) (paths : Array (String × Option String) := #[]) : IO IO.Process.Output := do
   if let some i := install then
     return ← IO.Process.output {
@@ -115,21 +125,19 @@ private def runFrontend (install : Option Installation) (input source command : 
       args := extra ++ #["-D", "Elab.async=false", "--stdin", input]
       env := #[("LEAN_PATH", some i.library.toString), ("LEAN_SYSROOT", none)] ++ paths
     } (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
-  -- Only load a library Lake considers current for this workspace.
-  let shared ← IO.Process.output {cmd := "lake", args := #["--no-build", "-J", "query", "Noctium:shared"]}
-  -- A second Lake environment prepends the workspace cache and shadows
-  -- isolated imports whenever both contain the same top-level namespace.
   let isolated := (← IO.getEnv "NOCTIUM_USE_LEAN_PATH") == some "1" &&
     (← IO.getEnv "LEAN_PATH").getD "" != ""
-  let mut args := if isolated then #[] else #["env", "lean"]
-  if shared.exitCode == 0 then
-    if let .ok (.str path) := Lean.Json.parse shared.stdout then
-      args := args.push ("--load-dynlib=" ++ path)
-  args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]
-  IO.Process.output {cmd := (if isolated then "lean" else "lake"), args, env := paths}
+  let (cmd, args, env) := match frontend with
+    | some (path, env) =>
+      let env := if isolated then env.filter (fun (k, _) => k != "LEAN_PATH" && k != "PATH") else env
+      ("lean", #["--load-dynlib=" ++ path], env)
+    | none => if isolated then ("lean", #[], #[]) else ("lake", #["env", "lean"], #[])
+  let args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]
+  IO.Process.output {cmd, args, env := env ++ paths}
     (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
 
-private def compile (install : Option Installation) (opts : Options) (source profileLiteral : String) (extra : Array String) : IO IO.Process.Output := do
+private def compile (install : Option Installation) (frontend : Option Frontend)
+    (opts : Options) (source profileLiteral : String) (extra : Array String) : IO IO.Process.Output := do
   let path : System.FilePath := opts.output
   let path := System.FilePath.mk
     ((path.normalize.toString.dropEndWhile (· == System.FilePath.pathSeparator)).toString)
@@ -147,7 +155,7 @@ private def compile (install : Option Installation) (opts : Options) (source pro
       ("NOCTIUM_COMPILE_DISPLAY", some opts.output)]
     let roles := (Lean.toJson (Lean.toJson (opts.emit.map ArtifactRole.label)).compress).compress
     let bindings := reprStr opts.bindings
-    let result ← runFrontend install opts.input source
+    let result ← runFrontend install frontend opts.input source
       s!"#noctium_compile_target \"\" {profileLiteral} \"\" {roles} {bindings}" extra paths
     if result.exitCode == 0 then
       unless ← (stage / "noctium.json").pathExists do
@@ -294,6 +302,8 @@ private def operatorHelp (message line : String) (column : Nat) : Option (Nat ×
 
 private def authorHelp (message line : String) : Option String := do
   let code := line.trimAscii.toString
+  if message.startsWith "unknown module prefix '" then
+    return "For a local helper, put its noctium_function above the circuit in this file. For a package rule, write 'import Proof' in Rules.lean and run noctium test."
   if message.startsWith "unexpected token 'set'" && code.startsWith "entry " then
     return "'set' is reserved. Rename the entry, for example to 'update'."
   if message == "unexpected identifier; expected command" && code.startsWith "noctium_" then
@@ -399,7 +409,7 @@ private def explainFirstError (input source output : String) : String := Id.run 
   return output
 
 private def process (install : Option Installation) (opts : Options) (compiling : Bool) (extra : Array String := #[])
-    (display : String := opts.input) : IO UInt32 := do
+    (display : String := opts.input) (setup : IO (Option Frontend) := checkoutFrontend install) : IO UInt32 := do
   let path := match install with
     | some i => if opts.target == manifest then i.root / manifest else System.FilePath.mk opts.target
     | none => System.FilePath.mk opts.target
@@ -422,14 +432,15 @@ private def process (install : Option Installation) (opts : Options) (compiling 
   -- avoids a temporary source file, and preserves line numbers by placing the extra import
   -- on the original first line. Inputs are trusted Lean source, like `lake env lean` itself.
   let result ← try
-    if compiling then compile install opts source profileLiteral extra
+    let frontend ← setup
+    if compiling then compile install frontend opts source profileLiteral extra
     else
       let check := s!"#noctium_check_target {profileLiteral}"
       match opts.publicEntry with
-      | none => runFrontend install opts.input source check
+      | none => runFrontend install frontend opts.input source check
       | some entry =>
         let command := check ++ "\n#noctium_public " ++ (Lean.toJson entry).compress
-        runFrontend install opts.input ("import Noctium.PublicCheck " ++ source) command
+        runFrontend install frontend opts.input ("import Noctium.PublicCheck " ++ source) command
   catch e => return ← error e.toString
   let output := if result.exitCode == 1 then explainFirstError opts.input source result.stdout else result.stdout
   (← IO.getStdout).putStr (output.replace opts.input display)
@@ -441,18 +452,21 @@ private def process (install : Option Installation) (opts : Options) (compiling 
 
 private def newUsage := "Usage: noctium new <project>\nCreate a SharedPrice project in a new directory. Use an uppercase initial and ASCII letters or digits."
 
-private def newProject (install : Option Installation) (project : System.FilePath) : IO UInt32 := do
+private def newProject (install : Option Installation) (project : System.FilePath)
+    (checkout : IO System.FilePath) : IO UInt32 := do
   let some name := project.fileName | return ← error newUsage
   unless name.toList.head?.any Char.isUpper && name.toList.all Char.isAlphanum do
     return ← error newUsage
   try
     if ← project.pathExists then return ← error s!"project already exists: {project}"
-    let template : System.FilePath := match install with
-      | some i => i.root / "template"
-      | none => "examples/SharedPrice"
+    let (template, briefFile) ← match install with
+      | some i => pure (i.root / "template", i.root / "template/Brief.json")
+      | none => do
+        let root ← checkout
+        pure (root / "examples/SharedPrice", root / "scripts/Brief.json")
     let contract ← IO.FS.readFile (template / "Contract.lean")
     let tests ← IO.FS.readFile (template / "Tests.lean")
-    let brief ← IO.FS.readFile ((install.map (·.root / "template/Brief.json")).getD "scripts/Brief.json")
+    let brief ← IO.FS.readFile briefFile
     let pins := s!"noctium_require_source_api \"{sourceApiVersion}\"\nnoctium_require_target \"{TargetProfile.current.name}\"\n#guard Lean.versionString == \"{Lean.versionString}\""
     IO.FS.createDir project
     try
@@ -467,7 +481,7 @@ private def newProject (install : Option Installation) (project : System.FilePat
     return 0
   catch e => error e.toString
 
-private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. For Name.lean, use Name/Tests.lean. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could. Say for each entry whether its circuit was compared with the contract."
+private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. With Dependency.json, also check the pinned package and Rules.lean. For Name.lean, use Name/Tests.lean. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could. Say for each entry whether its circuit was compared with the contract."
 
 private def comparisonModule := "proofs.EffectCallLine"
 
@@ -523,6 +537,114 @@ private def comparison (install : Option Installation) (search artifacts : Strin
   IO.ofExcept (checkAnswers entries lines)
   return lines
 
+namespace ContractPackage
+
+open Lean Elab Command System
+
+private structure Pin where
+  name : String
+  commit : String
+  deriving FromJson
+
+private structure Receipt where
+  noctium : String
+  contractSha256 : String
+  deriving FromJson
+
+/-- Checks each declaration in the current source file before Lean exports the module. -/
+def checkRules (doneFile : String) : CommandElabM Unit := do
+  let env ← getEnv
+  checkSourceApiRequirements env
+  let mod := env.mainModule
+  let localDecls ← env.getLocalConstantInfos
+  if mod != `Contract then
+    let dependency := if mod == `Rules then `Proof else `Contract
+    unless (env.getModuleIdx? dependency).isSome do throwError "missing import {dependency}"
+    unless localDecls.any (·.kind == .thm) do throwError "{mod}.lean must prove a theorem"
+  for decl in localDecls do
+    for axiomName in ← collectAxioms decl.name do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains axiomName do
+        throwError "{mod}.lean declaration {decl.name} depends on {axiomName}"
+  IO.FS.writeFile doneFile "ok"
+
+private def git (repo : FilePath) (args : Array String) : IO String :=
+  IO.Process.run {cmd := "git", cwd := some repo, args := #["--no-replace-objects"] ++ args}
+
+private def pinnedFile (repo : FilePath) (rev file : String) : IO String := do
+  let source ← git repo #["show", rev ++ ":" ++ file]
+  unless source.toUTF8 == (← IO.FS.readBinFile (repo / file)) do
+    throw (IO.userError s!"{file} differs from commit {rev}")
+  return source
+
+private def sources (loadFile : String → IO String) (version : String) : IO (String × String) := do
+  let metadata ← loadFile "Proof.json"
+  let receipt : Receipt ← IO.ofExcept (Json.parse metadata >>= fromJson?)
+  unless receipt.noctium == version do
+    throw (IO.userError s!"requires Noctium {receipt.noctium}, running {version}")
+  let contract ← loadFile "Contract.lean"
+  unless EntryPointHash.sha256Hex contract.toUTF8 == receipt.contractSha256 do
+    throw (IO.userError "Contract.lean differs from the source recorded in Proof.json")
+  return (contract, ← loadFile "Proof.lean")
+
+private def pinnedSources (repo : FilePath) (pin : Pin) (version : String) : IO (String × String) := do
+  unless ← (repo / ".git").pathExists do
+    throw (IO.userError s!"expected a Git checkout at {repo}")
+  let head := (← git repo #["rev-parse", "--verify", "HEAD"]).trimAscii.toString
+  unless head == pin.commit do
+    throw (IO.userError s!"expected commit {pin.commit}, found {head}")
+  sources (pinnedFile repo head) version
+
+private def build (lean search : String) (dir : FilePath) (name source : String) : IO Unit := do
+  let input := dir / (name ++ ".lean")
+  let doneFile := dir / (name ++ ".checked")
+  let check := s!"run_cmd Noctium.Cli.ContractPackage.checkRules {(toJson doneFile.toString).compress}"
+  IO.FS.writeFile input s!"import Noctium.Cli {source}\n{check}\n"
+  let result ← IO.Process.output {
+    cmd := lean
+    args := #["-D", "Elab.async=false", s!"--root={dir}", "-o",
+      (dir / (name ++ ".olean")).toString, input.toString]
+    env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
+  }
+  unless result.exitCode == 0 do
+    throw (IO.userError s!"Lean failed checking {name}.lean (Lean exit {result.exitCode})\n{result.stdout}{result.stderr}")
+  unless ← doneFile.pathExists do
+    throw (IO.userError s!"{name}.lean ended before checking its declarations")
+  (← IO.getStdout).putStr result.stdout
+  (← IO.getStderr).putStr result.stderr
+
+/-- Rebuilds one pinned contract and its proofs apart from the project's own Contract module. -/
+def check (project : FilePath) (lean library : String) : IO Unit := do
+  let lock := project / "Dependency.json"
+  let rules := project / "Rules.lean"
+  let pinned ← lock.pathExists
+  unless pinned || (← rules.pathExists) do return
+  let pin : Option Pin ← if pinned then do
+      let metadata ← IO.FS.readFile lock
+      some <$> IO.ofExcept (Json.parse metadata >>= fromJson?)
+    else pure none
+  let label := pin.map (fun p => s!"package {p.name}") |>.getD "local package"
+  try
+    let (contract, proof) ← match pin with
+      | some p => do
+        unless p.name.toList.head?.any Char.isUpper && p.name.toList.all Char.isAlphanum do
+          throw (IO.userError "use a package name with an uppercase initial and ASCII letters or digits")
+        pinnedSources (project / p.name) p version
+      | none => do
+        unless ← (project / "Proof.json").pathExists do
+          throw (IO.userError "Rules.lean needs Dependency.json")
+        sources (fun file => IO.FS.readFile (project / file)) version
+    IO.FS.withTempDir fun dir => do
+      let search := SearchPath.toString (dir :: SearchPath.parse library.trimAscii.toString)
+      let compile := build lean search dir
+      compile "Contract" contract
+      compile "Proof" proof
+      compile "Rules" (← IO.FS.readFile rules)
+    let revision := pin.map (fun p => s!" at {p.commit}") |>.getD ""
+    IO.println s!"PASS {label}{revision} and Rules.lean"
+  catch e => throw (IO.userError s!"{label}: {e}")
+
+end ContractPackage
+
 private def testProject (install : Option Installation) (path : System.FilePath)
     (matchText : Option String := none) : IO UInt32 := do
   try
@@ -538,13 +660,20 @@ private def testProject (install : Option Installation) (path : System.FilePath)
       let opts := { input, output := (dir / "artifacts").toString : Options }
       let start ← IO.monoMsNow
       let display := if standalone then path.toString else input
-      let status ← process install opts true #[s!"--root={root}", "-o", (dir / "Contract.olean").toString] display
+      let frontend ← checkoutFrontend install
+      let status ← process install opts true #[s!"--root={root}", "-o", (dir / "Contract.olean").toString]
+        display (pure frontend)
       if status != 0 then return ← error s!"build failed for {display}"
       IO.println s!"PASS build {display} ({(← IO.monoMsNow) - start} ms)"
       IO.println "Lean source tests and compiled circuit checks. Pairs are also checked against the offline ledger rules. No proof, key or node."
       let path ← match install with
         | some i => pure i.library.toString
-        | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}
+        | none =>
+          match frontend.bind (fun (_, env) => env.toList.lookup "LEAN_PATH" |>.join) with
+          | some path => pure path
+          | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}
+      unless standalone do
+        ContractPackage.check project ((install.map (·.lean.toString)).getD "lean") path
       let search := System.SearchPath.toString (dir :: System.SearchPath.parse path.trimAscii.toString)
       let doneFile := dir / "passed"
       let native ← match install with
@@ -552,9 +681,14 @@ private def testProject (install : Option Installation) (path : System.FilePath)
         | none => IO.FS.realPath "runtime/target/debug/noctium-replay"
       let runner := s!"#eval do\n  Noctium.Testing.run tests {(Lean.toJson opts.output).compress} {(Lean.toJson native.toString).compress} (matchText := {repr matchText})\n  IO.FS.writeFile {(Lean.toJson doneFile.toString).compress} \"ok\""
       let compared ← IO.asTask (comparison install search opts.output (← comparedEntries opts.output))
+      let (library, env) := match frontend with
+        | some (path, env) => (#["--load-dynlib=" ++ path], env)
+        | none => (#[], #[])
       let result ← IO.Process.output {
-        cmd := (install.map (·.lean.toString)).getD "lean", args := #["-D", "Elab.async=false", "--stdin", tests.toString]
-        env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
+        cmd := (install.map (·.lean.toString)).getD "lean"
+        args := library ++ #["-D", "Elab.async=false", "--stdin", tests.toString]
+        env := env.filter (fun entry : String × Option String => entry.1 != "PATH") ++
+          #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
       } (some s!"{source}\n{runner}\n")
       let answers ← IO.wait compared
       if let .ok lines := answers then lines.forM (IO.println ·)
@@ -597,7 +731,7 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
   | ["new", "-h"] | ["new", "--help"] =>
     IO.println newUsage
     return 0
-  | ["new", project] => newProject install project
+  | ["new", project] => newProject install project checkoutRoot
   | "new" :: _ => error newUsage
   | "localnet" :: rest | "report" :: rest =>
     try

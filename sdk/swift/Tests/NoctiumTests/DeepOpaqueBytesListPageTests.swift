@@ -4,7 +4,7 @@ import Noctium
 import XCTest
 
 final class DeepOpaqueBytesListPageTests: XCTestCase {
-    private let planDigest = "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3"
+    private let planDigest = "59116cf5f2a59edb24fa1ff02c7ee78f9f9bc06837a7af231da630ad9a9d6b27"
     private let binaryDigest = "266aab210074eff863017b276e397a19504830b0a33c67b964b5ce7a1bf8451d"
     private let poppedDigest = "b4fd0567f45d2a514afd4fc27b23aba3af3caf1b142e18301ac3fc5337267456"
     private let compactDigest = "deb991008673fc4cd5d53ae6f6229059e771566f7a878a42460d280549f43a15"
