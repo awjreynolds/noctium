@@ -33,6 +33,24 @@ Flags have type `Bool`. Amounts are `UInt 128` and use 16 little-endian bytes. `
 
 Lean emits two Impact groups per event. The first pushes the version, tag and encoded bytes as three cells. The second executes `Log`. The ZKIR statement binds the ordered public groups and their activity. The Rust runtime returns the decoded native logs in `Execution::logs` during local simulation. [Ledger event format](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/main/mips/mip-0002-public-contract-log-emission.md)
 
+## Size limits of the ledger
+
+`Log` measures the serialized nodes of a value: 32 bytes for each node plus its data. [Ledger source](https://github.com/midnightntwrk/midnight-ledger/blob/e95ea686c5c586be7607af360b24f8e296cf6114/onchain-vm/src/vm.rs#L38-L43)
+
+| What is measured | Limit | Above the limit |
+| --- | ---: | --- |
+| The whole argument of `Log`: version, tag and payload | 524,288 bytes | `Log` fails with `LogBoundExceeded`, and so does its section |
+| The payload alone | 1,024 bytes | `Log` succeeds and is charged, but the ledger writes no event |
+
+The largest standard payload is `ShieldedReceive` with 578 bytes. The tests below read all eleven events back from the ledger code.
+
+## Events when a part of a transaction fails
+
+The ledger applies the guaranteed section first, then each fallible segment. [Ledger source](https://github.com/midnightntwrk/midnight-ledger/blob/e95ea686c5c586be7607af360b24f8e296cf6114/ledger/src/semantics.rs#L149-L191)
+
+- The guaranteed section fails: the state stays as it was, and there are no events.
+- A fallible segment fails: its state changes and its events are dropped. Events of the guaranteed section and of the other segments that succeed stay.
+
 ## Focused qualification
 
 On Ledger 10 and ZKIR 4.0.0-rc.2, native key generation reported K13 and 4,123 rows for the eleven-event call. The pinned Compact 0.38.0 toolchain and its 0.23.0 runtime produced the reference values. Noctium's native checker matches all eleven versions, tags, declared widths and SHA-256 digests of the full-width payloads. The fixtures exercise a 128-bit amount with the high bit set, both address branches, and a wide payload with a trailing zero. Lean rejects an undisclosed private event flag, missing or duplicate fields, and a non-Boolean flag. The helper event test checks active and inactive branches, event ordering around the helper call, its disclosed payload, and rejection of a private guard, an undisclosed payload, or a substituted public tape.
@@ -51,7 +69,7 @@ The catalog checks reject a 255-byte `Misc` memo and an amount of `2^128` on bot
 
 The pinned Compact 0.38.0 runner and runtime 0.23.0 retain 24 ordered event digests. The ZKIR 3.2.1 native test checks the same four cases against the exact emitted Impact plan and ZKIR circuit. It compares version, catalog tag, order, aligned width, and SHA-256 over each full padded event payload. Replacing the false/false case's public flag tape with the true/true tape fails native checking. This is checker-only flag-branch evidence. It does not establish proof generation or ledger acceptance.
 
-The [assertion rollback check](../../tests/event-assertion-rollback-evidence.json) ran in memory. A failed assertion after emission published no event and preserved the state for a retry. The test made no transaction.
+The [assertion rollback check](../../tests/event-assertion-rollback-evidence.json) ran in memory. A failed assertion after emission published no event and preserved the state for a retry. The test made no transaction. For a transaction, see [events when a part fails](#events-when-a-part-of-a-transaction-fails).
 
 ```sh
 node tests/compact/standard-event-flag-branches.mjs "$COMPACTC" "$COMPACT_RUNTIME"

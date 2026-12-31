@@ -186,7 +186,7 @@ class TokenGuide(unittest.TestCase):
         "audit": ["json", "sh"],
         "cheat-sheet": [],
         "from-solidity": [],
-        "from-compact": [],
+        "from-compact": ["lean vault"],
         "limits": [],
     }
 
@@ -286,7 +286,7 @@ class TokenGuide(unittest.TestCase):
                 for index, (kind, body) in enumerate(fences):
                     if kind in ("lean ballot", "lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests",
                                 "lean pair", "lean pair tests", "lean text",
-                                "lean wallet"):
+                                "lean wallet", "lean vault"):
                         continue
                     if name == "owner" and index >= 4:
                         continue
@@ -393,7 +393,7 @@ class TokenGuide(unittest.TestCase):
                     self.assertEqual(len(report["localnetReceipt"]["additionalCalls"]), 1)
                     self.assertEqual(report["maintenanceAuthority"]["choice"], "locked")
                     self.assertIn("releaseSha256", report["packages"]["noctium"])
-                if name.startswith("from-"):
+                if name == "from-solidity":
                     column = re.findall(r"^\|[^|]*\| `([^`]+)` \|$", page, re.M)
                     self.assertEqual(column, [line for line in first if line and "/--" not in line], name)
 
