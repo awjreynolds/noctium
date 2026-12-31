@@ -22,6 +22,7 @@ export function privateReads(attemptId, {fault, browser = false, onRead, count =
   const calls = []
   const buffers = []
   const replies = []
+  const accepted = []
   let cursor = 0
   let failed = false
   const ids = ["5", fault === "repeated" ? "5" : fault === "reordered" ? "4" : "9", "10"]
@@ -61,6 +62,7 @@ export function privateReads(attemptId, {fault, browser = false, onRead, count =
         assert.equal(outcome, "value")
         assert.ok(cursor === 2 ? value.kind === "bytes" && key.equals(Buffer.from(value.values)) :
           value === String(values[cursor]))
+        accepted.push(value)
         replies.push(ids[cursor++])
       }
       return browser ? wire({abiVersion: 2, status: "ready"}) : wire({abiVersion: 1, status: "accepted"})
@@ -75,7 +77,7 @@ export function privateReads(attemptId, {fault, browser = false, onRead, count =
     if (index === 2 && fault === "mistyped") return values[1]
     return values[index]
   }]))
-  return {calls, replies, witness, context, providers, wire, ready,
+  return {calls, replies, values: accepted, witness, context, providers, wire, ready,
     input: {public: {expected: 3n}, private: {}, witnesses},
     close() {
       key.fill(0)
