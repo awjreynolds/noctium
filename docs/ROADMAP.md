@@ -49,7 +49,7 @@ The most common need of a contract comes first. Compact means 0.38.0.
 | Install it and reach a public network | Midnight publishes an installer, and names an older Compact version for its public networks. | You build it yourself. |
 | Store text from a caller | In a field, a map or a list. | It compiles for a field and for a `tree` with `Bytes32` keys. The test command, the generated client and the local network refuse it. |
 | Ask the wallet for a value | A typed callback. It also gets the public and private state. | A typed callback. It gets only its arguments. The generated client runs it, but the local network commands refuse it. |
-| Test several wallets with real proofs | Midnight's tutorials do this on a local network. | Several wallets work only in a test without a proof. A local network run takes one contract and one wallet. |
+| Test several wallets with real proofs | Midnight's tutorials do this on a local network. | [One test](guide/localnet.md) switches private wallets on one contract. The development wallet pays the fees. The two-owner case has offline proofs only so far. |
 | Hash a record | `persistentHash<Bid>(bid)` | You write the layout of the record a second time, and list its fields. |
 | Use a contract's function in the app | A `pure` circuit is also a JavaScript function. | You write it again in the app. |
 | Format, debug and update source | A formatter, a source map and a version updater. | None of the three. Errors name the file and the line. |
