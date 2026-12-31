@@ -99,7 +99,9 @@ The first command after setup proves the planned calls without a node. The secon
 
 ## The record of client-network
 
-This suite uses the same transactions, deadlines, refusal checks and ledger versions as `usual-network`. The [Node host](../../scripts/proofs/usual-client.mjs) imports the nine TypeScript files from `noctium compile --bindings typescript` unchanged. Six deployments include two escrows. Ten calls include two votes. The native runner keeps the two refusal cases and the separate Pausable example.
+This suite uses the same transactions, deadlines, refusal checks and ledger versions as `usual-network`. The [Node host](../../scripts/proofs/usual-client.mjs) imports the nine TypeScript files from `noctium compile --bindings typescript` unchanged. Six deployments include two escrows. Ten calls include two votes. The native runner keeps the delayed release, duplicate transaction and separate Pausable example.
+
+For `M.mint` the host runs [the owner example](../../sdk/typescript/examples/owner.mts). After the first mint, Rust checks a second request with a different secret against the resulting state. The compiled circuit must refuse before funding. The check compares `capture.clients["M.mint"].owner` with the recipient balance, the missing key result, the invalid input code and the contract assertion text. This adds no transaction to the chain.
 
 For each deployment or call the generated client sends the encoded arguments to Rust. Rust proves and submits the operation, checks the finalized receipt against the node and returns the receipt to Node. The client reads every map key and value from the serialized contract state. The record links each read to the address, entry, generated file digest, state digest and finalized block hash. The part checks the map against the native state from the receipt and transaction replay. The join checks the record against the same nine file digests and the call list.
 
