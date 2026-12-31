@@ -606,8 +606,9 @@ async function checkFollowupWorker(followup) {
     check(crossedIdRefused === true && noRecordRefused === true && staleStateRefused === true &&
       changedParametersRefused === true,
       "follow-up worker skipped a refusal")
-    return {observed: result.observed, refusals: {crossedIdRefused, noRecordRefused, staleStateRefused,
-      changedParametersRefused}}
+    return {observed: result.observed, secondPrivateRevision: result.secondPrivateRevision,
+      refusals: {crossedIdRefused, noRecordRefused, staleStateRefused,
+        changedParametersRefused}}
   } finally { worker.terminate() }
 }
 
@@ -1625,7 +1626,8 @@ async function resume(descriptor, journal, dropAck) {
     const followup = await runRecoveredFollowup({target: retainedTarget, client, config, descriptor,
       journal, plan, deployment, call, attemptIds, beforeContinuation, dropAck})
     await checkTransactionCheckpoint(journal, "checkpoint", record)
-    const controls = {declinedBroadcasts: record.declinedBroadcasts, providerCalls: await journal.read("callbacks"),
+    const controls = {privateRevisions: {first: Number(state.revision)},
+      declinedBroadcasts: record.declinedBroadcasts, providerCalls: await journal.read("callbacks"),
       staleWritesRefused: refused.journal + refused.private, storeRetries,
       host: navigator.userAgent.includes("Chrome/") ? "chrome" : "other", phaseAtRestart: found?.phase,
       ...(!dropAck && {normalStalePrivateRevisionRejected: refused.private > 0,
@@ -1662,13 +1664,24 @@ async function run() {
     const descriptor = await asset("./client.json")
     if (query.has("recoverFollowup")) {
       failure = "browser_followup_failed"
-      return await recoverFollowup(descriptor, journal, dropAck)
+      const result = await recoverFollowup(descriptor, journal, dropAck)
+      if (collectRecovery) {
+        const state = await journal.read("state/" + scalarFixture.hostContext.namespace)
+        result.secondPrivateRevision = Number(state.revision)
+      }
+      return result
     }
     if (!query.has("resume")) return await begin(descriptor, journal, dropAck)
     resumed = await resume(descriptor, journal, dropAck)
-    if (collectRecovery) Object.assign(resumed.report, resumed.controls)
+    if (collectRecovery) {
+      Object.assign(resumed.report, resumed.controls)
+      resumed.report.packageResources = performance.getEntriesByType("resource")
+        .map(entry => new URL(entry.name).pathname)
+        .filter(path => path.startsWith("/node_modules/@noctium/sdk/") || path.startsWith("/noctium_witness"))
+    }
   } finally { journal.close() }
-  const {observed, refusals} = await checkFollowupWorker(resumed.followup)
+  const {observed, refusals, secondPrivateRevision} = await checkFollowupWorker(resumed.followup)
+  if (collectRecovery) resumed.report.privateRevisions.second = secondPrivateRevision
   return {...resumed.report, ...refusals, followupCommitted: true, followupPrivateCommitInterrupted: dropAck,
     followupReceipt: dropAck ? observed : resumed.followup.receipt}
 }

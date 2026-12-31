@@ -619,6 +619,10 @@ function readJournal(path) {
   try { return readJson(bytes); } finally { zero(bytes); }
 }
 
+function privateRevisions(path, namespace, first) {
+  return {first, second: readJournal(path).namespaces[namespace].revision};
+}
+
 function journalPhase(path, attemptId) {
   return readJournal(path).attempts[attemptId]?.phase;
 }
@@ -1622,6 +1626,7 @@ async function runRecovery(scratch) {
       staleWritesRefused: refused.journal + refused.private,
       host: process.release.name, phaseAtRestart, storeRetries,
       privateCommits: revisionAfterRetry - revisionBeforeCommit,
+      firstPrivateRevision: revisionAfterRetry,
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
       receipt: committed.receipt,
@@ -2014,6 +2019,7 @@ async function runQualification() {
       staleJournalRevisionRejected: dropAck && recovered.staleJournalRevisionRejected,
       ...(!dropAck && {normalStalePrivateRevisionRejected: recovered.stalePrivateRevisionRejected,
         normalStaleJournalRevisionRejected: recovered.staleJournalRevisionRejected}),
+      privateRevisions: privateRevisions(statePath, namespace, recovered.firstPrivateRevision),
       deploymentReceipt: deployed.committed.receipt,
       acknowledgedHead: acknowledgedHead ?? null,
       callReceipt: recovered.receipt,
