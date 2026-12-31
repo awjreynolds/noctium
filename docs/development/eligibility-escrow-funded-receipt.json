@@ -2,19 +2,19 @@
   "bundles": {
     "registry": {
       "circuitSha256": "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
-      "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
-      "compilerRevision": "a7694237cabff081d30fa10270e35d8f937506ae",
+      "compilerDigest": "5cb9200d1a990a4f315a42942c96de18d12ae0f4dc788d049f278b8987e3e0c6",
+      "compilerRevision": "56c92f7f06a7d808c5c3b56c86c90ca338ee4446",
       "impactSha256": "29166ffcbd19ee24561d7366f30aeaf86a243df375bbc4a5f1e617ffbfa68fc9",
-      "manifestSha256": "e6ad187b8cc0a6a82bfae8f7a2781fbcb5ed001b2606739ec0ff664915ea5b94",
+      "manifestSha256": "606691877512bc526c354f71eca2e493ffed78ab8e503a0e7df2b60e3c8ff492",
       "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
       "verifierKeySha256": "ef81105f58ffa0eeffd6cab9be2dffa37cd07f037da8691d2c95c6bd5824408d"
     },
     "vault": {
       "circuitSha256": "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9",
-      "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
-      "compilerRevision": "a7694237cabff081d30fa10270e35d8f937506ae",
+      "compilerDigest": "5cb9200d1a990a4f315a42942c96de18d12ae0f4dc788d049f278b8987e3e0c6",
+      "compilerRevision": "56c92f7f06a7d808c5c3b56c86c90ca338ee4446",
       "impactSha256": "daabe77389e8c7dd176623d5ed89623ac39d07d6614375b45cf14a44ba84e62b",
-      "manifestSha256": "5a757763b6bd8a7c07079514c1e7ca94413eae0d2422ed8f973e6f3c825276f4",
+      "manifestSha256": "ee3a373dfd3a30f4003f61f230294c854bdeedaa62301aab459a963a64602b81",
       "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
       "verifierKeySha256": "3ea2c22f3ff57dc363cd6e43f6564510a527c3c71d8b363fd4538892d58df4de"
     }
@@ -27,21 +27,21 @@
     "transactionVersion": 4
   },
   "event": "Call",
-  "extrinsicHash": "d67d6bee5aff25c15a0d7039e4e6e7b0132f95273948f0764af0e709c7f32408",
+  "extrinsicHash": "a29c39852f48298a11d29f234d1428a65f4bea9006361ca4bc60a52454f157bf",
   "extrinsicIndex": 4,
-  "finalizedHash": "1dd5b5d36eb0b80f7286716d86f10c3160c912734e162c4a7ddcc600dcc9ce91",
+  "finalizedHash": "9306ac7da2e724b2247393f701d86c338d88d213fb63b3a7fb341f26f486c3a2",
   "finalizedHeight": 11,
-  "inclusionHash": "1dd5b5d36eb0b80f7286716d86f10c3160c912734e162c4a7ddcc600dcc9ce91",
+  "inclusionHash": "9306ac7da2e724b2247393f701d86c338d88d213fb63b3a7fb341f26f486c3a2",
   "inclusionHeight": 11,
-  "intentId": "1885da6ed2a6fbc298d247c7b256291370eae597bea34ca9d88965c8fff8c31e",
+  "intentId": "a2e3c8d875ad6db9ebe5bf65231f3b687d389a12229ada57ed2ca647d64e3640",
   "leanVerifiedStatements": {
     "registry": {
       "fields": 40,
-      "sha256": "9abb88eaa6869f69fd9bb7e065c05e88f086f6a3cb15a673f986ebe41ff9e00c"
+      "sha256": "b4e63900318f0ca2e5b817fa30a70c969a0867a8b3fe174bd695f56f72160431"
     },
     "vault": {
       "fields": 87,
-      "sha256": "50170be2eeaa5f39cc71c3d39553f92b18e6682b4eade6fec67d9a865a08a355"
+      "sha256": "a78249e79a381cbdb7baf0e37432bba02206d9b28a793bd36409713467b15de4"
     }
   },
   "metadataSha256": "7c2eff83af6f7042d31695cd5491bd55d1c72ae5b1a2d945256ed967e3f21fa4",
@@ -51,10 +51,10 @@
     "vaultNativeCheckRejected": true,
     "vaultStateUnchanged": true
   },
-  "registryAddress": "07ba6d78ce27f1158afbef89dce1f7800e5fa5d4d33dd43d9a0758038bd6ecea",
+  "registryAddress": "1ddee362353f98ba4e0821a03af45fbbb2d086d0b9381e99a88cee4da8b74809",
   "registryStateSha256": "d7c0ff2862256c37db2c9a53d6edb31ab3d857151928902e0e4448a2d728b4af",
   "runtimeCodeHash": "d787f5676f2355d6ee7e22ff46e690fe0123f6b38b8e3879aaf0cc0181d0ecae",
-  "transactionId": "3f1dfd54c73562bc39e2eb953c17d105b3087cab8821532cf6d87eb726ab585a",
-  "vaultAddress": "ca1607843d3c02dc1910a28696cb6da1aff0d6db1829d32a0d5ed754be1bc339",
-  "vaultStateSha256": "de9e27e8248c639f5a0d8604e739b2514ddd2dd45f25155d085866ee6401a53d"
+  "transactionId": "801eb6100a336e848ef373bd971de630d597592aa7b5eb875349d1e88b6cdd9f",
+  "vaultAddress": "519a1899f30008c943af97cba1d72a430cca2752f609e9fc9939f12d6b9c1670",
+  "vaultStateSha256": "e7b6145fee3e9dc2ebee45e2cb1c7728995b780ea1dab5a4dfdd8579a4d39b86"
 }

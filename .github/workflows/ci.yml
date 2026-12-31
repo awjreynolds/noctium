@@ -91,8 +91,7 @@ jobs:
         run: |
           python3 -B tests/test_pending_evidence.py
           python3 -B tests/test_evidence_pins.py
-          [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
-          python3 -B scripts/pending_evidence.py "$@"
+          python3 -B scripts/pending_evidence.py
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
           python3 -B tests/test_statement_inventory.py
