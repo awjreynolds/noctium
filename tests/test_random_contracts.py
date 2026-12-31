@@ -21,7 +21,7 @@ WRONG_OUTPUT = "call 1 Subject.e0: [WrongOutput] Recorded outputs differ."
 
 
 def contract(name="r1", **changed):
-    entry = {"name": "e0", "accepted": 3, "refused": [], "recording": []}
+    entry = {"name": "e0", "accepted": 3, "sealedReads": 0, "refused": [], "recording": []}
     plain = {
         "name": name,
         "stage": "judge",
