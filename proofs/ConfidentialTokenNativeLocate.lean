@@ -147,6 +147,74 @@ def pointRows (a b : Operand) (d x y : String) : List Constraint :=
   [.fromCoordinates a b d, .intoCoordinates d x y, .equal a (.reference x),
     .equal b (.reference y)]
 
+structure ByteRun where
+  args : List Operand
+  rows : List Constraint := []
+  bits : List Operand := []
+
+/-- Finds the multiplication for a run of low zero bytes. -/
+def shiftBytes (steps : List Constraint) (count : Nat) (a : Operand) : Option Operand := do
+  if count = 0 ∨ a = .immediate zero then return a
+  return .reference (← wire steps fun d => .mul (.immediate (scalar (256 ^ count))) a d)
+
+/-- Finds the little-endian packing rows, skipping literal zeros. -/
+def packChunk (steps : List Constraint) (skip : Nat) : List Operand → Option Operand
+  | [] => some (.immediate zero)
+  | b :: rest => do
+    if b = .immediate zero then packChunk steps (skip + 1) rest
+    else
+      let tail ← packChunk steps 0 rest
+      let scaled ← shiftBytes steps 1 tail
+      shiftBytes steps skip (← sumOf steps b scaled)
+
+/-- Returns the high byte and the packed low 31 bytes in hash operand order. -/
+def alignRun (steps : List Constraint) (n : Nat) (run : ByteRun) : Option Found := do
+  guard (n = 32)
+  let hi ← run.args[31]?
+  let lo ← packChunk steps 0 (run.args.take 31)
+  return ⟨.bytes hi lo, run.rows, run.bits⟩
+
+/-- Returns one immediate per byte of a well-formed literal. -/
+def literalRun (n : Nat) (values : List Nat) : Option ByteRun := do
+  guard ((n ≤ maxByteLiteralLength && values.length == n && values.all (· ≤ 255)) = Bool.true)
+  return {args := values.map fun b => .immediate (scalar b)}
+
+abbrev FindUnsigned := {m : Nat} → Expr (.uint m) → Option Found
+
+def widenedRun (find : FindUnsigned) : {ty : Ty} → Expr ty → Option ByteRun
+  | .native, .cast (source := .uint m) .native value => do
+    guard (m ≤ 255)
+    let f ← find value
+    let .field a := f.rep | none
+    return ⟨a :: List.replicate 31 (.immediate zero), f.rows, f.bits⟩
+  | _, _ => none
+
+/-- Locates individual bytes before the circuit packs a 32-byte value. -/
+def byteRun (find : FindUnsigned) : Nat → {n : Nat} → Expr (.bytes n) → Option ByteRun
+  | 0, _, _ => none
+  | _ + 1, _, .bytesLiteral n values => literalRun n values
+  | _ + 1, _, .toBytes32 value => widenedRun find value
+  | fuel + 1, _, .sliceBytes (length := length) value start stop => do
+    guard (start ≤ stop ∧ stop ≤ length)
+    let run ← byteRun find fuel value
+    return {run with args := (run.args.drop start).take (stop - start)}
+  | fuel + 1, _, .concatBytes left right => do
+    let a ← byteRun find fuel left
+    let b ← byteRun find fuel right
+    return ⟨a.args ++ b.args, a.rows ++ b.rows, a.bits ++ b.bits⟩
+  | _ + 1, _, _ => none
+
+def locateRun (steps : List Constraint) (find : FindUnsigned) (fuel : Nat) {n : Nat}
+    (e : Expr (.bytes n)) : Option Found := do
+  alignRun steps n (← byteRun find fuel e)
+
+def locateBytes (steps : List Constraint) (find : FindUnsigned) (fuel : Nat) :
+    {ty : Ty} → Expr ty → Option Found
+  | _, e@(.bytesLiteral ..) => locateRun steps find fuel e
+  | _, e@(.sliceBytes ..) => locateRun steps find fuel e
+  | _, e@(.concatBytes ..) => locateRun steps find fuel e
+  | _, _ => none
+
 def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found
   | 0, _, _, _ => none
   | fuel + 1, Γ, ty, e => match ty, e with
@@ -365,6 +433,6 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
       let .field b := u.rep | none
       return ⟨.field (← chosen steps g a b), c.rows ++ v.rows ++ u.rows,
         g :: (c.bits ++ v.bits ++ u.bits)⟩
-    | _, _ => none
+    | _, other => locateBytes steps (fun x => locate steps fuel Γ x) fuel other
 
 end OpenZeppelinPort.ConfidentialTokenNative
