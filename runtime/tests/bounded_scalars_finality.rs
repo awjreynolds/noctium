@@ -47,7 +47,7 @@ mod refusal;
 use refusal::{refused, refused_in};
 
 const GENESIS: &str = "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf";
-const SOURCE_SHA: &str = "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27";
+const SOURCE_SHA: &str = "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144";
 const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
 const COMPILER_MANIFEST_SHA: &str =
     "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a";
