@@ -26,7 +26,7 @@ Start each command in the root of the checkout. Source `scripts/noctium-dev-env.
 ## Where the checks run
 
 - Here: every command on this page.
-- On each pull request: `links.yml`, `evidence-pins.yml`, `midnight-versions.yml` and `rust-function-length.yml`. `ci.yml` too, except when only Markdown, SVG files in `docs/` or agent configuration changed. `pages.yml` and `example-tests.yml` start only for the paths that they name. Only `example-tests.yml` builds the compiler. None repeats a proof.
+- On each pull request: `links.yml`, `evidence-pins.yml`, `midnight-versions.yml` and `rust-function-length.yml`. `ci.yml` and `planted-faults.yml` too, except when only Markdown, SVG files in `docs/` or agent configuration changed. `pages.yml` and `example-tests.yml` start only for the paths that they name. Only `example-tests.yml` builds the compiler, and `planted-faults.yml` compiles the library when a change touches a planted fault. None repeats a proof.
 - By hand on GitHub: `long-checks.yml`, the jobs `review-workflow`, `assurance`, `literals` and `lean` of `ci.yml`, and the other workflows. No green pull request says anything about them.
 
 A pull request also runs the test files in Python and Node. A new one needs no list: `run-other-tests.py` finds it. A new entry in `tests/known-red-tests.json` names its `tests`, and a commit has the line `Known-red: FILE CLASS.TEST STEP` for each of them. Without that line it is refused. With the line `EVERY_PULL_REQUEST = True` it runs in `links` on every pull request, also when only text changed.
@@ -77,6 +77,7 @@ A pull request also runs the test files in Python and Node. A new one needs no l
 | `scripts/check-unbound-names.mjs` | A JavaScript name that nothing defines |
 | `scripts/proofs/check-export-pins.py` | A pinned proof export outside the one list |
 | `scripts/proofs/replay-staged-upgrade.py`, `scripts/proofs/replay-layout-migration.py`, `scripts/proofs/replay-ticket-pair.py` | With `--check`: a damaged record of a past ledger run. This repeats no run |
+| `scripts/planted-faults-early.py` | A planted compiler fault that its test no longer catches, among those whose file, test, check or table row the change touches. It names those that did not fit in 14 minutes. `--list` only prints the choice |
 | `scripts/job_time.py` | Nothing. It warns when a job used 70 percent of its time |
 | `sdk/typescript/test/check-bundle-pins.py` | SDK bundles that differ from their pins |
 | `tests/installed-paths.sh`, `tests/project-receipts.mjs`, `tests/project-parameters.ts` | A checkout path in the installed library, wrong receipts, wrong parameters |
