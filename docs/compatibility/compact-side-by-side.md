@@ -2,6 +2,8 @@
 
 Five usual contracts and one small contract, each written in Compact and in Noctium from the same rules. A program makes the same calls to both and compares every answer. It also writes this page, so change the program and not the page.
 
+**Do not copy `Token` and `Vault` as they are.** They keep accounts only: they do not check who holds an account and they move no coins, so anyone can take from any account with `Token.debit` and `Vault.withdraw`.
+
 "Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact 0.38.0 ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
 
 The run made 557 deployments and 2307 calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted 1144 in the circuit and refused 785 in the circuit. The host refused 222 before a circuit ran, and 156 were refused by the source only. The program also planted 188 differences and noticed 185. The other 3 cannot change an answer.
@@ -40,12 +42,12 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 | Contract | Sources | Seconds to compile | Lines | Deployments | Planted differences noticed |
 | --- | --- | --- | --- | --- | --- |
-| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.2 / 1.7 | 14 / 19 | 52 | 18 of 18 |
-| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 1.7 | 32 / 42 | 93 | 42 of 42 |
-| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../tests/compact/usual/Vault/Contract.lean) | 0.3 / 1.6 | 29 / 36 | 71 | 32 of 33 |
-| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 3.7 | 43 / 51 | 92 | 31 of 33 |
-| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 2.0 | 52 / 65 | 194 | 44 of 44 |
-| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.4 / 1.7 | 22 / 32 | 55 | 18 of 18 |
+| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.2 / 2.0 | 14 / 19 | 52 | 18 of 18 |
+| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 2.3 | 32 / 42 | 93 | 42 of 42 |
+| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../tests/compact/usual/Vault/Contract.lean) | 0.2 / 1.8 | 29 / 36 | 71 | 32 of 33 |
+| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 2.1 | 43 / 51 | 92 | 31 of 33 |
+| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 1.7 | 52 / 65 | 194 | 44 of 44 |
+| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.2 / 1.7 | 22 / 32 | 55 | 18 of 18 |
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
 

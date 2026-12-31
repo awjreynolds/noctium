@@ -86,6 +86,8 @@ export function page(record, changed) {
 
 Five usual contracts and one small contract, each written in Compact and in Noctium from the same rules. A program makes the same calls to both and compares every answer. It also writes this page, so change the program and not the page.
 
+**Do not copy \`Token\` and \`Vault\` as they are.** They keep accounts only: they do not check who holds an account and they move no coins, so anyone can take from any account with \`Token.debit\` and \`Vault.withdraw\`.
+
 "Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact ${compact} ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
 
 The run made ${all.deployments} deployments and ${all.calls} calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted ${all.accepted} in the circuit and refused ${all.circuit} in the circuit. The host refused ${all.host} before a circuit ran, and ${all.source} were refused by the source only. The program also planted ${all.planted} differences and noticed ${all.planted - all.silent}. The other ${all.silent} cannot change an answer.
