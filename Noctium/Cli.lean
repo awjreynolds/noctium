@@ -107,7 +107,16 @@ private def error (message : String) : IO UInt32 := do
   (← IO.getStderr).putStrLn s!"noctium: error: {message}"
   return 1
 
-private def runFrontend (install : Option Installation) (input source command : String)
+private abbrev Frontend := String × Array (String × Option String)
+
+/-- Returns the current native library and Lake environment together, or neither. -/
+private def checkoutFrontend (install : Option Installation) : IO (Option Frontend) := do
+  if install.isSome then return none
+  let result ← IO.Process.output {cmd := "lake", args := #["--no-build", "-J", "query", "noctiumFrontend"]}
+  if result.exitCode != 0 then return none
+  return (Lean.Json.parse result.stdout >>= Lean.fromJson?).toOption
+
+private def runFrontend (install : Option Installation) (frontend : Option Frontend) (input source command : String)
     (extra : Array String := #[]) (paths : Array (String × Option String) := #[]) : IO IO.Process.Output := do
   if let some i := install then
     return ← IO.Process.output {
@@ -115,21 +124,17 @@ private def runFrontend (install : Option Installation) (input source command : 
       args := extra ++ #["-D", "Elab.async=false", "--stdin", input]
       env := #[("LEAN_PATH", some i.library.toString), ("LEAN_SYSROOT", none)] ++ paths
     } (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
-  -- Only load a library Lake considers current for this workspace.
-  let shared ← IO.Process.output {cmd := "lake", args := #["--no-build", "-J", "query", "Noctium:shared"]}
-  -- A second Lake environment prepends the workspace cache and shadows
-  -- isolated imports whenever both contain the same top-level namespace.
   let isolated := (← IO.getEnv "NOCTIUM_USE_LEAN_PATH") == some "1" &&
     (← IO.getEnv "LEAN_PATH").getD "" != ""
-  let mut args := if isolated then #[] else #["env", "lean"]
-  if shared.exitCode == 0 then
-    if let .ok (.str path) := Lean.Json.parse shared.stdout then
-      args := args.push ("--load-dynlib=" ++ path)
-  args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]
-  IO.Process.output {cmd := (if isolated then "lean" else "lake"), args, env := paths}
+  let (cmd, args, env) := match frontend with
+    | some (path, env) => ("lean", #["--load-dynlib=" ++ path], if isolated then #[] else env)
+    | none => if isolated then ("lean", #[], #[]) else ("lake", #["env", "lean"], #[])
+  let args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]
+  IO.Process.output {cmd, args, env := env ++ paths}
     (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
 
-private def compile (install : Option Installation) (opts : Options) (source profileLiteral : String) (extra : Array String) : IO IO.Process.Output := do
+private def compile (install : Option Installation) (frontend : Option Frontend)
+    (opts : Options) (source profileLiteral : String) (extra : Array String) : IO IO.Process.Output := do
   let path : System.FilePath := opts.output
   let path := System.FilePath.mk
     ((path.normalize.toString.dropEndWhile (· == System.FilePath.pathSeparator)).toString)
@@ -147,7 +152,7 @@ private def compile (install : Option Installation) (opts : Options) (source pro
       ("NOCTIUM_COMPILE_DISPLAY", some opts.output)]
     let roles := (Lean.toJson (Lean.toJson (opts.emit.map ArtifactRole.label)).compress).compress
     let bindings := reprStr opts.bindings
-    let result ← runFrontend install opts.input source
+    let result ← runFrontend install frontend opts.input source
       s!"#noctium_compile_target \"\" {profileLiteral} \"\" {roles} {bindings}" extra paths
     if result.exitCode == 0 then
       unless ← (stage / "noctium.json").pathExists do
@@ -399,7 +404,7 @@ private def explainFirstError (input source output : String) : String := Id.run 
   return output
 
 private def process (install : Option Installation) (opts : Options) (compiling : Bool) (extra : Array String := #[])
-    (display : String := opts.input) : IO UInt32 := do
+    (display : String := opts.input) (setup : IO (Option Frontend) := checkoutFrontend install) : IO UInt32 := do
   let path := match install with
     | some i => if opts.target == manifest then i.root / manifest else System.FilePath.mk opts.target
     | none => System.FilePath.mk opts.target
@@ -422,14 +427,15 @@ private def process (install : Option Installation) (opts : Options) (compiling 
   -- avoids a temporary source file, and preserves line numbers by placing the extra import
   -- on the original first line. Inputs are trusted Lean source, like `lake env lean` itself.
   let result ← try
-    if compiling then compile install opts source profileLiteral extra
+    let frontend ← setup
+    if compiling then compile install frontend opts source profileLiteral extra
     else
       let check := s!"#noctium_check_target {profileLiteral}"
       match opts.publicEntry with
-      | none => runFrontend install opts.input source check
+      | none => runFrontend install frontend opts.input source check
       | some entry =>
         let command := check ++ "\n#noctium_public " ++ (Lean.toJson entry).compress
-        runFrontend install opts.input ("import Noctium.PublicCheck " ++ source) command
+        runFrontend install frontend opts.input ("import Noctium.PublicCheck " ++ source) command
   catch e => return ← error e.toString
   let output := if result.exitCode == 1 then explainFirstError opts.input source result.stdout else result.stdout
   (← IO.getStdout).putStr (output.replace opts.input display)
@@ -538,13 +544,18 @@ private def testProject (install : Option Installation) (path : System.FilePath)
       let opts := { input, output := (dir / "artifacts").toString : Options }
       let start ← IO.monoMsNow
       let display := if standalone then path.toString else input
-      let status ← process install opts true #[s!"--root={root}", "-o", (dir / "Contract.olean").toString] display
+      let frontend ← checkoutFrontend install
+      let status ← process install opts true #[s!"--root={root}", "-o", (dir / "Contract.olean").toString]
+        display (pure frontend)
       if status != 0 then return ← error s!"build failed for {display}"
       IO.println s!"PASS build {display} ({(← IO.monoMsNow) - start} ms)"
       IO.println "Lean source tests and compiled circuit checks. Pairs are also checked against the offline ledger rules. No proof, key or node."
       let path ← match install with
         | some i => pure i.library.toString
-        | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}
+        | none =>
+          match frontend.bind (fun (_, env) => env.toList.lookup "LEAN_PATH" |>.join) with
+          | some path => pure path
+          | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}
       let search := System.SearchPath.toString (dir :: System.SearchPath.parse path.trimAscii.toString)
       let doneFile := dir / "passed"
       let native ← match install with
@@ -552,8 +563,10 @@ private def testProject (install : Option Installation) (path : System.FilePath)
         | none => IO.FS.realPath "runtime/target/debug/noctium-replay"
       let runner := s!"#eval do\n  Noctium.Testing.run tests {(Lean.toJson opts.output).compress} {(Lean.toJson native.toString).compress} (matchText := {repr matchText})\n  IO.FS.writeFile {(Lean.toJson doneFile.toString).compress} \"ok\""
       let compared ← IO.asTask (comparison install search opts.output (← comparedEntries opts.output))
+      let library := frontend.map (fun (path, _) => #["--load-dynlib=" ++ path]) |>.getD #[]
       let result ← IO.Process.output {
-        cmd := (install.map (·.lean.toString)).getD "lean", args := #["-D", "Elab.async=false", "--stdin", tests.toString]
+        cmd := (install.map (·.lean.toString)).getD "lean"
+        args := library ++ #["-D", "Elab.async=false", "--stdin", tests.toString]
         env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
       } (some s!"{source}\n{runner}\n")
       let answers ← IO.wait compared
