@@ -4,14 +4,18 @@ Noctium is a language and a compiler for contracts on Midnight, written in Lean.
 
 ## Works today
 
+Each local network on this page runs ledger 10.1.0.0-rc.0, not the target. None is a public network.
+
 - **Compile.** A contract becomes a circuit (ZKIR) and a ledger plan (Impact). [Compiler stages](compiler.md#the-stages). Limit: no proof covers the whole compiler.
 - **Prove a rule.** You can prove a rule about the contract as you wrote it, like [a token rule](guide/proof.md). Limit: such a proof alone says nothing about the compiled file.
 - **Compare a circuit with its contract.** For every block second, [`iff_source_at`](../proofs/EffectCallTime.lean) says a circuit passing `checkAt` accepts the same calls with the same results as the typed contract. A compiled Lean program accepted [22 of 56 example operations](compatibility/whole-call-entries.md), including both Escrow circuits. Limit: it holds in our model of Midnight, for a [listed set of operations](compatibility/compositions.md#state-effects).
-- **Test.** The [test command](guide/testing.md) runs your calls through the circuit, then changes values as a dishonest caller could. Limit: this is a sample, not a proof.
-- **Run and upgrade.** You can [deploy, call and read](guide/localnet.md) a contract on a local network, and [upgrade](designs/change-live-contract.md) it. The upgrade first names each input and answer that changes for your callers. Limit: the local node runs ledger 10.1.0.0-rc.0, not the target. No real upgrade has shown that warning yet.
-- **Ask for two codes.** The [two-code release](../examples/TwoPersonBlind/CLAIM.md) opens only after two different codes, by a proof in our model. On a local node it opened after the second code, in both orders ([record](development/release-trace.json)). Limit: that node runs ledger 10.1.0.0-rc.0, not the target, and no wrong code reached it.
+- **Test.** The [test command](guide/testing.md) runs your calls through the circuit, then changes values as a dishonest caller could. It names the rule that refused a call. The report lists rules that no test reached. You can test [a vault and its token in one transaction](guide/pairs.md). Limit: this is a sample, not a proof. The pair test uses no proof and no node, and one contract calls one other.
+- **Write `==`, `!=` and `-`.** There is [one way](language/expressions.md) to write equals, not equal and minus. The message for the old `eq(a, b)` or `sub(a, b)` names the new form. Limit: a sum is still `add(a, b)`.
+- **Use one app on Node and in Chrome.** A generated app called a contract on a local network. After a lost answer or a restart it found its call again, and it stored the private change of the first call once. Our Rust host did the same with the same contract ([one run](compatibility/host-results.md)). Limit: Rust does not run the generated app. The contract is small and has no map.
+- **Run and upgrade.** You can [deploy, call and read](guide/localnet.md) a contract on a local network, and [upgrade](designs/change-live-contract.md) it. The upgrade first names each input and answer that changes for your callers. Limit: no real upgrade has shown that warning yet.
+- **Ask for two codes.** The [two-code release](../examples/TwoPersonBlind/CLAIM.md) opens only after two different codes, by a proof in our model. The maintainer accepted its whole claim page, but not the formal text of the rules. On a local node it opened after the second code, in both orders ([record](development/release-trace.json)). Limit: no wrong code reached the node.
 - **Read the compiler.** The part that reads your contract is divided [by subject](../Noctium/Frontend/Core/README.md) into files of less than 700 lines. Limit: no proof says that it understands your text as you meant it.
-- **Repeat on Linux.** The build passed on [GitHub's machines](development/long-checks.md). So did all eight parts of the check of the emergency stop, with twelve real proofs, in 29 minutes on a machine with nothing on it: commit b177b934d, run 52695111522. Limit: this repeats the proofs. It installs no contract and sends nothing to a network.
+- **Repeat on GitHub's machines.** The build passed there on [Linux](development/long-checks.md). So did all eight parts of the check of the emergency stop, with twelve real proofs (commit b177b934d, run 52695111522). The [emergency stop](development/stop-trace.json) and the [two-code release](development/release-trace.json) were also installed and called there on a local network (commit dd425aef6, runs 52847825499 and 52847829700). Limit: these runs show that it worked once, and nothing about other calls.
 
 ## The emergency stop
 
@@ -26,19 +30,67 @@ This says nothing about another contract or a public network.
 
 ## Outstanding
 
-- The comparison runs separately from the compiler, and Lean's kernel confirms it for only three operations. Its main gaps are text, Poseidon hashes, coins, Merkle trees and byte strings of lengths other than 32.
+- The comparison runs separately from the compiler, and Lean's kernel confirms it for [five of the 22 accepted operations](compatibility/whole-call-entries.md#what-a-pass-means). For the other 17 a compiled Lean program gives the answer. The main gaps are text, Poseidon hashes, coins, Merkle trees and byte strings of lengths other than 32.
 - Some examples have no theorem about everything that a new contract stores. A [check](../scripts/check-first-states.py) names each of them with the reason.
 - The [model of the ledger](trust.md#our-models-of-midnight) lacks gas and the stack limit. No proof says that our model of a circuit row equals Midnight's circuit.
 - The [general privacy rule](../Noctium/Verification.lean) leaves out which data a call reads. Only the emergency stop and the [private claim](development/private-claim-native-privacy-proofs.md) have a proof that includes it. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
-- None of our [220 requirements](compatibility/native-220.md) has accepted evidence for the target. The Rust, Node and Chrome hosts have [one run](compatibility/host-results.md), of the commit that it names.
+- None of our [220 requirements](compatibility/native-220.md) has accepted evidence for the target.
+- The app on Node and in Chrome makes a second call. No check [counts its private updates](compatibility/host-results.md#without-a-check), or names the package files that each host loaded.
 - The target is a release candidate, not a final version. There is no independent audit.
+
+## Where Compact is better today
+
+The most common need of a contract comes first. Compact means 0.38.0.
+
+| You want to | Compact | Noctium today |
+| --- | --- | --- |
+| Check a rule once | One `assert` protects the lines below it. If you forget it before a subtraction, the call is refused. | You repeat the check on those lines, or the test run stops. In that form of the vault we forgot it before a subtraction. The call was accepted and changed nothing. Our tests passed, because none asked for this refusal. |
+| Call and read a contract from an app | The compiler writes a JavaScript client. It reads and lists maps, sets and lists. | The generated client takes a map only from `Native` to `Bool`. It looks up one key and lists nothing. It refuses other maps, sets and lists. |
+| Install it and reach a public network | Midnight publishes an installer, and names an older Compact version for its public networks. | You build it yourself. |
+| Store text from a caller | In a field, a map or a list. | It compiles for a field and for a `tree` with `Bytes32` keys. The test command, the generated client and the local network refuse it. |
+| Ask the wallet for a value | A typed callback. It also gets the public and private state. | A typed callback. It gets only its arguments. The generated client runs it, but the local network commands refuse it. |
+| Test several wallets with real proofs | Midnight's tutorials do this on a local network. | Several wallets work only in a test without a proof. A local network run takes one contract and one wallet. |
+| Hash a record | `persistentHash<Bid>(bid)` | You write the layout of the record a second time, and list its fields. |
+| Use a contract's function in the app | A `pure` circuit is also a JavaScript function. | You write it again in the app. |
+| Format, debug and update source | A formatter, a source map and a version updater. | None of the three. Errors name the file and the line. |
+
+We also wrote a vault, a token and an owner contract in both languages, and measured them on one Mac. We used no proof and no ledger, for either language. The Compact versions and the vault are not in this repository yet. The escrow and the vote are not measured.
+
+| Measure | Compact | Noctium |
+| --- | --- | --- |
+| Circuit rows, vault `deposit` | 96 | 136 |
+| Circuit rows, vault `withdraw` | 75 | 183 |
+| Circuit rows, token `debit` | 67 | 149 |
+| Circuit rows, owner `mint` | 2,116 | 2,472 |
+| Circuit rows, owner `transfer` | 2,204 | 2,351 |
+| Seconds to compile, without keys | 0.25 to 0.41 | 1.7 to 3.6 |
+| Lines: vault, token, owner | 26, 14, 31 | 39, 19, 42 |
+
+The circuit size class `k` is the same for each operation.
 
 ## Next
 
-In this order:
+The compiler comes first. We measure on five contracts that developers write first: a token, an owner contract, a vault, an escrow and a vote. They have nine operations today. Two join: one that returns a value and one that emits an event. The owner is known by a secret and its hash. Midnight's own page on contract security says not to check a caller with `ownPublicKey()`. The work has four phases, in this order.
 
-1. **Better tests.** You see which rule failed, and you can test a vault together with its token in one transaction.
-2. **One app on Rust, Node and Chrome.** It must recover after a lost answer or a restart, and store each private change once.
+1. **As in Compact.**
+   - You can: write each check once. One `assert` protects the lines below it. The test run says for each operation "compared", or why not.
+   - Ends when: three contracts written this way pass the test run. The circuit refuses a call that breaks a check, and you see the text of the `assert`. No refusal comes without a reason.
+   - Today: none of the three passes.
+2. **Equivalent to Compact.**
+   - You can: read in one table what each of the five contracts shares with its Compact version. The same calls are accepted and refused, with the same results, stored state, public reads and writes, and events. Each difference on purpose has its reason. Size, compile time, lines and messages stand beside it, each with a limit.
+   - Ends when: all five agree on calls chosen by fixed rules, and the check finds every difference that we plant. Each operation also runs once on a local network, with a real proof.
+   - Today: three contracts agree on 33 calls chosen by hand. None has run on a network for this comparison.
+   - Limit: these are tests, not a proof about Compact. Noctium's slower compile stays a named weakness, also inside its limit of 1.2 seconds. The table will say "same results, ledger", because the local network runs an older ledger. We write "equivalent" only after the same run on the target ledger. Midnight has published no node with it.
+3. **Better than Compact.**
+   - You can: see for each contract what Compact does not give. The circuit is compared with the contract. A proved rule speaks about the inputs of a call. Tests try dishonest values. The report names each `assert` that you could remove without a test or a rule noticing.
+   - Ends when: all eleven operations are compared, and all five contracts have such a rule.
+   - Today: six of the nine, and two of five. The comparison refuses both operations of the vote, for three byte operations, and the vault's `withdraw` in the form that the test run asks for.
+4. **Around the language.**
+   - You can: call a contract from an application, and reuse a contract with its rules and tests.
+   - Ends when (proposed): on a local network the generated client calls each of the five contracts and reads its map. A second package uses the token at a fixed version, and a change in the token is noticed.
+   - Today: none of the five has a generated client. No documented way adds a package.
+
+Phases 3 and 4 get their details when the phase before ends. Coins, and a vault that calls its token, are outside phases 1 to 3.
 
 ## Not planned
 
