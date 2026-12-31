@@ -31,7 +31,7 @@ theorem iff_source (checked : check decls call circuit = Bool.true)
     Accepted circuit ctx hash xs state.events out ↔ Called decls call ctx state out
 ```
 
-Under these assumptions, the circuit has a satisfying witness whose ledger instructions run exactly when a typed contract call succeeds with the same input streams, encoded next state, events and returned values. "Accepted" refers to our Lean model of ZKIR and the ledger, not Midnight's code. The compiler does not run this check today. A [script](docs/compiler.md#run-the-check) runs it on 31 entrypoints. The check refuses two more, which read the block time or the contract address. They pass a weaker check whose theorem has one more assumption. [Terms and assumptions](docs/compiler.md#the-main-theorem)
+Under these assumptions, the circuit has a satisfying witness whose ledger instructions run exactly when a typed contract call succeeds with the same input streams, encoded next state, events and returned values. "Accepted" refers to our Lean model of ZKIR and the ledger, not Midnight's code. noctium compile does not run this check. noctium test runs it. A [script](docs/compiler.md#run-the-check) runs it on 31 entrypoints. The check refuses two more, which read the block time or the contract address. They pass a weaker check with one more assumption. [Terms and assumptions](docs/compiler.md#the-main-theorem)
 
 ## One example
 

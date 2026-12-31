@@ -26,7 +26,7 @@ def runMintEffects (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :=
 def uint128Max : Nat := 2 ^ 128 - 1
 
 def supplyWriteSpan : SourceSpan := {
-  file := "examples/openzeppelin/ConfidentialToken.lean"
+  file := mintEntry.span.file
   line := 610
   column := 26
 }
