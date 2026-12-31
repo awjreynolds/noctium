@@ -2,9 +2,7 @@
 import contextlib
 import io
 from pathlib import Path
-import re
 import runpy
-import subprocess
 import tempfile
 import unittest
 
@@ -37,17 +35,6 @@ class RunPythonTests(unittest.TestCase):
         found = self.problems(*arguments, **options)
         self.assertEqual(len(found), 1, found)
         self.assertIn(expected, found[0])
-
-    def test_every_test_file_starts_its_tests_when_it_is_run(self):
-        listed = subprocess.run(["git", "ls-files", "-z", "test_*.py", "*/test_*.py"], cwd=ROOT,
-                                capture_output=True, text=True, check=True).stdout.split("\0")
-        files = [ROOT / name for name in listed if name]
-        self.assertGreater(len(files), 100)
-        main = re.compile(r'^if __name__ == "__main__":\n(?: .*\n|\n)*? +unittest\.main\(', re.M)
-        texts = {path: path.read_text() for path in files}
-        idle = [str(path.relative_to(ROOT)) for path, text in texts.items()
-                if "(unittest.TestCase)" in text and not main.search(text)]
-        self.assertEqual(idle, [])
 
     def test_file_without_a_main_block_runs(self):
         self.assertEqual(self.problems(HEAD + PASSES + SKIPS), [])

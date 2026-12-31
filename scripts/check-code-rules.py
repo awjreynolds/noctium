@@ -16,6 +16,7 @@ from functools import cache
 import io
 import json
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -57,6 +58,7 @@ COUPLING = {
     "private-reach": "It opens a private name of another module. Use or state a public interface there.",
 }
 RULES = {
+    "missing-unittest-main": 'Start the tests with unittest.main() under if __name__ == "__main__":',
     "uncalled-shell-test": "Call this shell test from a workflow, script or test.",
     "rule-count": "Match each assertion to its source position. Equal list lengths do not identify rules.",
     "runner-prose": "Decide the test outcome from the failure code. Render the message afterward.",
@@ -137,6 +139,12 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
         except (OSError, ValueError) as error:
             raise ToolError(str(error)) from error
     found += ruff_hits(root, ending(".py"))
+    main = re.compile(r'^if __name__ == "__main__":\n(?: .*\n|\n)*? +unittest\.main\(', re.M)
+    for path in ending(".py"):
+        if Path(path).name.startswith("test_"):
+            text = (root / path).read_text()
+            if "(unittest.TestCase)" in text and not main.search(text):
+                found.append(Hit("missing-unittest-main", path, 1, "missing test entry point"))
     found += shell_hits(root, ending(".sh"))
     if any(name.startswith("tests/") for name in ending(".sh")):
         check = runpy.run_path(str(Path(__file__).with_name("check-unrun-lean.py")))

@@ -4258,7 +4258,7 @@
       "record": "tests/check-private-claim-retained-receipts.sh",
       "step": "R9d-receipts",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "ceb1ca630498868a5c640884174a139fdb4f29b5d5e167348ca1552b2925904d"
+      "digest": "1dd9d7fcbd2e6156e6acb1b808160b1f119658df45eb34177dfa4909d5de81e3"
     },
     {
       "record": "tests/composite-types/manifest.json",

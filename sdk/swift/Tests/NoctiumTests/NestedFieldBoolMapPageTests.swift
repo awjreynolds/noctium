@@ -4,7 +4,7 @@ import Noctium
 import XCTest
 
 final class NestedFieldBoolMapPageTests: XCTestCase {
-    private let planDigest = "854bbeebef9e864d2fb7e27835a8213b6c86d49b1e3595bc25c4a237dcad9c2d"
+    private let planDigest = "e038b815582b75b8a7853e4cb2974a931fad22fc2a6ac712db9f3b535a68055c"
     private let stateDigest = "9df611c5b3f49c73ff06b1295271b785b5a9307b635aa8135c9c6e679e908726"
     private let compactDigest = "b1134c99a1d26f81284788318582cc3d0e1fbaf26c2f8e2655ebf6a8f3f9c6d5"
 

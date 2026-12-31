@@ -131,6 +131,7 @@ def accepted_examples(pin, report):
             '    def test_a(self):\n        with self.assertRaisesRegex(ValueError, "b"):\n'
             "            mock.a()\n        with self.assertRaises(ValueError) as caught:\n"
             "            mock.b()\n        self.assertEqual(caught.exception.args, ())\n"
+            '\nif __name__ == "__main__":\n    unittest.main()\n'
         ),
         "scripts/good.sh": (
             '#!/usr/bin/env bash\nset -euo pipefail\necho "# no" "${1#*/}" \'# no\' $#\n'

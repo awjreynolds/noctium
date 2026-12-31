@@ -77,3 +77,7 @@ def tests : List Test := [
         for message in ["high limit", "deposit exceeds the limit", "insufficient balance"]:
             self.assertTrue(any(f'"{message}"' in row for row in rows), rows)
         self.assertTrue(all(row.startswith("Assert unnoticed") for row in rows), rows)
+
+
+if __name__ == "__main__":
+    unittest.main()

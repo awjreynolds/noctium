@@ -28,7 +28,9 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 
 [long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines of a wide suite.
 
-`build` does not compile the Lean files outside `Noctium/`, except one test. It checks that the Rust tests compile and runs none of them. It does not run Clippy.
+`build` runs the CLI and unsigned CLI checks, installs the pinned Compact tools and runs the event rollback and record lookup tests with Rust. It checks compilation of the other Rust targets. It does not run Clippy.
+
+For a local run after building `noctium`, run `python3 -B scripts/compact_tools.py --install` in the main checkout, then `bash scripts/check-native-hosts.sh --portable`. On an Apple silicon Mac with Xcode, omit `--portable` to include the [paused hosts](paused-hosts.md). This runs the C address callback, compares the C++ Merkle client with the C ABI, builds the C++ composition owner and tests the packaged Swift snapshot pages. The composition step only links the program.
 
 ## Limits
 
