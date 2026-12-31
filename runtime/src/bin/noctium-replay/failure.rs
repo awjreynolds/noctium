@@ -42,7 +42,7 @@ impl Display for Failure {
             DecodeState => "Invalid state after call. Match the declared storage types.",
             WrongState => "Recorded state after call differs. Check the entry writes.",
             Usage => {
-                "Use check-replay DIR, replay DIR [--summary], prove-one DIR or cost DIR [--save FILE | --baseline FILE]."
+                "Use check-replay DIR, replay DIR [--summary | --transcripts], prove-one DIR or cost DIR [--save FILE | --baseline FILE]."
             }
         };
         write!(f, "[{self:?}] {message}")
