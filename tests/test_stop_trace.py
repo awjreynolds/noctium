@@ -35,6 +35,8 @@ FREE_VALUES = {
         r"live\.stops\.[AB]\.(deploy|stop)\.(height|readAtHeight)",
     "check looks for it in the history of this clone": r"commit"}
 
+FIRST, SECOND = (KEPT["live"]["stops"][name] for name in "AB")
+
 
 def at(record, place):
     return reduce(lambda value, key: value[key], place, record)
@@ -173,9 +175,9 @@ class WrongRecords(unittest.TestCase):
                 ("not the key of the circuit", "expected.verifierSha256", OTHER),
                 ("stop A: the installed key", "stops.A.deploy.verifierSha256", OTHER),
                 ("stop B: the first state", "stops.B.deploy.stateSha256", OTHER),
-                ("stop A: a read before", "stops.A.stop.readAtHeight", 7),
-                ("stop A: the readback is not before", "stops.A.deploy.readAtHeight", 9),
-                ("the two runs overlap", "stops.A.stop.readAtHeight", 15),
+                ("stop A: a read before", "stops.A.stop.readAtHeight", FIRST["stop"]["height"] - 1),
+                ("stop A: the readback is not before", "stops.A.deploy.readAtHeight", FIRST["stop"]["height"] + 1),
+                ("the two runs overlap", "stops.A.stop.readAtHeight", SECOND["deploy"]["height"] + 1),
                 ("no whole number from 1", "stops.A.stop.height", True)):
             with self.subTest(place=place, value=value):
                 self.refuses(reason, (f"live.{place}", value))
