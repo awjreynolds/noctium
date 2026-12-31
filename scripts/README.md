@@ -26,7 +26,7 @@ Start each command in the root of the checkout. Source `scripts/noctium-dev-env.
 ## Where the checks run
 
 - Here: every command on this page.
-- On each pull request: `links.yml`, `evidence-pins.yml`, `midnight-versions.yml` and `rust-function-length.yml`. `ci.yml` too, except when only Markdown, SVG files in `docs/` or agent configuration changed. `pages.yml` and `example-tests.yml` start only for the paths that they name. Only `example-tests.yml` builds the compiler. None repeats a proof.
+- On each pull request: `links.yml`, `evidence-pins.yml`, `midnight-versions.yml` and `rust-function-length.yml`. `ci.yml` and `planted-faults.yml` too, except when only Markdown, SVG files in `docs/` or agent configuration changed. `pages.yml` and `example-tests.yml` start only for the paths that they name. Only `example-tests.yml` builds the compiler, and `planted-faults.yml` compiles the library when a change touches a planted fault. None repeats a proof.
 - By hand on GitHub: `long-checks.yml`, the jobs `review-workflow`, `assurance`, `literals` and `lean` of `ci.yml`, and the other workflows. No green pull request says anything about them.
 
 A pull request also runs the test files in Python and Node. A new one needs no list: `run-other-tests.py` finds it. A new entry in `tests/known-red-tests.json` names its `tests`, and a commit has the line `Known-red: FILE CLASS.TEST STEP` for each of them. Without that line it is refused. With the line `EVERY_PULL_REQUEST = True` it runs in `links` on every pull request, also when only text changed.
@@ -77,6 +77,7 @@ A pull request also runs the test files in Python and Node. A new one needs no l
 | `scripts/check-unbound-names.mjs` | A JavaScript name that nothing defines |
 | `scripts/proofs/check-export-pins.py` | A pinned proof export outside the one list |
 | `scripts/proofs/replay-staged-upgrade.py`, `scripts/proofs/replay-layout-migration.py`, `scripts/proofs/replay-ticket-pair.py` | With `--check`: a damaged record of a past ledger run. This repeats no run |
+| `scripts/planted-faults-early.py` | A planted compiler fault that its test no longer catches, among those whose file, test, check or table row the change touches. It names those that did not fit in 14 minutes. `--list` only prints the choice |
 | `scripts/job_time.py` | Nothing. It warns when a job used 70 percent of its time |
 | `sdk/typescript/test/check-bundle-pins.py` | SDK bundles that differ from their pins |
 | `tests/installed-paths.sh`, `tests/project-receipts.mjs`, `tests/project-parameters.ts` | A checkout path in the installed library, wrong receipts, wrong parameters |
@@ -96,7 +97,7 @@ A sentence about an audit must be in [audit-sentences.txt](audit-sentences.txt).
 | `required-checks.py`, `quick_commands.py`, `clippy-rules.sh`, `impact.py`, `build_queue.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `FirstStates.lean`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
 | `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `host-results.py`, `reconcile_pending.py`, `join-next.py`, `lost_tests.py`, `proof_*` | Evidence records |
 | `random-contracts.py`, `random_contracts.py`, `random_faults.py`, `check-random-contracts.sh` | [Random contracts](../docs/designs/random-contracts.md), judged by the pinned Midnight code |
-| `rehearse-quick.py`, `pull_request_steps.py`, `job_time.py` | The checks of a pull request on your computer, and the clock of its jobs |
+| `rehearse-quick.py`, `pull_request_steps.py`, `planted-faults-early.py`, `job_time.py` | The checks of a pull request on your computer, and the clock of its jobs |
 | `project*`, `Project*.lean`, `Brief.json`, `release/` | Parts of the `noctium` command, its trial and the archive for users |
 | `build-site.py`, `noctium-dev-env.sh`, `cargo*`, `compiler_identity.py`, `execution_identity.py`, `run_identity.py`, `midnight_targets.py`, `development_chain.py`, `compact_tools.py`, `proving_parameters.py`, `paused*`, `prune-local-lake-cache.py`, `ledger_workers.py`, `lean-mutations.py`, `frontend_message_cases.py`, `helper_mutations.py`, `lean_mutation_result.py`, `lean_mutation_overlay.py`, `lean_mutation_parts.py`, `impact_mutation_cases.py`, `lean-call-mutations.json`, `zkir_mutation_cases.py`, `lean-mutations.tsv`, `lean-mutation-secondary.tsv`, `lean-mutation-library.tsv`, `lean-mutation-silent.tsv`, `rust_test_inventory.py`, `scalar_source.py`, `started_by.py`, `claim_fixtures.py` | Build, versions and shared code |
 
