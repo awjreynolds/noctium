@@ -42,7 +42,7 @@
 "Noctium/Backend/Zkir/Scalars.lean": {"function-doc": 3},
 "Noctium/Backend/Zkir/State.lean": {"function-doc": 5},
 "Noctium/Claim.lean": {"function-doc": 2},
-"Noctium/Cli.lean": {"comment": 7},
+"Noctium/Cli.lean": {"comment": 4},
 "Noctium/Compiler.lean": {"outside-kernel": 6, "private-doc": 1},
 "Noctium/ComponentDisclosure.lean": {"comment": 2, "function-doc": 1, "outside-kernel": 4},
 "Noctium/Control.lean": {"function-doc": 1, "outside-kernel": 8, "private-doc": 2},

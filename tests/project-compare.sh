@@ -75,7 +75,7 @@ diff - "$scratch/starts" <<'TEXT'
 --no-build -J query noctiumFrontend
 TEXT
 echo 'PASS check starts Lake once for a current library'
->"$scratch/starts"
+: >"$scratch/starts"
 PATH="$scratch/tools:$PATH" "$cli" test "$scratch/Vault" >"$scratch/vault.out" || {
   cat "$scratch/vault.out"
   exit 1
