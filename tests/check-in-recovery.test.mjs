@@ -68,7 +68,7 @@ for (const platform of ["node", "chrome"]) {
     await assert.rejects(arrive(request => {
       if (request.action === "call") throw Error("Dropped before delivery.")
       return host(request)
-    }, platform), /No matching change/)
+    }, platform), /No matching approval/)
     assert.equal((await host({ action: "read", address, source })).approvedTransaction, undefined)
   })
 
@@ -91,7 +91,7 @@ for (const platform of ["node", "chrome"]) {
     await started
     try { assert.equal((await arrive(host, platform)).visitor, "42") }
     finally { release() }
-    await assert.rejects(b, /No matching change/)
+    await assert.rejects(b, /No matching approval/)
   })
 
   for (const matches of [false, true]) test(platform + " pending recovery matches " + matches, async () => {
@@ -111,7 +111,7 @@ for (const platform of ["node", "chrome"]) {
       return host(request)
     }, platform)
     if (matches) assert.equal((await result).visitor, "42")
-    else await assert.rejects(result, /No matching change/)
+    else await assert.rejects(result, new RegExp(transaction + ".*may have landed.*Do not repeat"))
     assert.equal(calls, 1)
     assert.equal(reads, 3)
     assert.ok(ids[0])
@@ -162,4 +162,89 @@ test("an old approval is evicted and a consumed one never reappears", async () =
   assert.equal(await recover("0"), undefined)
   assert.equal(await recover("64"), transaction)
   assert.equal(await recover("64"), undefined)
+})
+
+function counter(host) {
+  const amount = sdk.integer(65536n)
+  return sdk.entrypoint({ contract: "Desk", profile: "midnight-ledger-10-zkir-4.0.0-rc.2", entrypoint: "add" }, {
+    public: sdk.record({ amount }), private: sdk.record({}), witnesses: {}, constructor: sdk.record({}),
+    state: sdk.record({ total: amount }), result: sdk.noResult
+  }).project(host, source)
+}
+
+test("interleaved calls keep the original approved transaction in recovery advice", async () => {
+  const later = "d".repeat(64)
+  let total = 0
+  const host = projectHost("/", () => true, {
+    async read() { return { ...view("0", later), state: { total: String(total) } } },
+    async call(_, { inputs, approve }) {
+      const first = inputs.amount === "5"
+      await approve({ ...quote, transaction: first ? transaction : later })
+      total += Number(inputs.amount)
+      if (!first) return this.read()
+      await desk.call(address, { amount: 7n }, state => state.total === 12n)
+      throw Error("Lost")
+    }
+  })
+  const desk = counter(host)
+  await assert.rejects(desk.call(address, { amount: 5n }, state => state.total === 5n), error =>
+    error.message.includes(transaction) && !error.message.includes(later) &&
+    error.message.includes("This call may have landed. Do not repeat it.") && error.message.includes("Run read " + address))
+  assert.equal(total, 12)
+})
+
+test("a matching transaction with unexpected state reports inclusion", async () => {
+  const desk = counter(async request => {
+    if (request.action === "call") throw Error("Lost")
+    return { ...view("0"), approvedTransaction: transaction, state: { total: "12" } }
+  })
+  await assert.rejects(desk.call(address, { amount: 5n }, state => state.total === 5n),
+    new RegExp(transaction + " landed.*Do not repeat"))
+})
+
+test("unsettled recovery pauses between reads and stops after five minutes", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] })
+  let reads = 0
+  const desk = counter(async request => {
+    if (request.action === "call") throw Error("Lost")
+    if (++reads > 300) throw Error("Too many reads")
+    throw Error("Unsettled attempt. Transaction " + transaction + ".")
+  })
+  const result = desk.call(address, { amount: 5n }, () => true)
+  const outcome = result.catch(error => error)
+  const flush = () => new Promise(resolve => setImmediate(resolve))
+  await flush()
+  assert.equal(reads, 1)
+  t.mock.timers.tick(999)
+  await flush()
+  assert.equal(reads, 1)
+  t.mock.timers.tick(1)
+  await flush()
+  assert.equal(reads, 2)
+  t.mock.timers.tick(299000)
+  await flush()
+  assert.equal(reads, 2)
+  assert.match((await outcome).message, new RegExp(transaction + ".*Do not repeat.*Run read " + address))
+})
+
+test("pending project reads identify the approved transaction", async () => {
+  const host = projectHost("/", () => true, {
+    async call(_, { approve }) { await approve(quote); throw Error("Lost") },
+    async read() { throw Error("Unsettled attempt.") }
+  })
+  const request = { source, address, callId: "one", binding: { profile: "midnight-ledger-10-zkir-4.0.0-rc.2" } }
+  await assert.rejects(host({ ...request, action: "call" }), /Lost/)
+  await assert.rejects(host({ ...request, action: "read" }), new RegExp("Unsettled attempt.*" + transaction))
+})
+
+test("the first recovery read has a deadline and keeps the approved ID", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const host = projectHost("/", () => true, {
+    async call(_, { approve }) { await approve(quote); throw Error("Lost") }
+  })
+  const desk = counter(request => request.action === "call" ? host(request) : new Promise(() => {}))
+  const result = desk.call(address, { amount: 5n }, () => true)
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(300000)
+  await assert.rejects(result, new RegExp("timed out.*" + transaction + ".*Do not repeat"))
 })

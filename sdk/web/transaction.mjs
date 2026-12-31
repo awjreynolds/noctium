@@ -54,8 +54,9 @@ function browserDriver({client, profile, attemptId, contractAddress, event, entr
         let reply
         if (["journal.load.v1", "journal.persist.v1", "private_state.compare_exchange.v1"].includes(operation)) {
           try {
-            reply = await journal.reply(request, privateBytes)
+            reply = await interruptible(signal, async () => journal.reply(request, privateBytes))
           } catch (error) {
+            if (signal?.aborted) throw preparationInterrupted
             // Only a journal operation issued by this command can report failure.
             // Rust consumes the original request and decides whether to retry.
             const expected = operation === "journal.load.v1" ? command === "restore"
