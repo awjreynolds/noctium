@@ -12,7 +12,7 @@ on:
         description: What to run
         type: choice
         required: true
-        options: [build, random-contracts, stop-proof, call-replays, release-network, stop-network, bounded-network, usual-network, host-recovery, published-theorems, all-tests, planted-faults, lean-files]
+        options: [build, random-contracts, stop-proof, call-replays, release-network, stop-network, bounded-network, usual-network, host-recovery, published-theorems, all-tests, planted-faults, lean-files, wallet-network]
       request:
         description: The number by which a program finds the run that it started
         type: string
