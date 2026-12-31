@@ -10,8 +10,10 @@ open scoped Noctium
 
 namespace Frontend.Core.Internal
 
-def ensureFresh (env : Bindings) (id : TSyntax `ident) : CommandElabM Unit := do
-  if env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ ".")) then
+def ensureFresh (env : Bindings) (id : TSyntax `ident) (taken : List String := []) :
+    CommandElabM Unit := do
+  if env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ "."))
+      || taken.contains id.getId.toString then
     throwErrorAt id "duplicate Noctium value '{id.getId}'"
 
 def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit :=
@@ -398,9 +400,7 @@ end Frontend.Core.Internal
             nominalFieldInputInfo := nominalFieldInputInfo ++ [(inputName, nominalField)]
           if isPublic then publicInputInfo := publicInputInfo ++ [(inputName, t)]
       | `(nlcstmt| let $id:ident : $ty:nltype := $source:nlexpr) =>
-        ensureFresh env id
-        if inputInfo.any (·.1 == id.getId.toString) then
-          throwErrorAt id s!"duplicate Noctium value '{id.getId}'"
+        ensureFresh env id (inputInfo.map (·.1))
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let value ← resolveCircuitTupleProjections tupleInputs source
