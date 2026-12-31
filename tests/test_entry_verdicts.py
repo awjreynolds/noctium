@@ -8,9 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 verdicts = runpy.run_path(str(ROOT / "scripts/proofs/entry-verdicts.py"))
 
 
-def row(entry, reasons, stops_at, check=False):
+def row(entry, *kinds, check=False):
     return {"source": "a.lean", "contract": "C", "entry": entry, "check": check,
-            "reasons": reasons, "stopsAt": stops_at}
+            "reasons": [{"text": f"line 3: no | {kind}", "kind": kind} for kind in kinds]}
 
 
 class Discovery(unittest.TestCase):
@@ -55,15 +55,21 @@ class Discovery(unittest.TestCase):
 
 
 class Table(unittest.TestCase):
-    def test_unexplained_is_no_reason(self):
-        text = verdicts["table"]([
-            row("a", [], None, check=True), row("b", ["effect x"], "effects"),
-            row("c", ["effect x", "state y"], "rows"), row("d", [], "effects")])
-        self.assertIn("4 entries: 1 true, 3 false, 1 of them unexplained.", text)
+    def test_first_reason_and_kinds(self):
+        text = verdicts["table"]([row("a", check=True), row("b", "effect x"),
+                                  row("c", "effect x", "state y")])
+        self.assertIn("3 entries: 1 true, 2 false.", text)
+        self.assertIn("| a | true |  | 0 |", text)
+        self.assertIn("| c | false | line 3: no \\| effect x | 2 |", text)
         self.assertIn("| effect x | 2 | 2 | 1 |", text)
         self.assertIn("| state y | 1 | 0 | 0 |", text)
-        self.assertIn("| d | false | unexplained, stops at: effects | 0 | effects |", text)
-        self.assertNotIn("| unexplained", text.split("entries:")[1])
+
+    def test_refusal_without_a_reason(self):
+        silent = row("b", "effect x")
+        silent["reasons"][0]["text"] = ""
+        for refused in (row("b"), silent):
+            with self.assertRaisesRegex(ValueError, "a.lean: C.b has no reason"):
+                verdicts["table"]([row("a", check=True), refused])
 
 
 if __name__ == "__main__":
