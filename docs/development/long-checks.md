@@ -11,7 +11,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | Suite | Parts | What it runs |
 | --- | --- | --- |
 | `build` | 1 | The Lean library, `noctium`, short tests, the [reviewed compiler output](../../scripts/proofs/reviewed-emissions.json), the Rust programs, and `cargo check` over every Rust target |
-| `random-contracts` | 12 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 200 in each part |
+| `random-contracts` | 4 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md). The planning job builds the shared Lean library, generator and replay program once. Each part verifies the build digest for the commit and run before unpacking |
 | `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) and [check-either-key-plan.sh](../../scripts/proofs/check-either-key-plan.sh), both with `--kernel`. Together they are the eight parts of [the check of the emergency stop](../guide/emergency-stop.md). Then [replay-either-key-hostile.sh](../../scripts/proofs/replay-either-key-hostile.sh) puts false values before its constraints |
 | `release-network` | 1 | [replay-either-key-localnet.sh](../../scripts/proofs/replay-either-key-localnet.sh) with `--release`: a local Midnight node in Docker, on which the two-code release is installed twice and attacked. First it downloads two public images and compares the running node with [its pins](../../scripts/check-development-node.py). The pinned development chain belongs to the arm64 image, so QEMU runs the node. The money is the test money of the local node. The part also uploads `release-live.json`, the record of the run |
 | `stop-network` | 1 | The same script without `--release`, with the same images, parameters and node: the emergency stop is installed twice and stopped once with code A and once with code B. [What it shows](#the-record-of-stop-network). The part also uploads `either-key-live.json`, the record of the run |
@@ -26,7 +26,9 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `planted-faults` | 12 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn. A pull request runs only the faults that it touches, with [planted-faults-early.py](../../scripts/planted-faults-early.py). A fault that is lost through another file shows only here |
 | `lean-files` | 4 | Every Lean file of the repository, one at a time, with [check-unrun-lean.py](../../scripts/check-unrun-lean.py): files that must compile and files that must fail with their listed errors. The planning job builds `noctium` and every module below `Noctium/`. Each part verifies the archive against the digest for this commit and run before unpacking. The files that only `stop-proof` and `call-replays` compile, files that need a script's preparation, and the solutions of the exercises are not in it |
 
-[long-checks.py](../../scripts/long-checks.py) holds the commands. `LEAN_PARTS` sets the number of parts for `lean-files`. Other divided suites use `MACHINES`.
+[long-checks.py](../../scripts/long-checks.py) holds the commands. `LEAN_PARTS` sets the number of parts for `lean-files`. `MACHINES` sets the count for `planted-faults`.
+
+`RANDOM_PARTS` divides the estimated work of `random-contracts` into four contiguous ranges of 598, 628, 613 and 561 seeds. `SEED_SECONDS` lists the judging seconds in part order for runs 52687708433, 52702140667 and 52943006302. Each seed gets its share of the time for its part, averaged across the three runs. The boundaries fall nearest each quarter of the total time.
 
 The Lean split uses [seconds per file](../../scripts/lean-file-seconds.json) from runs [52998860452](https://github.com/awjreynolds/noctium/actions/runs/52998860452), [53009405632](https://github.com/awjreynolds/noctium/actions/runs/53009405632) and [53013590746](https://github.com/awjreynolds/noctium/actions/runs/53013590746). For files added in [53022615413](https://github.com/awjreynolds/noctium/actions/runs/53022615413), only times above two seconds enter the list. Each weight is the median of the logged compilation times rounded to whole seconds. Unlisted files cost one second by default. Each part counts shared imports once. The timing list never selects files.
 
@@ -36,7 +38,7 @@ For a local run after building `noctium`, run `python3 -B scripts/compact_tools.
 
 ## Limits
 
-- `random-contracts` and `planted-faults` take 12 machines each. `lean-files` uses one builder, then four machines. Each other suite takes one, so the two parts of `call-replays` run one after another.
+- `planted-faults` takes 12 machines. Each run of `random-contracts` or `lean-files` uses one builder, then four machines. Each other suite takes one, so the two parts of `call-replays` run one after another.
 - Runs work side by side. Only a run of the same suite and commit waits for the earlier one. Nothing in the workflow limits the machines of all runs together: whoever starts runs counts them. GitHub lets the jobs wait that it has no machine for.
 - No job runs while the repository is private, because GitHub then charges for the machines.
 - A part ends after 90 minutes.
