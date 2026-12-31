@@ -11,13 +11,6 @@ VAULT = ROOT / "tests/CompactVault"
 PAGE = (ROOT / "docs/guide/from-compact.md").read_text()
 CONTRACT = (VAULT / "Contract.lean").read_text()
 COMPACT = (VAULT / "Vault.compact").read_text()
-REPEATED = {
-    "const id = disclose(account);",
-    "const taken = disclose(amount);",
-    "export circuit withdraw(amount: Uint<64>): [] {",
-    "noctium_circuit withdrawInputs where",
-    "entry withdraw uses withdrawInputs where",
-}
 
 
 def rows(heading):
@@ -41,8 +34,8 @@ class VaultPage(unittest.TestCase):
         compact = {code for left, _ in table for code in left}
         ours = {code for _, right in table for code in right}
         named = {"pragma language_version 0.30;", "noctium_contract Vault where"}
-        self.assertEqual(compact, written(COMPACT) - REPEATED - named)
-        self.assertEqual(ours, written(CONTRACT) - REPEATED - named)
+        self.assertEqual(compact, written(COMPACT) - named)
+        self.assertEqual(ours, written(CONTRACT) - named)
 
     def test_each_compact_habit_gives_the_quoted_message(self):
         table = rows("Compact forms that we refuse")
