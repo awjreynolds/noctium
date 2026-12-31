@@ -1,7 +1,7 @@
 """The refusals of the two front ends, read by lean-mutations.py: the test and the message of each."""
 
 CORE = [
-    ("CoinRefusals", "unknown nominal UInt type '{name}'", None, "Frontend/Core/Expression/Shared"),
+    ("CoinRefusals", "Unknown type '{name}'.{← typeHint name.toString}", None, "Frontend/Core/Expression/Shared"),
     ("EnumState", "duplicate Noctium source type '{name.getId}'", "throwErrorAt name s!\"«HERE»\"\n    let variants := members.toList.map fun variant =>", "Frontend/Core/Expressions"),
     ("WidePublicBytes", "byte string length exceeds the maximum of {Noctium.maxPublicBytesLength}", None, "Frontend/Core/Expression/Shared"),
     ("NestedStateBounds", "unsupported Noctium type", "| _ => throwErrorAt stx \"«HERE»\"", "Frontend/Core/Expression/Shared"),
@@ -120,7 +120,7 @@ CORE = [
     ("Initialization", "duplicate constructor declaration", None, "Frontend/Core/StateDeclarations"),
     ("OneOwnerNestedRecordList", "nested record Lists below one owner require a Bytes32 key", None, "Frontend/Core/StateDeclarations"),
     ("OneOwnerNestedRecordList", "one-owner record Lists support one nested named field", None, "Frontend/Core/StateDeclarations"),
-    ("Frontend", "State '{id.getId}' is already declared.\\nhelp: Give each state declaration a unique name and update its uses.", None, "Frontend/Core/StateDeclarations"),
+    ("Frontend", "State '{id.getId}' is already declared at line {line}.\\nhelp: Give each state declaration a unique name and update its uses.", None, "Frontend/Core/StateDeclarations"),
     ("Frontend", ("checkEntryName entryNames id", "if entryNames.contains id.getId then throwErrorAt id \"invalid declaration\""), "      | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        «HERE»", "Frontend/Core/Contract"),
     ("CoinRefusals", "a constructor cannot store a coin", None, "Frontend/Core/Contract"),
     ("ContractInterfaces", "duplicate contract interface entry '{operationName}'", None, "Frontend/Core/Commands"),
