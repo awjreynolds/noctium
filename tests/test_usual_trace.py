@@ -176,6 +176,21 @@ class UsualTrace(unittest.TestCase):
         self.rows["T.debit"]["receipt"]["contractState"] = self.rows["T"]["receipt"]["contractState"]
         self.reject("state bytes")
 
+    def test_replay_after_pool_ban(self):
+        refusal = self.rows["R.replay"]["refusal"]
+        invalid = dict(code=1010, message="Invalid Transaction")
+        existing = invalid | {"data": "Custom error: 244"}
+        refusal["error"] = existing
+        TRACE["check_rows"](self.data)
+        banned = dict(code=1012, message="Transaction is temporarily banned")
+        for error in (invalid, invalid | {"data": "Custom error: 104"},
+                      banned | {"data": "Custom error: 244"}, banned | {"data": None},
+                      banned | {"message": "Transaction is not banned"}, banned | {"code": 1013},
+                      existing | {"code": 1011}):
+            with self.subTest(error=error):
+                refusal["error"] = error
+                self.reject("node refusal")
+
     def test_timeout(self):
         self.rows["R.replay"]["refusal"]["error"]["data"] = "timeout"
         self.reject("node refusal")

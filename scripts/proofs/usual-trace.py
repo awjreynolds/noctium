@@ -24,6 +24,7 @@ IDENTITY = {"networkId": "undeployed", "genesis": CHAIN["GENESIS"],
             "profile": TARGET["name"]}
 PRE = {"ER", "EF", "B", "ER.release", "B.voteA", "B.voteB"}
 REFUSED = {"R.delay", "R.replay"}
+INTENT_ALREADY_EXISTS = "Custom error: 244"
 CLIENTS = {
     "Ballot.tally": "d913dfbb9c12f30a7e91e6ebc0b98cd0f9ab001789392bcff7498e5affbeabf5",
     "Ballot.vote": "f0ed8c84dc3c60280fa09e8a6cdb1a9459b87253fdb7ea06f2f1142728530067",
@@ -164,8 +165,10 @@ def check_refusal(row, blocks, tip, end, deadline, prior):
                 and refusal["cause"] == "ReadMismatch",
                 "wrong deadline refusal")
     else:
-        require(error["code"] == 1012 and "banned" in error["message"].lower()
-                and error.get("data") is None, "wrong duplicate node refusal")
+        banned = (error["code"] == 1012 and error.get("message") == "Transaction is temporarily banned"
+                  and "data" not in error)
+        duplicate = error["code"] == 1010 and error.get("data") == INTENT_ALREADY_EXISTS
+        require(banned or duplicate, "wrong duplicate node refusal")
         require(row["sealed"] == prior["sealed"] and row["host"] == prior["host"], "another mint")
         require(refusal["cause"] in ("ReplayProtectionViolation", "DustDoubleSpend", "ReadMismatch"),
                 "wrong replay cause")
