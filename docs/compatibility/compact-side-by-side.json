@@ -20,7 +20,7 @@
   "tests/compact/usual/compare.mjs": "78501a49e0b4ff9e52a743c4e53ed2e590cfc9509c3e212b6f71a2a7340625f7",
   "tests/compact/usual/contracts.mjs": "fbe7658e3ae7cc2d7f57c435bd651ef5990315c3f5585b13a2ed373414987c23",
   "tests/compact/usual/differences.json": "516a0fe60160ff68397052a1cae80e16a8919e0e4b6983a43e3c8c5d01cbd3b4",
-  "tests/compact/usual/noctium-side.mjs": "fcb138da47d7e788dbe4407580abdc7245508c297abaea248db75a2f35c61181",
+  "tests/compact/usual/noctium-side.mjs": "9979691009f3597af2b749a40a1fe2dac95f2eee7c736b4b78405e25f6a15f64",
   "tests/compact/usual/plants.mjs": "4ed05940bcfe9cc94f4a16d4a38027e972fb184770ed6ad373fa77c0c9c6eb49",
   "tests/compact/usual/public-actions.mjs": "3ec2370bc57bb83347841422df3cd6af52f964572bf495052430afc83cd732eb",
   "tests/compact/usual/source-text.mjs": "96ccf1300bf42471deb71cf22f58a5834d25a30a0c7adae061954d3d5e9ec2f4"
@@ -54,7 +54,7 @@
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.6
+    "noctium": 1.9
    },
    "lines": {
     "compact": 14,
@@ -111,7 +111,7 @@
    "twin": "tests/compact/usual/Owned.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.6
+    "noctium": 1.7
    },
    "lines": {
     "compact": 32,
@@ -192,7 +192,7 @@
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.6
+    "noctium": 1.7
    },
    "lines": {
     "compact": 29,
@@ -273,8 +273,8 @@
    "source": "examples/Escrow/Contract.lean",
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 1.7
+    "compact": 0.2,
+    "noctium": 2
    },
    "lines": {
     "compact": 43,
@@ -365,7 +365,7 @@
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 1.6
+    "noctium": 2.1
    },
    "lines": {
     "compact": 52,

@@ -6,7 +6,10 @@ import { publicArguments } from './source-text.mjs';
 
 const ROOT = join(import.meta.dirname, '../../..');
 const NOCTIUM = join(ROOT, '.lake/build/bin/noctium');
-const REPLAY = join(ROOT, 'runtime/target/debug/noctium-replay');
+const TARGET = execFileSync('bash',
+  ['-euc', 'source scripts/cargo-target.sh "$PWD"; printf %s "$CARGO_TARGET_DIR"'],
+  { encoding: 'utf8', cwd: ROOT });
+const REPLAY = join(TARGET, 'debug/noctium-replay');
 const LARGE = { encoding: 'utf8', cwd: ROOT, maxBuffer: 2 ** 30 };
 
 function run(program, options, more = {}) {
