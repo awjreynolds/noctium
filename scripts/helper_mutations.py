@@ -38,4 +38,5 @@ CASES = [
     ("frontDirectMsg8", "Initialization", "Helpers", "constructor helper must return Unit", None),
     ("frontDirectMsg9", "Helpers", "Helpers/Trace", "helper assertion failed", None, "unless condition.number == 1 do liftM (fail declaration.span \"«HERE»\")"),
     ("frontDirectMsg10", "StaticAssertionRanges", "Helpers/Trace", "helper assertion failed", None, "liftM (fail declaration.span \"«HERE»\")\n          | _ => liftM (fail declaration.span \"unprepared finite range reached helper trace\")"),
+    ("frontCrossOrder1", "UIntOrder", "Helpers/TermTypes", "checkNominalUInt span left.nominalUInt right.nominalUInt", "pure ()", "| .ult left right =>\n      let left ← inferPartialTerm fuel program scope env span left nominals\n      let right ← inferPartialTerm fuel program scope env span right nominals\n      «HERE»"),
 ]

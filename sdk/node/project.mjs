@@ -3,7 +3,6 @@ import { createHash } from "node:crypto"
 import { readFileSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
-import { createInterface } from "node:readline"
 import { pathToFileURL } from "node:url"
 
 export const previewLimits = "Not checked: proof, fee, transaction limits and acceptance by the node."
@@ -50,23 +49,39 @@ async function built(build) {
   try { return { bundles: await build() } } catch (failure) { return { bundles: [], failed: true, failure } }
 }
 
-async function talk(child, request, { approve, identify, build }) {
+async function* messages(stdout) {
+  let pending = ""
+  for await (const chunk of stdout.setEncoding("utf8")) {
+    const lines = (pending + chunk).split("\n")
+    pending = lines.pop()
+    yield* lines
+  }
+  if (pending) throw Error("Incomplete message from the project client. Run read to settle the original transaction.")
+}
+
+const stopped = "The project client stopped without a result. Run read to settle the original transaction."
+
+async function talk(child, request, { approve, identify, build }, ended, finish) {
+  const pending = reply => Promise.race([reply, ended.then(() => { throw Error(stopped) })])
   let outcome, failure
   const answer = value => child.stdin.write(JSON.stringify(value) + "\n")
   answer(request)
   try {
-    for await (const line of createInterface({ input: child.stdout })) {
+    for await (const line of messages(child.stdout)) {
       if (outcome) throw Error("Unexpected message after a terminal reply.")
       const [kind, value] = message(line)
-      if (kind === "quote") answer({ approved: await approve(Object.freeze(value)) === true })
-      else if (kind === "identify") answer(await identified(identify))
+      if (kind === "quote") answer({ approved: await pending(approve(Object.freeze(value))) === true })
+      else if (kind === "identify") answer(await pending(identified(identify)))
       else if (kind === "build") {
-        const { failure: reason, ...answered } = await built(build)
+        const { failure: reason, ...answered } = await pending(built(build))
         failure = reason
         answer(answered)
-      } else outcome = { kind, value }
+      } else {
+        outcome = { kind, value }
+        finish()
+      }
     }
-  } finally { child.stdin.end() }
+  } finally { finish() }
   return outcome && { ...outcome, failure }
 }
 
@@ -75,14 +90,20 @@ async function exchange(client, request, answers) {
   const ended = new Promise((resolve, reject) => child.once("error", reject).once("exit", resolve))
   let unsent
   child.stdin.on("error", error => { unsent = error })
-  const [conversation, end] = await Promise.allSettled([talk(child, request, answers), ended])
+  let deadline
+  function finish() {
+    if (deadline) return
+    child.stdin.end()
+    deadline = setTimeout(() => child.kill("SIGKILL"), 10_000)
+  }
+  const [conversation, end] = await Promise.allSettled([talk(child, request, answers, ended, finish), ended])
+  clearTimeout(deadline)
   if (end.status === "rejected") throw end.reason
   if (conversation.status === "rejected") throw conversation.reason
   const outcome = conversation.value
   if (outcome?.kind === "view" && end.value === 0) return outcome.value
   if (outcome?.kind === "refusal") throw Error(outcome.value, { cause: unsent ?? outcome.failure })
-  throw Error("The project client stopped without a result. Run read to settle the original transaction.",
-    { cause: unsent })
+  throw Error(stopped, { cause: unsent })
 }
 
 export function openProject({ project, client, parameters, installation }, identify = () => managedNode(installation)) {
