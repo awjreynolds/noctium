@@ -2,6 +2,7 @@
 """Run our long checks in parts on GitHub's machines, and join the results.
 
   long-checks.py plan COMMIT SUITE    refuse a wrong request, print the parts for the workflow
+  long-checks.py prepare-lean COMMIT    build and seal the library for this run
   long-checks.py run SUITE PART OUT   run one part in the current checkout, write its results
   long-checks.py join COMMIT SUITE RESULTS OUTCOME
                                       fail unless every part ran and passed
@@ -26,6 +27,7 @@ import time
 import tomllib
 
 MACHINES = 12
+LEAN_PARTS = 4
 FIRST_SEED, LAST_SEED = 1001, 3400
 SEED_REPORT = "build/experiments/random-contracts-report.json"
 JUDGE = "cargo build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay"
@@ -143,7 +145,7 @@ SUITES = {
         "python3 -B scripts/run-other-tests.py --built",
     ],
     "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],
-    "lean-files": ["lake build noctium"],
+    "lean-files": ["lake build noctium", WHOLE_LIBRARY],
 }
 COMMIT = re.compile(r"[0-9a-f]{40}")
 RESULT_FIELDS = {"commit", "suite", "part", "parts", "commands", "minutes", "peakMemoryMiB"}
@@ -172,6 +174,8 @@ COUNTS = (
 
 def machines_of(suite):
     """Return the number of machines that one run of this suite takes at once."""
+    if suite == "lean-files":
+        return LEAN_PARTS
     return MACHINES if suite in DIVIDED else 1
 
 
@@ -194,8 +198,8 @@ def commands_of(suite, part):
         planted = f"{FAULTS} --lib {FAULT_LIBRARY} --part {part}/{MACHINES}"
         return [*SUITES[suite], f"{planted} --record {RESULT_LINK}/faults.json"]
     if suite == "lean-files":
-        checked = f"{LEAN_FILES} --jobs 1 --part {part}/{MACHINES}"
-        return [*SUITES[suite], f"{checked} --record {RESULT_LINK}/lean-files.json"]
+        checked = f"{LEAN_FILES} --jobs 1 --part {part}/{LEAN_PARTS}"
+        return [f"{checked} --record {RESULT_LINK}/lean-files.json"]
     if suite == "call-replays":
         return [SUITES[suite][part - 1]]
     if suite != "random-contracts":
@@ -335,6 +339,37 @@ def link_results(folder):
     link.symlink_to(folder.resolve(), target_is_directory=True)
 
 
+def build_digest(archive, commit, run_id):
+    """Bind the compressed bytes to this checkout and workflow run."""
+    with archive.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256")
+    digest.update(f"\n{commit}\n{run_id}".encode())
+    return digest.hexdigest()
+
+
+def pack_build(archive, commit, run_id):
+    subprocess.run(["tar", "--zstd", "-cf", archive, ".lake/build"], check=True)
+    return build_digest(archive, commit, run_id)
+
+
+def prepare_lean(args):
+    if git("rev-parse", "HEAD").stdout.strip() != args.commit:
+        raise SystemExit("wrong commit for the Lean build")
+    env = environment()
+    for command in SUITES["lean-files"]:
+        subprocess.run(shlex.split(command), env=env, check=True)
+    archive = Path(os.environ["RUNNER_TEMP"]) / "lean.tar.zst"
+    value = pack_build(archive, args.commit, os.environ["GITHUB_RUN_ID"])
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"digest={value}", file=output)
+
+
+def restore_build(archive, commit, run_id, expected):
+    if build_digest(archive, commit, run_id) != expected:
+        raise SystemExit("wrong Lean build digest for this commit and run")
+    subprocess.run(["tar", "-xf", archive], check=True)
+
+
 def run(args):
     """Run the commands of a part in order until one fails, and write after each one."""
     parts = parts_of(args.suite)
@@ -366,6 +401,10 @@ def run(args):
     link_results(args.out)
     Path(SEED_REPORT).unlink(missing_ok=True)
     env, started = environment(), time.monotonic()
+    if args.suite == "lean-files":
+        archive = Path(os.environ["RUNNER_TEMP"]) / "lean-build/lean.tar.zst"
+        restore_build(archive, result["commit"], os.environ["GITHUB_RUN_ID"], os.environ["LEAN_BUILD_DIGEST"])
+        env["NOCTIUM_LEAN_PREBUILT"] = "1"
     with Peak() as peak:
         for row in commands:
             print(f"== {row['command']}", flush=True)
@@ -555,15 +594,16 @@ def join(args):
 def join_records(args):
     """Give the records of all parts to the joiner of the tested commit. It names what is missing."""
     file, program = EVIDENCE[args.suite], RECORDS[args.suite]
-    if parts_of(args.suite) == 1:
+    parts = parts_of(args.suite)
+    if parts == 1:
         command = [*shlex.split(program), str(args.results.resolve() / file)]
         return subprocess.run([sys.executable, *command[1:]], check=False).returncode
     with TemporaryDirectory() as name:
-        for part in range(1, MACHINES + 1):
+        for part in range(1, parts + 1):
             record = args.results / artifact(args.suite, part) / file
             if record.is_file():
                 (Path(name) / f"{part}.json").write_bytes(record.read_bytes())
-        command = [*shlex.split(program), "--join", str(MACHINES), name]
+        command = [*shlex.split(program), "--join", str(parts), name]
         return subprocess.run([sys.executable, *command[1:]], check=False).returncode
 
 
@@ -576,6 +616,9 @@ def main():
     planned.add_argument("commit")
     planned.add_argument("suite")
     planned.set_defaults(action=plan)
+    prepare = actions.add_parser("prepare-lean")
+    prepare.add_argument("commit")
+    prepare.set_defaults(action=prepare_lean)
     ran = actions.add_parser("run")
     ran.add_argument("suite", choices=SUITES)
     ran.add_argument("part", type=int)

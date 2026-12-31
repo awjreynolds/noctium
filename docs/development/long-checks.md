@@ -21,19 +21,21 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
 | `all-tests` | 1 | Every Python and Node test file without a step in a pull request, after a build of `noctium`, every module below `Noctium/`, the replay program and the check-in app. This suite has the whole Git history. A red file that lacks a build, a proving parameter or a commit is `NOT PREPARED`, with the name of what is missing. Of the others only the files in [known-red-tests.json](../../tests/known-red-tests.json) may be red, and of an entry with `tests` only those tests. A new entry needs `tests` and a commit line `Known-red: FILE CLASS.TEST STEP` for each |
 | `planted-faults` | 12 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn. A pull request runs only the faults that it touches, with [planted-faults-early.py](../../scripts/planted-faults-early.py). A fault that is lost through another file shows only here |
-| `lean-files` | 12 | Every Lean file of the repository, one at a time, with [check-unrun-lean.py](../../scripts/check-unrun-lean.py): files that must compile and files that must fail with their listed errors. Each part also builds every module below `Noctium/`. The files that only `stop-proof` and `call-replays` compile, files that need a script's preparation, and the solutions of the exercises are not in it |
+| `lean-files` | 4 | Every Lean file of the repository, one at a time, with [check-unrun-lean.py](../../scripts/check-unrun-lean.py): files that must compile and files that must fail with their listed errors. The planning job builds `noctium` and every module below `Noctium/`. Each part verifies the archive against the digest for this commit and run before unpacking. The files that only `stop-proof` and `call-replays` compile, files that need a script's preparation, and the solutions of the exercises are not in it |
 
-[long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines of a wide suite.
+[long-checks.py](../../scripts/long-checks.py) holds the commands. `LEAN_PARTS` sets the number of parts for `lean-files`. Other divided suites use `MACHINES`.
+
+The Lean split uses [seconds per file](../../scripts/lean-file-seconds.json) from runs [52998860452](https://github.com/awjreynolds/noctium/actions/runs/52998860452), [53009405632](https://github.com/awjreynolds/noctium/actions/runs/53009405632) and [53013590746](https://github.com/awjreynolds/noctium/actions/runs/53013590746). Each weight is the median of the logged compilation times rounded to whole seconds. Files under two rounded seconds and new files cost one second by default. Each part counts shared imports once. The timing list never selects files.
 
 `build` does not compile the Lean files outside `Noctium/`, except one test. It checks that the Rust tests compile and runs none of them. It does not run Clippy.
 
 ## Limits
 
-- `random-contracts`, `planted-faults` and `lean-files` take 12 machines each. Each other suite takes one, so the two parts of `call-replays` run one after another.
+- `random-contracts` and `planted-faults` take 12 machines each. `lean-files` uses one builder, then four machines. Each other suite takes one, so the two parts of `call-replays` run one after another.
 - Runs work side by side. Only a run of the same suite and commit waits for the earlier one. Nothing in the workflow limits the machines of all runs together: whoever starts runs counts them. GitHub lets the jobs wait that it has no machine for.
 - No job runs while the repository is private, because GitHub then charges for the machines.
 - A part ends after 90 minutes.
-- The workflow has no secret, no write permission and no cache. Each part builds everything again, so a tested commit cannot leave a file that a later run of `main` reads.
+- The workflow has no secret, no write permission and no cache. The Lean build archive belongs to one run. Later runs build from source.
 
 ## The record of stop-network
 

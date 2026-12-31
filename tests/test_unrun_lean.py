@@ -405,6 +405,21 @@ class UnrunLeanTests(unittest.TestCase):
             self.enterContext(mock.patch.object(check, "PEAKS", {name: 100 + len(name) for name in sources}))
             check.record_part(own, part, parts, self.root / f"{part}.json")
 
+    def test_a_slow_file_gets_its_own_part(self):
+        timings = json.loads((ROOT / "scripts/lean-file-seconds.json").read_text())
+        self.assertTrue(all(type(value) is int and value > 1 for value in timings.values()))
+        slow = max(timings, key=timings.get)
+        fast = [f"tests/New{index}.lean" for index in range(10)]
+        graph = {name: {} for name in [slow, *fast]}
+        self.assertEqual(check.divided(list(graph), graph, 2), [[slow], fast])
+
+    def test_prebuilt_parts_refuse_to_rebuild(self):
+        with (mock.patch.dict(os.environ, {"NOCTIUM_LEAN_PREBUILT": "1"}),
+              mock.patch.object(subprocess, "run") as run):
+            check.build_library(["Noctium.Field"])
+            run.assert_called_once_with(["lake", "--no-build", "build", "--wfail", "--log-level=warning",
+                                         "Noctium:shared", "Noctium.Field"], check=True)
+
     def test_the_parts_hold_every_lean_file_once(self):
         sources = [f"tests/F{index:02}.lean" for index in range(20)]
         shared = {f"proofs.S{index}": f"proofs/S{index}.lean" for index in range(5)}

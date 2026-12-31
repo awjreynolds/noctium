@@ -46,9 +46,10 @@ SETTINGS = {
 JOBS = {
     "plan": {
         "if": PUBLIC,
-        "timeout-minutes": 10,
+        "timeout-minutes": "${{ inputs.suite == 'lean-files' && 60 || 10 }}",
         "outputs": {
-            name: f"${{{{ steps.plan.outputs.{name} }}}}" for name in ("parts", "count", "machines")
+            "build": "${{ steps.build.outputs.digest }}",
+            **{name: f"${{{{ steps.plan.outputs.{name} }}}}" for name in ("parts", "count", "machines")},
         },
     },
     "part": {
@@ -67,6 +68,7 @@ HISTORY = "${{ !contains(fromJSON('[\"all-tests\", \"stop-network\"]'), inputs.s
 ACTIONS = {
     "actions/checkout": [
         {"persist-credentials": False, "fetch-depth": 0},
+        {"persist-credentials": False, "ref": "${{ inputs.commit }}"},
         {"persist-credentials": False},
         {
             "persist-credentials": False,
@@ -88,9 +90,17 @@ ACTIONS = {
                 "auto-config", "build", "test", "lint", "use-mathlib-cache", "use-github-cache",
             )
         }
-    ],
+    ] * 2,
     "actions/setup-node": [{"node-version": "24", "package-manager-cache": False}],
     "actions/upload-artifact": [
+        {
+            "name": "lean-build-${{ github.run_id }}",
+            "path": "${{ runner.temp }}/lean.tar.zst",
+            "if-no-files-found": "error",
+            "retention-days": 3,
+            "compression-level": 0,
+            "overwrite": True,
+        },
         {
             "name": "long-checks-${{ inputs.suite }}-${{ matrix.part }}"
             "-of-${{ needs.plan.outputs.count }}",
@@ -108,6 +118,7 @@ ACTIONS = {
         }
     ],
     "actions/download-artifact": [
+        {"name": "lean-build-${{ github.run_id }}", "path": "${{ runner.temp }}/lean-build"},
         {"pattern": "long-checks-*", "path": "${{ runner.temp }}/results"}
     ],
 }
@@ -203,6 +214,8 @@ class Workflow(unittest.TestCase):
                     checks, "request_problem", return_value=None):
                 checks.plan(mock.Mock(commit=COMMIT, suite=suite))
                 count = checks.MACHINES if suite in checks.DIVIDED else 1
+                if suite == "lean-files":
+                    count = 4
                 self.assertEqual(said.getvalue().splitlines()[-1], f"machines={count}")
 
     def test_the_suites_that_read_older_commits_get_the_history_in_both_checkouts(self):
@@ -379,13 +392,82 @@ class PlantedFaults(unittest.TestCase):
         self.assertGreater(len(modules), 400)
         self.assertEqual(modules - built, set())
 
+    def test_lean_build_precedes_all_parts(self):
+        jobs = loaded()["jobs"]
+        plan = jobs["plan"]["steps"]
+        self.assertEqual(jobs["part"]["needs"], "plan")
+        self.assertEqual(plan[2]["id"], "plan")
+        self.assertEqual([step["if"] for step in plan[3:]], ["inputs.suite == 'lean-files'"] * 5)
+        self.assertIn("cp scripts/long-checks.py", plan[3]["run"])
+        self.assertEqual(plan[4]["with"]["ref"], "${{ inputs.commit }}")
+        self.assertEqual(plan[-2]["id"], "build")
+        self.assertIn('"$RUNNER_TEMP/long-checks.py" prepare-lean', plan[-2]["run"])
+        self.assertIn("actions/upload-artifact@", plan[-1]["uses"])
+        steps = jobs["part"]["steps"]
+        self.assertIn("actions/download-artifact@", steps[-3]["uses"])
+        self.assertEqual(steps[-3]["if"], "inputs.suite == 'lean-files'")
+        self.assertEqual(steps[-2]["env"]["LEAN_BUILD_DIGEST"], "${{ needs.plan.outputs.build }}")
+        self.assertEqual(jobs["join"]["name"], "Every part ran and passed")
+        self.assertEqual(jobs["part"]["name"], "${{ inputs.suite }} ${{ matrix.part }} of ${{ needs.plan.outputs.count }}")
+        self.assertEqual(checks.SUITES["lean-files"], ["lake build noctium", checks.WHOLE_LIBRARY])
+
     def test_each_machine_checks_its_own_lean_files(self):
-        self.assertEqual(checks.parts_of("lean-files"), checks.MACHINES)
-        for part in range(1, checks.MACHINES + 1):
-            build, run = checks.commands_of("lean-files", part)
-            self.assertEqual(build, "lake build noctium")
-            self.assertTrue(run.endswith(f"--all --jobs 1 --part {part}/{checks.MACHINES} "
-                                         f"--record {checks.RESULT_LINK}/lean-files.json"))
+        self.assertEqual(checks.parts_of("lean-files"), 4)
+        for part in range(1, 5):
+            self.assertEqual(checks.commands_of("lean-files", part), [
+                f"{checks.LEAN_FILES} --jobs 1 --part {part}/4 --record {checks.RESULT_LINK}/lean-files.json"])
+
+    def test_damaged_build_fails_the_part(self):
+        archive = self.folder / "lean-build/lean.tar.zst"
+        archive.parent.mkdir()
+        archive.write_bytes(b"original")
+        digest = checks.build_digest(archive, COMMIT, "42")
+        archive.write_bytes(b"modified")
+        env = {"RUNNER_TEMP": str(self.folder), "GITHUB_RUN_ID": "42", "LEAN_BUILD_DIGEST": digest}
+        args = mock.Mock(suite="lean-files", part=1, out=self.folder / "result")
+        os.chdir(self.folder)
+        with (mock.patch.dict(os.environ, env), mock.patch.object(checks, "environment", return_value={}),
+              mock.patch.object(checks, "git", return_value=mock.Mock(stdout=COMMIT)),
+              mock.patch.object(subprocess, "run") as extract,
+              mock.patch.object(checks, "execute", return_value=(0, 1)) as execute,
+              self.assertRaisesRegex(SystemExit, "digest")):
+            checks.run(args)
+        extract.assert_not_called()
+        execute.assert_not_called()
+
+    def test_build_requires_same_commit_and_run(self):
+        archive = self.folder / "lean.tar.zst"
+        archive.write_bytes(b"original")
+        digest = checks.build_digest(archive, COMMIT, "42")
+        for commit, run in (("b" * 40, "42"), (COMMIT, "43")):
+            with (self.subTest(commit=commit, run=run), mock.patch.object(subprocess, "run") as extract,
+                  self.assertRaisesRegex(SystemExit, "digest")):
+                checks.restore_build(archive, commit, run, digest)
+            extract.assert_not_called()
+
+    def test_build_round_trip_preserves_executable_and_library(self):
+        os.chdir(self.folder)
+        binary = Path(".lake/build/bin/noctium")
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"binary")
+        binary.chmod(0o755)
+        module = Path(".lake/build/lib/lean/Noctium.olean")
+        module.parent.mkdir(parents=True)
+        module.write_bytes(b"module")
+        archive = self.folder / "lean-build/lean.tar.zst"
+        archive.parent.mkdir()
+        digest = checks.pack_build(archive, COMMIT, "42")
+        Path(".lake").rename("original")
+        env = {"RUNNER_TEMP": str(self.folder), "GITHUB_RUN_ID": "42", "LEAN_BUILD_DIGEST": digest}
+        args = mock.Mock(suite="lean-files", part=1, out=self.folder / "result")
+        with (mock.patch.dict(os.environ, env), mock.patch.object(checks, "environment", return_value={}),
+              mock.patch.object(checks, "git", return_value=mock.Mock(stdout=COMMIT)),
+              mock.patch.object(checks, "execute", return_value=(0, 1)) as execute, redirect_stdout(io.StringIO())):
+            self.assertEqual(checks.run(args), 0)
+        execute.assert_called_once_with(checks.commands_of("lean-files", 1)[0], {"NOCTIUM_LEAN_PREBUILT": "1"})
+        self.assertEqual(module.read_bytes(), b"module")
+        self.assertEqual(binary.read_bytes(), b"binary")
+        self.assertTrue(os.access(binary, os.X_OK))
 
     def test_the_real_joiner_of_the_lean_files_names_the_parts_that_did_not_run(self):
         folders = [folder for folder in os.environ["PATH"].split(os.pathsep)
@@ -394,7 +476,7 @@ class PlantedFaults(unittest.TestCase):
                                 capture_output=True, text=True, check=False,
                                 env={**os.environ, "PATH": os.pathsep.join(folders)})
         self.assertEqual(result.returncode, 1, result.stderr)
-        for part in range(1, checks.MACHINES + 1):
+        for part in range(1, checks.parts_of("lean-files") + 1):
             self.assertIn(f"FAIL part {part}: no record", result.stdout, result.stderr)
 
     def test_a_command_writes_into_the_result_folder_at_once(self):
@@ -515,6 +597,42 @@ class Join(unittest.TestCase):
 
     def problems(self, suite, outcome="success"):
         return checks.joined(COMMIT, suite, self.results, outcome)[1]
+
+    def test_lean_file_readers_require_every_part(self):
+        suite = "lean-files"
+        self.fill(suite)
+        runner = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))
+        files = {name for name in runner["repository_files"](ROOT) if name.endswith(".lean")}
+        graph = runner["imports"](ROOT, files, runner["named_imports"])
+        sources = sorted(runner["every"](graph))
+        division = runner["divided"](sources, graph, 4)
+        self.assertEqual(sorted(sum(division, [])), sources)
+        for part, own in enumerate(division, 1):
+            files = {name: {"right": True, "peakMiB": 1} for name in own}
+            record = {"part": part, "parts": 4, "files": files}
+            (self.folder(suite, part) / "lean-files.json").write_text(json.dumps(record))
+
+        def verdict(expected, message):
+            for args in (["join", COMMIT, suite, str(self.results), "success"],
+                         ["records", suite, str(self.results)]):
+                run = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", *args],
+                                     capture_output=True, text=True, cwd=ROOT)
+                self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
+                self.assertIn(message, run.stdout)
+
+        verdict(0, "4 parts")
+        missing = self.folder(suite, 3)
+        path = missing / "lean-files.json"
+        record = json.loads(path.read_text())
+        name = division[2][0]
+        del record["files"][name]
+        path.write_text(json.dumps(record))
+        run = subprocess.run([sys.executable, "-B", "scripts/long-checks.py", "records", suite, self.results],
+                             capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn(f"part 3: not checked: {name}", run.stdout)
+        missing.rename(self.results.parent / "missing")
+        verdict(1, "part 3: no")
 
     def test_every_suite_passes_when_all_its_parts_passed(self):
         for suite in checks.SUITES:
