@@ -287,6 +287,8 @@ def found_after(fault, results, workers=4):
                 return False, None
             found = judge({"stage": "judge"}, copy)
         real = [line for line in found["replay"] if not OWN_FILES.search(line)]
+        if fault in random_faults.EVENTS:
+            real = [line for line in real if "[WrongEvents]" in line]
         if fault in random_faults.LEDGER:
             real = [line for line in real if "ledger did not refuse at the recorded source operation" in line]
         return True, real[0] if real else None

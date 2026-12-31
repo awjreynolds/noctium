@@ -286,7 +286,7 @@ class Judge(unittest.TestCase):
         self.assertEqual((stopped["complaints"], len(stopped["stopped"])), ([], 1))
         self.assertEqual(len(self.run_replay(1, b"")["stopped"]), 1)
 
-    def found(self, **answer):
+    def found(self, fault="fault", **answer):
         with tempfile.TemporaryDirectory(dir=ROOT / "tests") as folder:
             result = {"folder": folder}
             with (
@@ -294,7 +294,13 @@ class Judge(unittest.TestCase):
                 patch.object(random.random_faults, "plant", return_value=True),
                 patch.object(random, "judge", return_value=contract(**answer)),
             ):
-                return random.found_after("fault", [result])[0]
+                return random.found_after(fault, [result])[0]
+
+    def test_event_faults_need_a_log_disagreement(self):
+        for fault in ("event-field-changed", "events-swapped", "event-dropped"):
+            with self.subTest(fault=fault):
+                self.assertIsNone(self.found(fault, replay=[WRONG_OUTPUT]))
+                self.assertEqual(self.found(fault, replay=["call 1 S.e0: [WrongEvents]"]), 1)
 
     def test_only_a_disagreement_finds_a_fault(self):
         self.assertEqual(self.found(replay=[WRONG_OUTPUT]), 1)

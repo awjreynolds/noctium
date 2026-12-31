@@ -19,6 +19,8 @@ A value carries its Noctium type in its Lean type, and tuples, vectors, folds, M
 
 A contract has up to four state fields, one or two entries and sometimes a constructor, a ledger function or an ordinary function. Both syntaxes of a circuit occur, the readable one also with an `if` statement. Half of the contracts, including those with an ordinary function, declare one or two named UInt types. Their inputs, locals and conditions use them where the language allows a named type: in casts, arithmetic, comparisons, `select` and `let`.
 
+Every equality site chooses between `==` and `!=`. Entries also draw zero, one or two emissions, each direct or guarded. The standard events are `ShieldedSpend` (one field), `Misc` (two) and `ShieldedBurn` (three). These choices use a separate random stream and share the recorded list of choices for shrinking.
+
 The generator also writes down what its text means: values, guards, branches, loops and state, in [Meaning.lean](../../tests/RandomContracts/Meaning.lean) and [World.lean](../../tests/RandomContracts/World.lean). This meaning shares no code with the front end. It is needed because the Lean meaning of a contract starts after the front end. A front end that reads `<=` as `<` gives a wrong contract, and its circuit agrees with it.
 
 Calls come from the compiled contract, not from the generator: starting states and inputs at 0, 1, the maximum, one below it, the field modulus minus one, and the numbers that the source text names.
@@ -34,7 +36,9 @@ For each call these results must agree on acceptance, outputs and new state:
 
 The host builds the witness and the instructions from the plan file. That part is our code. So `noctium-replay` also reads the instructions back from the public fields that the circuit computed and runs those.
 
-Every sampled call goes to the judge, also when the entry has no accepted call. The run fails when an entry was never replayed, when Lean could not record a call, when a change was accepted and not judged, and when the judge stops without an answer. A complaint about the text hides none of these.
+For each accepted random call, Lean records the events appended since the starting state. Replay compares the list with the VM log in order, including accepted changes to arguments and state. Each version 1 tag identifies the event name and ordered field layout. Replay checks the byte width and the complete payload, including trailing zeroes. An empty list requires an empty log.
+
+The generator samples up to four accepted and four refused calls per entry. Every sampled call goes to the judge, also when the entry has no accepted call. The run fails when an entry was never replayed, when Lean could not record a call, when a change was accepted and not judged, and when the judge stops without an answer. A complaint about the text hides none of these.
 
 The report counts refusals by the host, circuit and ledger VM separately. Host refusals stop before the circuit. For counter overflow and a missing parent during nested size or removal, Lean records the operation, field and occurrence. Replay checks the circuit and runs the plan's ledger instructions in the pinned VM. Only a matching VM error at the recorded operation satisfies the ledger refusal. Those calls also count toward circuit coverage.
 
@@ -50,7 +54,7 @@ A failing contract is shrunk by its numbers: remove a range, or lower one number
 
 ## Planted faults
 
-[random_faults.py](../../scripts/random_faults.py) changes the compiled files as a wrong compiler would have written them, such as a lost range check or a raise that lowers. The short run plants each one, contract after contract, until a replay disagrees. A crash of the judge finds nothing. A fault that is never found fails the run.
+[random_faults.py](../../scripts/random_faults.py) changes the compiled files as a wrong compiler would have written them, such as a lost range check or a raise that lowers. The short run plants each one, contract after contract, until a replay disagrees. Three event faults change both the plan and the circuit. They replace a nullifier, swap two emissions or drop one. Only a mismatch with the recorded event list counts for these faults. A crash of the judge finds nothing. A fault that is never found fails the run.
 
 `expected.json` holds the number of seeds, the least coverage and the known errors. A known error is named by its contract and by a digest of its message. It may disappear. Another contract or another message fails the run. A disagreement with the pinned code can not be recorded as known.
 

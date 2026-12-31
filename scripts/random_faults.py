@@ -125,6 +125,57 @@ def nested_remove_lost(steps, rows):
     return True
 
 
+def event_tail(steps, rows, count):
+    """Find trailing direct events and their push and log instruction pairs."""
+    if len(steps) < count or any(step["op"] != "emitEvent" for step in steps[-count:]):
+        return []
+    indices = [i for i, row in enumerate(rows) if row["op"] == "impact"][-2 * count :]
+    if [rows[i]["inputs"][0] for i in indices] != ["0x10", "0x09"] * count:
+        return []
+    return indices
+
+
+def event_field_changed(steps, rows):
+    """Replace a ShieldedSpend nullifier with a different 32-byte literal."""
+    pair = event_tail(steps, rows, 1)
+    if not pair or steps[-1]["tag"] != 0:
+        return False
+    payload = steps[-1]["payload"]
+    if payload["tag"] not in ("bytesLiteral", "bytes32Literal"):
+        return False
+    value = 1 if payload["values"][0] != 1 else 2
+    payload["values"] = [value] + [0] * 31
+    rows[pair[0]]["inputs"][-2:] = ["0x00", f"0x{value:02x}"]
+    return True
+
+
+def events_swapped(steps, rows):
+    """Move the first push and log after the second, leaving value definitions in place."""
+    pairs = event_tail(steps, rows, 2)
+    if not pairs or steps[-2] == steps[-1]:
+        return False
+    first, log, _, last = pairs
+    steps[-2], steps[-1] = steps[-1], steps[-2]
+    rows[last + 1 : last + 1] = [rows[first], rows[log]]
+    del rows[log], rows[first]
+    return True
+
+
+def event_dropped(steps, rows):
+    """Remove a final emission and both public instructions."""
+    pair = event_tail(steps, rows, 1)
+    if not pair:
+        return False
+    steps.pop()
+    del rows[pair[1]], rows[pair[0]]
+    return True
+
+
+EVENTS = {
+    "event-field-changed": event_field_changed,
+    "events-swapped": events_swapped,
+    "event-dropped": event_dropped,
+}
 LEDGER = {"increment-zero": increment_zero, "nested-remove-lost": nested_remove_lost}
 PLAN = {
     "add-is-subtract": on_step(("addImmediate",), lambda step: {**step, "op": "subImmediate"}),
@@ -133,7 +184,8 @@ PLAN = {
     "remove-is-emptiness-of-other-slot": on_step(("mapRemove",), lambda step: {**step, "slot": 0}),
     "raise-is-lower": on_step(("counterRaiseTo",), lambda step: {**step, "op": "counterLowerTo"}),
 }
-FAULTS = [*CIRCUIT, *PLAN]
+TOGETHER = LEDGER | EVENTS
+FAULTS = [*CIRCUIT, *PLAN, *EVENTS]
 
 
 def plant(name, artifacts):
@@ -147,9 +199,9 @@ def plant(name, artifacts):
                 artifacts / entry["nativeCircuitFile"],
                 artifacts / entry["nativePlanFile"],
             )
-            if name in LEDGER:
+            if name in TOGETHER:
                 body, relation = json.loads(plan.read_text()), json.loads(circuit.read_text())
-                if not LEDGER[name](body["operations"], relation["instructions"]):
+                if not TOGETHER[name](body["operations"], relation["instructions"]):
                     continue
                 plan.write_text(json.dumps(body))
                 circuit.write_text(json.dumps(relation))

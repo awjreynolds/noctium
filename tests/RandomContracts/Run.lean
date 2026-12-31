@@ -77,7 +77,7 @@ private def explored (promise : Option Promise) (operation : String)
     (attempts : List Attempt) (recording : List String) : Tried := Id.run do
   let answers := attempts.map fun attempt => (attempt, promise.bind (·.broken attempt))
   let broken := answers.filter fun (_, answer) => answer.any (!·.isEmpty)
-  let (accepted, refused) := chosen attempts 3
+  let (accepted, refused) := chosen attempts 4
   let kept := (broken.map (·.1)).take 3 ++ accepted ++ refused
   let expected := fun (attempt : Attempt) => promise.bind (·.expected attempt.inputs attempt.start)
   return {attempts := accepted ++ refused, recording
