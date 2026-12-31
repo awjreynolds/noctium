@@ -233,8 +233,10 @@ def tests := [unit "wallet rules" do
             result = subprocess.run(command, input=json.dumps([accepted, refused, wrong]),
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            program, nothing, failed = json.loads(result.stdout)
-            self.assertIn("ins", [name for step in program if isinstance(step, dict) for name in step])
+            call, nothing, failed = json.loads(result.stdout)
+            self.assertEqual(call["output"], {"value": [], "alignment": []})
+            self.assertEqual((call["types"], call["events"]), ([], []))
+            self.assertIn("ins", [name for step in call["program"] if isinstance(step, dict) for name in step])
             self.assertIsNone(nothing)
             self.assertEqual(list(failed), ["failed"])
             empty = subprocess.run(command, input="[]", capture_output=True, text=True)

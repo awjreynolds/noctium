@@ -1,3 +1,5 @@
+import { valuePlants } from './value-plants.mjs';
+
 const CHECK = /^\s*assert\(.*\);$/;
 const LIMIT = /(\w+) ([<>]=?) (\w+)/;
 const TIME = /(blockTime(?:Lt|Gte))\((\w+)\)/;
@@ -33,8 +35,10 @@ const CHANGE = {
   'result changed': line => line.replace(RESULT, '$1($2 + 1) as Uint<32>;'),
 };
 
-const shows = line =>
-  CHECK.test(line) ? REFUSAL : [RESULT.test(line) ? 'returned' : 'actions'];
+const shows = line => {
+  if (CHECK.test(line)) return REFUSAL;
+  return [RESULT.test(line) ? 'returned' : 'events'];
+};
 
 const KEY = /\.(lookup|member|insert)\((disclose\(\w+\)|\w+)/g;
 const NUMBER = /(?:(\w+): |\bas )Uint<(\d+)>/g;
@@ -80,7 +84,8 @@ function keyAndNumberPlants(lines, keys) {
 export function plants(source, keys) {
   const lines = source.split('\n');
   const entries = lines.findIndex(line => /^export circuit/.test(line));
-  return [...keyAndNumberPlants(lines, keys), ...lines.flatMap((line, index) => {
+  const wrongValues = [...keyAndNumberPlants(lines, keys), ...valuePlants(lines)];
+  return [...wrongValues, ...lines.flatMap((line, index) => {
     const at = { line: index + 1, text: line.trim() };
     if (index < entries && !CHECK.test(line)) return [];
     const changed = changesOf(line).map(plant => ({
