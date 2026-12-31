@@ -60,7 +60,7 @@ async function exercise(platform, fault) {
   try { await assert.rejects(arrive(host), /Restore Contract.lean/) }
   finally { writeFileSync(source, original) }
   phase = "before"
-  await assert.rejects(arrive(host), /Dispatch refused.*No matching change/)
+  await assert.rejects(arrive(host), /Dispatch refused.*No matching approval/)
   assert.equal(forwarded().length, start + 1)
   console.log(platform, "wrong address, changed source, declined before send: zero calls")
   phase = fault
