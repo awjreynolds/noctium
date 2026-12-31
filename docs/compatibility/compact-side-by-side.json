@@ -48,7 +48,7 @@
   "tests/compact/usual/public-actions.mjs": "21993f628681f4123a92c057f12ba37878408575f801b142fff0ece3357d482f",
   "tests/compact/usual/public.json": "4634edb5509b31f29c9224ec82c3095c072d33655d24f04dc809fdbe27da6416",
   "tests/compact/usual/source-text.mjs": "f0e59c313969fe98056361a7a576f56acb001c8f1364280779a67df36199cbfa",
-  "tests/compact/usual/table.mjs": "897b4c8aa4c6dadd342b9bac62089a9d4c4505a69b56cbc7e5d2a199590b4e6d",
+  "tests/compact/usual/table.mjs": "3182cdd32a815cf3ae9f5718f3164fc65db792e1025476776917639ada47e601",
   "tests/compact/usual/value-plants.mjs": "dcfce0ce966f17ec9017e2cfbb2e979ccae9e0fff1ba0a5b6cd43eb42460f467"
  },
  "differences": [

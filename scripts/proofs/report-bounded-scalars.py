@@ -19,15 +19,15 @@ OP = runpy.run_path(str(PROOFS / "check-bounded-scalars-operation.py"))
 PROFILE_V1 = runpy.run_path(str(PROOFS / "proof-profile-v1.py"))
 SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
-OPERATION_PIN = "57b6725e3d80f997d0b2a622ac25ab7de9206917e5e478d4fb713148c0bd961f"
+OPERATION_PIN = "930b2afb3fb73aed41c944e57a2f5e06a5c4e2eb83b00b71af1be7e3aafe395b"
 # Captured from the checked operation declarations and accepted wrapper export.
-OPERATION_PROOF_EXPORT_PIN = "6718bc464adf3a7e733a182879418caf73f227cb6c10203b099e50218a4d4f5c"
+OPERATION_PROOF_EXPORT_PIN = "6fdcc9f6e560b7d7cd8abadfa4d66926c1344640cf3d586385125ccb828459f9"
 OPERATION_ROLE_PROPOSITION_SHA256 = {
-    "operation-soundness": "67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f",
-    "operation-completeness": "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3",
+    "operation-soundness": "5888527107604248792af0e4a7b536da76c1b2089e0e2a18914c7f7f94638f0e",
+    "operation-completeness": "e94fea0ca9172dbaf03267ddce6ea4cebbcd541dbaacb8621c73615e1e61e10d",
 }
 SOURCE_PINS = {
-    "examples/BoundedScalars.lean": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
+    "examples/BoundedScalars.lean": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144",
     "proofs/BoundedScalarsVerification.lean": "e6b27ea65ce134c5da42f553dffa05365f6ea87526cfa3cd7edbb68be6d76054",
     "proofs/BoundedScalarsOperation.lean": "04febca78913781de017ff16df2f352ef90de76bbc9488fe3551a0c9188b7460",
 }
@@ -339,7 +339,8 @@ def main() -> None:
         subprocess.run(["bash", "tests/scalars/replay-bounded-scalars.sh", "--report-inputs", work],
                        cwd=ROOT, check=True)
         subprocess.run(["lake", "build", "Noctium.Verification.GenericStateEncoding",
-                        "Noctium.Backend.NativeProducer", "Noctium.Backend.ArtifactBytes"],
+                        "Noctium.Backend.NativeProducer", "Noctium.Backend.ArtifactBytes",
+                        "Noctium.Verification.BoundedScalarsRelation"],
                        cwd=ROOT, check=True)
         subprocess.run(["lake", "env", "lean", "-DwarningAsError=true",
                         "proofs/BoundedScalarsModelReview.lean"], cwd=ROOT, check=True)
