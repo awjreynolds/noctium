@@ -33,6 +33,8 @@ noctium check Contract.lean
 
 For a first deposit, write `member balances[account] as known`, then `when known read balances[account] as old` on the next line. If the key is missing, `old` is zero and `known` is false. A stored zero gives the same number with `known` true.
 
+Here anyone names any account. For an account that only the holder of a secret can spend from, see [an owner and a transfer](owner.md).
+
 Find the bug before moving on. A second claim of 5 for account 7 replaces 12 with 5 and drops the reserve to 83. We lost 12 tokens. We’ll refuse repeat claims after deciding what to publish.
 
 [Next, split the amount](privacy.md)

@@ -47,7 +47,7 @@ Token colours and nonces occupy 32 bytes. Mint amounts use UInt 64. Balance oper
 | [`checkpoint`](../../tests/NativeCheckpointPartial.lean#L14) | Separate call phases. Outstanding coins need a recorded disposition. | No | <!-- nlupdate nlupdateCheckpoint -->
 | [`nullifier := current`](../../contracts/EffectCallCases.lean#L42) | Name an event value. Field names must be distinct. | After | <!-- nleventfield nleventfield_:=_ -->
 | [`emitEvent(Paused)`](../../tests/GuardedPauseEvents.lean#L11) | Emit an empty event. The event name must be valid. | Rule | <!-- nlupdate nlupdateEmitEvent(_) -->
-| [`emitEvent(ShieldedSpend, nullifier := current)`](../../contracts/EffectCallCases.lean#L42) | Emit named fields. Missing or mistyped fields fail. The check covers only ShieldedSpend here. Above the ledger size limit the ledger writes no event. | Rule | <!-- nlupdate nlupdateEmitEvent(_,_) -->
+| [`emitEvent(ShieldedSpend, nullifier := current)`](../../contracts/EffectCallCases.lean#L42) | Emit named fields. Missing or mistyped fields fail. The check covers only ShieldedSpend here. See the [two size limits](../development/standard-events.md#size-limits-of-the-ledger). | Rule | <!-- nlupdate nlupdateEmitEvent(_,_) -->
 | [`checkpoint`](../../tests/NativeCheckpointPartial.lean#L14) | Apply a ledger update. Its arguments must type-check. | After | <!-- nleffect nleffect_ -->
 | [`when enabled mintShielded(account, mintAmount)`](../../tests/SourceFormCoverage.lean#L83) | Apply an update only under a Boolean guard. The update must type-check. | After | <!-- nleffect nleffectWhen__ -->
 

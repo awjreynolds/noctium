@@ -7,7 +7,7 @@ Noctium is a compiler, written in Lean 4, for smart contracts on Midnight. You w
 - **No proof of Midnight.** Its circuits, proof system and ledger are assumed to work.
 - **Research.** One maintainer works on it with AI assistants.
 
-**Start here:** [build it and compile one example](#build-it). Then [prove a rule about a token](docs/guide/proof.md).
+**Start here:** [build it and compile one example](#build-it). Then [prove a rule](docs/guide/proof.md). Know Compact? [From Compact](docs/guide/from-compact.md).
 
 [How it works](docs/compiler.md) · [Write a token](docs/guide/README.md) · [What you have to trust](docs/trust.md) · [Roadmap](docs/ROADMAP.md) · [Documentation](docs/README.md)
 
