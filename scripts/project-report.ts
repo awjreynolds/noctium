@@ -274,29 +274,43 @@ function inspect(project: string, work: string) {
     { checked: {}, pairs: [], alone: [] }
   const imports = new Set<string>(facts.flatMap(row => row.imports))
   checkCompiler(imports)
+  const policies = registeredRules(facts)
   const axioms: Record<string, string[]> = Object.create(null)
-  for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
-  const { target, operations, gaps } = operationRows(project, artifacts, facts, calls, pairs, [...refusals, ...pairRefusals(traces)], alone)
+  const theoremStatements: Record<string, { module: string, statement: string, registration: string }> = Object.create(null)
+  for (const { name: module, axioms: rows } of facts) for (const row of rows) {
+    const name = module + "." + row.theorem
+    if (Object.hasOwn(axioms, name)) fail("ambiguous theorem name " + name)
+    axioms[name] = row.axioms.sort()
+    const entries = policies.byProof.get(JSON.stringify([module, row.theorem]))
+    theoremStatements[name] = { module, statement: row.statement,
+      registration: entries ? "registered for " + [...entries].sort().join(", ") : "not registered" }
+  }
+  const { target, operations, gaps } = operationRows(project, artifacts, facts, policies, calls, pairs, [...refusals, ...pairRefusals(traces)], alone)
   const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
   const suite = tested ? { tests, ...(unjudgedDuplicateRules.length ? { unjudgedDuplicateRules } : {}),
     replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.filter(row => "refusedDeployment" in row).length,
     ...(pairs.length ? { pairs } : {}) } : missing
   return { artifacts, gaps, source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
-    suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
+    suite, changedValues: changedValues(operations, checked, calls.length), theoremStatements,
+    theoremAxioms: Object.keys(axioms).length ? axioms : missing }
 }
 
 function registeredRules(facts) {
   const registered = new Map<string, Set<string>>()
   const rules = new Map<string, Map<string, string>>()
-  for (const { operation, functional, proof, policy, description } of facts.flatMap(row => row.registered)) {
+  const byProof = new Map<string, Set<string>>()
+  for (const { operation, functional, proof, proofModule, policy, description } of facts.flatMap(row => row.registered)) {
     if (!description.trim()) fail("missing rule description for " + proof)
+    const key = JSON.stringify([proofModule, proof])
+    if (!byProof.has(key)) byProof.set(key, new Set())
+    byProof.get(key)!.add(operation + (functional ? " (functional)" : " (privacy)"))
     if (!registered.has(operation)) registered.set(operation, new Set())
     if (!rules.has(operation)) rules.set(operation, new Map())
     rules.get(operation)!.set((functional ? "functional " : "privacy ") + proof + " for " + policy, description)
     if (functional) registered.get(operation)!.add(proof + " for " + policy)
   }
-  return { registered, rules }
+  return { registered, rules, byProof }
 }
 
 type Operations = Record<string, {
@@ -404,7 +418,8 @@ export function describeRules(result: ReturnType<typeof findings>, project: stri
   }
 }
 
-function operationRows(project: string, artifacts: Files, facts, calls: Call[], pairs: PairResult[],
+function operationRows(project: string, artifacts: Files, facts, { registered, rules }: ReturnType<typeof registeredRules>,
+    calls: Call[], pairs: PairResult[],
     refusals: AssertionRefusal[], alone: RefusedAlone[]) {
   const entries = new Map()
   const gaps = findings()
@@ -413,7 +428,6 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[], 
     if (entries.has(name)) fail("duplicate operation " + name)
     entries.set(name, row)
   }
-  const { registered, rules } = registeredRules(facts)
   const metadata = exact(String(artifacts.get("noctium.json")), "noctium.json")
   const operations: Operations = Object.create(null)
   for (const contract of metadata.contracts) {
@@ -753,11 +767,13 @@ export async function main([project, action, file, ...rest]: string[]) {
     const packFiles = pack ? Object.fromEntries([...pack.files].map(([name, bytes]) => [name, sha256(bytes)])) :
       checked?.packFiles ?? notPacked
     const lists = Object.fromEntries(Object.entries(gaps).filter(([, lines]) => lines.length))
-    const report = { summary, ...lists, ...(Object.keys(lists).length ? { scope } : {}), warning, schema: 5, packFiles,
+    const report = { summary, ...lists, ...(Object.keys(lists).length ? { scope } : {}), warning, schema: 6, packFiles,
       leanVersion: run(leanCmd, ["--version"]),
       repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
         "From the same built checkout, run noctium report <project> --check <report.json>",
-      assumptions: "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Optional key files and historical transactions are unchecked. A deployed report requires a separate finalized comparison during --check.",
+      assumptions: "Compiled theorem types show full names and implicit arguments without project notation. Definitions stay folded. " +
+        "Check theoremAxioms for assumptions beyond propext, Classical.choice and Quot.sound. A dependency on sorryAx stops the report. " +
+        "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Optional key files and historical transactions are unchecked. A deployed report requires a separate finalized comparison during --check.",
       maintenanceAuthority, contractBrief, ...evidence,
       localnetReceipt: receipt(join(project, "localnet.txt")) }
     console.log(summary)
@@ -802,7 +818,12 @@ export async function main([project, action, file, ...rest]: string[]) {
     if (report.theoremAxioms !== missing) {
       console.log("theoremAxioms: compiled modules trusted, theorem scope unchecked")
       for (const [name, axioms] of Object.entries(report.theoremAxioms)) {
+        const { module, statement, registration } = report.theoremStatements[name]
+        console.log(name + " (module " + module + "): " + registration)
+        console.log("  " + statement.replaceAll("\n", "\n  "))
         if (axioms.length) console.log(name + " depends on " + axioms.join(", "))
+        const extra = axioms.filter(axiom => !["propext", "Classical.choice", "Quot.sound", "sorryAx"].includes(axiom))
+        if (extra.length) console.log("  additional axioms: " + extra.join(", "))
         if (axioms.includes("sorryAx")) incomplete = true
       }
     }

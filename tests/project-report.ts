@@ -118,6 +118,39 @@ function oneComparison() {
   console.log("PASS noctium report --check has one comparison, the one that these tests call with a saved file")
 }
 
+function statements() {
+  mkdirSync(project)
+  for (const name of ["Brief.json", "Contract.lean"]) cpSync("examples/SharedPrice/" + name, file(name))
+  const name = "Proof.SharedPrice.reprice.capped"
+  const results = [10, 11].map(bound => {
+    writeFileSync(file("Proof.lean"), `import Contract
+local notation "tenVotes" => (${bound} : Nat)
+theorem SharedPrice.reprice.capped {weight : Nat} (h : weight ≤ 10) : weight ≤ tenVotes := by omega
+axiom promised : True
+theorem assumed : True := promised
+`)
+    const outputFile = "bound" + bound + ".json"
+    return { bound, log: output(outputFile), data: read(outputFile) }
+  })
+  for (const { bound, log, data } of results) {
+    const row = data.theoremStatements[name]
+    assert.equal(row.module, "Proof")
+    assert.equal(row.registration, "not registered")
+    assert.ok(log.includes(name + " (module Proof): not registered\n  " + row.statement.replaceAll("\n", "\n  ")))
+    assert.match(row.statement, /∀ \{weight : Nat\}.*@LE\.le\.\{0\} Nat instLENat/s)
+    assert.match(row.statement, /\n/)
+    assert.doesNotMatch(row.statement, /tenVotes|⋯/)
+    assert.ok(row.statement.endsWith("(instOfNatNat (nat_lit " + bound + ")))"), row.statement)
+    assert.deepEqual(data.theoremAxioms["Proof.assumed"], ["promised"])
+    assert.ok(log.includes("Proof.assumed depends on promised"))
+    assert.ok(log.includes("additional axioms: promised"))
+    assert.match(data.assumptions, /implicit arguments.*notation/)
+  }
+  assert.notEqual(results[0].data.theoremStatements[name].statement, results[1].data.theoremStatements[name].statement)
+  change(results[0].data, ["theoremStatements", name, "statement"], false, false)
+  console.log("PASS compiled statements expose the changed bound, implicit arguments and additional axioms")
+}
+
 function local() {
   invoke(["new", project])
   assert.deepEqual(Object.keys(read("Price/Brief.json")).sort(),
@@ -173,8 +206,9 @@ theorem registered : PrivacyObligation policy := by
   have d := he.2.1
   unfold Subject.execute
   rw [a, b, c, d]
-#noctium_register_privacy registered for policy
 `)
+  writeFileSync(file("Register.lean"), "import Proofs\n#noctium_register_privacy registered for policy\n")
+  writeFileSync(file("Separate.lean"), "theorem registered : True := trivial\n")
   const log = output("first.json")
   assert.match(log, /^Verification report.*Recomputed.*not an audit/)
   assert.match(log, /suite: missing/)
@@ -195,6 +229,11 @@ theorem registered : PrivacyObligation policy := by
   const alice = "DoubleBooking.bookAlice", bob = "DoubleBooking.bookBob"
   assert.deepEqual(Object.keys(data.operations), [alice, bob])
   assert.deepEqual(data.changedValues, { checked: {}, notChecked: [alice, bob] })
+  const registration = "registered for " + alice + " (privacy)"
+  assert.equal(data.theoremStatements["Proofs.registered"].registration, registration)
+  assert.ok(log.includes("Proofs.registered (module Proofs): " + registration))
+  assert.equal(data.theoremStatements["Separate.registered"].registration, "not registered")
+  assert.ok(log.includes("Separate.registered (module Separate): not registered"))
   const first = data.operations[alice]
   assert.deepEqual(first.publicInputs, ["confirm"])
   assert.deepEqual(first.privateInputs, ["alternate", "ticket"])
@@ -874,7 +913,7 @@ function reviewInputs() {
 }
 
 const selected = process.argv.slice(2)
-const known: Record<string, () => void> = { oneComparison, duplicateRules, failureKinds, refusalCoverage, reportingLimits, ruleSources, soleRefusal, reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
+const known: Record<string, () => void> = { oneComparison, statements, duplicateRules, failureKinds, refusalCoverage, reportingLimits, ruleSources, soleRefusal, reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
   changedFields: () => changedFields(0), otherChangedFields: () => changedFields(1) }
 try {
   for (const name of selected.length ? selected : Object.keys(known)) {
