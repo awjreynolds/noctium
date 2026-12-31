@@ -131,12 +131,8 @@ fn refuse(
         );
     } else {
         ensure!(
-            error["code"] == 1012
-                && error["message"]
-                    .as_str()
-                    .is_some_and(|m| m.to_lowercase().contains("banned"))
-                && error["data"].is_null(),
-            "expected the pool to ban the duplicate: {error}"
+            node_refusals::replay_refused(error),
+            "expected a pool ban or an existing intent: {error}"
         );
     }
     let through = seconds(&best(node)?)? + 12;

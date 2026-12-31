@@ -128,7 +128,9 @@ private def runFrontend (install : Option Installation) (frontend : Option Front
   let isolated := (← IO.getEnv "NOCTIUM_USE_LEAN_PATH") == some "1" &&
     (← IO.getEnv "LEAN_PATH").getD "" != ""
   let (cmd, args, env) := match frontend with
-    | some (path, env) => ("lean", #["--load-dynlib=" ++ path], if isolated then #[] else env)
+    | some (path, env) =>
+      let env := if isolated then env.filter (fun (k, _) => k != "LEAN_PATH" && k != "PATH") else env
+      ("lean", #["--load-dynlib=" ++ path], env)
     | none => if isolated then ("lean", #[], #[]) else ("lake", #["env", "lean"], #[])
   let args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]
   IO.Process.output {cmd, args, env := env ++ paths}
@@ -676,11 +678,14 @@ private def testProject (install : Option Installation) (path : System.FilePath)
         | none => IO.FS.realPath "runtime/target/debug/noctium-replay"
       let runner := s!"#eval do\n  Noctium.Testing.run tests {(Lean.toJson opts.output).compress} {(Lean.toJson native.toString).compress} (matchText := {repr matchText})\n  IO.FS.writeFile {(Lean.toJson doneFile.toString).compress} \"ok\""
       let compared ← IO.asTask (comparison install search opts.output (← comparedEntries opts.output))
-      let library := frontend.map (fun (path, _) => #["--load-dynlib=" ++ path]) |>.getD #[]
+      let (library, env) := match frontend with
+        | some (path, env) => (#["--load-dynlib=" ++ path], env)
+        | none => (#[], #[])
       let result ← IO.Process.output {
         cmd := (install.map (·.lean.toString)).getD "lean"
         args := library ++ #["-D", "Elab.async=false", "--stdin", tests.toString]
-        env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
+        env := env.filter (fun entry : String × Option String => entry.1 != "PATH") ++
+          #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
       } (some s!"{source}\n{runner}\n")
       let answers ← IO.wait compared
       if let .ok lines := answers then lines.forM (IO.println ·)
