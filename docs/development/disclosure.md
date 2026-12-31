@@ -55,6 +55,12 @@ noctium_circuit privateCommitment where
 end
 ```
 
+`persistentCommit(value, opening)` follows the same rules. A readable witness
+circuit and a `noctium_function` refuse `assumeFreshOpening`. Write
+`disclose(persistentCommit(value, opening))` there: the compiler then does not
+check the opening. In an ordinary circuit, a `let` or a tuple input cannot take
+the name of a member of an `OfferedCoin` input, such as `coin_nonce`.
+
 The annotation accepts only a direct FAB commitment with a dedicated private
 opening of the exact type. Within the circuit, the opening name occurs only
 in its declaration and this commitment. Each payload leaf must directly name

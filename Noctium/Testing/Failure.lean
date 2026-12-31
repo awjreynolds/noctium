@@ -1,6 +1,7 @@
 import Noctium.Frontend.RuleSites
 import Noctium.EntryPointHash
 import Noctium.Semantics
+import Noctium.Testing.Texts
 
 namespace Noctium.Testing
 
@@ -19,6 +20,7 @@ def Call.publicAction (call : Call) : String := Id.run do
       if bound == actual && n <= bound then args := args.push s!"{input.name}={n}"
     | .native, .native n => args := args.push s!"{input.name}={n}"
     | .bool, .bool b => args := args.push s!"{input.name}={b}"
+    | .opaqueString, .opaqueString text => args := args.push s!"{input.name}={quoteText text}"
     | _, _ => continue
   return call.entry.name ++ "(" ++ String.intercalate ", " args.toList ++ ")"
 

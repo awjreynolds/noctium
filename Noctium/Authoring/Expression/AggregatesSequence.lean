@@ -41,19 +41,6 @@ private def sequenceItems (site : Syntax) (type : ResultType) (source : Helpers.
       {type := .scalar (.uint 255), term := .bytesAt source (start + index)})
   | _ => throwErrorAt site "expected a tuple, vector, fixed Bytes or Unit"
 
-private def checkedSequenceTerm (site : Syntax) (payload : Types.CompositeType)
-    (fields : List Lowered) : ExprM Helpers.Term := do
-  let compiled ← checkedPayloadLayout site payload
-  let layouts ← match compiled.checked.value with
-    | .tuple layouts => pure layouts
-    | .vector length element => pure (List.replicate length element)
-    | _ => throwErrorAt site "checked sequence layout mismatch"
-  unless fields.length == layouts.length do
-    throwErrorAt site "checked sequence length mismatch"
-  let leaves ← (fields.zip layouts).flatMapM fun (value, layout) =>
-    payloadLeaves site value layout value.term
-  pure (.composite payload leaves)
-
 private def vectorPayload (site : Syntax) (codecName : Option (TSyntax `ident))
     (items : List (Tree × Types.CompositeType)) : ExprM Types.CompositeType := do
   match codecName with

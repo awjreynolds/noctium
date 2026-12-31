@@ -70,6 +70,14 @@ reply with a different record identity. Returning a digest derived from a
 private witness requires `disclose`.
 [Hosted case](../../runtime/tests/witness_control.rs)
 
+`persistentHash(value)` and `persistentCommit(value, opening)` hash a declared
+record, a declared enum or one simple value with the layout of its declaration.
+Their digests equal `persistentHashFab` and `persistentCommitFab` over the same
+layout. A readable witness circuit takes a record, vector or tuple as
+`private value : Payload codecName`. The codec declares a Maybe as a record of
+`is_some` and `value`. An ordinary circuit takes simple values and declared enums.
+[Fixed digests and refusals](../../tests/test_replay_hash.py)
+
 Named Lean helpers accept persistent hashing of checked FAB layouts through
 `Helpers.BytesOp.fabDigest .persistentHash`. The helper and direct typed
 expression use the same layout and return `Bytes32`. In the focused fixture,

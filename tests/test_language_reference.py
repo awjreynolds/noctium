@@ -14,6 +14,13 @@ class LanguageReferenceTests(unittest.TestCase):
         self.assertNotEqual(language["excerpt"]('assert x, "lower  limit"'),
                             language["excerpt"]('assert x, "lower limit"'))
 
+    def test_published_rows_pass(self):
+        rows = language["read_rows"]()
+        language["check_variants"](rows)
+        for key, row in rows.items():
+            with self.subTest(key=key):
+                language["check_row"](key, row)
+
     def test_status_for_every_form(self):
         rows = language["read_rows"]()
         for key, row in rows.items():

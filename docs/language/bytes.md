@@ -29,6 +29,7 @@ Byte indices start at zero. String lengths count UTF-8 bytes. A FAB operation ta
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
 | [`poseidon2(17, credential, beneficiary)`](../../examples/EligibilityEscrowComposition.lean#L12) | Hash two Native values with a numeric domain. Byte operands fail. | Rule | <!-- nlexpr nlexprPoseidon2(_,_,_) -->
+| [`persistentHash(bill)`](../../tests/LanguageExamples.lean#L132) | Hash a record or simple value by its declared type to Bytes32. Opaque values and bare numbers fail. | No | <!-- nlexpr nlexprPersistentHash(_) -->
 | [`persistentHash32(me)`](../../tests/AddressTypeForms.lean#L40) | Hash 32 bytes to 32 bytes. Other lengths fail. | Rule | <!-- nlexpr nlexprPersistentHash32(_) -->
 | [`sha256(leafPreimage)`](../../examples/openzeppelin/ShieldedRoleGate.lean#L55) | SHA-256 digest of bytes. A field input fails. | No | <!-- nlexpr nlexprSha256(_) -->
 | [`sha512(payload)`](../../tests/Sha512Fab.lean#L32) | SHA-512 digest of bytes. A field input fails. | No | <!-- nlexpr nlexprSha512(_) -->
@@ -41,6 +42,7 @@ Byte indices start at zero. String lengths count UTF-8 bytes. A FAB operation ta
 | [`hashToCurveFab( zeroByteCurveEnvironment, zeroByteCurvePayloadType, [count, empty, flag])`](../../tests/ZeroByteFabHashToCurve.lean#L22) | Map to Jubjub. Leaves must match the named environment and type. | No | <!-- nlexpr nlexprHashToCurveFab(_,_,[_]) -->
 | [`sha512Fab( sha512FabEnvironment, sha512FabPayloadType, [octets, flag, counterInput, anchor])`](../../tests/Sha512Fab.lean#L52) | Hash with SHA-512. Leaves must match the named environment and type. | No | <!-- nlexpr nlexprSha512Fab(_,_,[_]) -->
 | [`keccak256Fab( sha512FabEnvironment, sha512FabPayloadType, [octets, flag, counterInput, anchor])`](../../tests/Sha512Fab.lean#L54) | Hash with Keccak-256. Leaves must match the named environment and type. | No | <!-- nlexpr nlexprKeccak256Fab(_,_,[_]) -->
+| [`persistentCommit(bill, opening)`](../../tests/LanguageExamples.lean#L133) | Commit to a record or simple value with a Bytes32 opening. Opaque values and bare numbers fail. | No | <!-- nlexpr nlexprPersistentCommit(_,_) -->
 | [`persistentCommitFab( scalarFabCommitEnvironment, flagType, flagOpening, [flag])`](../../tests/BoundedFabHashCommit.lean#L78) | Commit with a Bytes32 opening. Leaves must match the named environment and type. | No | <!-- nlexpr nlexprPersistentCommitFab(_,_,_,[_]) -->
 | [`transientCommitFab( scalarFabCommitEnvironment, countType, transientOpening, [count])`](../../tests/BoundedFabHashCommit.lean#L76) | Commit with a Native opening. Leaves must match the named environment and type. | No | <!-- nlexpr nlexprTransientCommitFab(_,_,_,[_]) -->
 | [`transientHashNativeVector([])`](../../tests/TransientHash.lean#L15) | Hash a list of fields to Native. Non-field values fail. | No | <!-- nlexpr nlexprTransientHashNativeVector([_]) -->

@@ -22,11 +22,16 @@ private def lowerPayload (site : Syntax) (binding : String) (type : Types.Compos
   | .error message => throwErrorAt site message
 
 private def lowerTypedDigest (site : Syntax) (algorithm : FabDigest)
-    (type : Types.CompositeType) (value : Lowered) : ExprM Lowered := do
+    (type : Types.CompositeType) (value : Lowered) (opening : Option Lowered := none) :
+    ExprM Lowered := do
   let (before, operands) ← lowerPayload site "digest-payload" type value Helpers.Wire.fabDigestOperands
-  let term := Helpers.Term.bytes (.fabDigest algorithm type (operands.map Prod.fst))
+  let (layout, operands) : Types.CompositeType × List (Ty × Helpers.Term) := match opening with
+    | some opening => (.tuple [.bytes 32, type], (.bytes 32, opening.term) :: operands)
+    | none => (type, operands)
+  let term := Helpers.Term.bytes (.fabDigest algorithm layout (operands.map Prod.fst))
     (operands.map Prod.snd)
-  pure {mergeLowered (.scalar algorithm.resultType) term [value] with before}
+  let before := before ++ (opening.map (·.before)).getD []
+  pure {mergeLowered (.scalar algorithm.resultType) term (value :: opening.toList) with before}
 
 private def lowerSha256 (site : Syntax) (value : Lowered) : ExprM Lowered := do
   let .scalar (.bytes length) := value.type
@@ -51,6 +56,35 @@ private def lowerKeccak (site : Syntax) (value : Lowered) : ExprM Lowered := do
     throwErrorAt site "keccak256 point overload supports Secp256k1Point"
   | _ => throwErrorAt site
       "keccak256 requires fixed bytes, Native, a checked FAB payload, or Secp256k1Point"
+
+private def lowerPersistentValue (context : LowerContext) (operation : String) (source : Source)
+    (opening : Option Source) : ExprM Lowered := do
+  if let some number := source.numeral? then
+    throwErrorAt source
+      s!"a literal here needs its leaf type, for example cast(Native, {number.getNat})"
+  let value ← context.lower source none Bool.false
+  let opening ← opening.mapM fun opening => do
+    coerce opening (← lowerAs context opening (.bytes 32)) (.bytes 32)
+  rejectNominalFieldErasure source operation value
+  if value.nominalUInt.isSome then
+    throwErrorAt source s!"nominal UInt values require an explicit cast before {operation}"
+  match value.type, opening with
+  | .unit, _ => throwErrorAt source s!"{operation} requires a value, and Unit has none"
+  | .composite type@(.enumeration _), _ => do
+    let wrapped := .tuple [type]
+    let term ← checkedSequenceTerm source wrapped [value]
+    lowerTypedDigest source .persistentHash wrapped {value with type := .composite wrapped, term}
+      opening
+  | .composite type, _ => lowerTypedDigest source .persistentHash type value opening
+  | .scalar .opaqueBytes, _ | .scalar .opaqueString, _ =>
+    throwErrorAt source (Surface.opaqueHashMessage operation)
+  | .scalar (.bytes 32), none => applyBytes source .persistentHash32 [value]
+  | .scalar .native, none => applyBytes source .persistentHashNative [value]
+  | .scalar type, none =>
+    applyBytes source (.fabDigest .persistentHash (.tuple [value.layoutType]) [type]) [value]
+  | .scalar type, some opening =>
+    applyBytes source (.fabDigest .persistentHash (.tuple [.bytes 32, value.layoutType])
+      [.bytes 32, type]) [opening, value]
 
 private def lowerTransientValue (context : LowerContext) (source : Source) : ExprM Lowered := do
   let value ← lowerAs context source .native
@@ -90,6 +124,9 @@ def lowerHash (context : LowerContext) (site : Tree) :
     pure (mergeLowered (.scalar .native) (.poseidon2 domain.getNat left.term right.term)
       [left, right])
   | .digest .persistent value => lowerBytesOperation context site .persistentHash32 [value]
+  | .persistentValue value => lowerPersistentValue context "persistentHash" value none
+  | .persistentValueCommit value opening =>
+    lowerPersistentValue context "persistentCommit" value (some opening)
   | .digest .sha256 value => do lowerSha256 site (← context.lower value none Bool.false)
   | .digest .sha512 value => do lowerSha512 site (← context.lower value none Bool.false)
   | .digest .keccak256 value => do lowerKeccak site (← context.lower value none Bool.false)

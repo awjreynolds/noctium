@@ -379,6 +379,10 @@ private def validateInputs (role : String) (inputs : EvalEnv) : Except String Un
       if bytes.length != length then throw s!"{site}: supply exactly {length} bytes."
       for (byte, j) in bytes.zipIdx do
         if byte > 255 then throw s!"{site}, byte {j + 1}: use an integer from 0 through 255."
+    | .opaqueString text =>
+      fitCell name text
+      if text.endsWith "\x00" then throw s!"{site}: Midnight refuses a text that ends with a zero \
+byte. Remove the zero byte at the end."
     | _ => pure ()
 
 private def deployment (contract : Contract) (args wallet : EvalEnv) (ctx : EvalContext) :
@@ -397,7 +401,7 @@ def deployContract (contract : Contract) (args wallet : EvalEnv)
   let result ← deployment contract args wallet ctx
   let state ← liftM (result.mapError fun reason =>
     if reason.code == .guardFailed then constructorFailure contract args sites ctx else reason.detail)
-  let encoded ← liftM (valuesJson args)
+  let encoded ← liftM (argumentsJson args)
   let after ← liftM (stateJson state)
   let row := Lean.Json.mkObj [("deployed", .str contract.name), ("constructor", encoded), ("after", after)]
   updateCalls (·.push ⟨row, fun _ _ => pure ([], []), none, none, none⟩)
@@ -409,7 +413,7 @@ def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEn
   | .ok _ => throw "The deployment was accepted. Check the arguments and constructor assertions."
   | .error reason =>
     unless reason.code == .guardFailed || reason.code == .counterUnderflow do throw reason.detail
-    let encoded ← liftM (valuesJson args)
+    let encoded ← liftM (argumentsJson args)
     let record := Lean.Json.mkObj [("refusedDeployment", .str name), ("constructor", encoded)]
     let record := if reason.code == .counterUnderflow then
       record.setObjVal! "reason" (.str "counterUnderflow") else record
@@ -497,7 +501,7 @@ private def performIn (scope : Option Scope) (before : Snapshot contract) (actio
   updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
     { row with contractName := some contract.name, json := trace.record action.expectedWallet row.json }
   if let some args := before.deployment then
-    let encoded ← liftM (valuesJson args)
+    let encoded ← liftM (argumentsJson args)
     updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
       { row with json := row.json.setObjVal! "constructor" encoded }
   let mut wallet := before.wallet

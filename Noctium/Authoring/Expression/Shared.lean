@@ -543,4 +543,23 @@ def lowerBytesOperation (context : LowerContext) (site : Syntax) (operation : By
     unless found == type do throwErrorAt site s!"{operation.operationName} argument type mismatch"
   applyBytes site operation values
 
+def payloadLeaves (site : Syntax) (value : Lowered) (layout : Types.Layout)
+    (reference : Helpers.Term) : ExprM (List Helpers.Term) := do
+  match Helpers.Iteration.flattenResult (← liftM (spanValue site)) value.type layout (value.rawUIntTerm reference) with
+  | .ok leaves => pure leaves
+  | .error diagnostic => throwErrorAt site diagnostic.message
+
+def checkedSequenceTerm (site : Syntax) (payload : Types.CompositeType)
+    (fields : List Lowered) : ExprM Helpers.Term := do
+  let compiled ← checkedPayloadLayout site payload
+  let layouts ← match compiled.checked.value with
+    | .tuple layouts => pure layouts
+    | .vector length element => pure (List.replicate length element)
+    | _ => throwErrorAt site "checked sequence layout mismatch"
+  unless fields.length == layouts.length do
+    throwErrorAt site "checked sequence length mismatch"
+  let leaves ← (fields.zip layouts).flatMapM fun (value, layout) =>
+    payloadLeaves site value layout value.term
+  pure (.composite payload leaves)
+
 end Noctium.Authoring.Internal

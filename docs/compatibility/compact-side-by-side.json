@@ -8,10 +8,10 @@
   "examples/Owned/Contract.lean": "83a6120b4bf0fc81e0bce632a7a916c38a7b1c6d979f246539589bd3aaabe77f",
   "examples/Token/Contract.lean": "5bf2a47e0fb0fb856149c06a91c5b4b46dac60e1c4e09c7337956c95c5911f2b",
   "examples/Vault/Contract.lean": "bf580b4efcf2ec705d2c202a9631ecdbf92e4c01c9b35f5ef17216dfa05657f0",
-  "runtime/src/bin/noctium-replay.rs": "149e17a096037901a429e9873259abd4af0760f55682568707b117eea014a6cf",
+  "runtime/src/bin/noctium-replay.rs": "454343a05ce63c6a0515490a9c178e249aa705b992e71e8200d08451a87623f3",
   "runtime/src/bin/noctium-replay/circuit.rs": "9955befd0068436c23c662e20133bfbf7c11d4bd77af6a51c02805464b304906",
   "runtime/src/bin/noctium-replay/deployment.rs": "21a288f3859327932144e1e0ef7d07b832a1a8ca0f35d0793dbabf4d570f09c5",
-  "runtime/src/bin/noctium-replay/dishonest.rs": "75fe65fe16c8f3ef8c56afd2209da3114d8a3cc992ffa57c84a3b7dd3f5c0b6c",
+  "runtime/src/bin/noctium-replay/dishonest.rs": "675c0a3cbeba51a63704a2e9b6993b2be42d123ad20f462566ae49b65a5944e0",
   "runtime/src/bin/noctium-replay/failure.rs": "9f83f577f92d3aaaa360eb0dd902ba11ee9e40bbd7269d1bd09d4258638c74fd",
   "runtime/src/bin/noctium-replay/hash.rs": "d6a050ca52f091ee4a47ba244bb3dca71460878c50a0471128988f66af941faa",
   "runtime/src/bin/noctium-replay/hosted.rs": "4714e4b761245080cb47dd8da0231c3b77afdf0a183dd35ffc95f4b032a6365c",
@@ -21,10 +21,10 @@
   "runtime/src/bin/noctium-replay/pair_changes.rs": "bd6077e427165de4b844d810cbbedd553f002a7b5c9b80dbb40d266f7709ebc1",
   "runtime/src/bin/noctium-replay/pair_claims.rs": "5722ec5e9e47cb39bf40a62bed3351d44a0c47bfff42941e15b233e60d1a6056",
   "runtime/src/bin/noctium-replay/point.rs": "b52e850e874049c8451447bc7e6ceb8594c96127aa22340edbd0819544c3cd6f",
-  "runtime/src/bin/noctium-replay/state_layout_limits_tests.rs": "2375c2eef088346400b4a353336008e1a81d3df0892a130f0d6796a81692dc54",
-  "runtime/src/bin/noctium-replay/statement.rs": "0d5a1b78c2a32792ae6f74d95cddd1531ff8d6efd82eb614db3bdb626bcbb3d9",
-  "runtime/src/bin/noctium-replay/statement_changes_tests.rs": "85c1e1a22c6045287bb1df3cac37e6f5b487588bc590b21a0c20da937e0cf824",
-  "runtime/src/bin/noctium-replay/statement_tests.rs": "b0aafaabaf71b63a53c0ce99fccb2242fadb62008741b87060e450ce1ff77c45",
+  "runtime/src/bin/noctium-replay/state_layout_limits_tests.rs": "cba73e1b00df7717159ba491c48edfb61e2c5351d5d3f421c0610609b6a7ac2c",
+  "runtime/src/bin/noctium-replay/statement.rs": "32225a6620eff04ef94366f7c2160d677b638e7290e631505319a5ed40974ddd",
+  "runtime/src/bin/noctium-replay/statement_changes_tests.rs": "de54979a0305923ace80cc5ab785b8ecdfb07336da1d46e79eee0cc455cdc730",
+  "runtime/src/bin/noctium-replay/statement_tests.rs": "71096d881725f4b913a408071e442f3924b4b814d4e8d8c45324e533e02c9f48",
   "runtime/src/bin/noctium-replay/wires.rs": "9b1563524770511a30d1fb59648cbe60d7585e3475cf1763fbdb922f5c0ddf60",
   "runtime/src/bin/noctium-replay/wires_tests.rs": "4c635f289c41118bfb6d5e2a23d0b64fe5ed8fb237ee45efb488ca353ff1e27c",
   "tests/compact/usual-contracts.mjs": "06f9db90dc808077a87e7e18add69a580b6b78ec53b730b78705a9a4f948d503",
@@ -111,7 +111,7 @@
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.4
+    "noctium": 2.3
    },
    "lines": {
     "compact": 14,
@@ -167,8 +167,8 @@
    "source": "examples/Owned/Contract.lean",
    "twin": "tests/compact/usual/Owned.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1.6
+    "compact": 0.3,
+    "noctium": 2.9
    },
    "lines": {
     "compact": 32,
@@ -249,7 +249,7 @@
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.6
+    "noctium": 2.7
    },
    "lines": {
     "compact": 29,
@@ -343,8 +343,8 @@
    "source": "examples/Escrow/Contract.lean",
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1.6
+    "compact": 0.3,
+    "noctium": 2.9
    },
    "lines": {
     "compact": 43,
@@ -565,7 +565,7 @@
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 1.6
+    "noctium": 2
    },
    "lines": {
     "compact": 22,

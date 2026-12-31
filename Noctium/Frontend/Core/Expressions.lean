@@ -85,7 +85,7 @@ partial def resolveCircuitTupleProjections
       return (← `(nlexpr| let $name:ident := $value in $body)).raw
     | .control (.name name) => do
       if visible.any (·.name == name.getId.toString) then
-        throwErrorAt name s!"tuple input '{name.getId}' requires an index"
+        throwErrorAt name s!"tuple input '{name.getId}' requires an index.\nhelp: Write 'tupleAt({name.getId}, 0)' for one member. {wholeValueHelp}"
       else
         pure raw
     | _ =>

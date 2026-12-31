@@ -10,7 +10,7 @@ use transient_crypto::{curve::Fr, hash::transient_commit, proofs::ProofPreimage}
 
 #[path = "statement.rs"]
 mod statement;
-use statement::Verdict;
+use statement::{Texts, Verdict};
 #[path = "wires.rs"]
 mod wires;
 
@@ -157,6 +157,7 @@ struct Subject<'a> {
     unconstrained: Meter,
     slots: Vec<Slot>,
     unused: BTreeSet<String>,
+    texts: Texts,
 }
 
 const OTHER_CALL: &str = "another call that the source accepts";
@@ -483,7 +484,7 @@ fn set_largest(slots: &mut [Slot], name: &str, ty: &str) -> Result<()> {
 }
 
 impl<'a> Subject<'a> {
-    fn new(plan: &'a Plan, circuit: &CheckedCircuit) -> Result<Self> {
+    fn new(plan: &'a Plan, circuit: &CheckedCircuit, texts: Texts) -> Result<Self> {
         let open = as_proved(circuit);
         let guards: Vec<_> = circuit
             .instructions
@@ -499,6 +500,7 @@ impl<'a> Subject<'a> {
             slots: slots(plan, circuit)?,
             unused: wires::unused_reads(&serde_json::to_value(&*circuit.instructions)?),
             open,
+            texts,
         })
     }
 
@@ -595,7 +597,7 @@ impl<'a> Subject<'a> {
             let Some((fields, active)) = self.unconstrained.read(preimage)? else {
                 return Ok(None);
             };
-            let Some(reads) = statement::reads(&fields, before) else {
+            let Some(reads) = statement::reads(&fields, &self.texts, before) else {
                 return Ok(None);
             };
             let mut reads = reads.into_iter();
@@ -631,7 +633,7 @@ impl<'a> Subject<'a> {
         preimage
             .check(&self.open)
             .map_err(|_| anyhow::anyhow!("the checker refuses its own statement"))?;
-        Ok(match statement::run(&fields, before) {
+        Ok(match statement::run(&fields, &self.texts, before) {
             Verdict::Refused => Outcome::LedgerRefuses,
             Verdict::Unsupported => Outcome::LedgerUnsupported,
             Verdict::Accepted(after) => Outcome::Accepted(Statement { fields, commitment }, after),
@@ -1106,7 +1108,17 @@ pub(super) fn check(
     circuit: &CheckedCircuit,
     tally: &mut Tally,
 ) -> Result<()> {
-    let subject = Subject::new(plan, circuit)?;
+    let mut values = vec![&call.inputs, &call.before, &call.after, &call.outputs];
+    for change in changes {
+        values.extend([
+            &change.inputs,
+            &change.before,
+            &change.after,
+            &change.outputs,
+        ]);
+    }
+    let texts = Texts::of(values.into_iter().flat_map(Fields::values));
+    let subject = Subject::new(plan, circuit, texts)?;
     let state = replay_state(plan, &call.before)?;
     let honest = call.execution(plan, &call.inputs, &state)?;
     let assignment = subject.assignment(circuit, &honest)?;

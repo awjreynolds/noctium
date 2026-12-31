@@ -4,7 +4,7 @@ use serialize::{Deserializable, Serializable};
 type Instruction = Op<ResultModeVerify, Db>;
 
 fn one(words: &[Fr]) -> Option<Instruction> {
-    let mut ops = program(words).ok()?;
+    let mut ops = program(words, &Texts::default()).ok()?;
     (ops.len() == 1).then(|| ops.pop().unwrap())
 }
 
@@ -29,10 +29,16 @@ fn compare(op: Instruction) {
     let mut extra = words.clone();
     extra.push(0xff.into());
     assert!(one(&extra).is_none());
-    assert_eq!(program(&extra).ok(), Some(vec![decoded.clone(), Op::Ckpt]));
+    assert_eq!(
+        program(&extra, &Texts::default()).ok(),
+        Some(vec![decoded.clone(), Op::Ckpt])
+    );
     let mut wide = words.clone();
     wide[0] = wide[0] + Fr::from(256u64);
-    assert!(matches!(Fields(&wide).op(), Err(Unread::Malformed)));
+    assert!(matches!(
+        Fields(&wide, &Texts::default()).op(),
+        Err(Unread::Malformed)
+    ));
     for i in 0..words.len() {
         let mut changed = words.clone();
         changed[i] = changed[i] + Fr::from(1u64);
@@ -76,7 +82,10 @@ fn immediate_width_and_cache_bit_match_ledger() {
         ] {
             let mut wide = op.field_vec();
             wide[1] = Fr::from(1u64 << 32);
-            assert!(matches!(Fields(&wide).op(), Err(Unread::Malformed)));
+            assert!(matches!(
+                Fields(&wide, &Texts::default()).op(),
+                Err(Unread::Malformed)
+            ));
             let mut bytes = Vec::new();
             op.serialize(&mut bytes).unwrap();
             let mut suffix = Vec::new();
@@ -143,7 +152,10 @@ fn aligned_payload_widths_match_ledger() {
         words.extend([1, 1, 256].map(Fr::from));
         assert!(one(&words).is_none());
         assert!(matches!(
-            program(&[&words[..words.len() - 2], &[(-1).into(), 0.into()]].concat()),
+            program(
+                &[&words[..words.len() - 2], &[(-1).into(), 0.into()]].concat(),
+                &Texts::default()
+            ),
             Err(Unread::Unsupported)
         ));
     }
@@ -171,5 +183,35 @@ fn standard_events_keep_push_and_log_separate() {
         expected.extend([push, Op::Log]);
     }
     let words: Vec<_> = expected.iter().flat_map(FieldRepr::field_vec).collect();
-    assert_eq!(program(&words).ok(), Some(expected));
+    assert_eq!(program(&words, &Texts::default()).ok(), Some(expected));
+}
+
+fn text_cell(text: &str) -> AlignedValue {
+    AlignedValue {
+        value: FabValue(vec![ValueAtom(text.as_bytes().to_vec())]),
+        alignment: Alignment::singleton(AlignmentAtom::Compress),
+    }
+}
+
+#[test]
+fn a_text_is_read_back_only_when_the_call_names_it() {
+    let stored = |text| Instruction::Popeq {
+        cached: false,
+        result: text_cell(text),
+    };
+    let named = serde_json::json!([[{"kind": "opaqueString", "value": "Zo\u{eb}"}, "other"]]);
+    let texts = Texts::of([&named].into_iter());
+    for text in ["Zo\u{eb}", ""] {
+        let decoded = program(&stored(text).field_vec(), &texts);
+        assert_eq!(decoded.ok(), Some(vec![stored(text)]), "{text:?}");
+    }
+    for text in ["other", "Zoe\u{308}"] {
+        assert!(
+            matches!(
+                program(&stored(text).field_vec(), &texts),
+                Err(Unread::Unsupported)
+            ),
+            "{text:?}"
+        );
+    }
 }
