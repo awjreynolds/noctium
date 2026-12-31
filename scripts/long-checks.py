@@ -39,6 +39,7 @@ STOP_RECORD = "either-key-live.json"
 HOST_RECORD = "host-run.json"
 BOUNDED_RECORD = "bounded-live.json"
 USUAL_RECORD = "usual-live.json"
+CLIENT_RECORD = "client-live.json"
 RESULT_FILES = ("result.json", "details.json")
 EVIDENCE = {
     "planted-faults": "faults.json",
@@ -48,8 +49,10 @@ EVIDENCE = {
     "host-recovery": HOST_RECORD,
     "bounded-network": BOUNDED_RECORD,
     "usual-network": USUAL_RECORD,
+    "client-network": CLIENT_RECORD,
 }
-NAMES_COMMIT = {"release-network", "stop-network", "host-recovery", "bounded-network", "usual-network"}
+NAMES_COMMIT = {"release-network", "stop-network", "host-recovery", "bounded-network", "usual-network",
+                "client-network"}
 IMAGES = (
     "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
@@ -73,6 +76,7 @@ RECORDS = {
     "host-recovery": HOST_CHECK,
     "bounded-network": BOUNDED_CHECK,
     "usual-network": "python3 -B scripts/proofs/usual-trace.py try",
+    "client-network": "python3 -B scripts/proofs/usual-trace.py client",
 }
 LIVE_RUN = "bash scripts/proofs/replay-either-key-localnet.sh"
 
@@ -128,6 +132,11 @@ SUITES = {
     ),
     "usual-network": network_run(
         "python3 -B scripts/proofs/replay-usual-localnet.py", USUAL_RECORD,
+    ),
+    "client-network": network_run(
+        "python3 -B scripts/proofs/replay-usual-localnet.py --client", CLIENT_RECORD,
+        "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
+        "npm ci --prefix scripts/compact-reference --ignore-scripts --no-audit --no-fund",
     ),
     "host-recovery": [
         PULL_IMAGES,

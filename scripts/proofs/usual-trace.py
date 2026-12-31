@@ -24,6 +24,17 @@ IDENTITY = {"networkId": "undeployed", "genesis": CHAIN["GENESIS"],
             "profile": TARGET["name"]}
 PRE = {"ER", "EF", "B", "ER.release", "B.voteA", "B.voteB"}
 REFUSED = {"R.delay", "R.replay"}
+CLIENTS = {
+    "Ballot.tally": "d913dfbb9c12f30a7e91e6ebc0b98cd0f9ab001789392bcff7498e5affbeabf5",
+    "Ballot.vote": "f0ed8c84dc3c60280fa09e8a6cdb1a9459b87253fdb7ea06f2f1142728530067",
+    "Escrow.refund": "6aaf0b7cb16ec18cf884019fd6e2c1afb366d02924ced32dea49beb25593a606",
+    "Escrow.release": "fd28728ccaa8f007767a776664a8d47925f40fbc881b248b9afe6c19a66b440e",
+    "Mine.mint": "759c1bcc356d90b9e96cd6f042b8be3ce0eaacff0991f998f88b585973f6991a",
+    "Mine.transfer": "b90b1f5c29ad4db7094eae8d6ea8d07a8188cfb2749fb743153a7061b6228f3d",
+    "Token.debit": "5dcefc6456032d1d2ee97f08bae4fd2fb5d344307200d6874c5caec6bece2bf1",
+    "Vault.deposit": "04c4c1389f4a324ffb5fb945b74645a1523caf0a2e67e4c4f2bf66f2b0badbaa",
+    "Vault.withdraw": "03d303c42efd738e3402a0d0d53d9987aa44564aa3ce804825e70ddf6c978d2b"
+}
 
 
 def require(ok, message):
@@ -168,7 +179,7 @@ def check_state(step, row):
     require(json.dumps(row["state"], sort_keys=True) == json.dumps(expected, sort_keys=True), f"{step['id']} state")
 
 
-def check_rows(capture):
+def check_rows(capture, *, client=False):
     blocks, lanes, seen = {}, {}, set()
     clock(blocks, capture["start"])
     deadline = capture["deadline"]
@@ -215,6 +226,8 @@ def check_rows(capture):
             require(row.keys() == keys | {"receipt", "inclusion", "event"}, "missing success")
             check_receipt(row, blocks, tip, end)
         lanes[lane] = row
+    if client:
+        check_clients(capture, capture["clients"])
     heights = sorted(blocks)
     for a, b in zip(heights, heights[1:]):
         require(blocks[b]["time"] - blocks[a]["time"] >= 3 * (b - a), "impossible block spacing")
@@ -222,12 +235,34 @@ def check_rows(capture):
             require(blocks[b]["header"]["parentHash"] == "0x" + blocks[a]["hash"], "broken parent")
 
 
-def check(record, expected):
+def check_clients(capture, reports, *, offline=False):
+    rows = {row["id"]: row for row in capture["rows"]}
+    steps = [step for step in plan(capture["deadline"])
+             if step["contract"] != "Pausable" and step["id"] not in REFUSED]
+    require(reports.keys() == {step["id"] for step in steps}, "missing or extra generated client step")
+    for step in steps:
+        name, contract = step["id"], step["contract"]
+        row = rows[name]
+        operation = step["entry"] or min(s["entry"] for s in steps if s["contract"] == contract and s["entry"])
+        report = reports[name]
+        maps = {k: v for k, v in row["state"].items() if isinstance(v, list)}
+        expected = dict(contract=contract, entry=step["entry"], maps=maps,
+                        stateSha256=row["stateSha256"], clientSha256=CLIENTS[f"{contract}.{operation}"])
+        if offline:
+            expected["address"] = row["address"]
+        else:
+            receipt = row["receipt"]
+            expected.update(address=receipt["contractAddress"], finalizedHash=receipt["finalizedHash"])
+        require(maps and json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True),
+                f"{name} generated client differs from native replay or receipt")
+
+
+def check(record, expected, *, client=False):
     require(record.keys() == expected.keys() | {"capture", "captureSha256"}, "wrong live record")
     for key, value in expected.items():
         require(record[key] == value, f"wrong {key}")
     capture = record["capture"]
-    check_rows(capture)
+    check_rows(capture, client=client)
     for row in capture["rows"]:
         require(bytes.fromhex(row["parameters"]).startswith(b"midnight:ledger-parameters[v8]:")
                 and bytes.fromhex(row["sealed"]["transaction"]).startswith(
@@ -235,7 +270,10 @@ def check(record, expected):
                 "expected native capture")
     expected_entries = {f"{step['contract']}.{step['entry']}" for step in plan(capture["deadline"])
                         if step["entry"]}
-    require(capture.keys() == {"rows", "start", "deadline", "materials"}
+    keys = {"rows", "start", "deadline", "materials"}
+    if client:
+        keys.add("clients")
+    require(capture.keys() == keys
             and capture["materials"].keys() == expected_entries, "missing proof material")
     for material in capture["materials"].values():
         require(material["srs"] == SRS[material["k"]]
@@ -246,10 +284,10 @@ def check(record, expected):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] != "try":
-        sys.exit("usage: usual-trace.py try RECORD")
+    if len(sys.argv) != 3 or sys.argv[1] not in ("try", "client"):
+        sys.exit("usage: usual-trace.py {try,client} RECORD")
     try:
-        check(read(Path(sys.argv[2])), pins())
+        check(read(Path(sys.argv[2])), pins(), client=sys.argv[1] == "client")
     except (ValueError, KeyError, TypeError, OSError) as error:
         sys.exit(f"usual trace: {error}")
     print("PASS the record fits this checkout and the expected calls, states and block order")

@@ -24,6 +24,7 @@ use transient_crypto::{
     proofs::{KeyLocation, ProvingKeyMaterial, Resolver, VerifierKey, Zkir},
 };
 
+mod client;
 mod live;
 mod verify;
 
@@ -308,13 +309,16 @@ fn check_calls() -> Result<()> {
             tblock: Timestamp::from_secs(deadline - 100),
             ..Default::default()
         };
-        for step in steps(deadline)? {
+        for mut step in steps(deadline)? {
             if step.id == "R.replay" {
                 continue;
             }
             println!("checking {}", step.id);
-            let prepared = prepare(&all, &step, states.get(&step.lane), parameters, &block)?;
-            let proved = prove(&prepared, relation(&all, &step), parameters).await?;
+            let prior = states.get(&step.lane);
+            let operation = relation(&all, &step);
+            let client = client::Client::start(&mut step, operation, prior, false)?;
+            let prepared = prepare(&all, &step, prior, parameters, &block)?;
+            let proved = prove(&prepared, operation, parameters).await?;
             let address = match proved.actions.get(0).context("missing action")? {
                 ContractAction::Deploy(deploy) => deploy.address(),
                 ContractAction::Call(call) => call.address,
@@ -332,11 +336,17 @@ fn check_calls() -> Result<()> {
                 states.insert(step.lane.clone(), (address, prepared.after));
             }
             let state = &states[&step.lane].1;
-            rows.push(
-                json!({"id":step.id,"host":prepared.host,"event":prepared.event,
+            let mut row = json!({"id":step.id,"host":prepared.host,"event":prepared.event,
                 "address":hex::encode(address.0.0),
-                "state":crate::ledger_fields(&relation(&all, &step).plan, &state.data)?}),
-            );
+                "state":crate::ledger_fields(&operation.plan, &state.data)?});
+            if let Some(client) = client {
+                let bytes = encode(state)?;
+                row["stateSha256"] = json!(hex::encode(sha2::Sha256::digest(&bytes)));
+                row["client"] = client.finish(&json!({
+                    "contractAddress":row["address"],"contractState":bytes
+                }))?;
+            }
+            rows.push(row);
         }
         fs::write(root()?.join("calls.json"), serde_json::to_vec(&rows)?)?;
         Ok(())

@@ -99,6 +99,39 @@ class UsualTrace(unittest.TestCase):
         self.assertEqual(self.rows["M.transfer"]["state"]["supply"], "521")
         self.assertEqual(self.rows["V.withdraw"]["state"]["total"], "144")
 
+    def test_client_record(self):
+        reports = {}
+        for step in TRACE["plan"](DEADLINE):
+            name, contract = step["id"], step["contract"]
+            if contract == "Pausable" or name.startswith("R."):
+                continue
+            row = self.rows[name]
+            receipt = row["receipt"]
+            entry = step["entry"] or {"Ballot": "tally", "Escrow": "refund", "Mine": "mint",
+                                      "Token": "debit", "Vault": "deposit"}[contract]
+            reports[name] = dict(contract=contract, entry=step["entry"], address=receipt["contractAddress"],
+                                 clientSha256=TRACE["CLIENTS"][f"{contract}.{entry}"],
+                                 stateSha256=row["stateSha256"], finalizedHash=receipt["finalizedHash"],
+                                 maps={k: v for k, v in row["state"].items() if isinstance(v, list)})
+        self.assertEqual(len(reports), 16)
+        self.data["clients"] = reports
+        TRACE["check_rows"](self.data, client=True)
+        for field, value in (("maps", {"balances": [["17", "845"]]}), ("address", "a"*64),
+                             ("entry", "mint"), ("stateSha256", "b"*64), ("finalizedHash", None),
+                             ("clientSha256", "c"*64)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "T.debit"):
+                changed = reports | {"T.debit": reports["T.debit"] | {field: value}}
+                TRACE["check_rows"](self.data | {"clients": changed}, client=True)
+        debit = self.rows["T.debit"]
+        with self.assertRaisesRegex(ValueError, "invalid receipt"):
+            debit["receipt"]["finalizedHeight"] = debit["receipt"]["height"] - 1
+            TRACE["check_rows"](self.data, client=True)
+        debit["receipt"]["finalizedHeight"] = int(debit["finalized"]["header"]["number"], 16)
+        for name in ("V", "V.deposit", "V.withdraw"):
+            del reports[name]
+        with self.assertRaisesRegex(ValueError, "missing"):
+            TRACE["check_rows"](self.data, client=True)
+
     def test_wrong_state(self):
         self.rows["T.debit"]["state"] = self.rows["T"]["state"]
         self.reject("T.debit state")
