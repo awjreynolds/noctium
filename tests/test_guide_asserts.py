@@ -498,7 +498,10 @@ class AssertCovers(unittest.TestCase):
         units = [f'    discard (refuse (← Till.deploy) "amount" {call("apart", amount, 0, 0)})'
                  for (_, _, amount), _ in cases]
         changed = [CONTRACT.replace(rule, rule.replace("10", "11"))] * len(cases)
-        self.assert_verdicts(cases, verdicts(CONTRACT, TILL_TESTS, units, changed))
+        units[0] = f'    discard (call (← Till.deploy) {call("one", 1, 0, 0)}),\n  unit "later" do\n{units[0]}'
+        results = verdicts(CONTRACT, TILL_TESTS, units, changed)
+        self.assert_verdicts(cases, results)
+        self.assertIn("test later, step 1: call 2 Till.apart", results[0][1])
 
     def test_the_report_names_an_assert_that_never_stood_alone(self):
         def unit(text, amount, cap):
@@ -531,6 +534,8 @@ class AssertCovers(unittest.TestCase):
                  for entry, text, amount, _ in ABSENT]
         results = verdicts(SHELF, SHELF_TESTS, units, [without(SHELF, entry, text) for entry, text, *_ in ABSENT])
         self.assert_verdicts([(case[:3], case[-1]) for case in ABSENT], results)
+        inner = [case[1] for case in ABSENT].index("no inner")
+        self.assertIn(f"test case {inner}, step 2: call 2 Shelf.inner", results[inner][1])
 
     def test_present_keys_are_read(self):
         entries = ["owes", "pair", "inner", "sized", "count", "push"]

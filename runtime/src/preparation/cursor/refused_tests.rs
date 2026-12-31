@@ -2,6 +2,7 @@ use crate::expression::{Environment, Expr};
 use crate::plan::Plan;
 use crate::plan::diagnostics::{AssertionDiagnostic, AssertionSpan};
 use crate::preparation_refusal::{CastRange, PreparationRefusal, StateRejected, UnsignedUnderflow};
+use crate::refusal::refused_in;
 use crate::{RefusedCall, Value, construct_state, evaluate, prepare_refused};
 use ledger::structure::INITIAL_PARAMETERS;
 use onchain_runtime::context::QueryContext;
@@ -103,13 +104,15 @@ fn a_refused_subtraction_and_cast_give_zero() {
     strict.insert("less".into(), number(5));
     strict.insert("more".into(), number(300));
     let refused = strict.clone().of_refused_call();
-    for (expression, zero) in [
+    for (reason, expression, zero) in [
         (
+            "unsigned subtraction underflow",
             json!({"tag": "usub", "left": reference("less"), "right": reference("more"),
                 "maximum": "65535"}),
             number(0),
         ),
         (
+            "unsigned value outside declared type",
             json!({"tag": "cast", "type": "UIntRange<256>", "value": reference("more")}),
             Value::UInt {
                 number: 0_u32.into(),
@@ -118,7 +121,7 @@ fn a_refused_subtraction_and_cast_give_zero() {
         ),
     ] {
         let expression = read(expression);
-        assert!(evaluate(&expression, &strict).is_err());
+        refused_in(reason, evaluate(&expression, &strict), reason);
         assert_eq!(
             format!("{:?}", evaluate(&expression, &refused).unwrap()),
             format!("{zero:?}")
