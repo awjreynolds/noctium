@@ -5311,6 +5311,12 @@
       "digest": "3800f61b5f8a3db2d7d136349c366ff9e66e29ea719d74a34051b8b8e15fc5dc"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/TypeScriptBinding.lean@f09a150c3c92",
+      "step": "R6-core",
+      "reason": "The TypeScript collection generator changed. The core source review needs a fresh comparison.",
+      "digest": "f09a150c3c92c362a44cc16488a83642b3c3133d463cd1f9dc749ab3ba70a952"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Witness/Ledger.lean@066ab7f30f3f",
       "step": "R6-core",
       "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
