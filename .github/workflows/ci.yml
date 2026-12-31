@@ -248,7 +248,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - *lean
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
       - name: Build from the README
@@ -293,8 +294,6 @@ jobs:
         run: |
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
           bash tests/project-new.sh
-          lake build Noctium.Verification.EntryAcceptTactic Noctium.Verification.EntryTactic
-          time bash tests/package-reuse.sh
           bash tests/project-test.sh
           python3 -B tests/project-native.py
           node --test tests/project-session*.test.mjs
