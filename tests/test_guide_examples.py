@@ -467,7 +467,7 @@ class NewcomerMessages(unittest.TestCase):
         source = self.contract.replace("noctium_circuit", "noctium_uint_type Coins := UInt 8\nnoctium_circuit")
         status, output = check(source.replace("base : UInt 8", "base : Cois"))
         self.assertEqual(status, 1, output)
-        self.assertIn("unknown nominal UInt type 'Cois'", output.splitlines()[0])
+        self.assertIn("Unknown type 'Cois'.", output.splitlines()[0])
         self.assertEqual(output.splitlines()[1:], ["help: Did you mean 'Coins'?"])
 
     def test_offline_replay_and_circuit_size_have_distinct_limits(self):

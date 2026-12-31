@@ -76,7 +76,7 @@ partial def resolveCircuitTupleProjections
       let some input := visible.find? (·.name == name.getId.toString)
         | throwErrorAt name s!"unknown Noctium tuple input '{name.getId}'"
       let some alias := input.aliases[index.getNat]?
-        | throwErrorAt index s!"tuple index {index.getNat} is out of bounds for '{name.getId}'"
+        | throwErrorAt index s!"tuple index {index.getNat} is out of bounds for '{name.getId}' with {input.aliases.length} fields.\nhelp: Positions start at 0. The last one is {input.aliases.length - 1}."
       let identifier : TSyntax `ident := ⟨mkIdent (Name.mkSimple alias)⟩
       return (← `(nlexpr| $identifier:ident)).raw
     | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) => do

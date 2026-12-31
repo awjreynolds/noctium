@@ -157,7 +157,7 @@ def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalU
     let width := (name.toString.drop 4).toString
     if name.toString.toLower.startsWith "uint" && width.toNat?.isSome then
       throwErrorAt site s!"Unknown type '{name}'.\nhelp: Write UInt {width}."
-    throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
+    throwErrorAt site s!"Unknown type '{name}'.{← typeHint name.toString}"
 
 def readTy (stx : TSyntax `nltype) : CommandElabM Ty :=
   match stx with

@@ -196,7 +196,7 @@ partial def elaborateStatements (schema : List (String × StateKind))
       let mut traces := []
       for ((param, ty), arg) in fn.parameters.zip args.getElems.toList do
         let value ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
-          (← `(nlexpr| $arg:ident)) ty state.nominalFieldBindings
+          (← withRef arg `(nlexpr| $arg:ident)) ty state.nominalFieldBindings
         bindings := (param, ty.type, value) :: bindings
         traces := (param, (state.addressTraces.lookup arg.getId.toString).getD .raw) :: traces
       let after ← elaborateStatements schema parent (depth + 1) fn.body {state with

@@ -9,7 +9,7 @@ end
 ```
 
 ```text
-Example.lean:4:0: error: Example.lean:6:3: undisclosed private parameter 'secret' at Example.lean:5:3 reaches public output 'result'; use disclose(...) for the released value
+Example.lean:6:2: error: Example.lean:6:3: undisclosed private parameter 'secret' at Example.lean:5:3 reaches public output 'result'; use disclose(...) for the released value
 ```
 
 ```lean reject
@@ -31,7 +31,7 @@ end
 ```
 
 ```text
-Example.lean:10:0: error: Example.lean:13:5: undisclosed private control from parameter 'flag' at Example.lean:5:3 reaches public cell write 'total'; disclose the controlling value explicitly
+Example.lean:13:4: error: Example.lean:13:5: undisclosed private control from parameter 'flag' at Example.lean:5:3 reaches public cell write 'total'; disclose the controlling value explicitly
 ```
 
 ```lean reject
@@ -251,7 +251,8 @@ end
 ```
 
 ```text
-Example.lean:9:0: error: Example.lean:15:5: sealed state 'total' cannot be written by an entrypoint
+Example.lean:15:4: error: Example.lean:15:5: sealed state 'total' cannot be written by an entrypoint
+Example.lean:15:4: help: Set a sealed state in the constructor. Remove 'sealed' if an entry must change it.
 ```
 
 ```lean reject

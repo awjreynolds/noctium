@@ -181,9 +181,26 @@ private def authorHelp (message line : String) : Option String := do
     return "Lower the literal or widen its type. For example, 256 needs at least UInt 9."
   if message == "write requires a declared state cell" then
     return "Match the name after write to a cell declaration, for example 'cell total : Native' and 'write total := result'. Use insert for maps."
+  if message.contains ": sealed state '" && message.endsWith "cannot be written by an entrypoint" then
+    return "Set a sealed state in the constructor. Remove 'sealed' if an entry must change it."
   if message == "entrypoint requires a registered Noctium circuit" then
     return "Declare the name after uses above the contract, for example 'noctium_circuit request where ... end' and 'entry claim uses request where'."
   none
+
+/-- Returns help that depends on the block around a parse error. -/
+private def placeHelp (message before : String) (above : List String) : Option String := do
+  if message.startsWith "unexpected token 'blockTime" then
+    return "Only an entry can check the block time. Move this check out of the constructor or circuit."
+  if message == "unexpected identifier; expected numeral" && before.contains "tupleAt(" then
+    return "A position must be a fixed number, for example tupleAt(values, 0). Choose between positions with ite(eq(index, 0), tupleAt(values, 0), tupleAt(values, 1))."
+  if message == "unexpected token 'return'; expected '}'" then
+    return "Every call must return a value. Put 'return' after the closing '}', for example 'return result : Native := ite(enabled, 1, 0)'."
+  let ["unexpected token ", word, "; expected ", "end", ""] := message.splitOn "'" | none
+  let block ← above.reverse.find? fun line =>
+    ["noctium_", "entry ", "constructor"].any fun start => line.trimAsciiStart.toString.startsWith start
+  guard (block.startsWith "noctium_circuit " &&
+    ["write", "insert", "increment", "decrement", "remove", "reset", "read"].contains word)
+  return s!"A circuit only computes values. Put '{word}' in an entry."
 
 private def readHint (message : String) : Option String := do
   let ["unknown Noctium value ", name, ""] := message.splitOn "'" | none
@@ -225,7 +242,8 @@ private def explainFirstError (input source output : String) : String := Id.run 
         if word != "set" && word.toList.all Char.isAlphanum && token.startsWith word then
           return s!"{site}: error: '{word}' is a reserved word. Choose another name.\n"
     let first := String.intercalate "\n" (lines.take (index + 1)) ++ "\n"
-    if let some help := authorHelp message line then
+    let before := (line.take (col.toNat?.getD 0)).toString
+    if let some help := authorHelp message line <|> placeHelp message before (sourceLines.take number) then
       return first ++ s!"{location}: help: {help}\n"
     if message.startsWith "unexpected " then return first
     unless (lines[index + 1]?.getD "").startsWith "help:" do

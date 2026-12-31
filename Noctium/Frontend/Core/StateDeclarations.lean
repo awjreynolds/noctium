@@ -37,6 +37,8 @@ def readContractState (name : Ident) (states : TSyntaxArray `nlstate) : CommandE
     let mut recordKeyFieldTypes : List (String × List (String × CircuitSourceType)) := []
     let mut merkleLeafTypes : List (String × MerkleLeafType) := []
     let mut concreteSchema : List StateDecl := []
+    let fileMap ← getFileMap
+    let mut declaredLines : List (String × Nat) := []
     let mut stateDeclarations : Array (TSyntax `nlstate) := #[]
     let mut constructorSyntax? : Option (TSyntax `nlstate) := none
     for state in states do
@@ -608,9 +610,10 @@ def readContractState (name : Ident) (states : TSyntaxArray `nlstate) : CommandE
                 (Noctium.LedgerValueType.map $innerTerm
                   (Noctium.LedgerValueType.scalar $valueTerm)))))
         | _ => throwErrorAt state "unsupported Noctium state declaration"
-      if schema.any (fun p => p.1 == id.getId.toString) then
-        throwErrorAt id s!"State '{id.getId}' is already declared.\nhelp: Give each state declaration a unique name and update its uses."
+      if let some line := declaredLines.lookup id.getId.toString then
+        throwErrorAt id s!"State '{id.getId}' is already declared at line {line}.\nhelp: Give each state declaration a unique name and update its uses."
       schema := schema ++ [(id.getId.toString, kind)]
+      declaredLines := (id.getId.toString, (fileMap.toPosition (id.raw.getPos?.getD 0)).line) :: declaredLines
       let isSealed := startsWith "sealed" state
       concreteSchema := concreteSchema ++
         [{name := id.getId.toString, kind, «sealed» := isSealed}]
