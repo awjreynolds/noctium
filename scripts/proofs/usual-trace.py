@@ -88,7 +88,7 @@ def clock(blocks, block):
     height, time = int(header["number"], 16), block["time"]
     require(height > 0 and type(time) is int and time > 0, "bad chain clock")
     require(block["millis"] // 1000 == time and type(block["millis"]) is int, "timestamp mismatch")
-    check_extrinsic(block["timestamp"], compact(block["millis"]), (4, 5))
+    check_extrinsic(block["timestamp"].removeprefix("0x"), compact(block["millis"]), (4, 5))
     require(header_hash(header) == block["hash"], "wrong block hash")
     require(blocks.setdefault(height, block) == block, "two blocks at one height")
     return height
@@ -143,17 +143,18 @@ def check_refusal(row, blocks, tip, end, deadline, prior):
     refusal = row["refusal"]
     before = clock(blocks, refusal["before"])
     error = refusal["error"]
-    require(error["code"] == 1010 and error["message"] == "Invalid Transaction"
-            and re.fullmatch(r"Custom error: [0-9]+", error["data"]), "no node refusal")
     require(before <= tip < end and blocks[end]["time"] >= refusal["through"]
             >= blocks[tip]["time"] + 12, "short refusal observation")
     require(row["stateSha256"] == prior["stateSha256"], "refusal changed state")
     if row["id"] == "R.delay":
         require(blocks[before]["time"] >= deadline and blocks[tip]["time"] >= deadline,
                 "early delayed release")
-        require(error["data"] == "Custom error: 104" and refusal["cause"] == "ReadMismatch",
+        require(error["code"] == 1010 and error["data"] == "Custom error: 104"
+                and refusal["cause"] == "ReadMismatch",
                 "wrong deadline refusal")
     else:
+        require(error["code"] == 1012 and "banned" in error["message"].lower()
+                and error.get("data") is None, "wrong duplicate node refusal")
         require(row["sealed"] == prior["sealed"] and row["host"] == prior["host"], "another mint")
         require(refusal["cause"] in ("ReplayProtectionViolation", "DustDoubleSpend", "ReadMismatch"),
                 "wrong replay cause")

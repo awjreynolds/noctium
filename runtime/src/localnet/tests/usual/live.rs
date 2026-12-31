@@ -123,16 +123,20 @@ fn refuse(
     let tip = best(node)?;
     let response = node_refusals::submit_bytes(node, bound.bytes());
     let error = &response["error"];
-    ensure!(
-        response.get("result").is_none()
-            && error["code"] == 1010
-            && error["message"] == "Invalid Transaction",
-        "no explicit node refusal: {response}"
-    );
+    ensure!(response.get("result").is_none(), "node accepted {response}");
     if delay {
         ensure!(
-            error["data"] == "Custom error: 104",
+            error["code"] == 1010 && error["data"] == "Custom error: 104",
             "unexpected delay code: {error}"
+        );
+    } else {
+        ensure!(
+            error["code"] == 1012
+                && error["message"]
+                    .as_str()
+                    .is_some_and(|m| m.to_lowercase().contains("banned"))
+                && error["data"].is_null(),
+            "expected the pool to ban the duplicate: {error}"
         );
     }
     let through = seconds(&best(node)?)? + 12;

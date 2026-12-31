@@ -55,13 +55,13 @@ def capture():
             height = 206
         row.update(submitted=block(height), finalized=block(height+4))
         if name in TRACE["REFUSED"]:
-            code = 104 if name == "R.delay" else 107
+            error = dict(code=1010, message="Invalid Transaction", data="Custom error: 104")
             if name == "R.replay":
                 row["sealed"] = deepcopy(lanes[lane]["sealed"])
+                error = dict(code=1012, message="Transaction is temporarily banned")
             row["refusal"] = dict(before=block(height-2), through=block(height+2)["time"],
-                                  error=dict(code=1010, message="Invalid Transaction",
-                                             data=f"Custom error: {code}"),
-                                  cause="ReadMismatch" if code == 104 else "ReplayProtectionViolation")
+                                  error=error,
+                                  cause="ReadMismatch" if name == "R.delay" else "ReplayProtectionViolation")
         else:
             receipt = dict(chain=TRACE["IDENTITY"], transactionId=sealed["id"], intentId=sealed["intent"],
                            contractAddress=address, blockHash=block(height+2)["hash"], height=height+2,
@@ -147,6 +147,11 @@ class UsualTrace(unittest.TestCase):
         self.rows["R.replay"]["refusal"]["error"]["data"] = "timeout"
         self.reject("node refusal")
 
+    def test_unrelated_pool_error(self):
+        self.rows["R.replay"]["refusal"]["error"] = dict(
+            code=1010, message="Invalid Transaction", data="Custom error: 255")
+        self.reject("node refusal")
+
     def test_replayed_other_bytes(self):
         self.rows["R.replay"]["sealed"]["intent"] = "a" * 64
         self.reject("another mint")
@@ -163,6 +168,13 @@ class UsualTrace(unittest.TestCase):
     def test_early_release_submission(self):
         self.rows["R.delay"]["refusal"]["before"] = block(200)
         self.reject("early delayed release")
+
+    def test_rpc_timestamp(self):
+        stamp = self.data["start"]
+        stamp["timestamp"] = "0x" + stamp["timestamp"]
+        TRACE["check_rows"](self.data)
+        stamp["timestamp"] = stamp["timestamp"][:-2]
+        self.reject("extrinsic bytes")
 
     def test_block_spacing(self):
         row = self.rows["B.voteA"]
