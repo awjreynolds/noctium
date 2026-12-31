@@ -251,15 +251,37 @@ function projectClient<S extends Schema>(binding: Binding, schema: S, host: Proj
     return { address: view.address, state: decode<State>(schema.state, view.state) }
   }
 
-  async function read(address: string, callId?: string) {
+  async function read(address: string, callId?: string, pending = "") {
     const request = { binding, source, action: "read", address, ...(callId ? {callId} : {}) } as const
-    for (;;) {
-      try { return await host(request) }
-      catch (error) {
-        const reason = error instanceof Error ? error.message : "Read failed."
-        if (callId && reason.startsWith("Unsettled attempt.")) continue
-        throw Error(reason + " Run read " + address + ".")
+    const timers = globalThis as typeof globalThis & {
+      setTimeout(callback: () => void, ms: number): unknown
+      clearTimeout(id: unknown): void
+    }
+    let expired = false
+    let timer: unknown
+    const timeout = new Promise<never>((_, reject) => {
+      if (callId) timer = timers.setTimeout(() => {
+        expired = true
+        reject(Error("Recovery timed out." + pending))
+      }, 300_000)
+    })
+    try {
+      if (!callId) return await host(request)
+      for (;;) {
+        try { return await Promise.race([host(request), timeout]) }
+        catch (error) {
+          if (!(error instanceof Error) || !error.message.startsWith("Unsettled attempt.")) throw error
+          pending = " " + error.message
+          await Promise.race([new Promise<void>(resolve => timers.setTimeout(resolve, 1000)), timeout])
+          if (expired) throw Error("Recovery timed out." + pending)
+        }
       }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Read failed."
+      const advice = callId ? " This call may have landed. Do not repeat it." : ""
+      throw Error(reason + advice + " Run read " + address + ".")
+    } finally {
+      if (timer !== undefined) timers.clearTimeout(timer)
     }
   }
 
@@ -275,13 +297,18 @@ function projectClient<S extends Schema>(binding: Binding, schema: S, host: Proj
       let view: ProjectView
       try { view = await host({ binding, source, action: "call", address, callId, inputs }) }
       catch (failure) {
-        const observed = await read(address, callId)
-        const recovered = checked(observed, address)
-        if (typeof observed.approvedTransaction === "string" && /^[0-9a-f]{64}$/.test(observed.approvedTransaction) &&
-            observed.latestTransaction === observed.approvedTransaction && applied(recovered.state)) return recovered
         const reason = failure instanceof Error ? failure.message : "Reply lost."
         const advice = /differs from source|Contract.lean/.test(reason) ? "Restore Contract.lean." : reason
-        throw Error(advice + " No matching change. Run read " + address + ".")
+        const observed = await read(address, callId, " " + advice)
+        const recovered = checked(observed, address)
+        const transaction = observed.approvedTransaction
+        if (typeof transaction === "string" && /^[0-9a-f]{64}$/.test(transaction)) {
+          const landed = observed.latestTransaction === transaction
+          if (landed && applied(recovered.state)) return recovered
+          const status = landed ? " landed. Unexpected result." : ". This call may have landed."
+          throw Error("Transaction " + transaction + status + " Do not repeat it. Run read " + address + ".")
+        }
+        throw Error(advice + " No matching approval. Run read " + address + ".")
       }
       const direct = checked(view, address)
       if (!applied(direct.state)) throw Error("Unexpected result. Run read " + address + ".")
