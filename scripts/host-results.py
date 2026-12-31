@@ -10,7 +10,7 @@ A result without a case, a check, a fitting count or a build digest is `unconfir
 result when the run is of another target, node, circuit or key, or of a commit outside this history
 or without the host suite.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 import hashlib
 import json
@@ -68,6 +68,7 @@ RESULTS = (
     Result("One package archive, with the same digest before and after the run", 2673, BOTH,
            ((DRIVER, "def digests("),)),
     Result("The package files that each host loaded", 2673, BOTH,
+           ((RUN_CHECK, "def check_loaded("),),
            missing="Both hosts use one installed archive. The record does not name the files that each one loaded."),
     Result("The generated client is the unchanged output of the compiler", 2673, BOTH,
            ((RUN_CHECK, "def check_app("),)),
@@ -89,6 +90,7 @@ RESULTS = (
     Result("Old writes are refused", 2673, BOTH, ((RUN_CHECK, "def check_counts("),)),
     Result("One private update for the first call", 2673, ALL, ((RUN_CHECK, "def check_counts("),)),
     Result("One private update for the second call of the app", 2673, BOTH,
+           ((RUN_CHECK, "def check_store("),),
            missing="The host says that the second call was stored. It does not count the updates."),
     Result("A person reviewed the run", 2673, BOTH,
            missing="The run is linked. No review of it by a person is recorded."),
@@ -132,6 +134,9 @@ def kept(raw, run, commit):
             "build": {"bundle": build["manifest"], "package": build["archive"],
                       "client": record["app"]["used"], **contract()},
             "counts": {name: case["counts"] for name, case in record["cases"].items()},
+            "packageFiles": build["packageFiles"],
+            "appEvidence": {name: {field: record["cases"][name][field] for field in ("loaded", "privateRevisions")}
+                            for name in CHECK["APP_CASES"]},
             "limits": limits(record)}
 
 
@@ -171,13 +176,43 @@ def stale(run):
     return reasons
 
 
+def earlier(run):
+    """Identify a kept run from before the package and second call measurements."""
+    return not run or ("appEvidence" not in run and "packageFiles" not in run)
+
+
+def results_for(run):
+    """Keep the original two gaps on a page of the earlier run."""
+    if earlier(run):
+        return tuple(replace(row, checks=()) if row.missing else row for row in RESULTS)
+    return RESULTS
+
+
+def measured_case(run, name, counts):
+    """Require the evidence collected by the suite of this run."""
+    if name not in CHECK["APP_CASES"]:
+        return misfit(counts, CHECK["CASES"][name], name) is None
+    if earlier(run):
+        return misfit(counts, CHECK["FIRST_CALL"], name) is None
+    package = run.get("packageFiles")
+    if misfit(counts, CHECK["APP"], name) or misfit(package, CHECK["PACKAGE"], "packageFiles"):
+        return False
+    try:
+        evidence = run["appEvidence"][name]
+        CHECK["check_loaded"](name, evidence["loaded"], package)
+        CHECK["check_store"](name, evidence["privateRevisions"])
+    except (KeyError, TypeError, SystemExit):
+        return False
+    return True
+
+
 def ran(run, host, cases):
     """Tell whether a host has the digests of its build and every expected count of its cases."""
     build, counts = run.get("build"), run.get("counts")
     if not cases or not isinstance(build, dict) or not isinstance(counts, dict):
         return False
     return all(measured(build.get(name)) for name in USED[host]) and all(
-        case in CHECK["CASES"] and misfit(counts.get(case), CHECK["CASES"][case], case) is None
+        case in CHECK["CASES"] and measured_case(run, case, counts.get(case))
         for case in cases)
 
 
@@ -203,9 +238,10 @@ def counted(results):
 
 def table(run):
     """Return the verdicts of every host in the order of the results."""
+    rows = results_for(run)
     if stale(run):
         run = {}
-    return {host: [verdict(result, host, run) for result in RESULTS] for host in HOSTS}
+    return {host: [verdict(result, host, run) for result in rows] for host in HOSTS}
 
 
 def link(path):
@@ -256,12 +292,13 @@ def page(run):
               "[What each case does](../development/long-checks.md#the-record-of-host-recovery).", "",
               f"| Result | Issue | {' | '.join(HOSTS[host] for host in hosts)} | Check |",
               f"| --- | --- |{' --- |' * len(hosts)} --- |"]
-    for place, result in enumerate(RESULTS):
+    rows = results_for(run)
+    for place, result in enumerate(rows):
         states = " | ".join(results[host][place] for host in hosts)
         checks = ", ".join(dict.fromkeys(link(path) for path, _ in result.checks)) or "none"
         lines.append(f"| {result.title} | [#{result.issue}]({PROJECT}/issues/{result.issue}) | {states} | {checks} |")
     lines += ["", "## Without a check", "",
-              *(f"- {result.title}. {result.missing}" for result in RESULTS if not result.checks), "",
+              *(f"- {result.title}. {result.missing}" for result in rows if not result.checks), "",
               "## Limits", "", *(f"- {limit}" for limit in (run or {}).get("limits", ())),
               f"- Paused and not counted: {', '.join(GROUP['hosts'])}. [Paused hosts](../development/paused-hosts.md)."]
     return "\n".join(lines) + "\n"
