@@ -13,6 +13,9 @@ test is NOT RUN too.
 
 After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
 be red, with the reason. The list can only shrink: a file that is green must leave it, and a new entry is refused.
+One new entry can pass: it names its `tests`, and a commit since the base has the line `Known-red: FILE TEST STEP`
+for each of them, with the step of the entry. Write the test as CLASS.TEST. It excuses those tests and no other
+failure of the file, with a base too.
 A red file that lacks a build, a proving parameter or a commit of the history is NOT PREPARED, also when it is on
 the list: its result says nothing about the code, and the run is not green.
 An entry names the evidence step that it waits for. Once that step is no longer open, the entry excuses nothing.
@@ -48,6 +51,7 @@ SECONDS = 120
 BUILT_SECONDS = 1500
 KNOWN = "tests/known-red-tests.json"
 OPEN = "docs/compatibility/pending-evidence.json"
+ANNOUNCED = re.compile(r"^Known-red: (\S+) (\S.*?) (\S+)\s*$", re.MULTILINE)
 UNFINISHED = "not finished in time"
 NO_JOB = "no job runs it"
 ELSEWHERE = "runs it, not on a pull request"
@@ -250,6 +254,11 @@ def on_base(root, base, names):
         remove_copy(root, folder)
 
 
+def beyond(failed, tests):
+    """Return the failures that an entry does not excuse. An entry without named tests excuses its whole file."""
+    return {item for item in failed if tests and not any(item == test or item.endswith(f".{test})") for test in tests)}
+
+
 def new_failures(here, there):
     """Return the failures that the base does not have. A red file that ended at the limit cannot be compared."""
     return set() if here and there and UNFINISHED in here | there else here - there
@@ -263,8 +272,12 @@ def not_judged(root, base, name, tests):
             if (word.startswith("test") or not name.endswith(".py")) and word in here and word not in there}
 
 
-def run(root, names, base):
-    """Run the files, print one line for each and return whether this change broke none."""
+def run(root, names, base, known=None):
+    """Run the files, print one line for each and return whether this change broke none.
+
+    Known maps a file to its named tests that may be red.
+    """
+    known = known or {}
     prepare(root)
     left_out = {name: reason for name in names if (reason := not_run(root, name))}
     print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in left_out.items()), end="")
@@ -279,6 +292,8 @@ def run(root, names, base):
     broken |= {name: broken[name] - tests for name, tests in unjudged.items()}
     added = {name: other_jobs(root, name) for name in red if base and name not in there and UNBUILT.search(here[name][1])}
     broken |= {name: set() for name, job in added.items() if job != NO_JOB}
+    excuses = {name: tests for name in known.keys() & {*red} if (tests := broken[name] - beyond(broken[name], known[name]))}
+    broken |= {name: broken[name] - tests for name, tests in excuses.items()}
     well = {name: ended_well(root, name, here[name][1]) for name in names if name not in red and name not in waited}
     for name in names:
         if name in waited:
@@ -287,6 +302,8 @@ def run(root, names, base):
             print(f"{'NOT JUDGED' if not broken[name] else 'NO JOB'} {name}: the file is new and needs a build, {added[name]}")
         elif name not in red:
             print(well[name])
+        elif name in excuses:
+            print("\n".join(f"KNOWN RED {name}: {test}, on {KNOWN}" for test in sorted(excuses[name])))
         elif not broken[name]:
             limit = UNFINISHED in here[name][0] | there[name][0]
             reason = f", needs a build, {other_jobs(root, name)}" if UNBUILT.search(here[name][1]) else ""
@@ -303,11 +320,23 @@ def run(root, names, base):
     return not new
 
 
+def listed(known):
+    """Return each listed file with each of its named tests. A file without named tests stands with None."""
+    return {(name, test) for name, entry in known.items() for test in ("tests" in entry and entry["tests"]) or [None]}
+
+
 def grown(root, base):
-    """Return the entries of the red list that the base does not have. A base without the list has no say."""
-    shown = subprocess.run(["git", "show", f"{base}:{KNOWN}"], cwd=root, capture_output=True, text=True, check=False)
-    known = json.loads((root / KNOWN).read_text())
-    return sorted(known.keys() - json.loads(shown.stdout).keys()) if shown.returncode == 0 else []
+    """Return the files with an entry that neither the base has nor a commit since then announces.
+
+    A base without the list has no say. An entry for a whole file cannot be announced.
+    """
+    shown = git(root, "show", f"{base}:{KNOWN}")
+    if shown.returncode:
+        return []
+    known, before = json.loads((root / KNOWN).read_text()), listed(json.loads(shown.stdout))
+    lines = ANNOUNCED.findall(git(root, "log", "--format=%B", f"{base}..HEAD").stdout)
+    announced = {(name, test) for name, test, step in lines if name in known and known[name].get("step") == step}
+    return sorted({name for name, test in listed(known) - before - announced if (name, None) not in before})
 
 
 def excused(root):
@@ -333,8 +362,15 @@ def unprepared(root, output):
     return sorted(lacks)
 
 
-def run_built(root, names, known, closed=frozenset()):
-    """Run every file after a build. Only a file of the list may be red, and only while it is red."""
+def named_tests(root):
+    """Return the tests that the red list names, for each file with an entry that still excuses."""
+    known = json.loads((root / KNOWN).read_text())
+    return {name: known[name]["tests"] for name in excused(root)[0] if known[name].get("tests")}
+
+
+def run_built(root, names, known, closed=frozenset(), named=None):
+    """Run every file after a build. Only a file or a named test of the list may be red, and only while it is red."""
+    named = named or {}
     prepare(root)
     programs = {name: reason for name in names if (reason := program(root, name))}
     print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in programs.items()), end="")
@@ -345,12 +381,14 @@ def run_built(root, names, known, closed=frozenset()):
         if name in lacking:
             wrong.append("\n  ".join([f"NOT PREPARED {name}: the preparation is not complete", *lacking[name]])
                          + f"\n{output[-4000:]}")
-        elif failed and name in known:
+        elif failed and name in known and not (extra := beyond(failed, named.get(name))):
+            green = [test for test in named.get(name, []) if beyond(failed, [test]) == failed]
+            wrong += [f"FAIL {name}: {test} is green. Take it off {KNOWN}" for test in green]
             print(f"KNOWN RED {name}: {known[name]}")
         elif name in closed:
             wrong.append(f"FAIL {name}: its step is closed. " + ("Repair it" if failed else f"Take it off {KNOWN}"))
         elif failed:
-            wrong.append("\n  ".join([f"FAIL {name}", *sorted(failed)]) + f"\n{output[-4000:]}")
+            wrong.append("\n  ".join([f"FAIL {name}", *sorted(extra if name in known else failed)]) + f"\n{output[-4000:]}")
         elif name in known:
             wrong.append(f"FAIL {name}: it is green. Take it off {KNOWN}")
         else:
@@ -375,11 +413,11 @@ def main():
         SECONDS = BUILT_SECONDS
         if chrome := shutil.which("google-chrome"):
             os.environ.setdefault("CHROME", chrome)
-        return 0 if run_built(ROOT, names, *excused(ROOT)) else 1
+        return 0 if run_built(ROOT, names, *excused(ROOT), named_tests(ROOT)) else 1
     if added := grown(ROOT, arguments.base) if arguments.base else []:
-        print(f"FAIL {KNOWN} may only shrink. New: {', '.join(added)}")
+        print(f"FAIL {KNOWN} may only shrink. New, without a line Known-red: {', '.join(added)}")
         return 1
-    return 0 if run(ROOT, names, arguments.base) else 1
+    return 0 if run(ROOT, names, arguments.base, named_tests(ROOT)) else 1
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ Start each command in the root of the checkout. Source `scripts/noctium-dev-env.
 - On each pull request: `links.yml`, `evidence-pins.yml`, `midnight-versions.yml` and `rust-function-length.yml`. `ci.yml` too, except when only Markdown, SVG files in `docs/` or agent configuration changed. `pages.yml` and `example-tests.yml` start only for the paths that they name. Only `example-tests.yml` builds the compiler. None repeats a proof.
 - By hand on GitHub: `long-checks.yml`, the jobs `review-workflow`, `assurance`, `literals` and `lean` of `ci.yml`, and the other workflows. No green pull request says anything about them.
 
-A pull request also runs the test files in Python and Node. A new one needs no list: `run-other-tests.py` finds it. With the line `EVERY_PULL_REQUEST = True` it runs in `links` on every pull request, also when only text changed.
+A pull request also runs the test files in Python and Node. A new one needs no list: `run-other-tests.py` finds it. A new entry in `tests/known-red-tests.json` names its `tests`, and a commit has the line `Known-red: FILE CLASS.TEST STEP` for each of them. Without that line it is refused. With the line `EVERY_PULL_REQUEST = True` it runs in `links` on every pull request, also when only text changed.
 
 ## The programs that people open most
 
