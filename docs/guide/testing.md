@@ -216,6 +216,12 @@ def tests : List Test := [
 
 Expect two passing tests. `Deadline.refuseDeploy` takes the arguments of `Deadline.deploy` and passes when any assertion of the constructor fails. It also passes when the constructor decrements a counter below zero. It does not check which rule failed. Break one rule at a time, then deploy with the nearest allowed value, here 1700000001. Replay runs the native constructor for each deployment, also when no call follows. A wrong type or a value out of range fails the test.
 
+## Switch wallets
+
+Run the `two wallets` unit in the [token tests](../../tests/LocalnetToken/Tests.lean). Both wallets start at nonce 0. Alice mints 10. Bob tries to exceed the cap, then retries with the same nonce. Alice resumes from her own last successful call.
+
+The expression `{ c with wallet := a.wallet }` keeps the ledger from `c` and takes Alice’s private cells from `a`. Give each wallet its own `deploy` even when the initial values match.
+
 ## Wallet answers, points and hashes
 
 After the constructor arguments, supply one value per wallet cell in first-use order across the contract entries. Use named arguments when two cells have the same type. For example, `ConfidentialToken.deploy "Crédit" "CRD" 6 (Wallet_accountSecret := account) (Wallet_encryptionSecret := secret)` assigns both secrets explicitly.

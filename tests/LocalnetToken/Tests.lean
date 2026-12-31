@@ -5,6 +5,14 @@ open Noctium.Testing
 test_interface Token
 
 def tests : List Test := [
+  unit "two wallets" do
+    let alice ← Token.deploy 100 0
+    let bob ← Token.deploy 100 0
+    let a ← call alice (Token.mint 7 10 1)
+    let b ← refuse { a with wallet := bob.wallet } "mint exceeds cap" (Token.mint 8 91 1)
+    let c ← call b (Token.mint 8 5 1)
+    let d ← call { c with wallet := a.wallet } (Token.mint 7 1 2)
+    unless Token.supply d == some 16 && Token.Wallet_nonce d == some 2 do throw "wrong totals",
   unit "mint transfer and refused overdraft" do
     let start ← Token.deploy (cap_ := 100) (Wallet_nonce := 0)
     let minted ← call start (Token.mint (recipient := 7) (amount := 100) (sequence := 1))
