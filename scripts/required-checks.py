@@ -6,7 +6,7 @@
 `links` and `pins` are the jobs of links.yml and evidence-pins.yml, and both workflows only call
 this program. `quick` reads its commands from the jobs quick* of ci.yml. It names each command that
 stays out, with the reason. With a base it also names each test that a join of this branch lost, and it
-runs the new and changed test files without a step of their own in a clean clone, which has no build.
+runs every test file without a step of its own in a clean clone, which has no build.
 Without a job it runs all three against origin/next, as before a push.
 A test file joins `links` with the line EVERY_PULL_REQUEST = True and needs no other change.
 It takes Rust from this project's own toolchain when no other is here. Without the code rules the last
@@ -162,10 +162,10 @@ def clean_environment(root):
 
 
 def in_clean_clone(root, base):
-    """Run the changed test files without a step of their own where no build output is, as a hosted job does."""
-    command = [sys.executable, "-B", OTHERS, "--base", git(root, "rev-parse", base).stdout.strip(), "--changed"]
+    """Run every test file without a step of its own where no build output is, as a hosted job does."""
+    command = [sys.executable, "-B", OTHERS, "--base", git(root, "rev-parse", base).stdout.strip()]
     state, _, names = run_script(root, *command[2:], "--list")
-    label = f"{OTHERS} --changed in a clean clone: {len(names.splitlines())} files"
+    label = f"{OTHERS} in a clean clone: {len(names.splitlines())} files"
     if state == "FAIL" or not names:
         return state, label, names
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

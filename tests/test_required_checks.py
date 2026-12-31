@@ -335,7 +335,7 @@ class RequiredChecks(unittest.TestCase):
         self.commit()
         self.expect(0, "PASS scripts/join-next.py --lost HEAD --since next", base="next")
 
-    def test_changed_files_without_a_step_run_without_the_build_of_this_computer(self):
+    def test_files_without_a_step_run_without_the_build_of_this_computer(self):
         others = self.root / CHECKS["OTHERS"]
         others.write_text("""import os, pathlib, sys
 if "--list" in sys.argv:
@@ -351,12 +351,12 @@ else:
         (self.root / "build/noctium").write_text("built")
         self.enterContext(patch.dict(os.environ, LAKE_CACHE_DIR="shared"))
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
-        label = f"{CHECKS['OTHERS']} --changed in a clean clone: "
+        label = f"{CHECKS['OTHERS']} in a clean clone: "
         for names, outcome, code, text in (
                 ("", "FAIL", 0, f"PASS {label}0 files"),
                 ("a\n", "PASS a", 0, f"PASS {label}1 files"),
-                ("a\n", "NOT JUDGED a", 0, f"NOTE {label}1 files\nNOT JUDGED a --base {head} --changed"),
-                ("a\nb\n", "FAIL a", 1, f"FAIL {label}2 files\nFAIL a --base {head} --changed")):
+                ("a\n", "NOT JUDGED a", 0, f"NOTE {label}1 files\nNOT JUDGED a --base {head}\n"),
+                ("a\nb\n", "FAIL a", 1, f"FAIL {label}2 files\nFAIL a --base {head}\n")):
             with self.subTest(outcome=outcome, names=names):
                 (self.root / "names").write_text(names)
                 (self.root / "outcome").write_text(outcome)
@@ -364,7 +364,7 @@ else:
                 self.expect(code, text, base=head)
         (self.root / "outcome").write_text("FAIL a\n" + "line\n" * CHECKS["SHOWN"])
         self.commit()
-        self.expect(1, "--changed\nFAIL a\n", base=head)
+        self.expect(1, f"--base {head}\nFAIL a\n", base=head)
 
     def test_the_clean_clone_gets_no_path_into_this_checkout(self):
         link = self.root.parent / f"{self.root.name}-link"
