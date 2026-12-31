@@ -13,7 +13,7 @@ Run one Lean test with `python3 scripts/check-unrun-lean.py tests/StructuredCell
 | 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/` |
 | [Random contracts](../docs/designs/random-contracts.md) | `RandomContracts/`, `random-contracts/` |
 | Comparison with Compact | `compact/` |
-| `noctium test` projects | `ReplayArguments/`, `ReplayCollections/`, `ReplayPrivate/`, `PairVault/`, `DishonestProver/`, `LocalnetToken/` |
+| `noctium test` projects | `ReplayArguments/`, `ReplayCollections/`, `ReplayPrivate/`, `PairVault/`, `CompactVault/`, `DishonestProver/`, `LocalnetToken/` |
 | Typed argument kinds, called by `project-dishonest.py` | `ReplayKinds/` |
 | One contract against [its rules](../examples/README.md#the-rules-of-eitherkey), with cheats that must fail | `EitherKey/`, `EitherKeyBlind/` |
 | Check read plans and the parcel counter proof | `SlotTrace/` |

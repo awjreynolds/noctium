@@ -211,8 +211,8 @@ class ReaderPages(unittest.TestCase):
         )
         text = (self.root / README).read_text()
         room = CHECK["README_WORDS"] - len(text.split())
-        self.assertEqual(self.refused(README, text + "word " * room), [])
-        self.assertRegex("\n".join(self.refused(README, text + "word " * (room + 1))), "601 words")
+        self.assertEqual(self.refused(README, text + "\n" + "word " * room), [])
+        self.assertRegex("\n".join(self.refused(README, text + "\n" + "word " * (room + 1))), "601 words")
 
     def test_every_version_on_the_first_pages(self):
         for page in (README, CHECK["GLOSSARY"]):
