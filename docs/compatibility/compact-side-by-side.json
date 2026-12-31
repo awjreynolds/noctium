@@ -8,16 +8,16 @@
   "examples/Owned/Contract.lean": "83a6120b4bf0fc81e0bce632a7a916c38a7b1c6d979f246539589bd3aaabe77f",
   "examples/Token/Contract.lean": "5bf2a47e0fb0fb856149c06a91c5b4b46dac60e1c4e09c7337956c95c5911f2b",
   "examples/Vault/Contract.lean": "bf580b4efcf2ec705d2c202a9631ecdbf92e4c01c9b35f5ef17216dfa05657f0",
-  "runtime/src/bin/noctium-replay.rs": "0c82ef9e23c34b21ba98dcd6c07efe72395d68aaa0eaca878f9a103a382b9608",
+  "runtime/src/bin/noctium-replay.rs": "f2921f79d6ace7b941102650342061e4b85f19ece7c7a80c6f8d519972d6e3af",
   "runtime/src/bin/noctium-replay/circuit.rs": "9955befd0068436c23c662e20133bfbf7c11d4bd77af6a51c02805464b304906",
   "runtime/src/bin/noctium-replay/deployment.rs": "21a288f3859327932144e1e0ef7d07b832a1a8ca0f35d0793dbabf4d570f09c5",
-  "runtime/src/bin/noctium-replay/dishonest.rs": "675c0a3cbeba51a63704a2e9b6993b2be42d123ad20f462566ae49b65a5944e0",
+  "runtime/src/bin/noctium-replay/dishonest.rs": "57b691c39f999ccf49954d751f3a235f89b56710c1ec547c07afbe0840a8df99",
   "runtime/src/bin/noctium-replay/failure.rs": "8525c972daa51b613959271016a3c90dd7116a0bb1130d0d80fa03aa9c7fc39b",
   "runtime/src/bin/noctium-replay/hash.rs": "d6a050ca52f091ee4a47ba244bb3dca71460878c50a0471128988f66af941faa",
   "runtime/src/bin/noctium-replay/hosted.rs": "4714e4b761245080cb47dd8da0231c3b77afdf0a183dd35ffc95f4b032a6365c",
   "runtime/src/bin/noctium-replay/hosted/values.rs": "bda381cc4582dc5ac7623d8e2832386ed83ffd2dbb76a221cbd54cdb4eabff91",
-  "runtime/src/bin/noctium-replay/metadata_tests.rs": "ba6775c804bcc18aae01b95f2c07d977d5cede4cfcb7d9a369243b386deb108c",
-  "runtime/src/bin/noctium-replay/pair.rs": "b32b8a156a52639549f9dbf6163b38eba82f2d946b60e9534412397718719013",
+  "runtime/src/bin/noctium-replay/metadata_tests.rs": "8c51871f3c4c2fa0c557f9de08b469cea4d0ba00caffbca205d0525aa749a47b",
+  "runtime/src/bin/noctium-replay/pair.rs": "0af7ff49767e817d57b67671ead072fb0fdb7cad9db0a81d932960daa31674e3",
   "runtime/src/bin/noctium-replay/pair_changes.rs": "bd6077e427165de4b844d810cbbedd553f002a7b5c9b80dbb40d266f7709ebc1",
   "runtime/src/bin/noctium-replay/pair_claims.rs": "5722ec5e9e47cb39bf40a62bed3351d44a0c47bfff42941e15b233e60d1a6056",
   "runtime/src/bin/noctium-replay/point.rs": "b52e850e874049c8451447bc7e6ceb8594c96127aa22340edbd0819544c3cd6f",
@@ -112,7 +112,7 @@
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.7
+    "noctium": 2.2
    },
    "lines": {
     "compact": 14,
@@ -249,8 +249,8 @@
    "source": "examples/Vault/Contract.lean",
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 2.2
+    "compact": 1,
+    "noctium": 6.6
    },
    "lines": {
     "compact": 29,
@@ -345,7 +345,7 @@
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
     "compact": 0.5,
-    "noctium": 3.4
+    "noctium": 3.6
    },
    "lines": {
     "compact": 43,
@@ -447,8 +447,8 @@
    "source": "examples/Ballot/Contract.lean",
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 2.8
+    "compact": 0.4,
+    "noctium": 2.6
    },
    "lines": {
     "compact": 52,
@@ -566,7 +566,7 @@
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
     "compact": 0.5,
-    "noctium": 1.8
+    "noctium": 1.3
    },
    "lines": {
     "compact": 22,
