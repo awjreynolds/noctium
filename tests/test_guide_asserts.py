@@ -1,7 +1,8 @@
+import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from test_guide_examples import NOCTIUM, REFUSED, check, linked_repository, shell
+from test_guide_examples import NOCTIUM, REFUSED, ROOT, check, linked_repository, shell
 
 CONTRACT = """import Noctium
 open scoped Noctium
@@ -198,7 +199,7 @@ noctium_contract Shelf where
   map single : UInt 8 => UInt 16
   map pairs : UInt 8 => struct Pair {
     held : UInt 16
-    open : Bool
+    ready : Bool
   }
   tree nested : UInt 8 => UInt 8 => UInt 16
   tree counts : UInt 8 => Counter
@@ -230,7 +231,7 @@ noctium_contract Shelf where
     member pairs[key] as known
     assert known, "no pair"
     read pairs[key] as p
-    insert pairs[key] := fields(p_held - amount, p_open)
+    insert pairs[key] := fields(p_held - amount, p_ready)
   end
   entry inner uses request where
     member nested[key] as outer
@@ -305,7 +306,6 @@ COVERED = [
     ("one", (20, 0), ("0", "5", "5"), [("one", 21, 0, 0)]),
     ("two", (5, 0), ("15", "25", "0"), [("second", 6, 0, 0), ("first", 21, 0, 0)]),
     ("half", (20, 5), ("0", "25", "0"), [("amount", 21, 5, 0), ("amount", 21, 6, 0)]),
-    ("late", (20, 0), ("0", "25", "5"), [("late", 21, 0, 0)]),
     ("guarded", (20, 0), ("0", "25", "5"), [("guarded", 21, 0, 0)]),
     ("branch", (20, 0), ("0", "25", "5"), [("branch", 21, 0, 0)]),
     ("casts", (20, 0), ("0", "5", "5"), [("casts", 21, 0, 0)]),
@@ -447,7 +447,7 @@ class AssertCovers(unittest.TestCase):
         self.assertIn("Shelf.keyed compiled replay: 1 accepted, 1 refused by the circuit", output)
 
     def test_an_unchecked_subtraction_fails_in_the_source(self):
-        cases = [("half", 20, 6), ("again", 21, 0), ("literal", 21, 0)]
+        cases = [("half", 20, 6), ("late", 21, 0), ("again", 21, 0), ("literal", 21, 0)]
 
         def attempt(case):
             entry, amount, fee = case
@@ -511,6 +511,19 @@ class AssertCovers(unittest.TestCase):
                 self.assertTrue(REFUSED(result), output)
                 self.assertIn(f"PASS unit {entry}", output)
                 self.assertIn(reason, output)
+
+    def test_only_the_replay_prepares_a_refused_call(self):
+        result = subprocess.run(
+            ["git", "grep", "-lwE", "prepare_refused|of_refused_call", "--", "runtime", "sdk", "scripts"],
+            cwd=ROOT, capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), [
+            "runtime/src/bin/noctium-replay.rs",
+            "runtime/src/expression.rs",
+            "runtime/src/lib.rs",
+            "runtime/src/preparation.rs",
+            "runtime/src/preparation/cursor/driver.rs",
+            "runtime/tests/refused_calls.rs",
+        ])
 
     def test_a_private_condition_is_accepted_as_before(self):
         status, output = check(CONTRACT)

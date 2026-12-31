@@ -117,7 +117,7 @@ fn call_inputs_match_the_schema_exactly_and_are_not_coerced() {
         environment(plan, &serde_json::from_value(inputs.clone()).unwrap())
     };
     assert_eq!(
-        parse(&plan, &good).unwrap(),
+        *parse(&plan, &good).unwrap(),
         BTreeMap::from([
             ("x".into(), Value::Bool(true)),
             ("n".into(), Value::Native(canonical_field("42").unwrap())),

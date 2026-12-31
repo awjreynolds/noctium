@@ -6,7 +6,7 @@ An `assert` needs a true or false condition. A false condition refuses the call 
 
 Put an `assert` above the lines that need it. The contract below has `assert amount <= left` and then `write reserve := left - amount`, without a second condition.
 
-**The first false condition refuses the call and gives the text. A subtraction, a cast to a smaller type or a read that also fails in this call changes nothing. If every condition holds and such a line still fails, that line stops the call.**
+**The first false condition refuses the call and gives the text. A subtraction, a cast to a smaller type or a read below it that also fails changes nothing. If every condition holds and such a line still fails, that line stops the call.**
 
 With 88 left and a request for 89, the circuit refuses the claim with “reserve too low”. The circuit also checks each subtraction and each cast itself, so a changed client can’t skip them. To let the test ask the circuit, `noctium test` works on with zero in place of the value that doesn’t exist. It does so only for a call that the source has already refused. A real client stops at once.
 
