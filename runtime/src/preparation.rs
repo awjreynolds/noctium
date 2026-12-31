@@ -45,6 +45,20 @@ pub fn prepare_refused(
     finish_refused(cursor, ledger_step)
 }
 
+#[cfg(any(test, feature = "localnet"))]
+/// Returns only the first false guard’s text after a project call failed.
+pub(crate) fn refused_assertion(
+    plan: &Plan,
+    inputs: &BTreeMap<String, Json>,
+    context: QueryContext<Db>,
+    params: &LedgerParameters,
+    circuit: &CheckedCircuit,
+) -> Option<String> {
+    let refused = prepare_refused(plan, inputs, context, params, true, None).ok()?;
+    refused.judge(circuit).err()?;
+    refused.assertion_message().map(str::to_owned)
+}
+
 pub fn prepare(
     plan: &Plan,
     inputs: &BTreeMap<String, Json>,
