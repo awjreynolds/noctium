@@ -50,7 +50,6 @@ The most common need of a contract comes first. Compact means 0.38.0.
 | Store text from a caller | In a field, a map or a list. | `noctium test` replays accepted and refused calls with text in a cell or a `tree` under `Bytes32` keys. The generated client and local network commands still refuse text inputs. |
 | Ask the wallet for a value | A typed callback. It also gets the public and private state. | A typed callback. It gets only its arguments. The generated client runs it, but the local network commands refuse it. |
 | Test several wallets with real proofs | Midnight's tutorials do this on a local network. | Several wallets work only in a test without a proof. A local network run takes one contract and one wallet. |
-| Hash a record | `persistentHash<Bid>(bid)` | You write the layout of the record a second time, and list its fields. |
 | Use a contract's function in the app | A `pure` circuit is also a JavaScript function. | You write it again in the app. |
 | Format, debug and update source | A formatter, a source map and a version updater. | None of the three. Errors name the file and the line. |
 

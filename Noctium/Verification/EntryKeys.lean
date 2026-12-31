@@ -15,6 +15,19 @@ variable {ctx : EvalContext} {env : EvalEnv}
   cases evaluated
   exact ⟨hashed, first, second⟩
 
+@[entry_rule] theorem value_persistentHashFab {environment : Types.CompositeEnv}
+    {type : Types.CompositeType} {values : List (Sigma Expr)} {value : List Nat}
+    (evaluated : (Expr.persistentHashFab environment type values).eval ctx env = .ok value) :
+    ∃ preimage, persistentHashPreimage ctx env environment type values = .ok preimage ∧
+      ctx.persistentHash32 preimage = .ok value := by
+  rw [Expr.eval_persistentHashFab] at evaluated
+  obtain ⟨preimage, encoded, evaluated⟩ := bind_ok.mp evaluated
+  unfold evaluatePersistentHash at evaluated
+  obtain ⟨digest, hashed, evaluated⟩ := bind_ok.mp evaluated
+  split at evaluated <;> first | contradiction | skip
+  cases evaluated
+  exact ⟨preimage, encoded, hashed⟩
+
 def isKey : Expr ty → Bool
   | .ref _ | .persistentHash32 _ | .persistentHashVector32 _ | .bytes32Literal _ => true
   | .disclose _ value | .copyValue value => isKey value

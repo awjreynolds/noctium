@@ -75,3 +75,21 @@ private def ordinaryTupleZkirInputOrder : _root_.Bool :=
     inputNames.toList == ["%input_pair.0", "%input_pair.1"]
 
 #guard ordinaryTupleZkirInputOrder
+
+noctium_circuit tupleDigests where
+  public pair : [UInt 8, Bool]
+  public left : Bytes32
+  public right : Bytes32
+  output together : Bytes32 := persistentHash(pair)
+  output nested : Bytes32 := persistentHash(tuple(left, tuple(tupleAt(pair, 1), tupleAt(pair, 0))))
+  output words : Bytes32 := persistentHash(tuple(left, right))
+end
+
+#guard match tupleDigests.outputs with
+  | [⟨_, .bytes 32, .persistentHashFab _ (.tuple [.scalar (.uint 255), .scalar .bool])
+       [⟨.uint 255, .ref "pair.0"⟩, ⟨.bool, .ref "pair.1"⟩], _⟩,
+     ⟨_, .bytes 32, .persistentHashFab _
+       (.tuple [.bytes 32, .tuple [.scalar .bool, .scalar (.uint 255)]])
+       [⟨.bytes 32, .ref "left"⟩, ⟨.bool, .ref "pair.1"⟩, ⟨.uint 255, .ref "pair.0"⟩], _⟩,
+     ⟨_, .bytes 32, .persistentHashVector32 [.ref "left", .ref "right"], _⟩] => _root_.Bool.true
+  | _ => _root_.Bool.false
