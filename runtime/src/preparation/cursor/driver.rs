@@ -230,17 +230,20 @@ pub(crate) fn finish_refused(
     mut cursor: PreparationCursor,
     ledger_step: Option<usize>,
 ) -> Result<RefusedCall> {
-    let mut target = None;
+    let mut failure = None;
     let mut start = 0;
     run_steps(&mut cursor, |cursor| {
         let end = cursor.program.len();
         if ledger_step == Some(cursor.next_operation - 1) {
-            target = Some(start..end);
-            cursor.replay = false;
+            failure = cursor.ledger_refusal(start..end);
+            if failure.is_some() {
+                cursor.replay = false;
+                cursor.env.after_ledger_refusal();
+            }
         }
         start = end;
     })?;
-    cursor.finish_refused(target)
+    cursor.finish_refused(failure)
 }
 
 fn run_steps(
