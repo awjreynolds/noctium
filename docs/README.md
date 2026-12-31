@@ -44,7 +44,7 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Start an outside security or specification review | [Review pack](review/README.md), with scope, threat model, runbook, open questions and known gaps |
 | Review compilation and trust | [Compiler stages](compiler.md), [main theorems](proofs.md), [trust](trust.md), [evidence for the private claim](designs/architecture.md#assurance-boundaries), [source-to-artifact proof chain](#follow-the-proof-chain) |
 | Review scope and contribute | [Roadmap](ROADMAP.md), [long-term capability gates](compatibility/GOAL.md), [public issue map](https://github.com/awjreynolds/noctium/issues/1), [contributing](../CONTRIBUTING.md) |
-| Compare Noctium and Compact | [ZKIR 4 inventory and witness targets](compatibility/comparison.md) |
+| Compare Noctium and Compact | [Five usual contracts side by side](compatibility/compact-side-by-side.md), [ZKIR 4 inventory and witness targets](compatibility/comparison.md) |
 | Follow the complex-contract POC | [OpenZeppelin token port and feature dependencies](development/openzeppelin-port.md) |
 
 ## Reproduce native evidence

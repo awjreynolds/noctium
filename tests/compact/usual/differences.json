@@ -1,0 +1,38 @@
+[
+  {
+    "name": "published arguments",
+    "compared": "Noctium publishes exactly the arguments that a reviewed list names for the entry, in their order and with their values, before all else. A missing or an extra one fails. All other reads and writes are the same.",
+    "reason": "The Noctium contract states `public` for the argument, and the call then shows its whole value. Compact shows only what an instruction uses. So a Noctium vote shows the hash of the other member, and the Compact vote does not."
+  },
+  {
+    "name": "argument outside its type",
+    "compact": "^type error: (?<entry>.+) argument (?<argument>\\d+) \\(argument ",
+    "noctium": "^(?<phase>call|constructor) input (?<argument>\\d+) '(?<name>\\w+)'",
+    "compared": "Both refuse before the contract runs, and both name the first argument that is outside its type. The texts differ.",
+    "reason": "The contract states only the type of the argument. The host of each language names the argument in its own words."
+  },
+  {
+    "name": "read of a missing entry",
+    "entries": [
+      "Mine.transfer",
+      "Vault.withdraw",
+      "Ballot.tally"
+    ],
+    "compact": "^expected a cell, received null$",
+    "noctium": "^missingKey$",
+    "sameOperation": true,
+    "compared": "Both refuse at the same map with the same missing key. The texts differ.",
+    "reason": "The contract reads the entry without a check of its own, so it states no text. Each language gives the name of its own failed read."
+  },
+  {
+    "name": "sum that does not fit",
+    "entries": [
+      "Vault.deposit"
+    ],
+    "compact": "^(?<contract>\\w+)\\.compact line \\d+ char \\d+: cast from Field or Uint value to smaller Uint value failed: ",
+    "noctium": "^A cast exceeds the target type’s range\\..*\\n  (?<entry>\\w+)\\(",
+    "sameOperation": true,
+    "compared": "Both refuse at the write of the same field. The texts differ, and the Noctium circuit is not asked: its replay prepares no call for such a sum.",
+    "reason": "The contract narrows a sum without a check of its own, so it states no text."
+  }
+]

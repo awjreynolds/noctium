@@ -480,8 +480,8 @@ Only the two operation roles include the receipt, bundle, K9 parameter and
 verifier-key digests as related evidence. The source roles carry no receipt
 dependency.
 
-A separate [Ledger 10 development-chain run](bounded-scalars-funded-receipt.json)
-changed the total from 0 to 510. Native semantic preservation, host ABI and whole-compiler
+A separate [run at commit `56c92f7f`](bounded-scalars-funded-receipt.json) on a node with
+ledger 10.1.0.0-rc.0 changed the total from 0 to 510. Native semantic preservation, host ABI and whole-compiler
 preservation remain open in this profile.
 
 On 16 December 2026 the sequential replay took about 448 seconds. The
