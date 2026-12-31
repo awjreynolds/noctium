@@ -451,6 +451,12 @@ binder names and reducibility hints. The audit runs
 to check the original byte limit and assertion updates starting from an
 empty list. The equivalence excludes arbitrary duplicate initial lists.
 
+On 30 December 2026 an AI review compared the models again and renewed their
+digests. No person reviewed them, and it is not an independent audit. It
+[names each difference](private-claim-model-review-2026-12-15.md#review-of-30-december-2026).
+The funded receipt names the earlier source, so the report stops at
+`funded_operation_mismatch` until a new run on a ledger.
+
 The shared profile contains four
 roles. Each role has the exact axiom closure `[propext, Classical.choice,
 Quot.sound]`.

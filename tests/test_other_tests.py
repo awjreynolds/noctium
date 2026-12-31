@@ -442,6 +442,10 @@ class OtherTests(unittest.TestCase):
             self.assertFalse(CHECK["run_built"](self.root, [name], {name: "old"}, named=both))
         self.assertIn("A.test_two is green. Take it off", output.getvalue())
 
+    def test_a_named_test_of_one_class_excuses_no_other_class(self):
+        same, other = "test_one (tests.test_a.A.test_one)", "test_one (tests.test_a.BA.test_one)"
+        self.assertEqual(CHECK["beyond"]({same, other, "first"}, ["A.test_one", "first"]), {other})
+
     def test_only_an_open_step_gives_named_tests(self):
         (self.root / "docs/compatibility").mkdir(parents=True)
         (self.root / CHECK["OPEN"]).write_text(json.dumps({"pending": [{"step": "R1"}]}))
