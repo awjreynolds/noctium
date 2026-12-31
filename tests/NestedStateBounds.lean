@@ -33,6 +33,19 @@ noctium_contract RejectPathPastCounter where
   end
 end
 
+noctium_interface Desk where
+  entry price accepts [] yields [amount : Native]
+end
+
+/-- error: unsupported Noctium type -/
+#guard_msgs in
+noctium_contract RejectReferenceKey where
+  tree ledgerMap : ContractRef Desk => Native
+  entry inspect uses nestedStateBounds where
+    member ledgerMap[owner] as present
+  end
+end
+
 /--
 error: A tuple, Vector, Maybe or Either type is not supported here.
 help: For a whole value, declare its type in a codec. Then write 'noctium_witness_circuit name using codecName where' and 'private value : Payload codecName'.

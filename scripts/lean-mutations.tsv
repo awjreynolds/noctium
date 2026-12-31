@@ -259,7 +259,7 @@ frontOwnership3	#guard_msgs (substring := true) in noctium_contract ChangeAlways
 frontOwnership4	#guard_msgs (substring := true) in noctium_contract CallerColor where	accepted
 frontOwnership5	#guard_msgs (substring := true) in noctium_contract SelfMerge where	accepted
 frontReadable1	#guard_msgs in noctium_witness_circuit readableImplicitNarrowing where	accepted
-frontOrder1	#guard_msgs in noctium_witness_circuit mixedWitnessNames where	accepted
+frontOrder1	#guard_msgs in noctium_witness_circuit mixedWitnessNames where	error: nominal UInt values require an explicit cast and must match the target type
 frontInitialize1	#guard_msgs in noctium_contract DuplicateInitialization where	accepted
 frontInitialize2	#guard_msgs in noctium_contract MismatchedInitialization where	accepted
 frontSeals1	#guard unauthorized [.evaluate (.call "seedState" [.ref "seed"])]	false
@@ -279,7 +279,7 @@ frontAlias2	#guard_msgs in noctium_field_type Phase := Field	error: duplicate no
 frontCoreMsg1	#guard_msgs (substring := true) in noctium_contract SealedCoin where	error: invalid declaration
 frontCoreMsg2	#guard_msgs in noctium_enum Status where draft live end	error: invalid declaration
 frontCoreMsg3	#guard_msgs (substring := true) in noctium_circuit oversizedPublicInput where	error: invalid declaration
-frontCoreMsg4	#guard_msgs in run_cmd do let tuple ← `(nltype| [Native, Bool])	error: invalid declaration
+frontCoreMsg4	#guard_msgs in noctium_contract RejectReferenceKey where	error: invalid declaration
 frontCoreMsg5	#guard_msgs (substring := true) in noctium_circuit rejectsFieldAliasErase where	error: invalid declaration
 frontCoreMsg6	#guard_msgs in noctium_interface RepeatedValue where	error: invalid declaration
 frontCoreMsg7	#guard_msgs in noctium_interface RepeatedField where	error: invalid declaration
