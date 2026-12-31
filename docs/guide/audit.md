@@ -50,7 +50,7 @@ Compare the report digest with an independent copy from the author. Review Lean 
 
 ## Check a project from source
 
-For your own project outside the repository’s checked directories, keep `Proof.lean` beside `Contract.lean` and `Tests.lean`. Fill in the starter’s `Brief.json` as above. From the [checkout root](README.md#run-from-a-source-checkout), run `.lake/build/bin/noctium report MyProject --output review.json`. Replace `MyProject` with your project path and choose a new output file. This command checks the proof and runs the tests. A proof error stops the report.
+For your own project outside the repository’s checked directories, keep `Proof.lean` beside `Contract.lean` and `Tests.lean`. Fill in the starter’s `Brief.json` as above. From the [checkout root](README.md#run-from-a-source-checkout), run `.lake/build/bin/noctium report MyProject --output report.json`. Replace `MyProject` with your project path and choose a new output file. This command checks the proof and runs the tests. A proof error stops the report.
 
 For example, copy the [Token contract](../../examples/Token/Contract.lean), [tests](../../examples/Token/Tests.lean) and [proof](proof.md#prove-a-rule-about-another-contract) into a fresh project. Look for `Proof.Token.Accounting.debitMoves depends on` under `theoremAxioms`. The list names the axioms the theorem uses. Read the statement in `Proof.lean` to see what Lean checked. The line `Token.debit source rule proved: none registered` refers to policy registration. A standalone theorem does not register a policy. The compiled replay counts cover only the tested calls.
 

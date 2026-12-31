@@ -315,7 +315,7 @@ class NewcomerMessages(unittest.TestCase):
 
     def test_project_proof_report(self):
         guide = (ROOT / "docs/guide/proof.md").read_text()
-        command = ".lake/build/bin/noctium report MyProject --output review.json"
+        command = ".lake/build/bin/noctium report MyProject --output report.json"
         self.assertIn("audit.md#check-a-project-from-source", guide)
         audit = (ROOT / "docs/guide/audit.md").read_text()
         self.assertIn(command, audit)
@@ -334,7 +334,7 @@ class NewcomerMessages(unittest.TestCase):
                 (project / name).write_bytes((ROOT / "examples/Token" / name).read_bytes())
             proof = dict(FENCE.findall(guide))["lean token"]
             (project / "Proof.lean").write_text(proof)
-            report = Path(directory) / "review.json"
+            report = Path(directory) / "report.json"
             args = [*command.split()[:2], project, "--output", report]
             result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
             output = result.stdout + result.stderr
