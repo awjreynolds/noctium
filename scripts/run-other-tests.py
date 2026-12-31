@@ -74,8 +74,10 @@ NODE_IMPORT = re.compile(r"""\b(?:from\s*|import\s*|(?:require|import)\s*\(\s*)[
 NODE_SOURCE = re.compile(r"\.(?:[cm]?[jt]s|[jt]sx)$")
 SHELL_TEST = re.compile(r"(?:^|/)tests?/.*\.sh$")
 SHELL_CALL = re.compile(
-    r"""(?:^|[;&|(!{]|\b(?:then|do|else|if|while|time)\s)\s*(?:\w+=\S*\s+)*(?:(?:bash|sh|source|\.)\s+(?:-(?!n\b)\w+\s+)*)?"""
+    r"""(?:^|[;&|(!{]|\b(?:then|do|else|if|while|time)\s)\s*(?:\w+=\S*\s+)*"""
+    r"""(?:(?:bash|sh|source|\.)\s+(?:--\w+\s+|-(?!\w*n)\w+\s+(?:(?<=[oO]\s)(?!noexec\b)\w+\s+)?)*)?"""
     r"""["']?(?:\./|\$\{?\w+\}?/)?([\w./-]+\.sh)(?=["'\s;&|)]|$)""", re.MULTILINE)
+SHELL_TEXT = re.compile(r"""(?<=\s)#.*|\\.|'[^']*'|"(?:\\.|[^"\\])*["]""")
 UNCALLED = "tests/uncalled-shell-tests.json"
 
 
@@ -104,12 +106,19 @@ def check_node_routes(specialized, routed):
                          + ", ".join(missing))
 
 
+def without_text(match):
+    """Return what can start a script: no comment, and of quoted text only a word, a substitution or the value of -c."""
+    text = match[0]
+    command = re.search(r"\s-\w*c\s+$", match.string[:match.start()])
+    return "" if text[0] == "#" else text if command or "$(" in text or not re.search(r"\s", text) else "''"
+
+
 def called_shell(root, texts):
-    """Return the shell scripts that these commands start, directly or through another shell script."""
+    """Return the shell scripts that these commands start, directly or through another one; a here-document counts too."""
     files, found, waiting = set(LISTER["tracked_files"](root)), set(), list(texts)
     while waiting:
         text = LISTER["SUITES"]["unfolded"](LISTER["SUITES"]["joined"](waiting.pop()))
-        for name in SHELL_CALL.findall(re.sub(r"\s#.*", "", text)):
+        for name in SHELL_CALL.findall(SHELL_TEXT.sub(without_text, text)):
             if name in files and name not in found:
                 found.add(name)
                 waiting.append((root / name).read_text())

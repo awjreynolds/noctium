@@ -556,7 +556,11 @@ class OtherTests(unittest.TestCase):
 
     def test_a_shell_test_without_a_caller_is_refused_by_name(self):
         self.shell_project()
-        for command in ("true", "echo tests/zz.sh", "bash -n tests/zz.sh", "true # or; bash tests/zz.sh"):
+        for command in ("true", "echo tests/zz.sh", "bash -n tests/zz.sh", "bash -en tests/zz.sh",
+                        "bash -ne tests/zz.sh", "bash -u -en tests/zz.sh", "bash -eno pipefail tests/zz.sh",
+                        "bash -o noexec tests/zz.sh", "true # or; bash tests/zz.sh", "true # see $(bash tests/zz.sh)",
+                        "echo 'example; bash tests/zz.sh'", 'echo "example; bash tests/zz.sh"',
+                        "printf '%s' 'one\nbash tests/zz.sh\n'"):
             with self.subTest(command=command), self.assertRaisesRegex(ValueError, "No caller.*tests/zz.sh"):
                 self.routes(command)
         self.routes(listed=["tests/zz.sh"])
@@ -565,7 +569,9 @@ class OtherTests(unittest.TestCase):
         self.shell_project()
         (self.root / "scripts/outer.sh").write_text("if true; then\n  bash -e \"$root/tests/zz.sh\" one\nfi\n")
         self.git("add", "-A")
-        for command in ("bash tests/zz.sh", "env true && ./tests/zz.sh", "bash scripts/outer.sh"):
+        for command in ("bash tests/zz.sh", "env true && ./tests/zz.sh", "bash scripts/outer.sh",
+                        "bash -euo pipefail tests/zz.sh", "bash --norc tests/zz.sh", "bash 'tests/zz.sh'",
+                        "echo 'one'; bash tests/zz.sh", "bash -c 'true; bash tests/zz.sh'"):
             with self.subTest(command=command):
                 self.routes(command)
         self.shell_project_step("bash tests/zz.sh")
@@ -586,6 +592,12 @@ class OtherTests(unittest.TestCase):
         self.assertTrue(all(isinstance(reason, str) and reason.strip() for reason in listed.values()))
         suites = runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]
         CHECK["check_shell_routes"](ROOT, suites, listed)
+
+    def test_no_reason_asks_for_an_archive_that_the_script_makes_or_does_not_use(self):
+        listed = json.loads((ROOT / CHECK["UNCALLED"]).read_text())
+        wrong = [name for name, reason in listed.items() if "SDK archive" in reason
+                 and re.search(r"pack\.mjs|ln -s \S*/sdk/typescript", (ROOT / name).read_text())]
+        self.assertEqual(wrong, [])
 
     def test_every_test_file_is_named_by_a_step_or_chosen(self):
         chosen, specialized = CHECK["selection"]()
