@@ -38,6 +38,14 @@ function byOne(name, type, value) {
 const forEach = (types, change) =>
   Object.entries(types).flatMap(([name, type]) => change(name, type));
 
+const alike = (first, second) =>
+  first.length === second.length && first.largest === second.largest;
+
+/** Returns each change that swaps two arguments of the same type. */
+export const swaps = (types, inputs) => Object.keys(types).flatMap((first, index, names) =>
+  names.slice(index + 1).filter(second => alike(types[first], types[second]))
+    .map(second => ({ [first]: inputs[second], [second]: inputs[first] })));
+
 const pairs = breaks => Object.values(breaks).flatMap((first, index) =>
   Object.values(breaks).slice(index + 1).map(second => [first, second]));
 
@@ -68,6 +76,7 @@ function entrySequences(contract, entry, scene) {
     ...changed('edge of a type', forEach(scene.types, edges)),
     ...changed('input changed by one',
       forEach(scene.types, (name, type) => byOne(name, type, scene.inputs[name]))),
+    ...changed('two arguments swapped', swaps(scene.types, scene.inputs)),
     ...scene.limits.map(change => sequence('limit', change)),
     ...scene.missing.map(change => sequence('missing entry', change)),
     ...Object.entries(scene.breaks).map(([text, change]) =>

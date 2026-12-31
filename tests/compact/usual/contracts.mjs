@@ -302,5 +302,41 @@ const ballot = {
   },
 };
 
-export const CONTRACTS = [token, owned, vault, escrow, ballot];
+const ask = number => ({ entry: 'balanceOf', inputs: { account: number } });
+const pause = signer => ({ entry: 'pause', inputs: { secret: key(signer) } });
+
+const pausable = {
+  name: 'Pausable',
+  noctium: 'tests/compact/usual/Pausable/Contract.lean',
+  constructor: {
+    types: { guardianHash: bytes32, holder: uint(8), supply: uint(32) },
+    good: { guardianHash: account(1), holder: 7n, supply: 300n },
+    breaks: {},
+    limits: [],
+  },
+  entries: {
+    balanceOf: {
+      types: { account: uint(8) },
+      inputs: ask(7n).inputs,
+      before: [],
+      breaks: { 'unknown account': { inputs: { account: 9n } } },
+      limits: [0n, 1n, 4294967294n, 4294967295n].map(supply => ({ deploy: { supply } })),
+      missing: [{ inputs: { account: 0n } }],
+    },
+    pause: {
+      types: { secret: bytes32 },
+      inputs: pause(1).inputs,
+      before: [ask(7n)],
+      breaks: {
+        'not the guardian': { inputs: { secret: key(2) } },
+        'already paused': { extra: [pause(1)] },
+      },
+      limits: [],
+      missing: [],
+    },
+  },
+  random: pick => pick([ask(7n), ask(9n), pause(2), pause(1)]),
+};
+
+export const CONTRACTS = [token, owned, vault, escrow, ballot, pausable];
 export { DEADLINE, commit, account, key };

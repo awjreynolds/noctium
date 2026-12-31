@@ -65,22 +65,27 @@ const escaped = text => text.replaceAll('|', '\\|');
 
 /** Returns the page that shows a record, with no level for a contract that changed since. */
 export function page(record, changed) {
-  const { contracts, differences, compact, seed } = record;
+  const { contracts, differences, notCopied, compact, seed } = record;
   const entries = contracts.flatMap(contract => Object.keys(contract.entries)
     .map(entry => row(contract, entry, changedFor(contract, contracts, changed))));
   const total = key => differences.map(({ name }) => contracts.reduce((sum, contract) =>
     sum + [contract.constructor, ...Object.values(contract.entries)]
       .reduce((count, part) => count + (part[key][name] ?? 0), 0), 0));
   const counts = total('listed');
+  const others = notCopied.map(({ name, compact: form, instead, reason, source, check }) =>
+    [name, form, instead, `${reason} Source: [${source.text}](${source.link}).`,
+      `\`${check.entry}\` refuses a wrong secret on both sides with "${check.text}".`]);
   const silent = contracts.flatMap(contract => contract.plants.silent
     .map(({ line, plant, text, reason }) => `- \`${contract.name}\` line ${line}, ${plant} in \`${text}\`: ${reason}`));
   return `# Side by side with Compact
 
-Five usual contracts, each written in Compact and in Noctium from the same rules. A program makes the same calls to both and compares every answer. It also writes this page, so change the program and not the page.
+Five usual contracts and one small contract, each written in Compact and in Noctium from the same rules. A program makes the same calls to both and compares every answer. It also writes this page, so change the program and not the page.
 
-"Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact ${compact} ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. There was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
+"Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact ${compact} ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
 
-## The nine entries
+## The entries
+
+The first nine are the usual ones. \`Pausable\` joins them because it has an entry that returns a value and one that emits an event.
 
 In each pair the first number is Compact's. The refusals are Noctium's:
 
@@ -93,7 +98,7 @@ ${table(['Entry', 'Level', 'Calls', 'Accepted', 'Refused by circuit',
 
 "Condition repeated" means that the Noctium contract states the condition of an \`assert\` again with \`when\` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
 
-## The five contracts
+## The contracts
 
 ${table(['Contract', 'Sources', 'Seconds to compile', 'Lines', 'Deployments', 'Planted differences noticed'], contracts.map(contractRow))}
 
@@ -106,10 +111,10 @@ After each deployment and each call:
 - Accepted or refused, and the text of the \`assert\` that refused.
 - Every stored field with every entry of each map, also after a refusal.
 - For an accepted call, each public read and write in its order, with the key and the value.
+- The returned value. Only \`Pausable.balanceOf\` returns one.
+- Each event with its kind and content, in its order among the reads and writes. Only \`Pausable.pause\` emits one.
 
-No entry returns a value and none emits an event, so there is nothing to compare for these two.
-
-The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone and in pairs, one second around a deadline, each input changed by one and moved to the edge of its type, and random calls from the seed ${seed}.
+The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone and in pairs, one second around a deadline, each input changed by one and moved to the edge of its type, two inputs of one type swapped, and random calls from the seed ${seed}.
 
 ## Differences on purpose
 
@@ -119,9 +124,15 @@ ${table(['Difference', 'Calls', 'What is still compared', 'Reason'], differences
 
 The secret of a caller is a private argument on both sides. A Compact contract often takes it from a witness instead.
 
+A form of Compact that both sides leave out on purpose:
+
+${table(['Form', 'In Compact', 'Used here instead', 'Reason', 'Test'], others)}
+
+\`Mine\` and \`Pausable\` hash the secret alone, in both languages. Midnight's page hashes a label together with the secret, so that the same secret gives another hash in another application. The next step is to add a label on both sides.
+
 ## Planted differences
 
-The program changes one line of the Compact contract at a time: it removes a check, moves a limit by one, or swaps two writes. The comparison must then fail. A removed check or a moved limit must change a verdict or the text of a refusal.
+The program changes one line of the Compact contract at a time: it removes a check or an event, moves a limit by one, emits another event, changes a returned value, or swaps two public actions. The comparison must then fail. A removed check or a moved limit must change a verdict or the text of a refusal.
 ${silent.length ? `\nThese changes make another contract with the same behaviour, so no call can notice them:\n\n${silent.join('\n')}\n` : ''}
 ## Run it
 

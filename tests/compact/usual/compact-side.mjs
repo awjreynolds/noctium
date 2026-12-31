@@ -35,6 +35,8 @@ function stored(twin, data) {
   return Object.fromEntries(Object.keys(fields).sort().map(name => [name, plain(fields[name])]));
 }
 
+const returned = result => Array.isArray(result) && !result.length ? [] : [plain(result)];
+
 const refusal = error => (
   { accepted: false, text: error.message.replace(/^(Error|failed assert): /, '') });
 
@@ -63,7 +65,7 @@ async function play(twin, contract, sequence) {
         ...passed(contract.entries[step.entry].types, step.inputs));
       state = done.context.callContext.currentQueryContext.state;
       answers.push({
-        accepted: true, returned: done.result.length, state: stored(twin, state),
+        accepted: true, returned: returned(done.result), state: stored(twin, state),
         actions: publicActions(done.context.callProofDataTrace[0].publicTranscript),
       });
     } catch (error) {

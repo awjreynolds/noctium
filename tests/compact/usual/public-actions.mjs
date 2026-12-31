@@ -9,6 +9,9 @@ function encoded({ value, alignment }) {
 
 function pushed(value) {
   if (value.tag === 'cell') return { value: encoded(value.content) };
+  if (value.tag === 'array') {
+    return { value: `[${value.content.map(part => pushed(part).value).join('; ')}]` };
+  }
   throw new Error(`cannot name a pushed ${value.tag}`);
 }
 
@@ -56,6 +59,7 @@ export function publicActions(program) {
     else if (name === 'idx') follow(stack, detail);
     else if (name === 'push') stack.push(pushed(detail.value));
     else if (name === 'popeq') actions.push(['read', shown(stack.pop()), encoded(detail.result)]);
+    else if (name === 'log') actions.push(['event', shown(stack.pop())]);
     else if (name === 'ins') for (let i = 0; i < detail.n; i += 1) insert(stack, actions);
     else computed(stack, name);
   }

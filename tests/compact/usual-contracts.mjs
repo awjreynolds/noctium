@@ -16,6 +16,7 @@ const [compiler, runtime] = process.argv.slice(2);
 const writes = process.argv.includes('--write');
 const HERE = join(ROOT, 'tests/compact/usual');
 const differences = JSON.parse(readFileSync(join(HERE, 'differences.json'), 'utf8'));
+const notCopied = JSON.parse(readFileSync(join(HERE, 'not-copied.json'), 'utf8'));
 const tools = { compiler, runtime };
 const say = text => process.stderr.write(`${text}\n`);
 
@@ -128,7 +129,7 @@ async function judgeAll(scratch) {
   return { problems, record: {
     schemaVersion: 1, compact: '0.38.0', seed: SEED, inputs: inputs(),
     differences: differences.map(({ name, compared, reason }) => ({ name, compared, reason })),
-    contracts,
+    notCopied, contracts,
   } };
 }
 

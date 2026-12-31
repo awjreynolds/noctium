@@ -118,7 +118,7 @@ function answer({ row, message, stopped }, judged, before, published) {
     return { accepted: false, text: message, state: stored(row.after), by };
   }
   return {
-    accepted: true, returned: Object.keys(row.outputs).length, state: stored(row.after),
+    accepted: true, returned: Object.values(row.outputs).map(plain), state: stored(row.after),
     ...withoutPublished(publicActions(judged), published),
   };
 }

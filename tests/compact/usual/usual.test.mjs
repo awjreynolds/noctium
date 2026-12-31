@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sequences } from './calls.mjs';
+import { sequences, swaps } from './calls.mjs';
 import { compare, missedChecks, statedChecks } from './compare.mjs';
 import { CONTRACTS } from './contracts.mjs';
 import { publishedText, withoutPublished } from './noctium-side.mjs';
@@ -20,7 +20,7 @@ const contract = { name: 'Small', entries: { pay: {} } };
 const list = [{ rule: 'limit', steps: [{ entry: 'pay' }] }];
 const deployed = { accepted: true, state: { sum: '1' } };
 const paid = {
-  accepted: true, returned: 0, state: { sum: '2' }, actions: [['write', 'sum', '2']],
+  accepted: true, returned: [], state: { sum: '2' }, actions: [['write', 'sum', '2']],
 };
 const refused = { accepted: false, text: 'closed', state: { sum: '1' }, by: 'circuit' };
 const found = (compact, noctium) =>
@@ -63,7 +63,7 @@ test('each part of an answer is compared', () => {
   assert.deepEqual(found(refused, refused).unlisted, []);
   const parts = (compact, noctium) => found(compact, noctium).unlisted.map(row => row.parts);
   assert.deepEqual(parts(paid, refused), [['verdict']]);
-  assert.deepEqual(parts(paid, { ...paid, returned: 1 }), [['returned']]);
+  assert.deepEqual(parts(paid, { ...paid, returned: ['1'] }), [['returned']]);
   assert.deepEqual(parts(paid, { ...paid, state: { sum: '3' } }), [['state']]);
   assert.deepEqual(parts(paid, { ...paid, actions: [] }), [['actions']]);
   assert.deepEqual(parts(refused, { ...refused, text: 'empty' }), [['text']]);
@@ -116,6 +116,9 @@ test('public reads and writes name the path, the key and the value in their orde
     ['read', 'state / Bytes 1 0x01', 'Bytes 1 0x05'],
     ['write', 'state / Bytes 1 0x02 / Bytes 1 0x01', 'Bytes 1 0x06'],
   ]);
+  const parts = [3, 4].map(byte => ({ tag: 'cell', content: cell(byte) }));
+  const event = { push: { storage: false, value: { tag: 'array', content: parts } } };
+  assert.deepEqual(publicActions([event, 'log']), [['event', '[Bytes 1 0x03; Bytes 1 0x04]']]);
   assert.throws(() => publicActions(['concat']), /cannot name the operation concat/);
 });
 
@@ -141,7 +144,8 @@ test('each check gives a removed and a moved plant and each pair of writes a swa
   const source = [
     'export circuit pay(amount: Uint<8>): [] {', '  assert(amount <= limit, "too much");',
     '  assert(blockTimeLt(end), "late");', '  assert(open, "closed");', '  sum = amount;',
-    '  names.insert(1, amount);', '  assert(amount > 5, "few");', '}'].join('\n');
+    '  names.insert(1, amount);', '  assert(amount > 5, "few");', '  emit(Paused {});',
+    '  return sum;', '}'].join('\n');
   const changed = plants(source).map(({ line, plant, source: text }) =>
     [line, plant, text.split('\n')[line - 1].trim()]);
   assert.deepEqual(changed, [
@@ -156,7 +160,28 @@ test('each check gives a removed and a moved plant and each pair of writes a swa
     [7, 'check removed', ''],
     [7, 'limit one higher', 'assert(amount > 6, "few");'],
     [7, 'limit one lower', 'assert(amount > 4, "few");'],
+    [8, 'event removed', ''],
+    [8, 'other event', 'emit(Unpaused {});'],
+    [9, 'result changed', 'return (sum + 1) as Uint<32>;'],
   ]);
+});
+
+test('only arguments of the same type are swapped', () => {
+  const [small, large, bytes] = [{ largest: 255n }, { largest: 65535n }, { length: 32 }];
+  assert.deepEqual(swaps({ a: small, b: bytes, c: { ...small }, d: large },
+    { a: 1n, b: '00', c: 2n, d: 3n }), [{ a: 2n, c: 1n }]);
+});
+
+test('no contract uses a form that is left out, and a call holds its replacement', () => {
+  const forms = JSON.parse(read('tests/compact/usual/not-copied.json'));
+  for (const { pattern, check } of forms) {
+    for (const { twin, source } of record.contracts) {
+      assert.ok(!`${read(twin)}${read(source)}`.includes(pattern), `${twin}: ${pattern}`);
+    }
+    const [name, entry] = check.entry.split('.');
+    const lists = sequences(CONTRACTS.find(one => one.name === name));
+    assert.ok(lists.some(list => list.entry === entry && list.expected?.text === check.text));
+  }
 });
 
 test('the form of an entry is read from its source', () => {
