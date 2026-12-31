@@ -1,4 +1,5 @@
-import Lean
+import Lean.Data.Json
+import Std.Data.TreeMap.Raw.Lemmas
 import Noctium.ScalarPolicy
 import Std.Data.HashMap.Lemmas
 

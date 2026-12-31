@@ -1,6 +1,5 @@
 import Noctium.Field
 import Noctium.Foreign
-import Lean
 
 namespace Noctium
 

@@ -1,5 +1,5 @@
 import Noctium.Types.Values
-import Lean
+import Lean.Data.Json
 
 namespace Noctium.Types
 open Lean

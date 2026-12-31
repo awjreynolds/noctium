@@ -1,6 +1,6 @@
 import Noctium.IR.Circuit
 import Noctium.IR.HashLayout
-import Lean
+import Std.Data.HashMap.Basic
 
 namespace Noctium.Backend.Native
 
