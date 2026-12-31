@@ -7,6 +7,13 @@
     "step": "R6-processor",
     "reason": "The reviewed test driver changed."
   },
+  "tests/test_private_claim_ledger_review.py": {
+    "step": "R9d-deployment",
+    "reason": "The ledger record of 18 December 2026 names the earlier source and plan. It needs a new run on a ledger.",
+    "tests": [
+      "PublicRecordTests.test_record_links_reviewed_source_and_ledger_without_release_approval"
+    ]
+  },
   "tests/test_private_counter_finality.py": {
     "step": "R9d-Counters",
     "reason": "The stored counter run is older than the check."
