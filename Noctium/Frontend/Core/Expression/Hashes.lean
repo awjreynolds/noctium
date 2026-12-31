@@ -180,7 +180,7 @@ private def persistentOperands (site : Source) (values : List Operand) :
   let limit := Types.defaultLimits.maxExpandedNodes
   unless values.length ≤ limit do
     throwErrorAt site s!"a persistent hash or commitment accepts at most {limit} values"
-  typedListTerm (← values.mapM fun (type, value) => `(Sigma.mk $(← tyTerm type) $value))
+  typedListTerm (← values.mapM fun (type, value) => do `(Sigma.mk $(← tyTerm type) $value))
 
 private def lowerPersistentValue (lower : Lower) (source : Source) : CommandElabM Operand := do
   let (layout, values) ← persistentPayload "persistentHash" lower source
