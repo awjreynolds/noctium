@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 
-from test_guide_examples import REFUSED, check, linked_repository, shell
+from test_guide_examples import NOCTIUM, REFUSED, check, linked_repository, shell
 
 
 CONTRACT = """import Noctium
@@ -225,6 +225,11 @@ def run(lines):
 
 class AssertCovers(unittest.TestCase):
     maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        if not NOCTIUM.is_file():
+            raise RuntimeError("build the compiler with `lake build` first")
 
     def test_the_circuit_refuses_by_the_assert_and_the_state_stays(self):
         lines = []
