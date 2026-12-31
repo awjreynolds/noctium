@@ -218,6 +218,15 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
             self.assertEqual((self.destination / name / "manifest.json").read_bytes(), name.encode())
         self.assertEqual(list(self.scratch.glob("run-*")), [])
 
+    def test_other_arguments_than_one_directory_are_refused(self):
+        new = str(self.destination)
+        for arguments in ([], ["--current"], ["--typo"], ["--typo", new], [new, "--current"], [new, new],
+                          ["--current", "--current", new], ["--current", new, new]):
+            with (self.subTest(arguments=arguments), patch.object(sys, "argv", [str(SCRIPT), *arguments]),
+                  self.assertRaisesRegex(SystemExit, "^usage: ")):
+                MAIN()
+        self.assert_no_bundles_published()
+
     def test_a_refused_source_shows_the_reason_of_the_compiler(self):
         self.refused_side = "replacement"
         with self.assertRaisesRegex(SystemExit, r"VerifierMaintenance\.lean:5:1: type mismatch$"):
