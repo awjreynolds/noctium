@@ -38,6 +38,7 @@ RELEASE_RECORD = "release-live.json"
 STOP_RECORD = "either-key-live.json"
 HOST_RECORD = "host-run.json"
 BOUNDED_RECORD = "bounded-live.json"
+USUAL_RECORD = "usual-live.json"
 RESULT_FILES = ("result.json", "details.json")
 EVIDENCE = {
     "planted-faults": "faults.json",
@@ -46,8 +47,9 @@ EVIDENCE = {
     "stop-network": STOP_RECORD,
     "host-recovery": HOST_RECORD,
     "bounded-network": BOUNDED_RECORD,
+    "usual-network": USUAL_RECORD,
 }
-NAMES_COMMIT = {"release-network", "stop-network", "host-recovery", "bounded-network"}
+NAMES_COMMIT = {"release-network", "stop-network", "host-recovery", "bounded-network", "usual-network"}
 IMAGES = (
     "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
@@ -70,6 +72,7 @@ RECORDS = {
     "stop-network": STOP_CHECK,
     "host-recovery": HOST_CHECK,
     "bounded-network": BOUNDED_CHECK,
+    "usual-network": "python3 -B scripts/proofs/usual-trace.py try",
 }
 LIVE_RUN = "bash scripts/proofs/replay-either-key-localnet.sh"
 
@@ -122,6 +125,9 @@ SUITES = {
         BOUNDED_RECORD,
         "node scripts/zkir/bootstrap-native.mjs build/zkir",
         "python3 -B scripts/zkir/published_tool.py build/published",
+    ),
+    "usual-network": network_run(
+        "python3 -B scripts/proofs/replay-usual-localnet.py", USUAL_RECORD,
     ),
     "host-recovery": [
         PULL_IMAGES,
