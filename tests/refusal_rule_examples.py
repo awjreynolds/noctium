@@ -82,6 +82,6 @@ REFUSALS = {
         "refused b b lean a\nif ! lean a > b 2>&1; then exit 1; fi\n"
         "if grep -Fq a b; then exit 1; fi\nif lean a > b; then echo c; fi\n"
         "if lean a > b; then exit 1; else echo c; fi\n",
-        {"crash-as-refusal": 2},
+        {"crash-as-refusal": 2, "uncalled-shell-test": 1},
     ),
 }
