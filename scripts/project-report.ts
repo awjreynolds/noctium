@@ -173,7 +173,8 @@ type PairCounts = { accepted: number, refusedByCircuit: number, refusedBeforeCir
 type PairChanges = { pairs: number, refusedByLedger: number, valid: number, withoutCall: number, notTried: number,
   conditions: Record<string, { tried: number, valid: number }>, sameClaimOtherBook: string[],
   otherValidPairs: string[], notTriedNames: string[], leftOut: Record<string, { calls: number, names: string[] }> }
-type RefusedAlone = Record<string, string[]>
+type Alone = Record<string, "judged" | "castFailed">
+type RefusedAlone = Record<string, Alone>
 type PairResult = { test: string, operations: Record<string, PairCounts & { changed?: PairChanges }>, legs: Record<string, Sample>, refusedAlone: RefusedAlone }
 
 function sourceTests(work: string, search: string):
@@ -360,14 +361,16 @@ export function namedRefusal({ preparation, invalidPoint }: AssertionRefusal) {
   return !invalidPoint && (!preparation || preparation === "duplicateKey")
 }
 
-export function refusedTogether(refusals: AssertionRefusal[], alone: string[] = []) {
-  const apart = refusals.filter(({ message, preparation, wallet }) => preparation || wallet || alone.includes(message))
+export function refusedTogether(refusals: AssertionRefusal[], alone: Alone[] = []) {
+  const known = (message: string, verdict: Alone[string]) => alone.some(row => row[message] === verdict)
+  const apart = refusals.filter(({ message, preparation, wallet }) => preparation || wallet || known(message, "judged"))
   const separate = new Set(apart.map(({ message }) => message))
-  return new Set(refusals.map(({ message }) => message).filter(message => !separate.has(message)))
+  return new Map(refusals.filter(({ message }) => !separate.has(message))
+    .map(({ message }) => [message, known(message, "castFailed") ? "cast" as const : "rule" as const]))
 }
 
 export function describeRules(result: ReturnType<typeof findings>, project: string, name: string, sites: Rule[],
-    reasons: Set<string>, limitation = "", together = new Set<string>(), judged = true) {
+    reasons: Set<string>, limitation = "", together: ReturnType<typeof refusedTogether> = new Map(), judged = true) {
   const rules = [...new Map(sites.map(rule => {
     const { file, line, column } = rule.span
     return [JSON.stringify([file, line, column, rule.message]), rule] as const
@@ -377,12 +380,16 @@ export function describeRules(result: ReturnType<typeof findings>, project: stri
       (rule.message === undefined ? "" : " " + JSON.stringify(rule.message))
     if (!rule.reason && rule.message !== undefined && reasons.has(rule.message)) {
       if (together.has(rule.message) && !judged) {
-        result[unavailable].push(label + ": it refused a test call, but the report cannot tell whether another rule was false too.")
+        result[unavailable].push(label + ": it refused a test call, but the report cannot tell whether another rule or a cast failed too.")
         continue
       }
       if (together.has(rule.message)) {
-        result[missed].push(label + ": it refused a test call, but the report knows no call where it was the only false rule. " +
-          "The tests do not notice if this rule is lost. Add a `refuse` test where every other rule holds.")
+        const cast = together.get(rule.message) === "cast"
+        result[cast ? unavailable : missed].push(label + ": it refused a test call, but " + (cast
+          ? "a cast failed in that call too, and the circuit refuses both in the same words"
+          : "the report knows no call where it was the only false rule") +
+          `. The tests do not notice if ${cast ? "only the circuit loses this rule" : "this rule is lost"}. Add a \`refuse\` test where every other rule holds${cast ? " and every cast fits" : ""}. ` +
+          "If there is no such call, the other rules and the casts refuse every call that this rule refuses.")
         continue
       }
       const matches = rules.filter(other => !other.reason && other.message === rule.message)
@@ -434,7 +441,7 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[], 
     const named = refusals.filter(r => r.operation === entry.name && (r.contract ?? contract.name) === contract.name && namedRefusal(r))
     const judged = alone.filter(entries => Object.hasOwn(entries, name))
     describeRules(gaps, project, name, assertions, new Set(named.map(r => r.message)), limitation,
-      refusedTogether(named, judged.flatMap(entries => entries[name])), judged.length > 0)
+      refusedTogether(named, judged.map(entries => entries[name])), judged.length > 0)
     if (!compiled.accepted && !paired?.accepted)
       gaps[callGaps].push(name + " has no accepted call among the calls selected for this report." + limitation)
     const row = { ...fields, compiled, ...(paired ? { pairs: paired } : {}), theoremRegistered: registered.has(name),
