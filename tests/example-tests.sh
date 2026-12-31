@@ -6,7 +6,9 @@ source tests/refused.sh
 lake build noctium Noctium.Testing Noctium.Verification.EntryAcceptTactic Noctium.Verification.EntryTactic
 cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
 TIMEFORMAT='Package reuse took %3R seconds'
-time bash tests/package-reuse.sh
+time {
+  bash tests/package-reuse.sh
+}
 
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/example-tests.XXXXXXXX")
