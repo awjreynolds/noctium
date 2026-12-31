@@ -4,7 +4,6 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 import importlib.util
 import io
-import itertools
 import json
 import os
 from pathlib import Path
@@ -28,23 +27,32 @@ COMMIT = "a" * 40
 INPUTS = {
     "commit": {"type": "string", "required": True},
     "suite": {"type": "choice", "required": True, "options": list(checks.SUITES)},
+    "request": {"type": "string", "required": False},
 }
-LANED = re.compile(r"long-checks-\$\{\{ fromJSON\('(\{.*\})'\)\[inputs\.suite\] \}\}")
-BEFORE_MAIN = ("published-theorems", "stop-proof", "call-replays", "all-tests")
+NAME = ("long-checks ${{ inputs.suite }} ${{ inputs.commit }}"
+        "${{ inputs.request && format(' {0}', inputs.request) }}")
+PUBLIC = "github.event.repository.private == false"
 SETTINGS = {
+    "run-name": NAME,
     "permissions": {"contents": "read"},
     "cache-mode": "none",
+    "concurrency": {
+        "group": "long-checks-${{ inputs.suite }}-${{ inputs.commit }}",
+        "cancel-in-progress": False,
+        "queue": "max",
+    },
     "defaults": {"run": {"shell": "bash"}},
 }
-QUEUE = {"cancel-in-progress": False, "queue": "max"}
 JOBS = {
     "plan": {
+        "if": PUBLIC,
         "timeout-minutes": 10,
         "outputs": {
             name: f"${{{{ steps.plan.outputs.{name} }}}}" for name in ("parts", "count", "machines")
         },
     },
     "part": {
+        "if": PUBLIC,
         "timeout-minutes": 90,
         "needs": "plan",
         "strategy": {
@@ -53,7 +61,7 @@ JOBS = {
             "matrix": {"part": "${{ fromJSON(needs.plan.outputs.parts) }}"},
         },
     },
-    "join": {"timeout-minutes": 10, "needs": ["plan", "part"], "if": "always()"},
+    "join": {"timeout-minutes": 10, "needs": ["plan", "part"], "if": f"always() && {PUBLIC}"},
 }
 HISTORY = "${{ !contains(fromJSON('[\"all-tests\", \"stop-network\"]'), inputs.suite) && 1 || 0 }}"
 ACTIONS = {
@@ -127,37 +135,12 @@ def step_problems(steps):
     return found if used == ACTIONS else [*found, "other actions or settings of actions"]
 
 
-def lanes_of(workflow):
-    """Return the lane of each suite from the concurrency group, or no lane for another group."""
-    table = LANED.fullmatch(str(workflow.get("concurrency", {}).get("group")))
-    return json.loads(table[1]) if table else {}
-
-
-def lane_problems(lanes):
-    """Refuse a suite without a lane, a wrong wide lane, a shared lane and more than 16 machines."""
-    found = [f"no lane for {suite}" for suite in checks.SUITES if suite not in lanes]
-    if {suite for suite, lane in lanes.items() if lane == "wide"} != checks.DIVIDED:
-        found.append("the wide lane does not hold the divided suites")
-    if len({lanes.get(suite) for suite in BEFORE_MAIN}) != len(BEFORE_MAIN):
-        found.append("two checks before a step to main share a lane")
-    widest = {}
-    for suite, lane in lanes.items():
-        widest[lane] = max(widest.get(lane, 0), checks.machines_of(suite))
-    if sum(widest.values()) > 16:
-        found.append(f"{sum(widest.values())} machines can work at once")
-    return found
-
-
 def workflow_problems(workflow):
     """Refuse every trigger, permission, machine, limit and setting that was not approved."""
     found = []
-    if set(workflow) != {"name", "run-name", "on", "jobs", "concurrency", *SETTINGS}:
+    if set(workflow) != {"name", "on", "jobs", *SETTINGS}:
         found.append("other top settings")
     found += [name for name, value in SETTINGS.items() if workflow.get(name) != value]
-    concurrency = workflow.get("concurrency", {})
-    if {key: value for key, value in concurrency.items() if key != "group"} != QUEUE:
-        found.append("concurrency")
-    found += lane_problems(lanes_of(workflow))
     inputs = deepcopy(workflow.get("on"))
     for row in ((inputs or {}).get("workflow_dispatch") or {}).get("inputs", {}).values():
         row.pop("description", None)
@@ -186,32 +169,32 @@ def unchecked(path):
     environment = "steps" in path and "env" in path
     inner = "steps" in path and path.index("steps") == len(path) - 2
     return (step and "with" not in path) or environment or inner or (
-        path[-1] in ("name", "run-name", "description") and "with" not in path)
+        path[-1] in ("name", "description") and "with" not in path)
 
 
 class Workflow(unittest.TestCase):
     def test_the_workflow_stays_inside_what_was_approved(self):
         self.assertEqual(workflow_problems(loaded()), [])
 
-    def test_the_checks_before_a_step_to_main_run_side_by_side(self):
-        lanes = lanes_of(loaded())
-        for first, second in itertools.combinations(BEFORE_MAIN, 2):
-            with self.subTest(first=first, second=second):
-                shared = lanes | {second: lanes[first]}
-                self.assertIn("two checks before a step to main share a lane", lane_problems(shared))
+    def test_a_run_waits_only_for_the_same_suite_and_commit(self):
+        for group in ("long-checks", "long-checks-${{ inputs.suite }}"):
+            changed = loaded()
+            changed["concurrency"]["group"] = group
+            with self.subTest(group=group):
+                self.assertIn("concurrency", workflow_problems(changed))
 
-    def test_a_suite_without_a_lane_is_refused(self):
-        lanes = lanes_of(loaded())
-        for suite in checks.SUITES:
-            with self.subTest(suite=suite):
-                rest = {name: lane for name, lane in lanes.items() if name != suite}
-                self.assertIn(f"no lane for {suite}", lane_problems(rest))
+    def test_no_job_runs_in_a_private_repository(self):
+        for name in JOBS:
+            changed = loaded()
+            changed["jobs"][name]["if"] = "always()"
+            with self.subTest(job=name):
+                self.assertIn(f"other settings of the job {name}", workflow_problems(changed))
 
-    def test_no_more_than_16_machines_work_at_once(self):
-        lanes = lanes_of(loaded())
-        self.assertIn("17 machines can work at once", lane_problems(lanes | {"build": 5}))
-        with mock.patch.object(checks, "MACHINES", 13):
-            self.assertIn("17 machines can work at once", lane_problems(lanes))
+    def test_the_request_stands_at_the_end_of_the_name(self):
+        for name in (NAME.partition("${{ inputs.request")[0], NAME.replace("' {0}'", "'{0}'")):
+            changed = loaded() | {"run-name": name}
+            with self.subTest(name=name):
+                self.assertIn("run-name", workflow_problems(changed))
 
     def test_the_plan_gives_only_a_divided_suite_more_than_one_machine(self):
         for suite in checks.SUITES:
