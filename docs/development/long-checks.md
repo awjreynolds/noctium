@@ -6,7 +6,7 @@
 gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 ```
 
-`commit` is the full id of a commit on a branch of this repository. A commit that only a fork or a deleted branch holds is refused.
+`commit` is the full id of a commit on a branch of this repository. A commit that only a fork or a deleted branch holds is refused. A program that starts a run can add `request`, a number of its own with 16 digits from 0 to f. It stands at the end of the name of the run, so the program finds its run by it.
 
 | Suite | Parts | What it runs |
 | --- | --- | --- |
@@ -23,14 +23,15 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `planted-faults` | 12 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn |
 | `lean-files` | 12 | Every Lean file of the repository, one at a time, with [check-unrun-lean.py](../../scripts/check-unrun-lean.py): files that must compile and files that must fail with their listed errors. Each part also builds every module below `Noctium/`. The files that only `stop-proof` and `call-replays` compile, files that need a script's preparation, and the solutions of the exercises are not in it |
 
-[long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines of a wide suite. The `concurrency` group of the workflow is the only place for the [lane](#limits) of each suite.
+[long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines of a wide suite.
 
 `build` does not compile the Lean files outside `Noctium/`, except one test. It checks that the Rust tests compile and runs none of them. It does not run Clippy.
 
 ## Limits
 
-- At most 16 machines work at once: 12 for the wide lane and one for each of the four other lanes. `random-contracts`, `planted-faults` and `lean-files` are wide. Each other suite takes one machine, so the two parts of `call-replays` run one after another.
-- Each suite has a lane. Runs of different lanes work side by side. A run waits for the earlier runs of its own lane, and none is cancelled for another. The four checks before a step to `main` (`published-theorems`, `stop-proof`, `call-replays` and `all-tests`) each have their own lane.
+- `random-contracts`, `planted-faults` and `lean-files` take 12 machines each. Each other suite takes one, so the two parts of `call-replays` run one after another.
+- Runs work side by side. Only a run of the same suite and commit waits for the earlier one. Nothing in the workflow limits the machines of all runs together: whoever starts runs counts them. GitHub lets the jobs wait that it has no machine for.
+- No job runs while the repository is private, because GitHub then charges for the machines.
 - A part ends after 90 minutes.
 - The workflow has no secret, no write permission and no cache. Each part builds everything again, so a tested commit cannot leave a file that a later run of `main` reads.
 
