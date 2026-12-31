@@ -33,6 +33,13 @@ noctium_function matching(a : Bytes32, b : Bytes32) : Bool where
   return a == b
 end
 
+noctium_function checkedId(value : Native) : Native where
+  for i in 0 ..< 2 do
+    assert value != i, "reserved id"
+  end
+  return value
+end
+
 noctium_function tag() : Bytes 4 where
   return bytes(4, "bid")
 end

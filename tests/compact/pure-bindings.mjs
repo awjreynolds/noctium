@@ -59,6 +59,7 @@ p.smaller(0n)
 function compare(p, reference, samples) {
   assert.deepEqual(Object.keys(p).sort(), Object.keys(reference).sort());
   assert.equal(samples.length, 68);
+  assert.equal(p.checkedId(2n), reference.checkedId(2n));
   assert.deepEqual(p.tag(), reference.tag());
   assert.throws(() => p.tag(1n), /invalid_value/);
   for (const [amount, bytes, extra, digest, total] of samples) {
@@ -87,7 +88,7 @@ function compare(p, reference, samples) {
   }
   const modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513n;
   for (const [name, ...args] of [
-    ['quoteBid', 1n, 2n, false], ['quoteBid', 1n, 2n, 1], ['addOne', modulus], ['addOne', -1n],
+    ['checkedId', 0n], ['checkedId', 1n], ['quoteBid', 1n, 2n, false], ['quoteBid', 1n, 2n, 1], ['addOne', modulus], ['addOne', -1n],
     ['bidHash', 2n ** 64n, new Uint8Array(32)], ['bidHash', 1n, new Uint8Array(31)],
     ['bidHash', 1n, Array(32).fill(0)], ['low', 256n], ['low', 1], ['smaller', 0n],
     ['difference', 0n, 1n], ['smaller', 1n, 1n, 1n], ['smaller', -1n, 0n], ['smaller', 256n, 0n],

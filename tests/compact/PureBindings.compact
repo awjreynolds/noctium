@@ -30,6 +30,11 @@ export pure circuit matching(a: Bytes<32>, b: Bytes<32>): Boolean {
   return a == b;
 }
 
+export pure circuit checkedId(value: Field): Field {
+  assert(value != (0 as Field) && value != (1 as Field), "reserved id");
+  return value;
+}
+
 export pure circuit tag(): Bytes<4> {
   return pad(4, "bid");
 }
