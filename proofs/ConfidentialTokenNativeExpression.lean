@@ -1399,8 +1399,7 @@ private theorem sound_usub (modulus : ctx.modulus = Field.modulus)
   split at found <;> try contradiction
   rename_i b rep'
   obtain ⟨_, bounds, found⟩ := bind_some found
-  obtain ⟨neg, at_, found⟩ := bind_some found
-  obtain ⟨d, at_', found⟩ := bind_some found
+  obtain ⟨d, difference, found⟩ := bind_some found
   obtain ⟨_, range, eq⟩ := bind_some found
   cases eq
   rw [Expr.eval] at good ⊢
@@ -1412,12 +1411,8 @@ private theorem sound_usub (modulus : ctx.modulus = Field.modulus)
     simpa [guard] using bounds
   have range : Constraint.bits (.reference d) (Nat.log2 (m + 1)) ∈ steps := by
     simpa [guard] using range
-  have one' : w.native neg = _ := defined _ (wire_mem at_) _ (List.mem_cons_self ..)
-  have two' : w.native d = _ := defined _ (wire_mem at_') _ (List.mem_cons_self ..)
   have value : (w.native d).val = (x + (Field.modulus - y) % Field.modulus) % Field.modulus := by
-    rw [two']
-    simp only [Operand.read, one']
-    rw [← is.1, ← is'.1]
+    rw [differenceWire_read defined difference, ← is.1, ← is'.1]
     rfl
   obtain ⟨le, lt⟩ := field_sub (p := Field.modulus) is.2.2 is'.2.2 bounds.2
   have top : x ≤ m := is.2.2

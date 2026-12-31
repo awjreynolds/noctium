@@ -62,8 +62,7 @@ lake build +proofs.EffectCallLine >"$scratch/build.out" || {
   exit 1
 }
 says "$scratch/vault.out" "Vault.store: $line $yes"
-says "$scratch/vault.out" "Vault.withdraw: $line no. line 18, \`write total\`: the circuit computes \
-\`amount\` for \`sum - amount\` again after line 17, and the comparison follows only the first copy"
+says "$scratch/vault.out" "Vault.withdraw: $line $yes"
 
 "$cli" test "$scratch/Escrow" >"$scratch/escrow.out"
 says "$scratch/escrow.out" "Escrow.release: $line $premise"
