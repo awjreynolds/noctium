@@ -120,7 +120,8 @@ private unsafe def sourceCircuits (moduleOutputs : Array (Name × ModuleBuildOut
          inputViews := info.aggregateInputs}
   return circuits
 
-private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOutput)) :
+private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOutput))
+    (typescript : _root_.Bool := Bool.false) :
     CommandElabM Source := do
   if (← get).messages.hasErrors then
     throwError "cannot export Noctium artifacts after source elaboration errors"
@@ -136,7 +137,13 @@ private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOu
     fun name => return (name, ← Evaluation.evalComplete Json ``Lean.Json name)
   let assertions := (assertionRegistry.getState env).map fun (name, operation, diagnostics) =>
     {name, operation, diagnostics}
-  return {contracts, circuits, witnesses, migrations, controls, assertions}
+  let mut functions := #[]
+  if typescript then
+    for (name, _) in sourceFunctionRegistry.getState env do
+      unless env.isImportedConst name do
+        let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program name
+        functions := functions.push (name, program)
+  return {contracts, circuits, witnesses, migrations, controls, assertions, functions}
 
 private unsafe def inspect : CommandElabM String := do
   let moduleOutputs ← rebuildModuleOutputs
@@ -205,7 +212,8 @@ elab "#noctium_check_target" profileJson:str : command => do
 private def compileArtifacts (directory display : String) (request : Compile.Request) :
     CommandElabM Unit := do
   checkRequiredTarget request.profile
-  let made ← accepted (Compile.compile request (← unsafe do evaluatedSource (← rebuildModuleOutputs)))
+  let source ← unsafe do evaluatedSource (← rebuildModuleOutputs) request.typescript
+  let made ← accepted (Compile.compile request source)
   let root : System.FilePath := directory
   for file in made.files do
     let target := root / file.path

@@ -45,6 +45,7 @@ structure SourceAssertions where
   diagnostics : List Lean.Json
 
 structure Source where
+  functions : Array (Name × Helpers.Program) := #[]
   contracts : Array SourceContract := #[]
   circuits : Array SourceCircuit := #[]
   witnesses : Array SourceWitness := #[]

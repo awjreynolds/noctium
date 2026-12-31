@@ -1,6 +1,7 @@
 import Noctium.Compile.Accepted
 import Noctium.Compile.Metadata
 import Noctium.Compile.Resolve
+import Noctium.TypeScriptPure
 
 namespace Noctium.Compile
 
@@ -39,7 +40,11 @@ private def draft (request : Request) (source : Source) (resolved : Resolved) :
     throw <| .plain "a migration has no TypeScript binding; the layout migration host runs it"
   let standalone ← compileStandalone request resolved
   let entries ← compileOwners request source resolved
-  let files := standalone.files ++ entries.flatMap (·.files)
+  let mut files := standalone.files ++ entries.flatMap (·.files)
+  if request.typescript && !source.functions.isEmpty then
+    let code ← orRefuse "invalid TypeScript pure function: " <|
+      TypeScriptBinding.generatePure source.functions
+    files := files.push ⟨.typescriptBinding, "bindings/typescript/pureCircuits.ts", code⟩
   checkSelection request files
   checkPaths files
   let witnessRows := standalone.witnessRows ++ entries.filterMap (·.witnessRow?)

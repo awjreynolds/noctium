@@ -7,6 +7,39 @@ loads browser declarations. The consumer models a binding for
 [ScalarWitness.claim](../../contracts/WitnessSource.lean). Compiler generation and
 host execution have separate acceptance tests. The [replay record](../../docs/development/typescript-sdk-replay.md) lists their results and gaps.
 
+## Call a pure contract function
+
+Run `noctium compile Contract.lean --bindings typescript`. For files with
+top-level `noctium_function` declarations, keep the generated
+`bindings/typescript/pureCircuits.ts` alongside your app. Install
+`@midnightntwrk/compact-runtime-v2@0.23.0` alongside `@noctium/sdk`.
+For the [auction example](../../tests/compact/PureBindings.lean), call
+the function directly.
+
+```ts
+import { pureCircuits } from "./bindings/typescript/pureCircuits.js"
+
+const commitment = pureCircuits.bidHash(10n, new Uint8Array(32))
+```
+
+Pass arguments in declaration order. Use `bigint` for UInt and Native,
+`boolean` for Bool and `Uint8Array` for fixed bytes. Calls run synchronously.
+A wrong argument count, invalid value or failed assertion throws.
+The compiler checks each function and its callees for effects. A witness
+call or a private state read stops generation and names the function.
+Ledger-local Unit functions belong to their contract and stay out of this module.
+Use distinct function names across namespaces in a file.
+
+To compare against the contract evaluator and Compact 0.38.0, build
+`noctium` and `Noctium:shared`, then run from the repository root with Node 24.
+
+```sh
+npm ci --prefix sdk/typescript --ignore-scripts
+sdk/typescript/node_modules/.bin/tsc -p sdk/typescript
+npm ci --prefix scripts/compact-reference --ignore-scripts
+node tests/compact/pure-bindings.mjs "$COMPACTC"
+```
+
 ## Sign or hash a contract value
 
 Use the codec from the generated binding and the exact serialized width from
