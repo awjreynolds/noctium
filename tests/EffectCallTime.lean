@@ -29,8 +29,8 @@ private def verdict (contract : Contract) (name : String) (expected : List Strin
 
 #guard verdict Escrow "release" []
 #guard verdict Escrow "refund" []
-#guard verdict Ballot "vote" ["expression concatBytes", "expression sliceBytes", "expression bytes"]
-#guard verdict Ballot "tally" ["expression concatBytes", "expression sliceBytes", "expression bytes"]
+#guard verdict Ballot "vote" ["expression concatBytes", "expression sliceBytes"]
+#guard verdict Ballot "tally" ["expression concatBytes", "expression sliceBytes"]
 #guard verdict NativeBlockTime "checkTime" []
 #guard verdict Door "conditionOnly" []
 #guard verdict Door "operandOnly" []
@@ -120,3 +120,61 @@ run_cmd
         throwError "unapproved axiom {ax} in {root}"
 
 end DeadlineTest
+
+namespace ByteComparison
+
+open Noctium Verification EffectCall
+
+private def sample (word : Expr (.bytes 32)) : Entrypoint where
+  name := "compare"
+  circuit := {name := "args", inputs := [⟨"b", .uint 255, .«public», {}⟩]}
+  effects := [.require (.eq (.bytesField (.persistentHash32 word) 1)
+    (.cast .native (.ref (ty := .uint 255) "b")))]
+
+private def literal : Expr (.bytes 32) :=
+  .bytesLiteral 32 ([1, 2, 0, 0, 3] ++ List.replicate 26 0 ++ [4])
+
+open OpenZeppelinPort.ConfidentialTokenNative in
+#guard (literalRun 2 [1]).isNone && (literalRun 1 [256]).isNone
+
+private def checkRows (state : List StateDecl) (call : Entrypoint) (choice : String)
+    (words : Nat := 1) :
+    Except String Unit := do
+  let file ← (Backend.Zkir.lowerEntrypoint state call .rangeAndAssertions).mapError (·.message)
+  let rows ← Backend.Native.arrayField file "instructions"
+  let judge := fun (changed : Array Lean.Json) =>
+    Reason.reasons state call (file.setObjVal! "instructions" (.arr changed)).compress.toUTF8.data.toList
+  if let reason :: _ := judge rows then throw reason.text
+  let refuse (fault : String) (changed : Array Lean.Json) (cause : Reason.Cause) :
+      Except String Unit := do
+    let [reason] := judge changed | throw s!"{call.name}: expected one reason for {fault}"
+    unless reason.cause = cause do throw s!"{fault}: {reason.text}"
+  let input := "%input_" ++ choice
+  let some index := rows.findIdx? (fun row =>
+    (row.getObjValAs? String "op").toOption == some "persistent_hash" &&
+      ((Backend.Native.arrayField row "inputs").toOption.any fun args =>
+        args.size == words * 2 && (words == 1 || args.contains (.str input))))
+    | throw "missing hash"
+  let row := rows[index]!
+  let args ← Backend.Native.arrayField row "inputs"
+  let change := fun args => rows.set! index (row.setObjVal! "inputs" (.arr args))
+  let hi := args.size - 2
+  let lo := args.size - 1
+  refuse "changed high byte" (change (args.set! hi (.str "0x05"))) .missing
+  refuse "swapped limbs" (change ((args.set! hi args[lo]!).set! lo args[hi]!)) .missing
+  refuse "short hash input" (change args.pop) .circuitFile
+  let some range := rows.findIdx? (fun r =>
+    (r.getObjValAs? String "op").toOption == some "constrain_bits" &&
+    (r.getObjValAs? String "val").toOption == some input)
+    | throw "missing input range"
+  refuse "lost byte range" (rows.eraseIdx! range) .missing
+  if args[hi]! == .str "0x04" then
+    let some i := rows.findIdx? (fun r => (r.getObjValAs? String "op").toOption == some "mul" &&
+        (r.getObjValAs? String "b").toOption == some "0x03") | throw "missing packing row"
+    refuse "changed packed byte" (rows.set! i (rows[i]!.setObjVal! "b" (.str "0x06"))) .missing
+
+run_cmd
+  for word in [literal] do
+    if let .error message := checkRows [] (sample word) "b" then throwError message
+
+end ByteComparison

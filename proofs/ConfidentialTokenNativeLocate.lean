@@ -147,6 +147,38 @@ def pointRows (a b : Operand) (d x y : String) : List Constraint :=
   [.fromCoordinates a b d, .intoCoordinates d x y, .equal a (.reference x),
     .equal b (.reference y)]
 
+structure ByteRun where
+  args : List Operand
+  rows : List Constraint := []
+  bits : List Operand := []
+
+/-- Finds the multiplication for a run of low zero bytes. -/
+def shiftBytes (steps : List Constraint) (count : Nat) (a : Operand) : Option Operand := do
+  if count = 0 ∨ a = .immediate zero then return a
+  return .reference (← wire steps fun d => .mul (.immediate (scalar (256 ^ count))) a d)
+
+/-- Finds the little-endian packing rows, skipping literal zeros. -/
+def packChunk (steps : List Constraint) (skip : Nat) : List Operand → Option Operand
+  | [] => some (.immediate zero)
+  | b :: rest => do
+    if b = .immediate zero then packChunk steps (skip + 1) rest
+    else
+      let tail ← packChunk steps 0 rest
+      let scaled ← shiftBytes steps 1 tail
+      shiftBytes steps skip (← sumOf steps b scaled)
+
+/-- Returns the high byte and the packed low 31 bytes in hash operand order. -/
+def alignRun (steps : List Constraint) (n : Nat) (run : ByteRun) : Option Found := do
+  guard (n = 32)
+  let hi ← run.args[31]?
+  let lo ← packChunk steps 0 (run.args.take 31)
+  return ⟨.bytes hi lo, run.rows, run.bits⟩
+
+/-- Returns one immediate per byte of a well-formed literal. -/
+def literalRun (n : Nat) (values : List Nat) : Option ByteRun := do
+  guard ((n ≤ maxByteLiteralLength && values.length == n && values.all (· ≤ 255)) = Bool.true)
+  return {args := values.map fun b => .immediate (scalar b)}
+
 def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found
   | 0, _, _, _ => none
   | fuel + 1, Γ, ty, e => match ty, e with
@@ -157,6 +189,8 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
     | _, .uint maximum n => do
       guard (maximum ≤ ScalarPolicy.maxUint ∧ n ≤ maximum)
       return ⟨.field (.immediate (scalar n)), [], []⟩
+    | _, .bytesLiteral n values => do
+      alignRun steps n (← literalRun n values)
     | _, .bytes32Literal values => do
       guard (values.length == 32 && values.all (· ≤ 255))
       return ⟨.bytes (.immediate (scalar (high values))) (.immediate (scalar (low values))),

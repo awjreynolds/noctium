@@ -14,15 +14,6 @@ open ConfidentialTokenMintCreditCompleteness (high low)
 variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {Γ : Symbols} {env : EvalEnv} {ty : Ty}
 
-/-- Each located name is bound in the source environment to the value its wires hold. -/
-def Bound (ctx : EvalContext) (w : Witness) (Γ : Symbols) (env : EvalEnv) : Prop :=
-  ∀ name ty rep, Γ.lookup name = some (ty, rep) →
-    ∃ v, env.lookup name = some (Value.pack ty v) ∧ rep.Is ctx w ty v
-
-structure Found.Ok (ctx : EvalContext) (hash : Hash) (w : Witness) (f : Found) : Prop where
-  rows : ∀ step ∈ f.rows, Holds ctx hash w step
-  bits : ∀ a ∈ f.bits, a.read w.native = zero ∨ a.read w.native = one
-
 theorem Found.Ok.append {f g : Found} {rep : Rep} (a : f.Ok ctx hash w) (b : g.Ok ctx hash w) :
     Found.Ok ctx hash w ⟨rep, f.rows ++ g.rows, f.bits ++ g.bits⟩ :=
   ⟨fun _ m => (List.mem_append.mp m).elim (a.rows _) (b.rows _),
@@ -32,13 +23,6 @@ theorem Found.Ok.cons {f : Found} {rep : Rep} {step : Constraint} (a : f.Ok ctx 
     (b : Holds ctx hash w step) : Found.Ok ctx hash w ⟨rep, step :: f.rows, f.bits⟩ :=
   ⟨List.forall_mem_cons.mpr ⟨b, a.rows⟩, a.bits⟩
 
-theorem wire_mem {form : String → Constraint} {d : String} (h : wire steps form = some d) :
-    form d ∈ steps := by
-  obtain ⟨s, mem, found⟩ := List.exists_of_findSome?_eq_some h
-  have := List.find?_some found
-  simp only [decide_eq_true_eq] at this
-  exact this ▸ mem
-
 theorem wires_mem {form : String → String → Constraint} {x y : String}
     (h : wires steps form = some (x, y)) : form x y ∈ steps := by
   obtain ⟨s, mem, found⟩ := List.exists_of_findSome?_eq_some h
@@ -47,37 +31,6 @@ theorem wires_mem {form : String → String → Constraint} {x y : String}
   cases found
   rename_i eq
   exact eq ▸ mem
-
-private theorem bind_ok {α β : Type} {x : Except String α} {g : α → Except String β} {b : β}
-    (h : (x >>= g) = .ok b) : ∃ a, x = .ok a ∧ g a = .ok b := by
-  cases x with
-  | error _ => cases h
-  | ok a => exact ⟨a, rfl, h⟩
-
-private theorem bind_some {α β : Type} {x : Option α} {g : α → Option β} {b : β}
-    (h : (x >>= g) = some b) : ∃ a, x = some a ∧ g a = some b :=
-  Option.bind_eq_some_iff.mp h
-
-/-- Decoding affine coordinates returns the point with those coordinates. The native
-row fixes its output to them. The source takes whatever the oracle returns. -/
-def Coordinates (ctx : EvalContext) : Prop :=
-  ∀ {x y p}, ctx.jubjub.fromCoordinates x y = .ok p → p = (x, y)
-
-/-- Either every row accepts or the source evaluation succeeds. -/
-def Good (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
-    {α : Type} (r : Except String α) : Prop :=
-  (∀ step ∈ steps, Holds ctx hash w step) ∨ (Coordinates ctx ∧ ∃ v, r = .ok v)
-
-private theorem Good.bind {α β : Type} {r : Except String α} {g : α → Except String β}
-    (h : Good ctx hash w steps (r >>= g)) : Good ctx hash w steps r :=
-  h.imp id fun ⟨law, _, eq⟩ => let ⟨a, ok, _⟩ := bind_ok eq; ⟨law, a, ok⟩
-
-private theorem Good.after {α β : Type} {r : Except String α} {g : α → Except String β} {a : α}
-    (h : Good ctx hash w steps (r >>= g)) (ok : r = .ok a) : Good ctx hash w steps (g a) := by
-  rwa [ok] at h
-
-private theorem then_ok {α β : Type} {r : Except String α} {g : α → Except String β} {a : α}
-    {b : β} (ok : r = .ok a) (h : g a = .ok b) : (r >>= g) = .ok b := by rw [ok]; exact h
 
 private theorem point_ok (modulus : ctx.modulus = Field.modulus) (p v : Nat × Nat) :
     checkedJubjubPoint ctx p = .ok v ↔ p = v ∧ ValidPoint ctx p := by
@@ -313,38 +266,7 @@ private theorem same_field {a b : Scalar} : (a.val == b.val) = decide (a = b) :=
   · simp [h]
   · rw [decide_eq_false h]; exact beq_false_of_ne fun e => h (Fin.ext e)
 
-/-- The claim of `locate_sound` for one expression. -/
-private def SoundAt (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
-    (fuel : Nat) {ty : Ty} (e : Expr ty) : Prop :=
-  ∀ {Γ : Symbols} {env : EvalEnv} {f : Found}, locate steps fuel Γ e = some f →
-    Bound ctx w Γ env → Good ctx hash w steps (e.eval ctx env) →
-    ∃ v, e.eval ctx env = .ok v ∧ f.rep.Is ctx w ty v ∧ f.Ok ctx hash w
-
-private abbrev Sound (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
-    (fuel : Nat) : Prop :=
-  ∀ {ty : Ty} {e : Expr ty}, SoundAt ctx hash w steps fuel e
-
 variable {fuel : Nat}
-
-private theorem sum_value (defined : ∀ step ∈ steps, Defines ctx w step) {a b c : Operand}
-    (found : sumOf steps a b = some c) :
-    c.read w.native = scalar ((a.read w.native).val + (b.read w.native).val) := by
-  unfold sumOf at found
-  split at found
-  · rename_i d at_
-    cases found
-    exact defined _ (wire_mem at_) _ (List.mem_cons_self ..)
-  · split at found
-    · rename_i eq
-      cases found
-      subst eq
-      change _ = scalar (0 + _)
-      rw [Nat.zero_add, scalar_val]
-    · split at found <;> cases found
-      rename_i eq
-      subst eq
-      change _ = scalar (_ + 0)
-      rw [Nat.add_zero, scalar_val]
 
 private theorem chosen_value (defined : ∀ step ∈ steps, Defines ctx w step) {g a b c : Operand}
     (found : chosen steps g a b = some c) :
@@ -1459,6 +1381,7 @@ theorem locate_sound (modulus : ctx.modulus = Field.modulus)
       case native => exact sound_native modulus
       case bool => exact sound_bool
       case uint => exact sound_uint modulus
+      case bytesLiteral => exact sound_bytesLiteral defined
       case bytes32Literal => exact sound_bytes32Literal
       case ref => exact sound_ref modulus
       case disclose => exact sound_disclose ih
