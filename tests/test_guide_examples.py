@@ -208,8 +208,11 @@ class TokenGuide(unittest.TestCase):
     def test_cell_proof_paths(self):
         text = (ROOT / "docs/guide/proof.md").read_text()
         checks = re.findall(r"`python3 (scripts/check-unrun-lean.py --jobs 1 [^`]+)`", text)
-        self.assertEqual(len(checks), 2)
+        self.assertEqual(len(checks), 4)
         for check in checks:
+            if "tests/MySwitch/" in check:
+                self.assertTrue((ROOT / check.split()[-1].replace("MySwitch", "CellSwitch")).is_file())
+                continue
             subprocess.run(["python3", "-B", *check.split(), "--list"], cwd=ROOT, check=True)
 
     def test_cell_proof(self):
