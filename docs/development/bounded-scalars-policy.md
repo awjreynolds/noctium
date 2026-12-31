@@ -30,7 +30,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79`.
+`25a0f36b38bf63a29b1ac538b26f1804f1321b9135532f3e3fd9e3dc15b2c30e`.
 The registered functional theorem covers canonical source inputs and states.
 No theorem covers the constructor.
 The source privacy theorem compares successful outcomes under the pinned
@@ -244,12 +244,12 @@ whole block again after every change in `Noctium/`.
 ```sh
 lake build Noctium $(git ls-files 'Noctium/*.lean' | sed 's/\.lean$//; s#/#.#g')
 python3 -B scripts/proofs/check-bounded-scalars-policy.py \
-  --trusted-model-sha256 866f082a87a98e0af9c9009784c0a7d09df02d855fe267e48913e69e06ae0a51
+  --trusted-model-sha256 2f4631b5a33e03c38f27dd7a7de329963efab928fd1cefb244cdd313350774e0
 ```
 
 The Foundation checker
 [pins](../../scripts/proofs/foundation-bounded-completeness.py) the same model digest and proof export
-`8a7a00ac6ec76178fde29f95fdffa829c5a62c78475d7c571f9dd482d96ee72e`.
+`3f6c39e7f514d1638530e2e0945f581035025d0590e0c4c97bd5a6d9671fb43a`.
 The [kernel check](../../scripts/proofs/AuditBoundedScalarsPolicy.lean)
 compares every proof with every statement. Five pairs match and the other
 20 must fail. The report includes the actual propositions and axioms.
@@ -278,7 +278,7 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 57b6725e3d80f997d0b2a622ac25ab7de9206917e5e478d4fb713148c0bd961f \
+  --trusted-model-sha256 930b2afb3fb73aed41c944e57a2f5e06a5c4e2eb83b00b71af1be7e3aafe395b \
   --output-dir build/experiments/bounded-replay
 ```
 

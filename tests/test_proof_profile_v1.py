@@ -168,11 +168,11 @@ class ProofProfileV1Tests(unittest.TestCase):
         report_globals = bounded["checked_operation_roles"].__globals__
         proposition_pins = report_globals["OPERATION_ROLE_PROPOSITION_SHA256"]
         self.assertEqual(proposition_pins["operation-soundness"],
-                         "67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f")
+                         "5888527107604248792af0e4a7b536da76c1b2089e0e2a18914c7f7f94638f0e")
         self.assertEqual(proposition_pins["operation-completeness"],
-                         "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3")
+                         "e94fea0ca9172dbaf03267ddce6ea4cebbcd541dbaacb8621c73615e1e61e10d")
         self.assertEqual(bounded["OPERATION_PROOF_EXPORT_PIN"],
-                         "6718bc464adf3a7e733a182879418caf73f227cb6c10203b099e50218a4d4f5c")
+                         "6fdcc9f6e560b7d7cd8abadfa4d66926c1344640cf3d586385125ccb828459f9")
         inspected = operation_checker["parse_role_inspection"](
             operation_checker["SOUND"],
             f"{operation_checker['SOUND']} : checked proposition\n"

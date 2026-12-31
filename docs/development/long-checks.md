@@ -15,10 +15,11 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) and [check-either-key-plan.sh](../../scripts/proofs/check-either-key-plan.sh), both with `--kernel`. Together they are the eight parts of [the check of the emergency stop](../guide/emergency-stop.md). Then [replay-either-key-hostile.sh](../../scripts/proofs/replay-either-key-hostile.sh) puts false values before its constraints |
 | `release-network` | 1 | [replay-either-key-localnet.sh](../../scripts/proofs/replay-either-key-localnet.sh) with `--release`: a local Midnight node in Docker, on which the two-code release is installed twice and attacked. First it downloads two public images and compares the running node with [its pins](../../scripts/check-development-node.py). The pinned development chain belongs to the arm64 image, so QEMU runs the node. The money is the test money of the local node. The part also uploads `release-live.json`, the record of the run |
 | `stop-network` | 1 | The same script without `--release`, with the same images, parameters and node: the emergency stop is installed twice and stopped once with code A and once with code B. [What it shows](#the-record-of-stop-network). The part also uploads `either-key-live.json`, the record of the run |
+| `bounded-network` | 1 | [replay-bounded-localnet.sh](../../scripts/proofs/replay-bounded-localnet.sh): the three ledger runs of the evidence step R9d-Bounded, with the images and the node of `release-network`. [What it shows](#the-record-of-bounded-network). The part also uploads `bounded-live.json`, the record of the runs |
 | `host-recovery` | 1 | [run-hosts.sh](../../scripts/localnet/run-hosts.sh): one generated TypeScript app on Node and in Chrome, and the same contract from Rust, on fresh local nodes with the images of `release-network`. [What it counts](#the-record-of-host-recovery). The part also uploads `host-run.json` |
 | `call-replays` | 2 | Part 1: [replay-cell-calls.sh](../../scripts/proofs/replay-cell-calls.sh), with the kernel proofs of the two-code release. Part 2: [replay-effect-calls.sh](../../scripts/proofs/replay-effect-calls.sh), the whole-call check. Both with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
-| `all-tests` | 1 | Every Python and Node test file without a step in a pull request, after a build of `noctium`, every module below `Noctium/`, the replay program and the check-in app. This suite has the whole Git history. A red file that lacks a build, a proving parameter or a commit is `NOT PREPARED`, with the name of what is missing. Of the others only the files in [known-red-tests.json](../../tests/known-red-tests.json) may be red |
+| `all-tests` | 1 | Every Python and Node test file without a step in a pull request, after a build of `noctium`, every module below `Noctium/`, the replay program and the check-in app. This suite has the whole Git history. A red file that lacks a build, a proving parameter or a commit is `NOT PREPARED`, with the name of what is missing. Of the others only the files in [known-red-tests.json](../../tests/known-red-tests.json) may be red, and of an entry with `tests` only those tests. A new entry needs `tests` and a commit line `Known-red: FILE CLASS.TEST STEP` for each |
 | `planted-faults` | 12 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn |
 | `lean-files` | 12 | Every Lean file of the repository, one at a time, with [check-unrun-lean.py](../../scripts/check-unrun-lean.py): files that must compile and files that must fail with their listed errors. Each part also builds every module below `Noctium/`. The files that only `stop-proof` and `call-replays` compile, files that need a script's preparation, and the solutions of the exercises are not in it |
 
@@ -42,6 +43,29 @@ The run compiles the contract of the tested commit and installs it at two new ad
 - It shows that the stop worked once with each code on a local node with ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2. No node with the target ledger took part.
 - It shows nothing about a public network or other calls, and it proves no theorem. `stop-proof` runs the proofs.
 - The run writes nothing into the repository. To renew [stop-trace.json](stop-trace.json), download the record within 3 days and give it to `stop-trace.py write` in a checkout with the same contract, circuit and plan.
+
+## The record of bounded-network
+
+Each run compiles its contract from the tested commit, proves its calls and sends them to a new local node. The money is the test money of that node.
+
+| Contract | What is finalized | What is refused |
+| --- | --- | --- |
+| `BoundedScalars` | One call of `apply` that changes the total from 0 to 510 | A call that expects 509, before it is sent |
+| `GuardedWitness` | One call for each branch of `claim`. The client of the first call is dropped before it gets the answer, and a new one finishes the call | Nothing |
+| `EligibilityEscrow` | One transaction that calls the registry and the vault | Both calls again, by our check, after they are final |
+
+[bounded-trace.py](../../scripts/proofs/bounded-trace.py) `try` checks the record twice: at the end of the runs and in the last job. It refuses another commit, node, source, circuit, plan or compiler, one digest that stands for two things, and calls in another order. It cannot tell that the runs happened, and it names what it does not check.
+
+The runs write nothing into the repository. To keep them, download `bounded-live.json` within 3 days. In a checkout with the same compiler, run:
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/bounded-trace.py write bounded-live.json
+```
+
+It checks the record again, writes [the receipt of BoundedScalars](bounded-scalars-funded-receipt.json), [the receipt of EligibilityEscrow](eligibility-escrow-funded-receipt.json) and their digests. The `GuardedWitness` run has no receipt in the repository, so only the record holds it. The step R9d-Bounded stays open in [the open list](../compatibility/pending-evidence.json): only [refresh-evidence.py](../../scripts/refresh-evidence.py) closes a step. Commit the three files, then list the new digests as open with `python3 -B scripts/pending_evidence.py --base origin/next --hold 'REASON'`.
+
+The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2. The runs show nothing about the target ledger or a public network.
 
 ## The record of host-recovery
 
