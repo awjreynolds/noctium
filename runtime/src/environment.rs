@@ -203,15 +203,14 @@ fn evaluate_circuit_outputs(plan: &Plan, env: &mut Environment) -> Result<()> {
         Some(circuit_output_environment(env, &shared_bindings)?)
     };
     for o in &plan.circuit.outputs {
-        let values = local.as_ref().unwrap_or(env);
-        let (v, replaced) = values.traced_value(|| evaluate(&o.expression, values))?;
+        let v = evaluate(&o.expression, local.as_ref().unwrap_or(env))?;
         ensure!(
             v.scalar_type() == ScalarType::parse(&o.ty)?,
             "output type mismatch"
         );
-        env.bind(o.name.clone(), v.clone(), replaced);
+        env.insert(o.name.clone(), v.clone());
         if let Some(local) = &mut local {
-            local.bind(o.name.clone(), v, replaced);
+            local.insert(o.name.clone(), v);
         }
     }
     Ok(())

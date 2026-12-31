@@ -792,7 +792,7 @@ class AssertCovers(unittest.TestCase):
         self.assertEqual(len(casts), 2, casts)
         for text, line in zip(("inline", "scaled"), casts):
             self.assertIn(f'"{text}": it refused a test call, but a cast failed in that call too', line)
-            self.assertIn("If there is no such call, the casts and the other rules refuse", line)
+            self.assertIn("If there is no such call, the other rules and the casts refuse", line)
 
     def test_a_lost_membership_assert_is_reported(self):
         start = {"no inner": "call (← Shelf.deploy) (Shelf.table 7 0)"}
