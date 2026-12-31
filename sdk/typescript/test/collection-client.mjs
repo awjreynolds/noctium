@@ -3,7 +3,7 @@ import {execFileSync} from "node:child_process"
 import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from "node:fs"
 import {join, resolve} from "node:path"
 import {pathToFileURL} from "node:url"
-import {entrypoint, record, structure, structBoolean, structInteger} from "@noctium/sdk"
+import {entrypoint, protocolVersions, record, structure, structBoolean, structInteger} from "@noctium/sdk"
 import {CONTRACTS} from "../../../tests/compact/usual/contracts.mjs"
 import {compileTwin} from "../../../tests/compact/usual/compact-side.mjs"
 
@@ -247,6 +247,78 @@ async function check(contract, generated) {
   console.log("matched snapshots", name)
 }
 
+async function checkText(store, fetch) {
+  const twin = await compileTwin({compiler, runtime}, join(root, "tests/compact/CallerText.compact"), join(work, "CallerText/compact"))
+  const rt = twin.runtime
+  const instance = new twin.generated.Contract({})
+  const initial = name => instance.initialState(rt.createConstructorContext(null, wallet), name)
+  const limit = "é".repeat(16382)
+  const {currentContractState: state} = await initial(store.schema.constructor.encode({name: limit}).name)
+  const rows = JSON.parse(readFileSync(join(root, "tests/fixtures/opaque-texts.json"), "utf8"))
+  rows.push({text: limit, stored: Buffer.from(limit).toString("hex")})
+  function context(circuitId = "store") {
+    return rt.createCircuitContext({circuitId, contractAddress: rt.dummyContractAddress(),
+      coinPublicKeyOrZswapState: wallet, contractState: state.data, privateState: null})
+  }
+  function read() {
+    const raw = state.serialize()
+    const actual = store.client.ledger(rt, raw)
+    compare(actual, twin.generated.ledger(rt.ContractState.deserialize(raw).data), {notes: zero, amounts: "missing"})
+    return actual
+  }
+  read()
+  for (const [i, {text, stored}] of rows.entries()) {
+    const slot = new Uint8Array(32).fill(i + 1)
+    if (stored === null) {
+      await assert.rejects(instance.circuits.store(context(), slot, text), /trailing zero bytes/)
+      assert.throws(() => store.schema.public.encode({slot, text}), /zero byte/)
+      continue
+    }
+    const input = store.schema.public.encode({slot, text})
+    assert.deepEqual(input.text, {kind: "opaqueString", value: text})
+    const result = await instance.circuits.store(context(), slot, input.text.value)
+    state.data = result.context.callContext.currentQueryContext.state
+    const [, note, notes] = state.data.state.asArray()
+    const key = {alignment: new rt.CompactTypeBytes(32).alignment(), value: [slot]}
+    for (const cell of [note, notes.asMap().get(key)]) {
+      const atom = cell.asCell()
+      assert.deepEqual(atom.value, rt.CompactTypeOpaqueString.toValue(text))
+      assert.equal(Buffer.from(atom.value[0]).toString("hex"), stored)
+    }
+    const fields = read()
+    assert.equal(fields.notes.lookup(slot), text)
+    assert.equal(fields.amounts.lookup(text), 7n)
+    const {result: expected} = await instance.circuits.fetch(context("fetch"), slot)
+    assert.deepEqual(fetch.schema.result.decode({text: input.text}), {text: expected})
+  }
+  console.log("PASS Compact cell, map lookup and iteration")
+  const long = limit + "x"
+  await assert.rejects(initial(long), /Cell exceeded maximum bound/)
+  await assert.rejects(instance.circuits.store(context(), zero, long), /Cell exceeded maximum bound/)
+  assert.throws(() => store.schema.constructor.encode({name: long}), /32765 bytes.*32764/)
+  const capabilities = ["prove"]
+  const host = {...protocolVersions, binding: store.binding, capabilities}
+  const app = store.client(host, capabilities, {prove() { assert.fail("sent invalid text to the prover") }})
+  for (const [text, message] of [[long, /32765 bytes.*32764/], ["\ud800", /surrogate/], ["a\0", /zero byte/]]) {
+    await assert.rejects(app.prove({public: {slot: zero, text}, private: {}, witnesses: {}}), {code: "invalid_value", message})
+  }
+  const slots = state.data.state.asArray()
+  const map = slots[2].asMap()
+  const [key] = map.keys()
+  const reject = (index, slot, message) => {
+    state.data = new rt.ChargedState(slots.with(index, slot).reduce((a, s) => a.arrayPush(s), rt.StateValue.newArray()))
+    assert.throws(() => store.client.ledger(rt, state.serialize()), {code: "invalid_reply", message})
+  }
+  const cell = (value, alignment = rt.CompactTypeOpaqueString.alignment()) => rt.StateValue.newCell({alignment, value: [value]})
+  for (const raw of [[0xc0, 0x80], [0xed, 0xa0, 0x80], [0xe2, 0x82]]) {
+    const bad = cell(Uint8Array.from(raw))
+    reject(1, bad, /UTF-8/)
+    reject(2, rt.StateValue.newMap(map.insert(key, bad)), /UTF-8/)
+  }
+  reject(1, cell(Uint8Array.of(1), [{tag: "atom", value: {tag: "field"}}]), /invalid_reply/)
+  console.log("PASS invalid text and damaged ledger bytes")
+}
+
 function emit(contract) {
   const out = join(work, contract.name, "noctium")
   execFileSync(join(root, ".lake/build/bin/noctium"),
@@ -263,11 +335,19 @@ try {
     symlinkSync(path, join(work, "node_modules", name))
   }
   writeFileSync(join(work, "package.json"), '{"type":"module"}')
+  const textFiles = emit({name: "CallerText", noctium: "tests/CallerText.lean"})
   const contracts = [...CONTRACTS, matrix()]
   const files = contracts.map(emit)
   writeFileSync(join(work, "usage.ts"), `import * as rt from "@midnightntwrk/compact-runtime-v2"
 import {client} from "./Collections/noctium/bindings/typescript/Collections.inspect.js"
+import {client as texts, schema} from "./CallerText/noctium/bindings/typescript/CallerText.store.js"
 export function inspect(bytes: Uint8Array) {
+  const {title, note, notes, amounts} = texts.ledger(rt, bytes)
+  const slot = new Uint8Array(32)
+  const saved: string = notes.lookup(slot)
+  for (const [, text] of notes) schema.public.encode({slot, text})
+  schema.constructor.encode({name: title})
+  const count: bigint = amounts.lookup(note)
   const view = client.ledger(rt, bytes)
   const flag: boolean | undefined = view.mapFB.get(1n)
   const found: bigint = view.mapXU.lookup(new Uint8Array(32))
@@ -276,7 +356,9 @@ export function inspect(bytes: Uint8Array) {
 }
 `)
   execFileSync(join(sdk, "node_modules/.bin/tsc"), ["--module", "NodeNext", "--target", "ES2022",
-    "--strict", "--skipLibCheck", "usage.ts", ...files.flat()], {cwd: work, stdio: "inherit"})
+    "--strict", "--skipLibCheck", "usage.ts", ...textFiles, ...files.flat()], {cwd: work, stdio: "inherit"})
+  const textBinding = entry => import(pathToFileURL(textFiles.find(file => file.endsWith("." + entry + ".ts")).replace(/\.ts$/, ".js")).href)
+  await checkText(await textBinding("store"), await textBinding("fetch"))
   for (const [i, contract] of contracts.entries()) {
     const generated = await import(pathToFileURL(files[i][0].replace(/\.ts$/, ".js")).href)
     await check(contract, generated)

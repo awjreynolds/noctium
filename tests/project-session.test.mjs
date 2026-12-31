@@ -189,6 +189,10 @@ test("the SDK sends inputs on a pipe and returns the approved view", async () =>
       assert.equal(request.session, sessionDirectory(folder))
       assert.deepEqual(seen, [{ transaction: "t" }])
     }
+    for (const inputs of ['{"name":"\\ud83d\\ude00"}', '{"name":"\\\\ud800"}']) {
+      const { request } = await open().deploy({ authority: "locked", inputs, approve: () => true })
+      assert.equal(request.inputs, inputs)
+    }
     const { request } = await open().deploy({ authority: "1 dev-owner", archive: true, bundles: [], approve: () => true })
     assert.deepEqual(request.arguments, ["deploy", "--new", "--authority", "1", "dev-owner"])
   } finally { rmSync(folder, { recursive: true }) }
@@ -417,5 +421,15 @@ test("a terminal view requires a timely successful child exit", {timeout: 5000},
   } finally {
     start.mock.restore()
     rmSync(folder, { recursive: true })
+  }
+})
+
+test("local deploy and call refuse invalid UTF-8 and lone surrogates before starting the client", async () => {
+  const session = openProject({ project: process.cwd(), client: "/absent/client", parameters: "/" })
+  const approve = () => assert.fail("unexpected approval")
+  for (const [inputs, reason] of [[Buffer.from([0xed, 0xa0, 0x80]), /UTF-8/i],
+    ['{"name":"\ud800"}', /surrogate/], [Buffer.from('{"name":"\\ud800"}'), /surrogate/], [{text: {kind: "opaqueString", value: "\udfff"}}, /surrogate/]]) {
+    await assert.rejects(session.deploy({ authority: "locked", inputs, approve }), reason)
+    await assert.rejects(session.call("store", { inputs, approve }), reason)
   }
 })
