@@ -294,6 +294,8 @@ jobs:
         run: |
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
           bash tests/project-new.sh
+          lake build Noctium.Verification.EntryAcceptTactic Noctium.Verification.EntryTactic
+          time bash tests/package-reuse.sh
           bash tests/project-test.sh
           python3 -B tests/project-native.py
           node --test tests/project-session*.test.mjs

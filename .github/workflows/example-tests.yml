@@ -5,6 +5,9 @@ on:
     paths:
       - examples/EitherKey/*.lean
       - examples/DoubleBooking/*.lean
+      - examples/Token/**
+      - Noctium/Cli.lean
+      - tests/package-reuse.sh
       - tests/example-tests.sh
       - tests/refused.sh
       - tests/crash-reports.txt
