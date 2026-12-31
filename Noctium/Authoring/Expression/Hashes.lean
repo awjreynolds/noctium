@@ -145,12 +145,4 @@ def lowerHash (context : LowerContext) (site : Tree) :
   | .typed .. | .commit .. | .outputNonce _ | .indexedNonce .. | .burnKey =>
     throwErrorAt site "unsupported readable witness expression"
 
-/-- Returns the output with its fresh commitment disclosed, or refuses an opening or payload that breaks the rules. -/
-def authorizeOutput (circuit : Syntax) (value : TSyntax `nlexpr) (inputs : List Input)
-    (payloads : List AggregateInput) : CommandElabM (TSyntax `nlexpr) :=
-  let scalars := fun (inputs : List Input) => inputs.map fun input => (input.name, input.ty)
-  authorizeCommitmentOutput value
-    (scalars inputs ++ payloads.map fun input => (input.name, .native))
-    (scalars (inputs.filter (·.visibility == .public))) circuit
-
 end Noctium.Authoring.Internal

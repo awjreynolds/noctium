@@ -130,9 +130,12 @@ unsafe def checkGeneratedContract (name : Name)
 
 end Frontend.Core.Internal
 
-/-- Returns a commitment as disclosed when its private opening and direct payload meet the fresh-opening rule. -/
-def authorizeCommitmentOutput (value : TSyntax `nlexpr)
-    (inputs publicInputs : List (String × Ty)) (circuit : Syntax) :
+/-- This assumption authorizes one digest at an ordinary circuit output.
+The caller supplies fresh, independent randomness. Require a dedicated
+private input and direct payload inputs so aliases and control expressions
+cannot hide another use of the opening or gain release through the wrapper. -/
+private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
+    (inputs publicInputs : List (String × Ty)) (sourceNames : List String) :
     CommandElabM (TSyntax `nlexpr) := do
   let .control (.assumeFreshOpening commitment) := (readTree value).form | return value
   let (kind, opening, payloads) ← match commitment.form with
@@ -152,7 +155,7 @@ def authorizeCommitmentOutput (value : TSyntax `nlexpr)
   unless inputs.lookup name == some requiredType do
     throwErrorAt opening "fresh opening requires the exact opening type without coercion"
   -- Exactly the declaration and this opening, including later statements.
-  unless (syntaxIdentifiers circuit).count name == 2 do
+  unless sourceNames.count name == 2 do
     throwErrorAt opening "fresh opening must have a single use in the circuit"
   for payload in payloads do
     let .control (.name field) := payload.form
@@ -363,7 +366,7 @@ end Frontend.Core.Internal
           let coinName := id.getId.toString
           let fields := offeredCoinInputs coinName
           for (fieldName, fieldTy) in fields do
-            if inputInfo.any (fun input => input.1 == fieldName) then
+            if inputInfo.any (·.1 == fieldName) || env.any (·.1 == fieldName) then
               throwErrorAt id s!"duplicate Noctium input '{fieldName}'"
             inputs := inputs.push (← `({ name := $(stringTerm fieldName), ty := $(← tyTerm fieldTy), visibility := $visibility, span := $span : Noctium.Input }))
           inputInfo := inputInfo ++ fields
@@ -396,6 +399,8 @@ end Frontend.Core.Internal
           if isPublic then publicInputInfo := publicInputInfo ++ [(inputName, t)]
       | `(nlcstmt| let $id:ident : $ty:nltype := $source:nlexpr) =>
         ensureFresh env id
+        if inputInfo.any (·.1 == id.getId.toString) then
+          throwErrorAt id s!"duplicate Noctium value '{id.getId}'"
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let value ← resolveCircuitTupleProjections tupleInputs source
@@ -439,7 +444,7 @@ end Frontend.Core.Internal
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let tt ← tyTerm t
-        let value ← authorizeCommitmentOutput value inputInfo publicInputInfo stx
+        let value ← authorizeCommitmentOutput value inputInfo publicInputInfo sourceNames
         let value ← resolveCircuitTupleProjections tupleInputs value
         if let some nominalEnum := sourceType.nominalEnum then
           unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do

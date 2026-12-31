@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import unittest
 
@@ -157,7 +158,7 @@ DECLARED = """noctium_witness_circuit {name}Declared{using} where
   private value : {kind}
   private opening : Bytes32
   output hashed : Bytes32 := disclose(persistentHash(value))
-  output committed : Bytes32 := assumeFreshOpening(persistentCommit(value, opening))
+  output committed : Bytes32 := disclose(persistentCommit(value, opening))
 end
 """
 LEAVES = """noctium_enum Paint where red green blue end
@@ -184,7 +185,8 @@ LEAF_RESULTS = [("flagHash", "boolean", 1), ("smallHash", "byte", 1), ("blockHas
                 ("paintLeaf", "color", 1), ("committed", "color", 2)]
 LEAF_INPUTS = ["boolean", "byte", "word", "wide", "field", "color"]
 WHOLE = ("A tuple, Vector, Maybe or Either type is not supported here.\nhelp: For a whole value, declare its type "
-         "in a codec and write 'private value : Payload codecName' in a noctium_witness_circuit.")
+         "in a codec. Then write 'noctium_witness_circuit name using codecName where' and "
+         "'private value : Payload codecName'.")
 CORE, READABLE = "noctium_circuit", "noctium_witness_circuit"
 HASH, COMMIT = "disclose(persistentHash(value))", "assumeFreshOpening(persistentCommit(value, opening))"
 BARE = "disclose(persistentCommit(value, opening))"
@@ -219,17 +221,54 @@ REFUSED_VALUES = [
     (READABLE, "private opening : Bytes32", HASH.replace("value", "default(Unit)"),
      "persistentHash requires a value, and Unit has none"),
 ]
+COIN_MEMBERS = [("nonce", "Bytes32", 'bytes32("x")'), ("color", "Bytes32", 'bytes32("x")'), ("value", "UInt 128", "7")]
 REFUSED_OPENINGS = [
     ("private opening : Bytes32", "persistentCommit(value, opening)", "undisclosed private parameter 'opening'"),
     ("public opening : Bytes32", COMMIT, DIRECT),
-    ("private opening : Bytes32\n  let copy := opening", COMMIT.replace("opening)", "copy)"), DIRECT),
+    ("private opening : Bytes32\n  let copy : Bytes32 := opening", COMMIT.replace("opening)", "copy)"), DIRECT),
     ("private opening : Bytes 31", COMMIT, EXACT),
-    ("private opening : Payload itemWire", COMMIT, EXACT),
     ("private opening : Bytes32", COMMIT + "\n  output leak : Bytes32 := disclose(opening)",
      "fresh opening must have a single use in the circuit"),
-    ("private opening : Bytes32\n  let copy := value", COMMIT.replace("(value", "(copy"),
+    ("private opening : Bytes32\n  let copy : Bool := value", COMMIT.replace("(value", "(copy"),
      "fresh commitment payload requires direct circuit inputs"),
+    *((f"private coin : OfferedCoin\n  let coin_{member} : {kind} := {value}",
+       COMMIT.replace("opening)", f"coin_{member})"), f"duplicate Noctium value 'coin_{member}'")
+      for member, kind, value in COIN_MEMBERS),
+    *((f"let coin_{member} : {kind} := {value}\n  private coin : OfferedCoin",
+       COMMIT.replace("opening)", f"coin_{member})"), f"duplicate Noctium input 'coin_{member}'")
+      for member, kind, value in COIN_MEMBERS),
+    ("private coin_nonce : [Native, Bool]\n  private coin : OfferedCoin",
+     "disclose(persistentHash(value))", "duplicate Noctium input 'coin_nonce'"),
 ]
+UNSUPPORTED = "unsupported readable witness expression"
+READABLE_OPENINGS = f"""/-- error: {UNSUPPORTED} -/
+#guard_msgs in
+noctium_function sealed_value(value : Native, opening : Bytes32) : Bytes32 where
+  return {COMMIT}
+end
+/-- error: {UNSUPPORTED} -/
+#guard_msgs in
+noctium_witness_circuit library where
+  private value : Native
+  private opening : Bytes32
+  output digest : Bytes32 := {COMMIT}
+end
+/-- error: {UNSUPPORTED} -/
+#guard_msgs in
+noctium_witness_circuit renamed where
+  private value : Native
+  private opening : Bytes32 as other
+  output digest : Bytes32 := {COMMIT}
+end
+noctium_circuit literal where
+  output digest : Bytes32 := persistentHash(true)
+end
+noctium_witness_circuit disclosed where
+  private value : Native
+  private opening : Bytes32
+  output digest : Bytes32 := {BARE}
+end
+"""
 
 
 def typed_contract():
@@ -319,24 +358,24 @@ def refused_source():
     """Return Lean source in which each circuit must fail with its fixed message."""
     source = TYPED_LAYOUTS + """noctium_uint_type Amount := UInt 64
 noctium_field_type Key := Field
-private def itemWire : Helpers.Wire.Codec := {
-  payload := .structure "Item", frameBytes := 6, composites := layouts}
 noctium_enum Paint where red green blue end
 private def flagType : CompositeType := .scalar .bool
 noctium_circuit accepted where end
+private def codecName : Helpers.Wire.Codec := {payload := .vector 2 (.bytes 32), frameBytes := 64}
 """
-    cases = [*REFUSED_VALUES, *((READABLE, f"private value : Payload itemWire\n  {inputs}", output, message)
+    opening, declaration = re.findall(r"'([^']+)'", WHOLE)
+    source += f"{opening}\n  {declaration}\n  output digest : Bytes32 := {HASH}\nend\n"
+    cases = [*REFUSED_VALUES, *((CORE, f"private value : Bool\n  {inputs}", output, message)
                                 for inputs, output, message in REFUSED_OPENINGS)]
     for index, (circuit, inputs, output, message) in enumerate(cases):
-        using = " using itemWire" if "Payload" in inputs else ""
         source += f"""/-- {message} -/
 #guard_msgs (substring := true) in
-{circuit} refused{index}{using} where
+{circuit} refused{index} where
   {inputs}
   output digest : Bytes32 := {output}
 end
 """
-    return source
+    return source + READABLE_OPENINGS
 
 
 def request(fields):

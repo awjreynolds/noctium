@@ -160,7 +160,8 @@ def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalU
     throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
 
 def wholeValueHelp : String :=
-  "For a whole value, declare its type in a codec and write 'private value : Payload codecName' in a noctium_witness_circuit."
+  "For a whole value, declare its type in a codec. Then write " ++
+    "'noctium_witness_circuit name using codecName where' and 'private value : Payload codecName'."
 
 def readTy (stx : TSyntax `nltype) : CommandElabM Ty :=
   match stx with

@@ -51,7 +51,7 @@
 "Noctium/EntryPointHash.lean": {"comment": 1},
 "Noctium/Evaluation.lean": {"function-doc": 2, "outside-kernel": 2},
 "Noctium/Foreign.lean": {"function-doc": 3},
-"Noctium/Frontend/Core/Circuits.lean": {"comment": 2, "outside-kernel": 2},
+"Noctium/Frontend/Core/Circuits.lean": {"comment": 2, "outside-kernel": 2, "private-doc": 1},
 "Noctium/Frontend/Core/CoinState.lean": {"outside-kernel": 1},
 "Noctium/Frontend/Core/Coins.lean": {"function-doc": 1, "outside-kernel": 3},
 "Noctium/Frontend/Core/Commands.lean": {"comment": 2, "outside-kernel": 9},

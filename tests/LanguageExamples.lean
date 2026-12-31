@@ -130,7 +130,7 @@ noctium_witness_circuit sealBill using billWire where
   private bill : Payload billWire
   private opening : Bytes32
   output digest : Bytes32 := disclose(persistentHash(bill))
-  output commitment : Bytes32 := assumeFreshOpening(persistentCommit(bill, opening))
+  output commitment : Bytes32 := disclose(persistentCommit(bill, opening))
 end
 
 end LanguageExamples

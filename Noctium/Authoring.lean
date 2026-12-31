@@ -1391,28 +1391,29 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         let valueName := id.getId.toString
         if sourceBody.env.any (·.1 == valueName) || authoredOutputs.any (·.name == valueName) then
           throwErrorAt id s!"duplicate readable witness output '{valueName}'"
-        let value ← authorizeOutput stx value inputs aggregateInputs
+        let sourceExpr := value
         let annotation ← type.mapM (readSourceScalarType ·)
-        let expected := match (Surface.readTree value).numeral? with
+        let expected := match (Surface.readTree sourceExpr).numeral? with
           | some _ => annotation.map (ResultType.scalar ·.type)
           | _ => none
         let (lowered, updatedBody) ← sourceBody.lower programNameText (toString ordinal) exprState
-          value expected
+          sourceExpr expected
         let outputSpan ← spanValue statement
-        let lowered ← match annotation with
-          | some annotation => coerceSourceType value lowered annotation
+        let value ← match annotation with
+          | some annotation => coerceSourceType sourceExpr lowered annotation
           | none => do
             let .composite _ := lowered.type
               | throwErrorAt id "scalar outputs require a type annotation"
             pure lowered
+        let source := readableAliasSource value sourceExpr
         authoredOutputs := authoredOutputs ++ [{
           name := valueName
-          value := lowered
+          value := value
           span := outputSpan
           ordinal := ordinal
-          source := readableAliasSource lowered value
+          source := source
         }]
-        sourceBody := updatedBody.observe lowered [value]
+        sourceBody := updatedBody.observe value [sourceExpr]
       | _ =>
         sourceBody ← lowerReadableStatement programNameText (toString ordinal) exprState codecTerms
           sourceBody statement (fun _ => sourceStatements.drop (ordinal + 1))

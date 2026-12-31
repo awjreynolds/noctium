@@ -35,7 +35,7 @@ end
 
 /--
 error: A tuple, Vector, Maybe or Either type is not supported here.
-help: For a whole value, declare its type in a codec and write 'private value : Payload codecName' in a noctium_witness_circuit.
+help: For a whole value, declare its type in a codec. Then write 'noctium_witness_circuit name using codecName where' and 'private value : Payload codecName'.
 -/
 #guard_msgs in
 run_cmd do
