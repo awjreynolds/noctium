@@ -135,7 +135,7 @@ Open `report.json` in the [review pack](audit.md). “Rules without a test” li
 
 For example, if the report lists `SharedPrice.reprice (Contract.lean:16:5) "stale price"`, add a `refuse` test with an outdated price and expect `"stale price"`. If it says `it refused a test call`, change the values until every other rule holds: for an unknown account, ask for an amount of 0. If one rule always implies another, such as `amount <= 5` below `amount <= 20`, no call can test the wider one alone. Without `Tests.lean`, the report lists the gaps and marks the suite as missing. Gaps do not block a pack or a matching recheck.
 
-Use distinct messages. If several rules share a refusal, the report lists the possible locations together. A separate list explains which rules the tests cannot run or identify, such as an `assert` inside an expression and the refusals of a constructor. A rule that only a [pair test](pairs.md) reaches counts as tested there. This check covers assertions, not every possible error such as arithmetic failure or a missing key. A test result does not establish whether a rule is correct.
+Use distinct messages. If several rules share a refusal, the report lists the possible locations together. A separate list explains which rules the tests cannot run or identify, such as an `assert` inside an expression, the other rules of an entry that has one, and the refusals of a constructor. A rule that only a [pair test](pairs.md) reaches counts as tested there. This check covers assertions, not every possible error such as arithmetic failure or a missing key. A test result does not establish whether a rule is correct.
 
 ## Refusals that come from the ledger
 

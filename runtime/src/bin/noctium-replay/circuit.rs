@@ -146,8 +146,13 @@ mod tests {
             let text = error.to_string();
             let start = other_constraint(&error).unwrap();
             assert!(text.starts_with(start) && !start.contains(char::is_numeric));
-            let verdict =
-                refuses(&small_circuit(&[end.clone()]), (0, 0), || Err(error), false).unwrap_err();
+            let verdict = refuses(
+                &small_circuit(std::slice::from_ref(&end)),
+                (0, 0),
+                || Err(error),
+                false,
+            )
+            .unwrap_err();
             assert_eq!(
                 verdict.to_string(),
                 format!(

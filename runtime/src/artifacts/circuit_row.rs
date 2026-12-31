@@ -1,8 +1,8 @@
 use super::{Result, require};
+use crate::plan::diagnostics::assertions_in_expressions;
 use serde_json::{Map, Value};
 
 const MESSAGES: &str = "assertionDiagnostics";
-const ASSERTION: &str = "assertThen";
 
 pub(super) fn check(circuits: &[Value], plan: &Value, entrypoint: &Value) -> Result<()> {
     let circuit = &plan["circuit"];
@@ -86,19 +86,4 @@ fn has_own_messages(row: &Value, plan: &Value, entrypoint: &Value) -> bool {
     all.starts_with(own)
         && own.len() <= length(&plan["circuit"]["constraints"]) + in_circuit
         && all.len() - own.len() <= length(&plan["guards"]) + elsewhere
-}
-
-fn assertions_in_expressions(value: &Value) -> usize {
-    match value {
-        Value::Object(fields) => {
-            let own = fields.contains_key(ASSERTION) || value["tag"] == ASSERTION;
-            usize::from(own)
-                + fields
-                    .values()
-                    .map(assertions_in_expressions)
-                    .sum::<usize>()
-        }
-        Value::Array(items) => items.iter().map(assertions_in_expressions).sum(),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => 0,
-    }
 }

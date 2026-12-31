@@ -772,15 +772,17 @@ enum Replayed {
 }
 
 impl Replayed {
-    /// Notes the assertion of a refused call in which every other assertion was true.
+    /// Notes the operation of a refused call, and its assertion if every other one was true.
     fn note_alone(&self, name: &str, entries: &mut RefusedAlone) {
         if let Self::RefusedByCircuit {
             message: Some(message),
-            alone: true,
+            alone,
         } = self
         {
             let messages = entries.entry(name.into()).or_default();
-            messages.insert(message.clone());
+            if *alone {
+                messages.insert(message.clone());
+            }
         }
     }
 

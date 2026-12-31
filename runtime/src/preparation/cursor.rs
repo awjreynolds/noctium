@@ -10,6 +10,8 @@ mod merkle;
 mod reads;
 #[cfg(test)]
 mod records;
+#[cfg(test)]
+mod refused_tests;
 mod stack;
 mod tokens;
 

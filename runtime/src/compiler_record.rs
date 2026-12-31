@@ -23,8 +23,8 @@ pub struct CompilerRecord {
     pub assertion_diagnostics: Vec<AssertionDiagnostic>,
 }
 
-use crate::plan::diagnostics::AssertionDiagnostic;
 pub(crate) use crate::plan::diagnostics::AssertionSpan;
+use crate::plan::diagnostics::{AssertionDiagnostic, assertions_in_expressions};
 
 impl CompilerRecord {
     /// Select the record of one entrypoint from the bytes of `noctium.json`.
@@ -65,23 +65,8 @@ impl CompilerRecord {
         self.verify(plan, circuit)?;
         let mut parsed: Plan = serde_json::from_slice(plan).context("invalid source plan")?;
         if !self.assertion_diagnostics.is_empty() {
-            let json: Json = serde_json::from_slice(plan)?;
-            let checks: Vec<_> = json["circuit"]["constraints"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .chain(json["guards"].as_array().into_iter().flatten())
-                .collect();
-            if checks.len() == self.assertion_diagnostics.len() {
-                parsed.circuit.diagnostics = checks
-                    .into_iter()
-                    .zip(&self.assertion_diagnostics)
-                    .map(|(expr, diagnostic)| {
-                        serde_json::from_value(expr.clone()).map(|expr| (expr, diagnostic.clone()))
-                    })
-                    .collect::<serde_json::Result<_>>()
-                    .unwrap_or_default();
-            }
+            let json = serde_json::from_slice(plan)?;
+            parsed.circuit.diagnostics = named_checks(&json, &self.assertion_diagnostics)?;
         }
         let circuit = crate::load_circuit(circuit).context("invalid native circuit")?;
         Ok((parsed, circuit))
@@ -130,6 +115,38 @@ fn only_named<'a>(items: &'a Json, name: &str) -> Result<&'a Json> {
         "compiler metadata names {name} twice"
     );
     Ok(item)
+}
+
+/// Returns each condition with its text, or nothing when a text could belong to another one.
+fn named_checks(
+    plan: &Json,
+    messages: &[AssertionDiagnostic],
+) -> Result<Vec<(crate::Expr, AssertionDiagnostic)>> {
+    let rows = |value: &Json| value.as_array().cloned().unwrap_or_default();
+    let mut checks = rows(&plan["circuit"]["constraints"]);
+    checks.retain(|check| !keeps_a_value(check));
+    checks.extend(rows(&plan["guards"]));
+    let mut entry = plan.clone();
+    entry["constructor"] = Json::Null;
+    if checks.len() != messages.len() || assertions_in_expressions(&entry) > 0 {
+        return Ok(Vec::new());
+    }
+    let mut named = Vec::new();
+    for (check, message) in checks.into_iter().zip(messages) {
+        let check = serde_json::from_value(check).context("invalid assertion in the plan")?;
+        named.push((check, message.clone()));
+    }
+    Ok(named)
+}
+
+/// Returns whether the compiler added this constraint only to keep an input in the circuit.
+fn keeps_a_value(check: &Json) -> bool {
+    let retained = |name: &str| name.starts_with("$byteRetain");
+    match check["tag"].as_str() {
+        Some("eq") => check["left"] == check["right"],
+        Some("let") => check["name"].as_str().is_some_and(retained),
+        Some(_) | None => false,
+    }
 }
 
 #[cfg(test)]
@@ -288,6 +305,58 @@ mod tests {
         assert_eq!(failed(&both, false, true), owner);
         assert_eq!(failed(&both, false, false), owner);
         assert_eq!(failed(&both[..1], false, false), None);
+    }
+
+    #[test]
+    fn a_text_stays_with_its_own_condition() {
+        let reference = |name: &str| json!({"tag": "reference", "name": name});
+        let kept = json!({"tag": "eq", "left": reference("n"), "right": reference("n")});
+        let bytes = json!({"tag": "let", "name": "$byteRetain0", "value": reference("n"),
+            "body": {"tag": "bool", "value": true}});
+        let unnamed = json!({"tag": "eq", "left": reference("n"), "right": reference("m")});
+        let inline = json!([{"name": "r", "expression": {
+            "tag": "assertThen", "condition": reference("inline"), "body": reference("n")}}]);
+        let named = |constraints: Json, outputs: Json, constructor: Json, texts: &[&str]| {
+            let plan = json!({"circuit": {"constraints": constraints, "outputs": outputs},
+                "guards": [reference("open")], "constructor": constructor});
+            let messages = texts.iter().map(|text| AssertionDiagnostic {
+                message: (*text).into(),
+                span: AssertionSpan {
+                    file: "Claim.lean".into(),
+                    line: 1,
+                    column: 1,
+                },
+            });
+            let mut rows = Vec::new();
+            for (check, message) in named_checks(&plan, &messages.collect::<Vec<_>>()).unwrap() {
+                let crate::Expr::Reference { name } = check else {
+                    panic!("{check:?}");
+                };
+                rows.push((name, message.message));
+            }
+            rows
+        };
+        let owner = reference("owner");
+        let both = [
+            ("owner".into(), "not the owner".into()),
+            ("open".into(), "closed".into()),
+        ];
+        let texts = ["not the owner", "closed"];
+        for constraints in [
+            json!([owner]),
+            json!([kept, owner]),
+            json!([owner, bytes, kept]),
+        ] {
+            assert_eq!(named(constraints, json!([]), inline.clone(), &texts), both);
+        }
+        assert_eq!(
+            named(json!([owner, unnamed]), json!([]), json!(null), &texts),
+            []
+        );
+        let texts = ["not the owner", "inline", "closed"];
+        for constraints in [json!([kept, owner]), json!([owner, unnamed])] {
+            assert_eq!(named(constraints, inline.clone(), json!(null), &texts), []);
+        }
     }
 
     #[test]

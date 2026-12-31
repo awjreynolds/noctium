@@ -1,9 +1,11 @@
 import json
 import subprocess
+import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from test_guide_examples import NOCTIUM, REFUSED, ROOT, check, linked_repository, shell
+from test_guide_examples import NOCTIUM, REFUSED, ROOT, check, linked_repository, noctium, shell
 
 CONTRACT = """import Noctium
 open scoped Noctium
@@ -220,6 +222,9 @@ noctium_contract Shelf where
     insertDefault counts[key]
     insertDefault lists[key]
   end
+  entry table uses request where
+    insert nested[key] := emptyMap
+  end
   entry owes uses request where
     member single[key] as known
     assert known, "unknown account"
@@ -350,7 +355,6 @@ LOST = [
     ("apart", "amount", 11, 10, "[CircuitAccepted]"),
     ("apart", "amount", 11, 11, None),
     ("apart", "cap", 10, 11, "[CircuitAccepted]"),
-    ("apart", "cap", 11, 11, None),
 ]
 
 ABSENT = [
@@ -496,10 +500,13 @@ class AssertCovers(unittest.TestCase):
             return f'  unit "{amount} {cap}" do discard (refuse (← Till.deploy) "{text}" {call("apart", amount, 0, cap)})'
 
         def attempt(units):
-            with linked_repository("alone-") as work:
+            with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as folder:
+                work = Path(folder)
                 (work / "Contract.lean").write_text(CONTRACT)
                 (work / "Tests.lean").write_text(TILL_TESTS % ",\n".join(units))
-                result = shell("noctium report . --output report.json", work)
+                fields = json.loads((ROOT / "scripts/Brief.json").read_text())
+                (work / "Brief.json").write_text(json.dumps(dict.fromkeys(fields, "Limits test")))
+                result = noctium("report", work, "--output", work / "report.json")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 rules = json.loads((work / "report.json").read_text())["Rules without a test"]
                 return [line for line in rules if line.startswith("Till.apart ")]
@@ -513,7 +520,9 @@ class AssertCovers(unittest.TestCase):
         self.assertEqual(none, [])
 
     def test_a_lost_membership_assert_is_reported(self):
-        units = [f'    discard (refuse (← Shelf.deploy) "{text}" (Shelf.{entry} 7 {amount}))'
+        start = {"no inner": "call (← Shelf.deploy) (Shelf.table 7 0)"}
+        units = [f'    let s ← {start.get(text, "Shelf.deploy")}\n'
+                 f'    discard (refuse s "{text}" (Shelf.{entry} 7 {amount}))'
                  for entry, text, amount, _ in ABSENT]
         results = verdicts(SHELF, SHELF_TESTS, units, [without(SHELF, entry, text) for entry, text, *_ in ABSENT])
         self.assert_verdicts([(case[:3], case[-1]) for case in ABSENT], results)

@@ -276,7 +276,7 @@ fn trace(mut plan: Plan, invalid: bool) -> anyhow::Result<(String, bool)> {
         writeln!(
             log,
             "{step:?} {:?} {:?} {:?} {:?}",
-            c.env, c.program, c.activity_schedule, c.shielded_actions
+            *c.env, c.program, c.activity_schedule, c.shielded_actions
         )?;
         writeln!(
             log,

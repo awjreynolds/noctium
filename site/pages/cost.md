@@ -11,25 +11,25 @@ These measurements use Ledger 10.1.0.0-rc.2 and ZKIR 4.0.0-rc.2. All sizes are i
 | Entry | Rows | k | ZKIR | Proof | PK | VK | State |
 |---|---|---|---|---|---|---|---|
 | Faucet.reprice | 56 | 9 | 1975 | 2986 | 139287 | 1356 | 87 |
-| Token.debit | 149 | 9 | 4782 | 2986 | 147366 | 1356 | 203 |
+| Token.debit | 68 | 9 | 3273 | 2986 | 147026 | 1356 | 203 |
 | PrivateClaim.claim | 213 | 9 | 5772 | 2986 | 139898 | 1356 | 479 |
 | Vault + registry | 171 + 98 | 9 + 9 | 7784 + 2599 | 2986 + 2986 | 143324 + 139317 | 1356 + 1356 | 326 + 299 |
-| Owned (Mine.mint) | 2472 | 13 | 19947 | 4186 | 2954473 | 2124 | 478 |
+| Owned (Mine.mint) | 2283 | 13 | 16465 | 4186 | 2953703 | 2124 | 478 |
 | ConfidentialToken.transfer | 38474 | 16 | 65636 | 4538 | 23219832 | 2316 | 2457 |
 
 ZKIR counts the emitted entry file. Proof, prover key (PK), verifier key (VK) and post-call public state use tagged serialization, in bytes. State includes charge tracking and excludes installed operations and wallet data.
 
 ## Time, memory and fees
 
-All times measured on a busy Mac. Each time is the best of five trials for one stage on a 16-core Apple M3 Max with macOS 26.7.3. The one-minute load average ranged from 3.84 to 5.91 at trial start.
+All times measured on a busy Mac. Each time is the best of five trials for one stage on a 16-core Apple M3 Max with macOS 26.7.3. The one-minute load average ranged from 3.84 to 5.91 at trial start. The rows for Token.debit and Mine.mint were measured later, with a load average from 16.47 to 20.93.
 
 | Entry | Compile (s) | Keys (s) | Proof (s) | Peak RSS (MiB) | Estimated fee (specks) |
 |---|---|---|---|---|---|
 | Faucet.reprice | 1.401 | 0.026 | 0.027 | 38.4 | 377540000000001 to 377590000000001 |
-| Token.debit | 1.414 | 0.026 | 0.029 | 39.0 | 382670000000001 to 382720000000001 |
+| Token.debit | 1.784 | 0.030 | 0.030 | 41.3 | 382720000000001 |
 | PrivateClaim.claim | 1.401 | 0.030 | 0.034 | 38.8 | 436990000000001 |
 | Vault + registry | 1.497 | 0.058 | 0.062 | 40.9 | 742060000000001 |
-| Owned (Mine.mint) | 1.486 | 0.328 | 0.333 | 142.8 | 400820000000001 |
+| Owned (Mine.mint) | 1.658 | 0.330 | 0.338 | 141.6 | 400820000000001 |
 | ConfidentialToken.transfer | 4.822 | 3.034 | 2.822 | 1035.4 | 672360000000001 |
 
 The pair costs more in estimated fees than the single transfer despite fewer rows. The fee column shows the lowest and highest observations, or one value when all five agree. The calculation uses the pinned default prices for one unfunded intent on the offline network label. Units are specks of DUST. The estimator prices the transaction before proof attachment. Funding, live prices and settlement fall outside this measurement. No transaction was sent.

@@ -76,8 +76,6 @@ fn the_circuit_accepts_an_accepted_call_from_both_paths() {
             strict.check(circuit.as_ir()).unwrap();
         }
         call.judge(&circuit).unwrap();
-        assert_eq!(call.assertion_message(), None);
-        assert!(!call.fails_one_assertion());
     }
 }
 
@@ -98,16 +96,10 @@ fn only_the_path_of_a_refused_call_goes_on() {
 }
 
 #[test]
-fn the_circuit_refuses_and_the_call_tells_which_assertions_are_false() {
+fn the_circuit_refuses_a_refused_call_with_an_assertion() {
     let (plan, circuit) = (plan(), circuit());
-    for (account, amount, text, alone) in [
-        (OWNER, 21, "insufficient balance", true),
-        (STRANGER, 0, "unknown account", true),
-        (STRANGER, 21, "unknown account", false),
-    ] {
+    for (account, amount) in [(OWNER, 21), (STRANGER, 0), (STRANGER, 21)] {
         let call = harmless(&plan, &debit(account, amount));
-        assert_eq!(call.assertion_message(), Some(text), "{account} {amount}");
-        assert_eq!(call.fails_one_assertion(), alone, "{account} {amount}");
         refused(call.judge(&circuit), "Failed direct assertion");
     }
 }

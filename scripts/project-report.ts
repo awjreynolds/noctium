@@ -360,14 +360,14 @@ export function namedRefusal({ preparation, invalidPoint }: AssertionRefusal) {
   return !invalidPoint && (!preparation || preparation === "duplicateKey")
 }
 
-export function refusedTogether(refusals: AssertionRefusal[], alone: Set<string>) {
-  const apart = refusals.filter(({ message, preparation, wallet }) => preparation || wallet || alone.has(message))
+export function refusedTogether(refusals: AssertionRefusal[], alone: string[] = []) {
+  const apart = refusals.filter(({ message, preparation, wallet }) => preparation || wallet || alone.includes(message))
   const separate = new Set(apart.map(({ message }) => message))
   return new Set(refusals.map(({ message }) => message).filter(message => !separate.has(message)))
 }
 
 export function describeRules(result: ReturnType<typeof findings>, project: string, name: string, sites: Rule[],
-    reasons: Set<string>, limitation = "", together = new Set<string>()) {
+    reasons: Set<string>, limitation = "", together = new Set<string>(), judged = true) {
   const rules = [...new Map(sites.map(rule => {
     const { file, line, column } = rule.span
     return [JSON.stringify([file, line, column, rule.message]), rule] as const
@@ -376,6 +376,10 @@ export function describeRules(result: ReturnType<typeof findings>, project: stri
     const label = name + " (" + location(project, rule.span) + ")" +
       (rule.message === undefined ? "" : " " + JSON.stringify(rule.message))
     if (!rule.reason && rule.message !== undefined && reasons.has(rule.message)) {
+      if (together.has(rule.message) && !judged) {
+        result[unavailable].push(label + ": it refused a test call, but the report cannot tell whether another rule was false too.")
+        continue
+      }
       if (together.has(rule.message)) {
         result[missed].push(label + ": it refused a test call, but the report knows no call where it was the only false rule. " +
           "The tests do not notice if this rule is lost. Add a `refuse` test where every other rule holds.")
@@ -428,8 +432,9 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[], 
     const assertions = ruleList(sites, plan.circuit.constraints)
     const limitation = testLimit([plan.circuit, plan.guards, entry.effects, entry.returns, plan.constructor])
     const named = refusals.filter(r => r.operation === entry.name && (r.contract ?? contract.name) === contract.name && namedRefusal(r))
+    const judged = alone.filter(entries => Object.hasOwn(entries, name))
     describeRules(gaps, project, name, assertions, new Set(named.map(r => r.message)), limitation,
-      refusedTogether(named, new Set(alone.flatMap(entries => entries[name] ?? []))))
+      refusedTogether(named, judged.flatMap(entries => entries[name])), judged.length > 0)
     if (!compiled.accepted && !paired?.accepted)
       gaps[callGaps].push(name + " has no accepted call among the calls selected for this report." + limitation)
     const row = { ...fields, compiled, ...(paired ? { pairs: paired } : {}), theoremRegistered: registered.has(name),
