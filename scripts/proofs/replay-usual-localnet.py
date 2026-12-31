@@ -76,13 +76,14 @@ def prepare(work, client):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--client", action="store_true", help="drive the five map contracts from Node")
+    parser.add_argument("--output", type=Path, help="save the live record before auditing it")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--offline", action="store_true", help="prove the calls without a node")
     mode.add_argument("--check", type=Path, help="rebuild and decode a saved record without a node")
     args = parser.parse_args()
     if sys.flags.optimize:
         sys.exit("Unset PYTHONOPTIMIZE to run the checks")
-    output = WORK / ("client-live.json" if args.client else "usual-live.json")
+    output = args.output or WORK / ("client-live.json" if args.client else "usual-live.json")
     if output.exists() and not (args.offline or args.check):
         sys.exit(f"Keep or remove the existing {output.name} before a fresh run")
     WORK.mkdir(parents=True, exist_ok=True)
@@ -112,16 +113,16 @@ def main():
         else:
             with BOUNDED["disposable_node"]("noctium-usual-") as endpoint:
                 run_test("localnet::tests::usual::live::network", dict(env, NOCTIUM_LOCALNET_RPC=endpoint))
-        run_test("localnet::tests::usual::verify::audit", env)
         data = TRACE["read"](capture)
         if args.client and not args.check:
             data["clients"] = reports(data["rows"])
         checksum = TRACE["sha"](json.dumps(data, sort_keys=True, separators=(",", ":")).encode())
         record = expected | {"capture": data, "captureSha256": checksum}
-        TRACE["check"](record, expected, client=args.client)
         if not args.check:
             with output.open("x") as target:
                 json.dump(record, target, separators=(",", ":"))
+        run_test("localnet::tests::usual::verify::audit", env)
+        TRACE["check"](record, expected, client=args.client)
         print("PASS native usual contract record")
 
 
