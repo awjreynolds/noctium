@@ -177,7 +177,7 @@ private def step (p : PairState parent child) (expected : Option String)
     right := b.elim { p.right with lastCall := none } settle }
   let settled := fun {c : Contract} (after : Snapshot c) => do
     if after.deployment.isSome then return Json.null
-    return .arr #[← stateJson after.ledger, ← valuesJson after.wallet]
+    return .arr #[← stateJson after.ledger, ← valuesJson after.wallet.cells]
   let books ← liftM (m := Except String) do return #[← settled next.left, ← settled next.right]
   let row := fun (left right : Option Json) (changes : List (String × Json)) =>
     Json.mkObj ([("pair", .bool Bool.true), ("start", toJson p.fresh),

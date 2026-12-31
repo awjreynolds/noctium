@@ -54,7 +54,9 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     let timed := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
-    updateCalls (·.push ⟨timed, call.changes ctx before fields, message, none, if result.isOk then none else some before⟩)
+    updateCalls (·.push {
+      json := timed, changes := call.changes ctx before fields, refusalMessage := message,
+      refusalStart := if result.isOk then none else some before })
     return (after, result.toOption.isNone, outputs, claims)
   | .error failure =>
     let span := match result with
@@ -338,10 +340,15 @@ def run (tests : List Test) (artifacts runner : String)
   if matchText.isSome then IO.println s!"PARTIAL RUN: {tests.length} of {total} tests"
 
 
+structure WalletSnapshot where
+  id : Nat
+  cells : EvalEnv
+  deriving BEq
+
 structure Snapshot (contract : Contract) where
   ledger : LedgerState
   deployment : Option EvalEnv := none
-  wallet : EvalEnv := []
+  wallet : WalletSnapshot := ⟨0, []⟩
   lastCall : Option (String × EvalEnv) := none
 
 structure Action (contract : Contract) where
@@ -395,8 +402,9 @@ def deployContract (contract : Contract) (args wallet : EvalEnv)
   let encoded ← liftM (argumentsJson args)
   let after ← liftM (stateJson state)
   let row := Lean.Json.mkObj [("deployed", .str contract.name), ("constructor", encoded), ("after", after)]
-  updateCalls (·.push ⟨row, fun _ _ => pure ([], []), none, none, none⟩)
-  return ⟨state, some args, wallet, none⟩
+  let id := (← get).calls.size
+  updateCalls (·.push { json := row, changes := fun _ _ => pure ([], []) })
+  return ⟨state, some args, ⟨id, wallet⟩, none⟩
 
 def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEnv) : Check Unit := do
   let ctx := Hash.supply context (← get).hashes
@@ -408,7 +416,7 @@ def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEn
     let record := Lean.Json.mkObj [("refusedDeployment", .str name), ("constructor", encoded)]
     let record := if reason.code == .counterUnderflow then
       record.setObjVal! "reason" (.str "counterUnderflow") else record
-    updateCalls (·.push ⟨record, fun _ _ => pure ([], []), none, none, none⟩)
+    updateCalls (·.push { json := record, changes := fun _ _ => pure ([], []) })
 
 private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (code : FailureCode) :
     Option String := do
@@ -445,7 +453,7 @@ private def performIn (scope : Option Scope) (before : Snapshot contract) (actio
   let mut inputs := action.request.inputs
   liftM ((validateInputs "call" inputs).mapError fun reason => s!"{reason}\n  {action.request.publicAction}")
   for (slot, key) in action.reads do
-    let some value := before.wallet.lookup key | throw "missing private state"
+    let some value := before.wallet.cells.lookup key | throw "missing private state"
     inputs := (slot, value) :: inputs
   let ctx := Hash.supply { context with
     blockTimeSeconds := (← get).seconds
@@ -495,18 +503,20 @@ private def performIn (scope : Option Scope) (before : Snapshot contract) (actio
     let encoded ← liftM (argumentsJson args)
     updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
       { row with json := row.json.setObjVal! "constructor" encoded }
-  let mut wallet := before.wallet
+  let mut wallet := before.wallet.cells
   unless refused do
     for (key, slot) in action.stages do
       let some value := inputs.lookup slot | throw "missing staged value"
       wallet := updateAssoc key value wallet
-  unless before.wallet.isEmpty && wallet.isEmpty do
-    let prior ← liftM (valuesJson before.wallet)
+  unless before.wallet.cells.isEmpty && wallet.isEmpty do
+    let prior ← liftM (valuesJson before.wallet.cells)
     let next ← liftM (valuesJson wallet)
     updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
-      { row with json := (row.json.setObjVal! "wallet" prior).setObjVal! "walletAfter" next }
+      { row with
+        walletId := some before.wallet.id,
+        json := (row.json.setObjVal! "wallet" prior).setObjVal! "walletAfter" next }
   let lastCall := if refused then none else some (operation.name, outputs)
-  return { before, after := ⟨after, none, wallet, lastCall⟩, refused, request := action.request, ctx, claims }
+  return { before, after := ⟨after, none, { before.wallet with cells := wallet }, lastCall⟩, refused, request := action.request, ctx, claims }
 
 private def perform (before : Snapshot contract) (action : Action contract) (expected : Expectation) :
     Check (Snapshot contract × _root_.Bool) := do
@@ -584,7 +594,7 @@ private def recordSequence (initial : Snapshot contract) (seconds : Option Nat)
   let mut previous : Option Lean.Json := none
   for (action, i) in calls.zipIdx do
     state := (← perform state action .either).1
-    let some ⟨row, _, _, _, _⟩ := (← get).calls.back? | throw "missing sequence call"
+    let some row := (← get).calls.back?.map (·.json) | throw "missing sequence call"
     if let some prior := previous then
       let site := s!"Replay step {i + 1} ({action.request.entry.name})"
       unless (prior.getObjVal? "after").toOption == (row.getObjVal? "before").toOption do
@@ -792,7 +802,7 @@ elab "test_interface " source:ident : command => do
   for (key, ty) in cells do
     let t ← scalarTerm ty
     elabCommand (← `(def $(field (privateName key)):ident (s : Snapshot $source) :=
-      (s.wallet.lookup $(quote key)).bind (Noctium.Value.as $t)))
+      (s.wallet.cells.lookup $(quote key)).bind (Noctium.Value.as $t)))
   for «entry» in contract.entrypoints, plan in plans, index in [:contract.entrypoints.length] do
     for published in «entry».circuit.outputs ++ «entry».returns do
       let reader := mkIdentFrom source ((field «entry».name).getId ++ Name.mkSimple published.name)

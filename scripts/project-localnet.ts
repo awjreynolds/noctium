@@ -40,7 +40,7 @@ async function deploy(project: string, work: string, save: boolean, testName?: s
   const calls = rows.filter(row => !("deployed" in row))
   const names = witnesses ? answerWitnesses(calls, operations, witnesses) : []
   const sequence = sequenceConfig(calls, name)
-  const inputRows = JSON.stringify(rows.map(({ message, ...row }) => row))
+  const inputRows = JSON.stringify(rows.map(({ message, walletId, ...row }) => row))
   if (names.length) {
     const replay = spawnSync(runnerPath, ["replay", artifacts], { input: inputRows, stdio: ["pipe", "ignore", "ignore"] })
     if (replay.status !== 0)

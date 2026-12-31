@@ -13,6 +13,7 @@ structure Record where
   refusalMessage : Option String := none
   contractName : Option String := none
   refusalStart : Option LedgerState := none
+  walletId : Option Nat := none
 
 def Record.isDeployment (row : Record) : _root_.Bool :=
   (row.json.getObjVal? "deployed").isOk
@@ -23,9 +24,8 @@ def Record.replayJson (row : Record) : Lean.Json :=
   | none => row.json
 
 def Record.localnetJson (row : Record) : Lean.Json :=
-  match row.refusalMessage with
-  | some message => row.json.setObjVal! "message" (.str message)
-  | none => row.json
+  let json := row.walletId.elim row.json fun id => row.json.setObjVal! "walletId" (Lean.toJson id)
+  row.refusalMessage.elim json fun message => json.setObjVal! "message" (.str message)
 
 structure TestState where
   calls : Array Record

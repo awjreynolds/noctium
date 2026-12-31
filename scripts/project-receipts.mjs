@@ -57,12 +57,17 @@ export function sequenceConfig(calls, name) {
   if (!calls.length || !Object.hasOwn(calls[0], "constructor") || calls.slice(1).some(c => Object.hasOwn(c, "constructor")))
     throw Error("localnet " + name + ": end Tests.lean with one sequence starting from deploy")
   if (!calls.some(c => !c.refused)) throw Error("localnet " + name + ": expected at least one accepted call")
-  const steps = calls.map(({ operation, inputs, before, after, refused, message, wallet = {}, walletAfter = {}, walletCalls, walletRule }, i) => {
-    if (i && (!isDeepStrictEqual(calls[i - 1].after, before) || !isDeepStrictEqual(calls[i - 1].walletAfter ?? {}, wallet)))
+  const wallets = new Map()
+  const steps = calls.map(({ operation, inputs, before, after, refused, message, walletId = 0,
+    wallet = {}, walletAfter = {}, walletCalls, walletRule }, i) => {
+    if (!Number.isSafeInteger(walletId) || walletId < 0) throw Error("invalid localnet wallet")
+    if ((i && !isDeepStrictEqual(calls[i - 1].after, before)) ||
+        (wallets.has(walletId) && !isDeepStrictEqual(wallets.get(walletId), wallet)))
       throw Error("localnet " + name + ": discontinuous state before call " + (i + 1))
     if (refused && (typeof message !== "string" || !isDeepStrictEqual(before, after) || !isDeepStrictEqual(wallet, walletAfter)))
       throw Error("localnet " + name + ": invalid refusal at call " + (i + 1))
-    return { operation, inputs, before, after, refused, wallet, walletAfter,
+    wallets.set(walletId, walletAfter)
+    return { operation, inputs, before, after, refused, walletId, wallet, walletAfter,
       ...(walletCalls && { walletCalls }), ...(walletRule !== undefined && { walletRule }) }
   })
   return { state: calls[0].constructor, calls: steps }
