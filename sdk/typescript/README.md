@@ -7,6 +7,51 @@ loads browser declarations. The consumer models a binding for
 [ScalarWitness.claim](../../contracts/WitnessSource.lean). Compiler generation and
 host execution have separate acceptance tests. The [replay record](../../docs/development/typescript-sdk-replay.md) lists their results and gaps.
 
+## Try the generated TypeScript client
+
+After [building Noctium](../../examples/README.md#build-and-test-a-project), use Node 24 in the checkout root to build the local SDK and generate bindings for [the owner example](../../docs/guide/owner.md). Start with a fresh output directory.
+
+```sh
+(cd sdk/typescript && npm ci --ignore-scripts && ./node_modules/.bin/tsc -p tsconfig.json)
+.lake/build/bin/noctium compile examples/Owned/Contract.lean --bindings typescript --emit ledger --emit witness --output build/experiments/owned-client
+mkdir -p build/experiments/owned-client/node_modules/@noctium
+ln -s "$PWD/sdk/typescript" build/experiments/owned-client/node_modules/@noctium/sdk
+cd build/experiments/owned-client/bindings/typescript
+```
+
+Save this as `check.mts` beside `Mine.mint.ts`. The file name comes from the contract and entry. Use bigint for a token amount and 32 bytes for the recipient.
+
+```ts
+import { SdkError, type LedgerRuntime, type HostInfo, type Transport } from "@noctium/sdk"
+import { client, schema, type Input } from "./Mine.mint.ts"
+
+function encodeMint(to: Uint8Array, amount: bigint) {
+  try {
+    return { inputs: schema.public.encode({ to, amount }) }
+  } catch (error) {
+    if (error instanceof SdkError && error.code === "invalid_value") {
+      return { refused: error.code }
+    }
+    throw error
+  }
+}
+
+export async function mint(host: HostInfo, transport: Transport<"transact">, input: Input) {
+  const connected = client(host, ["transact"], transport)
+  return connected.submit(input)
+}
+
+export function balance(runtime: LedgerRuntime, bytes: Uint8Array, to: Uint8Array) {
+  return client.ledger(runtime, bytes).balances.get(to)
+}
+
+console.log(encodeMint(new Uint8Array(32), -1n))
+```
+
+Run `node check.mts`. Expect `{ refused: 'invalid_value' }`. This runs without Docker. The SDK rejects a negative unsigned input before submission. To check the owner rule itself, return to the checkout root and run `.lake/build/bin/noctium test examples/Owned`.
+
+To use `balance`, supply the [Compact runtime and a serialized `ContractState`](#read-a-serialized-ledger-snapshot) from a trusted source. A missing key gives `undefined`. The example calls only `encodeMint`. The exported `mint` needs an authenticated host, a transaction transport and the full input, including the private secret. It submits a transaction when called. For live calls, the [Node transaction host](#use-the-transaction-host-inside-a-worker) needs a [local network with Docker](../../docs/guide/localnet.md). Stop here if you lack Docker.
+
 ## Sign or hash a contract value
 
 Use the codec from the generated binding and the exact serialized width from

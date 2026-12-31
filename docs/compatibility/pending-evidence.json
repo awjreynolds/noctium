@@ -1,7 +1,7 @@
 {
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "fdfc84d0ba909dcb60ec7fbd288473df7f980d03a573df6107205089f504dc12",
+    "docs/README.md": "2af39879d03190cc7040d19350018107f4c3f13d7025e939125e8675191073a5",
     "docs/ROADMAP.md": "6ffcd18105d8b0773abab3d2caad77490ac45dcb9171095583b271b04011b86f",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
@@ -166,7 +166,7 @@
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "89354b55887c8744aeb502507372bc90a9b60cc07b973b40ebe0ba87249f50cd",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
-    "docs/guide/README.md": "75e3adedc44ed13bf032668ef5b8f9b00ab70ccb55f389ef9882185f7280aae6",
+    "docs/guide/README.md": "8bfe346308c023dca10cb68c87d57095b4967364ccd1a62675e5efb09b7934cd",
     "docs/guide/allowance.md": "3bb1f8df541b0f44835aed0553a3801498471351b32d7d5766ea513d3bb19872",
     "docs/guide/audit.md": "cd7c592a42eb1f3e2134550cb5abb9155313363a9af21e8f25321fb13c7eaf6b",
     "docs/guide/ballot.md": "3a6b79ce029d57a2f434d096a4ca9821e450dcf0a3787715c6e342196e59f95d",
