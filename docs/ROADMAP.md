@@ -8,7 +8,7 @@ Each local network on this page runs ledger 10.1.0.0-rc.0, not the target. None 
 
 - **Compile.** A contract becomes a circuit (ZKIR) and a ledger plan (Impact). [Compiler stages](compiler.md#the-stages). Limit: no proof covers the whole compiler.
 - **Prove a rule.** You can prove a rule about the contract as you wrote it, like [a token rule](guide/proof.md). Limit: such a proof alone says nothing about the compiled file.
-- **Compare a circuit with its contract.** For every block second, [`iff_source_at`](../proofs/EffectCallTime.lean) says a circuit passing `checkAt` accepts the same calls with the same results as the typed contract. A compiled Lean program accepted [24 of 58 example operations](compatibility/whole-call-entries.md), including both Escrow circuits. Limit: it holds in our model of Midnight, for a [listed set of operations](compatibility/compositions.md#state-effects).
+- **Compare a circuit with its contract.** For every block second, [`iff_source_at`](../proofs/EffectCallTime.lean) says a circuit passing `checkAt` accepts the same calls with the same results as the typed contract. The [whole-call check](../scripts/proofs/entry-verdicts.sh) accepted 26 of 58 example operations, including both Ballot and both Escrow circuits. Limit: it holds in our model of Midnight, for a [listed set of operations](compatibility/compositions.md#state-effects).
 - **Test.** The [test command](guide/testing.md) runs your calls through the circuit, then changes values as a dishonest caller could. It names the rule that refused a call. The report lists rules that no test reached. You can test [a vault and its token in one transaction](guide/pairs.md). Limit: this is a sample, not a proof. The pair test uses no proof and no node, and one contract calls one other.
 - **Write `==`, `!=` and `-`.** There is [one way](language/expressions.md) to write equals, not equal and minus. The message for the old `eq(a, b)` or `sub(a, b)` names the new form. Limit: a sum is still `add(a, b)`.
 - **Use one app on Node and in Chrome.** A generated app called a contract on a local network. After a lost answer or a restart it found its call again, and it stored the private change of the first call once. Our Rust host did the same with the same contract ([one run](compatibility/host-results.md)). Limit: Rust does not run the generated app. The contract is small and has no map.
@@ -30,7 +30,7 @@ This says nothing about another contract or a public network.
 
 ## Outstanding
 
-- The comparison runs separately from the compiler, and Lean's kernel confirms it for [five of the 22 accepted operations](compatibility/whole-call-entries.md#what-a-pass-means). For the other 17 a compiled Lean program gives the answer. The main gaps are text, Poseidon hashes, coins, Merkle trees and byte strings of lengths other than 32.
+- The comparison runs separately from the compiler, and Lean's kernel confirms it for [five of the accepted operations](compatibility/whole-call-entries.md#what-a-pass-means). For the other 21 a compiled Lean program gives the answer. The main gaps are text, Poseidon hashes, coins, Merkle trees and byte strings of lengths other than 32.
 - Some examples have no theorem about everything that a new contract stores. A [check](../scripts/check-first-states.py) names each of them with the reason.
 - The [model of the ledger](trust.md#our-models-of-midnight) lacks gas and the stack limit. No proof says that our model of a circuit row equals Midnight's circuit.
 - The [general privacy rule](../Noctium/Verification.lean) leaves out which data a call reads. Only the emergency stop and the [private claim](development/private-claim-native-privacy-proofs.md) have a proof that includes it. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
@@ -69,7 +69,7 @@ The circuit size class `k` is the same for each operation.
 
 ## Next
 
-The compiler comes first. We measure on five contracts that developers write first: a token, an owner contract, a vault, an escrow and a vote. They have nine operations today. Two join: one that returns a value and one that emits an event. The owner is known by a secret and its hash. Midnight's own page on contract security says not to check a caller with `ownPublicKey()`. The work has four phases, in this order.
+The compiler comes first. We measure on five contracts that developers write first: a token, an owner contract, a vault, an escrow and a vote. Their nine operations and [Pausable](../tests/compact/usual/Pausable/Contract.lean) make eleven. Pausable returns a balance and emits a pause event in separate calls. The owner is known by a secret and its hash. Midnight's own page on contract security says not to check a caller with `ownPublicKey()`. The work has four phases, in this order.
 
 1. **As in Compact.**
    - You can: write each check once. One `assert` protects the lines below it. The test run says for each operation "compared", or why not.
@@ -83,7 +83,8 @@ The compiler comes first. We measure on five contracts that developers write fir
 3. **Better than Compact.**
    - You can: see for each contract what Compact does not give. The circuit is compared with the contract. A proved rule speaks about the inputs of a call. Tests try dishonest values. The report names each `assert` that you could remove without a test or a rule noticing.
    - Ends when: all eleven operations are compared, and all five contracts have such a rule.
-   - Today: six of the nine, and two of five. The comparison refuses both operations of the vote, for three byte operations, and the vault's `withdraw` in the form that the test run asks for.
+   - The [whole-call check](../scripts/proofs/entry-verdicts.sh) compares all nine operations of the five contracts. [`#compare_circuits`](compatibility/whole-call-entries.md#what-a-pass-means) also accepts `Pausable.balanceOf` and `Pausable.pause`, bringing the count to 11 of 11. Deadline checks assume the ledger supplies the block time in query slot 2.
+   - All five contracts have source rules about call inputs. [Token](../examples/Token/Rules.lean), [Owned](../examples/Owned/Proof.lean) and [Vault](../examples/Vault/Proof.lean) specify when calls succeed and how balances change. [Escrow](../examples/Escrow/Proof.lean) and [Ballot](../examples/Ballot/Proof.lean) prove what a successful call requires and records.
 4. **Around the language.**
    - You can: call a contract from an application, and reuse a contract with its rules and tests.
    - Ends when (proposed): on a local network the generated client calls each of the five contracts and reads its map. A second package uses the token at a fixed version, and a change in the token is noticed.
