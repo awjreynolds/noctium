@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SDK = ROOT / "sdk/typescript/test"
 sys.path[:0] = [str(SDK), str(ROOT / "scripts/localnet"), str(ROOT / "scripts")]
 from broadcast_counter import counted
+from installed.archive import verify_archive
 from replay_evidence import host_height
 from replay_host import replay
 from replay_versions import capture_versions
@@ -120,21 +121,40 @@ class Run:
 
 def node_host(build, chain, lost):
     """Run the generated app in Node.js and return the report of its worker."""
-    return replay(
+    log = build.app / f"loads-{lost}.jsonl"
+    log.touch(exist_ok=False)
+    report = replay(
         ["node", build.app / "native.mjs"], NOCTIUM_REPLAY_ENDPOINT=chain.hosts,
         NOCTIUM_REPLAY_RUNTIME=str(build.runtime), NOCTIUM_REPLAY_ADDON=str(build.addon),
         NOCTIUM_REPLAY_WORK=str(build.app), NOCTIUM_REPLAY_FIXTURE=str(build.fixture),
         NOCTIUM_REPLAY_PARAMETERS=str(build.parameters), NOCTIUM_FRESH_APP=str(build.web / "app.js"),
         NOCTIUM_REPLAY_APP=str(build.web / "recover.js"),
-        NOCTIUM_ACK_MODE="lost" if lost else "normal")
+        NOCTIUM_ACK_MODE="lost" if lost else "normal", NOCTIUM_LOAD_LOG=str(log),
+        NODE_OPTIONS=f"--import={(build.app / 'loaded-package.mjs').as_uri()}")
+    report["packageLoads"] = [json.loads(line) for line in log.read_text().splitlines()]
+    return report
+
+
+def served_modules(web):
+    """Map browser resource paths to the served package files and their digests."""
+    package = web / "node_modules/@noctium/sdk"
+    modules = {"/" + path.relative_to(web).as_posix(): (path.relative_to(package).as_posix(), digest(path))
+               for path in package.rglob("*") if path.is_file()}
+    return modules | {"/" + path.name: ("web/" + path.name, digest(path))
+                      for path in web.glob("noctium_witness*")}
 
 
 def chrome_host(build, chain, lost):
     """Run the same app in Chrome and return the report of its page."""
     (build.web / "mode.json").write_text(json.dumps({"dropAck": lost, "collectRecovery": True}))
-    return replay([sys.executable, ROOT / "sdk/web/tests/run-localnet.py", "--web", build.web,
-                   "--provider", build.provider, "--parameters", build.parameters,
-                   "--endpoint", chain.hosts, "--chrome", build.chrome])
+    files = served_modules(build.web)
+    report = replay([sys.executable, ROOT / "sdk/web/tests/run-localnet.py", "--web", build.web,
+                     "--provider", build.provider, "--parameters", build.parameters,
+                     "--endpoint", chain.hosts, "--chrome", build.chrome])
+    if served_modules(build.web) != files:
+        raise ValueError("the served package files changed during the case")
+    report["packageLoads"] = [files[path] for path in report["packageResources"]]
+    return report
 
 
 def public_receipts(receipts):
@@ -151,6 +171,21 @@ def seen(report):
             "lostStoreAnswerRecovered": report.get("lostPrivateCommitAcknowledgementRecovered")}
 
 
+def package_loads(entries):
+    """Keep every loaded module once and refuse a second load of different bytes."""
+    loaded = {}
+    for name, value in entries:
+        if loaded.setdefault(name, value) != value:
+            raise ValueError("a package file changed between loads")
+    return loaded
+
+
+def second_updates(revisions):
+    """Count changes in the same namespace across the second call and its recovery."""
+    first, second = (count(revisions, name) for name in ("first", "second"))
+    return UNCONFIRMED if UNCONFIRMED in (first, second) else second - first
+
+
 def app_case(build, chain, host, lost):
     """Run the app on one host, and check its receipts and proofs with the separate auditor."""
     files = app_files(build.web)
@@ -161,10 +196,13 @@ def app_case(build, chain, host, lost):
     FINALITY["verify_continuation"](chain.hosts, receipts, build.auditor, build.web / "srs", start=start)
     if app_files(build.web) != files:
         raise ValueError("the files of the app changed during the case")
+    revisions = report.get("privateRevisions")
     return {"submissionsAfterRefusal": count(report, "declinedBroadcasts"),
+            "secondPrivateUpdates": second_updates(revisions),
             "privateUpdates": count(report, "privateCommits"),
             "storeRetries": count(report, "storeRetries"),
             "staleWritesRefused": count(report, "staleWritesRefused")}, {
+                "privateRevisions": revisions, "loaded": package_loads(report["packageLoads"]),
                 "app": files, "seen": seen(report), "receipts": public_receipts(receipts)}
 
 
@@ -281,6 +319,7 @@ class Build:
                  "provider": self.provider, "auditor": self.auditor,
                  "wasm": self.web / "noctium_witness_bg.wasm"}
         return {"manifest": self.manifest, "plan": self.plan,
+                "packageFiles": verify_archive(self.app, archive),
                 **{name: digest(path) for name, path in files.items()}}
 
 

@@ -7,8 +7,10 @@ import {openTransactionHost, protocolVersions, runContinuation, runFresh} from "
 import {changedParameters, scalarFixture, planSha256, receiptIdentity} from "./scalar-fixture.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
-const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
+const text = bytes => new TextDecoder().decode(bytes)
+const decode = bytes => JSON.parse(text(bytes))
 const hex = bytes => Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("")
+const metadata = contractAddress => ({...protocolVersions, binding, contractAddress})
 const id = () => hex(crypto.getRandomValues(new Uint8Array(32)))
 function check(ok, message) { if (!ok) throw Error(message) }
 async function asset(path) {
@@ -115,7 +117,7 @@ async function rejectCrossedRecovery(target, descriptor, journal, attemptId, tra
     const key = client.privateRequest()
     let status
     try {
-      check(new TextDecoder().decode(key) === attemptId, "wrong crossed recovery key")
+      check(text(key) === attemptId, "wrong crossed recovery key")
       const wire = encode(await journal.reply(request, key))
       try { status = decode(client.complete(request.requestId, wire)) }
       finally { wire.fill(0) }
@@ -267,7 +269,7 @@ async function runRecoveredFollowup({target, client, config, descriptor, journal
     check(contractAddress === previousCall.contractAddress && !await journal.read("attempt/" + attemptId) &&
       !await journal.read("cas/" + attemptId), "crossed follow-up identity")
     const operation = runContinuation({
-      metadata: {...protocolVersions, binding, contractAddress},
+      metadata: metadata(contractAddress),
       close,
       async openCall(input, {signal} = {}) {
         check(state && input.public.expected === "18" && input.private.seed === "9", "wrong follow-up input")
@@ -366,7 +368,7 @@ async function recoverFollowupAttempt({target, descriptor, checkpoint, journal, 
   let opened, handle
   try {
     opened = openRecoveryHost({
-      metadata: {...protocolVersions, binding, contractAddress},
+      metadata: metadata(contractAddress),
       attemptId,
       async openRecovery() {
         const client = handle = target.recoverClient(transactionId, descriptor, context)
@@ -381,7 +383,7 @@ async function recoverFollowupAttempt({target, descriptor, checkpoint, journal, 
             },
             journal: {async reply(request, bytes) {
               if (request.operation === "journal.load.v1") {
-                check(++loads === 1 && new TextDecoder().decode(bytes) === attemptId, "crossed follow-up journal load")
+                check(++loads === 1 && text(bytes) === attemptId, "crossed follow-up journal load")
                 return journal.reply(request, bytes)
               }
               const step = writes[writeRequests++]
@@ -487,7 +489,7 @@ async function checkRefusedAttempts({target, descriptor, journal, record, deploy
       const invocation = {...config, chainParameters: parameters,
         hostContext: {...config.hostContext, attemptId: lateId, baseRevision: "r2"}}
       await runContinuation({
-        metadata: {...protocolVersions, binding, contractAddress},
+        metadata: metadata(contractAddress),
         close() {},
         async openCall(input, {signal} = {}) {
           const witness = beginRetainedWitness(target, state, invocation, input)
@@ -543,22 +545,20 @@ async function recoverFollowup(descriptor, journal, dropAck) {
       transactionId !== deployment.transactionId && context instanceof Uint8Array && context.length > 0,
       "crossed follow-up checkpoint")
     const {namespace} = scalarFixture.hostContext
+    const durable = () => committedJournal(journal, attemptIds, namespace, 2n, "18")
     const earlier = await committedAttempts(journal, originals)
     const baseline = dropAck
       ? await committedJournal(journal, originals, namespace)
-      : await committedJournal(journal, attemptIds, namespace, 2n, "18")
+      : await durable()
     if (dropAck) check(!await journal.read("cas/" + attemptId), "follow-up CAS preceded recovery")
     const {created, cached} = journal.casCounts
-    const manifest = await asset("./bundle/manifest.json")
-    const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
     const plan = await asset("./bundle/plan/entrypoint.impact.json")
-    const config = {...scalarFixture, manifest, payloads, srs: await asset("./srs"), binding,
-      ttl: Math.floor(Date.now() / 1000) + 1800}
+    const config = await appConfig()
     target = await restoreRetainedTarget(descriptor, journal,
       {attemptId: deploymentAttemptId, transactionId: deployment.transactionId, contractAddress}, config)
     const options = {target, descriptor, checkpoint, journal, plan}
     const result = await recoverFollowupAttempt({...options, pending: dropAck})
-    const committed = await committedJournal(journal, attemptIds, namespace, 2n, "18")
+    const committed = await durable()
     check(journal.casCounts.created === created + Number(dropAck) && journal.casCounts.cached === cached &&
       JSON.stringify(await committedAttempts(journal, originals)) === JSON.stringify(earlier),
       "follow-up recovery changed an earlier commit")
@@ -566,11 +566,11 @@ async function recoverFollowup(descriptor, journal, dropAck) {
       const retry = await recoverFollowupAttempt({...options, pending: false})
       checkReobservation(result.observed, retry.observed, retry.receipt)
       check(receiptIdentity(retry.receipt) === receiptIdentity(result.receipt) &&
-        await committedJournal(journal, attemptIds, namespace, 2n, "18") === committed,
+        await durable() === committed,
         "follow-up reload changed the committed result")
     } else check(committed === baseline, "follow-up recovery changed durable state")
     const refusals = await checkRefusedAttempts({target, descriptor, journal, record: previous, deployment, config,
-      durable: () => committedJournal(journal, attemptIds, namespace, 2n, "18")})
+      durable})
     failure = "browser_followup_failed"
     await checkTransactionCheckpoint(journal, "checkpoint", previous)
     await checkTransactionCheckpoint(journal, "followup", checkpoint)
@@ -582,6 +582,13 @@ async function recoverFollowup(descriptor, journal, dropAck) {
         if (bytes instanceof Uint8Array) bytes.fill(0)
     }
   }
+}
+
+async function appConfig(hostContext = scalarFixture.hostContext) {
+  const manifest = await asset("./bundle/manifest.json")
+  const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
+  return {...scalarFixture, manifest, payloads, hostContext, binding, srs: await asset("./srs"),
+    ttl: Math.floor(Date.now() / 1000) + 1800}
 }
 
 const refusalFailures = ["browser_crossed_id_failed", "browser_no_record_failed", "browser_stale_state_failed",
@@ -602,12 +609,12 @@ async function checkFollowupWorker(followup) {
     if (result?.passed === false && refusalFailures.includes(result.error)) failure = result.error
     check(result?.passed === true && result.receipt?.attemptId === followup.attemptId, "crossed follow-up recovery")
     checkReobservation(followup.receipt, result.observed, result.receipt)
-    const {crossedIdRefused, noRecordRefused, staleStateRefused, changedParametersRefused} = result.refusals ?? {}
-    check(crossedIdRefused === true && noRecordRefused === true && staleStateRefused === true &&
-      changedParametersRefused === true,
-      "follow-up worker skipped a refusal")
-    return {observed: result.observed, refusals: {crossedIdRefused, noRecordRefused, staleStateRefused,
-      changedParametersRefused}}
+    const refusals = {}
+    for (const key of ["crossedIdRefused", "noRecordRefused", "staleStateRefused", "changedParametersRefused"]) {
+      check(result.refusals?.[key] === true, "follow-up worker skipped a refusal")
+      refusals[key] = true
+    }
+    return {observed: result.observed, secondPrivateRevision: result.secondPrivateRevision, refusals}
   } finally { worker.terminate() }
 }
 
@@ -1047,15 +1054,12 @@ async function openProvedCall(proved, descriptor, signal, open) {
 }
 
 async function begin(descriptor, journal, dropAck) {
-  const manifest = await asset("./bundle/manifest.json")
-  const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
   const attemptId = id()
   const cancelledAttempt = id()
   const refusedAttempt = id()
   const deployId = id()
   check(new Set([attemptId, cancelledAttempt, refusedAttempt, deployId]).size === 4, "reused attempt")
-  const config = {...scalarFixture, manifest, payloads, srs: await asset("./srs"), binding,
-    ttl: Math.floor(Date.now() / 1000) + 1800, hostContext: {...scalarFixture.hostContext, attemptId}}
+  const config = await appConfig({...scalarFixture.hostContext, attemptId})
   failure = "browser_preflight_failed"
   const controls = dropAck ? undefined :
     await preflight(descriptor, {...config, chainParameters: await chainParameters(),
@@ -1066,7 +1070,7 @@ async function begin(descriptor, journal, dropAck) {
     const targetDescriptor = encode({abiVersion: 1, profile: binding.profile, ttl: config.ttl,
       operations: [{trustedManifestSha256: config.trustedManifestSha256}]})
     const initial = encode({state: config.state})
-    try { target = new BrowserContractTarget(targetDescriptor, [manifest], [payloads], initial) }
+    try { target = new BrowserContractTarget(targetDescriptor, [config.manifest], [config.payloads], initial) }
     finally { initial.fill(0) }
     let head, submitted, declinedBroadcasts, stagedWitnessCancelled = false, stagedWitnessRefused = false, signingRefused = false
     let deployment
@@ -1074,7 +1078,7 @@ async function begin(descriptor, journal, dropAck) {
     const common = {contractAddress, profile: binding.profile, journal, provider: providerReply,
       approve: async request => ["funding.native.v1", "approval.sign.v1"].includes(request.operation)}
     opened = openTransactionHost({
-      metadata: {...protocolVersions, binding, contractAddress},
+      metadata: metadata(contractAddress),
       close() {
         try { state?.free() }
         finally { target.free() }
@@ -1229,7 +1233,7 @@ async function delayedPersist(descriptor, context, copy, recovery, transactionId
       submitted.revision === "2" && !await copy.read("cas/" + attemptId), "wrong delayed snapshots")
     const attempt = browserAttempt({...recovery, client, journal: {async reply(request, bytes) {
       if (request.operation === "journal.load.v1") {
-        check(!loaded && new TextDecoder().decode(bytes) === attemptId, "crossed delayed load")
+        check(!loaded && text(bytes) === attemptId, "crossed delayed load")
         loaded = true
         return submitted
       }
@@ -1478,7 +1482,7 @@ async function resume(descriptor, journal, dropAck) {
       await rejectCrossedTerminalAcknowledgements(client, journal, applied, terminalLoss, failed)
       const restored = await reload(client, {async reply(request, key) {
         check(request.requestId !== terminalLoss.requestId &&
-          new TextDecoder().decode(key) === attemptId, "crossed terminal reload")
+          text(key) === attemptId, "crossed terminal reload")
         const loaded = await journal.reply(request, key)
         const stored = await journal.read("attempt/" + attemptId)
         try {
@@ -1498,7 +1502,7 @@ async function resume(descriptor, journal, dropAck) {
     const plan = await asset("./bundle/plan/entrypoint.impact.json")
     const identity = {attemptId, transactionId, contractAddress, planSha256}
     opened = openRecoveryHost({
-      metadata: {...protocolVersions, binding, contractAddress},
+      metadata: metadata(contractAddress),
       attemptId,
       async openRecovery() {
         const handle = client ?? (retainedTarget
@@ -1507,7 +1511,7 @@ async function resume(descriptor, journal, dropAck) {
         client = handle
         const journal = retainedTarget ? {async reply(request, bytes) {
           if (request.operation === "journal.load.v1") {
-            check(++boundLoads === 1 && new TextDecoder().decode(bytes) === attemptId, "crossed call journal load")
+            check(++boundLoads === 1 && text(bytes) === attemptId, "crossed call journal load")
           }
           return recoveryOptions.journal.reply(request, bytes)
         }} : recoveryOptions.journal
@@ -1584,10 +1588,7 @@ async function resume(descriptor, journal, dropAck) {
     } finally { progress.close() }
     const attemptIds = [deploymentAttemptId, attemptId]
     const beforeContinuation = await committedJournal(journal, attemptIds, scalarFixture.hostContext.namespace)
-    const manifest = await asset("./bundle/manifest.json")
-    const payloads = await Promise.all(decode(manifest).entries.map(row => asset("./bundle/" + row.path)))
-    const config = {...scalarFixture, manifest, payloads, srs: await asset("./srs"), binding,
-      ttl: Math.floor(Date.now() / 1000) + 1800}
+    const config = await appConfig()
     retainedTarget = await restoreRetainedTarget(descriptor, journal,
       {attemptId: deploymentAttemptId, transactionId: deployment.transactionId, contractAddress}, config)
     const wrongTransactionId = (transactionId[0] === "0" ? "1" : "0") + transactionId.slice(1)
@@ -1625,7 +1626,8 @@ async function resume(descriptor, journal, dropAck) {
     const followup = await runRecoveredFollowup({target: retainedTarget, client, config, descriptor,
       journal, plan, deployment, call, attemptIds, beforeContinuation, dropAck})
     await checkTransactionCheckpoint(journal, "checkpoint", record)
-    const controls = {declinedBroadcasts: record.declinedBroadcasts, providerCalls: await journal.read("callbacks"),
+    const controls = {privateRevisions: {first: Number(state.revision)},
+      declinedBroadcasts: record.declinedBroadcasts, providerCalls: await journal.read("callbacks"),
       staleWritesRefused: refused.journal + refused.private, storeRetries,
       host: navigator.userAgent.includes("Chrome/") ? "chrome" : "other", phaseAtRestart: found?.phase,
       ...(!dropAck && {normalStalePrivateRevisionRejected: refused.private > 0,
@@ -1662,13 +1664,24 @@ async function run() {
     const descriptor = await asset("./client.json")
     if (query.has("recoverFollowup")) {
       failure = "browser_followup_failed"
-      return await recoverFollowup(descriptor, journal, dropAck)
+      const result = await recoverFollowup(descriptor, journal, dropAck)
+      if (collectRecovery) {
+        const state = await journal.read("state/" + scalarFixture.hostContext.namespace)
+        result.secondPrivateRevision = Number(state.revision)
+      }
+      return result
     }
     if (!query.has("resume")) return await begin(descriptor, journal, dropAck)
     resumed = await resume(descriptor, journal, dropAck)
-    if (collectRecovery) Object.assign(resumed.report, resumed.controls)
+    if (collectRecovery) {
+      Object.assign(resumed.report, resumed.controls)
+      resumed.report.packageResources = performance.getEntriesByType("resource")
+        .map(entry => new URL(entry.name).pathname)
+        .filter(path => path.startsWith("/node_modules/@noctium/sdk/") || path.startsWith("/noctium_witness"))
+    }
   } finally { journal.close() }
-  const {observed, refusals} = await checkFollowupWorker(resumed.followup)
+  const {observed, refusals, secondPrivateRevision} = await checkFollowupWorker(resumed.followup)
+  if (collectRecovery) resumed.report.privateRevisions.second = secondPrivateRevision
   return {...resumed.report, ...refusals, followupCommitted: true, followupPrivateCommitInterrupted: dropAck,
     followupReceipt: dropAck ? observed : resumed.followup.receipt}
 }

@@ -132,11 +132,14 @@ The record holds the commit, the target, the version that the node reports, the 
 | Broadcasts | [A counter](../../scripts/localnet/broadcast_counter.py) between the hosts and the node. Each one must be one finalized transaction of the node | 3 for the app, 2 for the others |
 | Sent after a refusal | The host, for a call whose signature was declined | 0 |
 | Second attempts to store | The host. After the private value was stored it stores again, which must change nothing. These are no private updates and no broadcasts | 2 for the app, 1 for Rust and for Chrome after a restart, at least 1 for two workers |
-| Private updates | The host, from the revision of its private state after the first call | 1 |
+| Private updates for the first call | The host, from the private store | 1 |
+| Private updates for the second call | The runner subtracts the store revision after the first call from the revision after the second call and recovery | 1 for each app case |
 | Stale writes refused | The host. The app tries one old journal write and two old private writes | 3 for the app, 1 for two workers |
 | Writes after the recovery | Both Chrome workers, after one of them finished the call. Both must report, and the numbers are added | 0 |
 
-Only the broadcasts are counted from outside. Every other number is what a host says about itself. The record and its table name who counted each number, and which program each case ran.
+The app workers read the private namespace after each call and its retries. The checker expects revisions 2 and 3 in the Node journal, 1 and 2 in Chrome IndexedDB. Deployment starts the Node namespace at revision 1. The Chrome app uses a separate namespace for deployment.
+
+The runner compares the installed SDK with the package archive before and after the run. Node records module and native addon loads. The restarted Chrome worker lists its script and WebAssembly resources. The runner hashes the served files before and after each Chrome case. The record keeps package paths and SHA-256 digests for each case.
 
 A count that a host did not report is `unconfirmed`. [The check](../../scripts/localnet/check-host-run.py) refuses a record with such a count, and with a missing, doubled or other count, another commit, another state on one host, or other app files on Node than in Chrome. It also refuses these:
 
@@ -144,6 +147,8 @@ A count that a host did not report is `unconfirmed`. [The check](../../scripts/l
 - A request that the counter could not pass on or could not count, such as a chunked one. The host gets an error that names the counter, and the case fails.
 - An app case whose worker names another host, or found another state of the call in its journal when it started again, than the case says.
 - A receipt of a host that differs from the finalized transaction of the node.
+- A missing or extra package file, or a digest different from the archive.
+- A missing or repeated private update, even when the reported count is one.
 - A recovery of another commit, another build or another Chrome, or a private result other than the one of the fixture.
 
 The table of a good run stands on the page of the run.
