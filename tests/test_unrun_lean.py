@@ -1,3 +1,5 @@
+import contextlib
+import io
 import importlib.util
 import json
 import os
@@ -56,6 +58,29 @@ class UnrunLeanTests(unittest.TestCase):
             if text is not None:
                 path.write_text(text)
         return check.unprepared(self.root, prepared)
+
+    def test_shell_callers(self):
+        files = {
+            ".github/workflows/ci.yml": WORKFLOW % "bash tests/first.sh",
+            "tests/first.sh": "source tests/refused.sh\n# bash tests/package-reuse.sh\n",
+            "tests/refused.sh": "",
+            "scripts/runner.sh": "./tests/second.sh\n",
+            "tests/second.sh": "",
+            "scripts/runner.py": 'subprocess.run(["bash", "tests/third.sh"], check=True)\n',
+            "tests/third.sh": "",
+            "tests/package-reuse.sh": "echo tests/package-reuse.sh\n",
+            "README.md": "bash tests/package-reuse.sh\n",
+        }
+        for name, text in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        with (contextlib.chdir(self.root), mock.patch.object(check, "ROOT", self.root),
+              mock.patch.object(sys, "argv", ["", "--shell"]), contextlib.redirect_stderr(io.StringIO()) as err):
+            self.assertEqual(check.main(), 1)
+            self.assertEqual(err.getvalue(), "tests/package-reuse.sh: no caller\n")
+            (self.root / "tests/first.sh").write_text("source tests/refused.sh\nbash tests/package-reuse.sh\n")
+            self.assertEqual(check.main(), 0)
 
     def test_new_files_are_found_and_named_or_imported_files_are_not(self):
         sources, _ = self.unrun(
