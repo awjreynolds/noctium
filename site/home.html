@@ -6,12 +6,13 @@
 <p class="status"><strong>Research, by one maintainer who works with AI assistants.</strong> No audit. Local networks and test data only, not the main network. Noctium does not prove Midnight’s own circuits, proof system or ledger. No release has been published.</p>
 <div class="actions"><a class="primary" href="$source/blob/main/README.md#build-it">Build from source $arrow</a><a class="secondary" href="start/">$code Read the guide</a></div>
 </div></div></section>
-<section class="more"><div class="wrap"><div class="eyebrow">Aim</div><h2>A person writes the rules</h2>
-<p>In an AI-native world, people keep control through specification and verification. A person writes and accepts the rules. AI writes the contract and its proofs and is never trusted. Lean and the compiler check.</p>
+<section class="more"><div class="wrap"><div class="eyebrow">Aim</div><h2>A person accepts the rules</h2>
+<p>In an AI-native world, people keep control through specification and verification. The aim: a person writes and accepts the rules, AI writes the contract and its proofs and is never trusted, and Lean and the compiler check.</p>
+<p>In one example, the <a class="text" href="$source/blob/main/docs/guide/emergency-stop.md">emergency stop</a>, AI drafted the rules and wrote the contract. The maintainer accepted the rules afterwards.</p>
 <div class="paths">
 <a href="proof/"><small>Works today</small><h3>Lean checks a rule $arrow</h3>Lean accepts or refuses a proof about the contract source, whoever wrote it.</a>
-<a href="how-it-works/#run-the-check"><small>Works today, for some calls</small><h3>Compare the circuit $arrow</h3>A separate script compares selected compiled circuits with their source.</a>
-<a href="roadmap/#next"><small>Aim</small><h3>Take every step once $arrow</h3>One small contract, from accepted rules to a transaction on a local network.</a>
+<a href="how-it-works/#run-the-check"><small>Works today, for some calls</small><h3>Compare the circuit $arrow</h3>In a source checkout, <code>noctium test</code> says for each operation whether its circuit was compared with the contract. A yes holds in our model of Midnight.</a>
+<a href="roadmap/#the-emergency-stop"><small>Shown for one contract</small><h3>From rules to a local network $arrow</h3>The emergency stop went from its rules to calls on a local network. This says nothing about another contract.</a>
 </div></div></section>
 <section class="wrap demo" id="demo"><div>
 <div class="eyebrow">Interactive example</div>
@@ -30,16 +31,16 @@
 <div id="lemma">$lemma<p>At 510, both inputs must be 255. Lean checks this for all pairs at once. The slider counts pairs in your browser.</p><div class="file"><a href="FirstProof.lean">FirstProof.lean</a><span>Lean 4</span></div></div>
 </div></section>
 <section class="more"><div class="wrap"><div class="eyebrow">Guide</div><h2>Build a faucet, page by page</h2>
-<p>The faucet counts 100 units in a public cell and gives each account number one claim. A caller does not prove who owns an account. The guide starts with a small generated project and ends with a folder for a reviewer.</p>
+<p>The faucet counts 100 units in a public cell and gives each account number one claim. A caller does not prove who owns an account. The guide starts with a small generated project and ends with <a class="text" href="audit/">a folder for a reviewer</a>.</p>
 <div class="paths">
 <a href="first/"><small>01 / Write</small><h3>Spend from a reserve $arrow</h3>Read a public balance, subtract a claim and write the result.</a>
 <a href="testing/"><small>02 / Test</small><h3>Try six claims $arrow</h3>Check five calls in the circuit and see why the ledger stops the duplicate first.</a>
-<a href="proof/"><small>03 / Prove</small><h3>Account for every token $arrow</h3>Show that all payouts plus the reserve still make 100, for any number of claims.</a>
+<a href="proof/"><small>03 / Prove</small><h3>Account for every token $arrow</h3>For any number of claims in the source, show that all payouts plus the reserve make 100.</a>
 </div><div class="also"><a class="inline" href="from-solidity/">Coming from Solidity $arrow</a><a class="inline" href="compact/">Coming from Compact $arrow</a></div></div></section>
 <section class="more"><div class="wrap"><div class="eyebrow">Evidence</div><h2>What is shown, and what is open?</h2>
 <p>Noctium lists 220 requirements for a contract or its host on Midnight. <a class="text" href="guarantees/#current-evidence">$accepted of 220 count today</a>$qualification No proof covers the whole compiler, and there is no independent audit.</p>
 <div class="paths">
-<a href="guarantees/#source-and-compiled-behaviour"><small>01 / Source and circuit</small><h3>A proof, then a sample $arrow</h3>The proof covers a rule about the source, not the circuit. Tests try the compiled circuit with changed values.</a>
+<a href="guarantees/#source-and-compiled-behaviour"><small>01 / Source and circuit</small><h3>A proof, then a sample $arrow</h3>The proof of the faucet covers a rule about the source, not the circuit. The test command tries a sample of changed values in the circuit.</a>
 <a href="guarantees/#public-observations"><small>02 / Privacy</small><h3>Publishing needs a word $arrow</h3>The checker refuses a private value in an output expression until you write <code>disclose</code>. An assertion can still reveal something about a private value without it.</a>
-<a href="guarantees/#ledger-and-deployment"><small>03 / Ledger</small><h3>Real proofs on a local node $arrow</h3>The node is disposable and uses an older ledger version than the target.</a>
+<a href="guarantees/#ledger-and-deployment"><small>03 / Ledger</small><h3>Real proofs on a local node $arrow</h3>The guide records one run. The node is disposable and uses ledger 10.1.0.0-rc.0, older than the target.</a>
 </div><div class="also"><a href="how-it-works/" class="inline">See how the compiler works $arrow</a><a href="guarantees/#what-remains-open" class="inline">See what remains open $arrow</a></div></div></section>
