@@ -129,7 +129,7 @@
     "docs/development/private-claim-ledger-review.md": "d9220a6245df43533b49263e9ea3344dc1f414aff975b7a266085ffb6a63eef2",
     "docs/development/private-claim-lowering-proofs.md": "4dc3ad8c78ba8e1d8e2509067fe92b0afdff9067e101ccb19083919dab4f21d2",
     "docs/development/private-claim-model-review-1771.md": "b21ed62115a7d109c3ce6efbab34cf22e988a7bbc2fdc2f1f647acc64646057f",
-    "docs/development/private-claim-model-review-2026-12-15.md": "de989fe0a4b6a4379807b07f74ea81a9e3c78192f8a657d6944d3b2c78593d4b",
+    "docs/development/private-claim-model-review-2026-12-15.md": "55f9fcd299490c347e0ea2de89cd40916b69c50235543bd1cc3ce875cfaa625f",
     "docs/development/private-claim-native-privacy-proofs.md": "d2060a9e7ded05816521ff8a0aa021330fe794ff54e0d1be8c4fbce85dcd84df",
     "docs/development/private-claim-native-state-proofs.md": "228c8729c05b7cc767fcf77e2d93ecab0b17ff2d56eb2057ca6710618d6144a1",
     "docs/development/private-claim-reachability.md": "a369728c8f22f448a154431041922d0cb625f9e1da2de7d748102f045fee5415",
@@ -211,7 +211,7 @@
     "examples/SharedPrice/Brief.json": "21065547540cc8366564cb97a8870f2d17e4a2c3bb23e4e4d467b67d38c1b137",
     "lake-manifest.json": "2d7c26fd7c2eaac04a2d9d7d5d592e6d8eda65573a5a342cd564073182f544ef",
     "midnight-releases.json": "ce99f1d3f5296a4f2803deda8c23f87eb6ad0edc4a6acea3d754b429534eb530",
-    "profiles/foundation-source-v1.json": "60a47ae55bcde21ddddcc9d906c18928e3841a9b22ac2fffaea6e7ea2ed5dce9",
+    "profiles/foundation-source-v1.json": "4e2d2f486336c86272cf3f8f5fa0154f9e20167efb3a8ad96633cbd0b5d26f56",
     "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     "proofs/JournalLifecycle.lean": "abf4aaeafb6e97cdf54c987ac6aa5c7d0dab31efc101e73c099c23de76c38e5d",
     "proofs/SDKDeploymentReceipt.lean": "965d1f69b4298729fad5f841479e34be0745cc506f1106659e3dc41b2ffd66b8",
@@ -916,8 +916,8 @@
     {
       "record": "docs/development/bounded-scalars-elaboration.json",
       "step": "R6-a1",
-      "reason": "No completed run of R6-a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "ad47d229c2d23e1ba00576616f5171deee7731a346167d41d53aa5daeae4c69d"
+      "reason": "Its program ran again on the renewed pins. No completed run of R6-a1 on the current compiler and runtime.",
+      "digest": "c4690dbbc57a6e6dc520ad18b8c20509db6970a7de004bbc31b67921a93594f7"
     },
     {
       "record": "docs/development/bounded-scalars-funded-receipt.json",
@@ -929,7 +929,7 @@
       "record": "docs/development/bounded-scalars-policy.md",
       "step": "R16-review",
       "reason": "The compiler no longer produces the second relation needed for exchanged-key rejection or paired timing.",
-      "digest": "0ebcc1a964a7a2b04f1e485bbe1e2ad48f2c4906c4d40724ae43ae5a15f80ee5"
+      "digest": "5bcaab99b371fdc7311c8997c19fb57c9e4febf15335c44574389f0c846f4113"
     },
     {
       "record": "docs/development/byte-storage.md",
@@ -1372,8 +1372,8 @@
     {
       "record": "docs/development/private-claim-elaboration.json",
       "step": "R6-a1",
-      "reason": "No completed run of R6-a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "c058b80fdf8aec1e409bb50a0acce7b3d98441d4aab36bc487bc7e21bb29ed5c"
+      "reason": "Its program ran again on the renewed pins. No completed run of R6-a1 on the current compiler and runtime.",
+      "digest": "7777ecec6b4f18f9f093dff7e69a3ba19e597a3ebe4154d927f1efdbebec8ea3"
     },
     {
       "record": "docs/development/private-claim-ledger-review-2026-12-18.json",
@@ -1384,8 +1384,8 @@
     {
       "record": "docs/development/private-claim-policy-candidate.json",
       "step": "R6-f",
-      "reason": "examples/PrivateClaim.lean differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
-      "digest": "431862b527bf67cb7e920643bab85f2481bf65a6f511557369e4152455a3bf65"
+      "reason": "An AI review of 30 December 2026 compared its model and proposition digests. No completed run of R6-f on the current compiler and runtime.",
+      "digest": "6fc929afe5295f9e2e663bbbb0df94cc03bdccde5c1dec83742c9c856c967884"
     },
     {
       "record": "docs/development/private-claim-proofs.md",
@@ -1427,7 +1427,7 @@
       "record": "docs/development/proof-profiles.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "d6f4e1533e3ff36ce9604c366bfff5bc0af91ab05fae7bcc94b2754a08eb4efb"
+      "digest": "4ea84afd5802049e2eb92d567adc54a2e82a295cb4f06e1b7bdf88381eeb8a3e"
     },
     {
       "record": "docs/development/record-constructor-localnet-receipt.json",
@@ -1991,7 +1991,7 @@
       "record": "proofs/PrivateClaimVerification.model.sha256",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "76a7a7ae3c468408ea08ace940b107dc5b5c634fcb84de065e5423dca1de7854"
+      "digest": "8f5a95c8585051b0cca32734db78af85e1dab28b52c7978b00ca731f50cd72e4"
     },
     {
       "record": "proofs/SDKReceiptStart.lean",
@@ -3328,13 +3328,13 @@
       "record": "scripts/proofs/check-bounded-observed-history.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "8366d0bd5a110fdcd4d619ed1f304bb2088d065aec896cace0d8aa28937e27c4"
+      "digest": "b294cbc353d922a2153606da4d0ec6e48cca0529b753b16e9d494e63ab99fa95"
     },
     {
       "record": "scripts/proofs/check-bounded-scalars-audit.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "ff6b850a0d0f8f1f3d4aafa549da47d1843008b8ee69f1e734073c3a4979d206"
+      "digest": "48011b7a49dabe202b9e45bad123d5af4b7d7f85a4e05f1ac841ee298f1e099a"
     },
     {
       "record": "scripts/proofs/check-confidential-token-mint-case.py",
@@ -3358,19 +3358,19 @@
       "record": "scripts/proofs/check-foundation-elaboration.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "cebd6a921d63d2a0def552eb1452c1228a4ea6235939522f1a1718df3eab0ef6"
+      "digest": "8d6a724d0116ae5851f5596f13ec2a4bd1c30d5e5293f9fa7e21e32511a37828"
     },
     {
       "record": "scripts/proofs/check-foundation-opcode-matrix.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "15021640a240432c172ba4d149a226c2a74355ac48dd0267e1ef7b95d54d1508"
+      "digest": "52ca6542ce6629c4063a5ce20ec0ac9dfd7c25a7cdc4d3e793a46d1dd72ed874"
     },
     {
       "record": "scripts/proofs/check-foundation-source-profile.py",
       "step": "R6-a",
       "reason": "held source awaits reading",
-      "digest": "18943c565577f1a5b57fddee0571b2f9c29a14dcd07e121919270c9c5659dede"
+      "digest": "498d5aa648e469b98aadb971c3cf1d95f8736a3b7dfb1b483c49fd9e116b02f1"
     },
     {
       "record": "scripts/proofs/check-foundation-supplement.py",
@@ -3736,7 +3736,7 @@
       "record": "scripts/proofs/foundation-bounded-completeness.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "a9ddf74646a7225d37b7764ec00dd7d1d38121eadad99685e46ed1f1595c590e"
+      "digest": "c3444651478c061d607d25e97f7e884115b176bd48cd6fab10ad5687499dcb51"
     },
     {
       "record": "scripts/proofs/native/burn_from_proof.rs",
@@ -3928,7 +3928,7 @@
       "record": "scripts/proofs/report-bounded-scalars.py",
       "step": "R6-i5",
       "reason": "held source awaits reading",
-      "digest": "525e7f003760c0db46b41fc6b5e86feffbcaed8d6f210cb10bbce82706aa7ed2"
+      "digest": "41871c1bcadd0b712c85ed5b13be56a8c47b3f0c029a2dd7ae585883d7d16977"
     },
     {
       "record": "scripts/proofs/report-eligibility-registry.py",
@@ -4017,8 +4017,8 @@
     {
       "record": "scripts/record-pins/elaboration.json",
       "step": "R6-a1",
-      "reason": "No completed run of R6-a1 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "ac643234a0ff42007e05b9fd90f835e5023cfafb769b47b1926f224cd1e33b28"
+      "reason": "The two records ran again on the renewed pins. No completed run of R6-a1 on the current compiler and runtime.",
+      "digest": "383c6265040f403bd8a3ce23030f2fa5d4f2c42f3cd3d8ffd0601e5c3d031f9c"
     },
     {
       "record": "scripts/record-pins/foundation-profiles.json",
@@ -4263,8 +4263,8 @@
     {
       "record": "tests/bounded-scalars-audit-evidence.json",
       "step": "R6-a4",
-      "reason": "No completed run of R6-a4 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "022f462487f327be0b742a06c7ff9dc75f6213fbfeb5e416080a68a9db10cc95"
+      "reason": "Its program ran again on the renewed pins. No completed run of R6-a4 on the current compiler and runtime.",
+      "digest": "041c33f33c4f3f2b01d7d75f2e5361a1a8c5ecb5ff4fb96e9ea3386411dfe975"
     },
     {
       "record": "tests/check-private-claim-current.py",
@@ -4468,13 +4468,13 @@
       "record": "tests/proof-corpus/corpus.json",
       "step": "R6-f",
       "reason": "The escrow source differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
-      "digest": "04af3a7608758898599e5326ee2f8b5693eef5f6813362a07f5e4e1b0ec49deb"
+      "digest": "074fbaf50a07b3b4715fc18d7e618dddbd882be3557bd8c7404b97c759853a99"
     },
     {
       "record": "tests/proof-corpus/corpus.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "03de23fece10fa315e7f45a0d4ec34682de7ea4f2e3a2ed6a1669dac7224c77a"
+      "digest": "7588459c5273b2b66d3677228adbfbb825e7b8a4ba6b8e544e9bf964c5fb0aac"
     },
     {
       "record": "tests/standard-event-catalog-localnet-evidence.json",
@@ -4546,7 +4546,7 @@
       "record": "tests/test_proof_profile_v1.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "f44eb95ea901dc066192ec38928f14617518820adbecc555f6fa096d2b269228"
+      "digest": "866f3da43e15c586efc78cb6460a88698be62dbf6d8485e5e07d792df975a50f"
     },
     {
       "record": "tests/test_sdk_initializer_finality.py",
@@ -4705,16 +4705,28 @@
       "digest": "505da74751bf46c35cbb46c694b7f956fa691380201217639ec94637ab91b153"
     },
     {
-      "record": "pin:scripts/proofs/check-foundation-source-profile.py#examples/BoundedScalars.lean@5777e0bfef78",
-      "step": "R6-a1",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27"
+      "record": "pin:scripts/proofs/check-foundation-opcode-matrix.py#profiles/foundation-source-v1.json@4e2d2f486336",
+      "step": "R9d-Private-claim",
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
+      "digest": "4e2d2f486336c86272cf3f8f5fa0154f9e20167efb3a8ad96633cbd0b5d26f56"
     },
     {
-      "record": "pin:scripts/proofs/check-foundation-source-profile.py#examples/PrivateClaim.lean@4dce149a2600",
+      "record": "pin:scripts/proofs/check-foundation-source-profile.py#examples/BoundedScalars.lean@8f7e26b12626",
       "step": "R6-a1",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2"
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
+      "digest": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144"
+    },
+    {
+      "record": "pin:scripts/proofs/check-foundation-source-profile.py#examples/PrivateClaim.lean@8be79770641d",
+      "step": "R6-a1",
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
+      "digest": "8be79770641d48f11e32300efc0e34438bb548fb9461524b551313ef26897637"
+    },
+    {
+      "record": "pin:scripts/proofs/check-foundation-source-profile.py#profiles/foundation-source-v1.json@4e2d2f486336",
+      "step": "R6-a1",
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
+      "digest": "4e2d2f486336c86272cf3f8f5fa0154f9e20167efb3a8ad96633cbd0b5d26f56"
     },
     {
       "record": "pin:scripts/proofs/check-private-claim-replay.py#examples/PrivateClaim.lean@4dce149a2600",
@@ -6787,10 +6799,10 @@
       "digest": "97b9294cf37e03249dc2989e6166cd117a3ca6c6cd095294de6255e4962428d4"
     },
     {
-      "record": "pin:scripts/proofs/report-bounded-scalars.py#examples/BoundedScalars.lean@5777e0bfef78",
+      "record": "pin:scripts/proofs/report-bounded-scalars.py#examples/BoundedScalars.lean@8f7e26b12626",
       "step": "R6-a1",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27"
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
+      "digest": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144"
     },
     {
       "record": "pin:tests/test_private_pair_finality.py#tests/PairPrivateCaller.lean@1a346aabe50c",
@@ -6805,6 +6817,18 @@
       "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
     },
     {
+      "record": "pin:scripts/record-pins/elaboration.json#docs/development/bounded-scalars-elaboration.json@c4690dbbc57a",
+      "step": "R6-a1",
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
+      "digest": "c4690dbbc57a6e6dc520ad18b8c20509db6970a7de004bbc31b67921a93594f7"
+    },
+    {
+      "record": "pin:scripts/record-pins/elaboration.json#docs/development/private-claim-elaboration.json@7777ecec6b4f",
+      "step": "R6-a1",
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
+      "digest": "7777ecec6b4f18f9f093dff7e69a3ba19e597a3ebe4154d927f1efdbebec8ea3"
+    },
+    {
       "record": "pin:scripts/record-pins/private-claim.json#docs/development/private-claim-ledger-review-2026-12-18.json@02aa8d53c7da",
       "step": "R9d-deployment",
       "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
@@ -6815,6 +6839,12 @@
       "step": "R9d-deployment",
       "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:tests/proof-corpus/corpus.py#tests/proof-corpus/corpus.json@074fbaf50a07",
+      "step": "R6-f",
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
+      "digest": "074fbaf50a07b3b4715fc18d7e618dddbd882be3557bd8c7404b97c759853a99"
     },
     {
       "record": "docs/compatibility/compositions.md",

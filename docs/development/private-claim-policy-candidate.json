@@ -165,7 +165,7 @@
         "declaration": "Noctium.PrivateClaimVerification.functional",
         "kind": "universal",
         "propositionSha256": "b301b037b67ad1b729b6543e6c62ff2e633808c7f0aec8cc2f99eb445cb48941",
-        "modelSha256": "ceb3f4f7f51ef19737b3b5f54f44f0765567d589c0d08d632982de620b5e644f",
+        "modelSha256": "027241649d91d3ed23322cf6403c5f6c345f2871b8ea92db8795c3c88e121fe5",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -177,7 +177,7 @@
         "declaration": "Noctium.PrivateClaimVerification.privacy",
         "kind": "universal",
         "propositionSha256": "24f33a3bbdba99e2656672433c1ce7c24498c648433a4c1b15b4c2bad88b2ade",
-        "modelSha256": "abddde18e67873cf0b306e16247101ea5f53e88a0554eb858d599deab6ed214e",
+        "modelSha256": "dba371aea3509c50d16f77ed7890a29743d59f1811788ba6b969fc49c433a2eb",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -188,8 +188,8 @@
         "channel": "claim.native-model",
         "declaration": "Noctium.PrivateClaimNativeState.decoded_execution_sound",
         "kind": "universal",
-        "propositionSha256": "05eaaee78ac296b95c17e88334263e099d258350919ab915a34b340da6d50e3f",
-        "modelSha256": "0dbab7bd0c9462873decc14c39ac4e5643c63ccbd65dd3460ad23a934e608eb7",
+        "propositionSha256": "a8ed9551c83f035831ed1b388be13b0844c8cac57e1c04ced15268dd6f7cc456",
+        "modelSha256": "b5fa9ab13e776791d5304961333ecc8a293c74dfdbad8a4a49e03037491a760c",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -201,7 +201,7 @@
         "declaration": "Noctium.PrivateClaimNativePrivacy.native_progress",
         "kind": "universal",
         "propositionSha256": "5cd4a16a6a5cc410d006c35c13e0ea769b4e58c1700291e64087ef99a6474113",
-        "modelSha256": "284f97f7474b50d584dfb53f4ead3de0e6d3655e689b7c87ed642980c352ebb5",
+        "modelSha256": "262b1da0e1ccb3342ad7a936415e5cf686d537e6cc89296b1d68bfe32d742e85",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -213,7 +213,7 @@
         "declaration": "Noctium.PrivateClaimNativePrivacy.decoded_bound_privacy",
         "kind": "universal",
         "propositionSha256": "6e72241db0633438d3e396e5c39dfc4d5744760ec2abadd584d3d31e5daea904",
-        "modelSha256": "7ac52ece804e2efe93e58de6c7eeb52d21410e92dc5b743dd054c43374eea4a8",
+        "modelSha256": "3dcfbed7ab7a517ed46dd33b96432dad31fde7e1338ed7b0cc1c1bfcfef2274f",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -225,7 +225,7 @@
         "declaration": "Noctium.PrivateClaimNativePrivacy.different_private_fixture_pair",
         "kind": "example",
         "propositionSha256": "14183f7e6b7338ba615930df6f76f2bf6b9bc3fec7d38ee784efb9f909ae5654",
-        "modelSha256": "e4059870c283ebd6d60d5670e9bce23c1e11f2d07173b866908d4bf39003c58a",
+        "modelSha256": "a8b7407cbd25b2b2d837df6bef73c95f724379f226744aaac749c8c606a34b6b",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -249,7 +249,7 @@
     "proofs/PrivateClaimNativeState.lean": "23b375d7ce30426cd9ef2022e3583270e25897519c24defc477a7e2b33b2df98",
     "proofs/PrivateClaimLowering.lean": "713c381801642a2e820466fa400bf35ee3e8d4d093943fbc7a025335eb361ae7",
     "proofs/PrivateClaim.lean": "84a9d4bf8db89481a6eaae9610badd8df0d111c5821634972c593bc87596e337",
-    "examples/PrivateClaim.lean": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2",
+    "examples/PrivateClaim.lean": "8be79770641d48f11e32300efc0e34438bb548fb9461524b551313ef26897637",
     "proofs/PrivateClaimVerification.lean": "1b85f743ecc93a47dbca727006b49a5ad46767d3162c2783eb857fb19a1eacc8"
   },
   "artifactSha256": {
