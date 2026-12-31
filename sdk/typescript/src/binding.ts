@@ -137,12 +137,16 @@ function arity(given: number, expected = 0) {
 
 function readAligned<T>(codec: Codec<T>, cell?: Aligned): T {
   let offset = 0
-  function next(field: Codec<unknown>): unknown {
+  function next(field: Codec<unknown> | Layout): unknown {
     if ("names" in field) {
       const fields = field as RecordCodec<Record<string, unknown>>
       return Object.fromEntries(fields.names.map(name => [name, next(fields.field(name))]))
     }
-    const scalar = atoms.get(field)
+    const layout = "decode" in field ? layouts.get(field) : field
+    if (!layout) invalid()
+    if ("fields" in layout)
+      return Object.fromEntries(layout.fields.map(([name, child]) => [name, next(child)]))
+    const scalar = atoms.get(layout.scalar)
     if (!scalar) invalid()
     if (!cell) return scalar.decode(new Uint8Array())
     const segment = cell.alignment[offset]

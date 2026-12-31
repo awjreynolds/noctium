@@ -3,6 +3,7 @@ import {execFileSync} from "node:child_process"
 import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from "node:fs"
 import {join, resolve} from "node:path"
 import {pathToFileURL} from "node:url"
+import {entrypoint, record, structure, structBoolean, structInteger} from "@noctium/sdk"
 import {CONTRACTS} from "../../../tests/compact/usual/contracts.mjs"
 import {compileTwin} from "../../../tests/compact/usual/compact-side.mjs"
 
@@ -30,6 +31,7 @@ function matrix() {
     ["X", "Bytes32", "Bytes<32>", 'pad(32, "ab")', zero]
   ]
   const lean = [], compact = [], updates = [], missing = {}
+  const bound = 1n << 248n
   for (const [k, key, kt, kv, absent] of types) {
     for (const [v, value, vt, vv] of types) {
       const name = "map" + k + v
@@ -50,6 +52,23 @@ function matrix() {
     "tree counters : UInt 8 => UInt 8 => Counter")
   compact.push("export ledger pairs: Map<Key, Entry>;", "export ledger history: List<Event>;",
     "export ledger people: Set<Person>;", "export ledger counters: Map<Uint<8>, Map<Uint<8>, Counter>>;")
+  lean.push("cell flat : struct Pair { enabled : Bool amount : UInt 16 }",
+    "cell nested : struct Envelope { item : struct Item { enabled : Bool amount : UInt 16 } mode : UInt 8 }",
+    "cell tiny : UIntRange 1", `cell wide : UIntRange ${bound}`,
+    "tree points : struct Point { left : UInt 64 right : UInt 64 } => UInt 16",
+    "map edges : UInt 248 => UIntRange 1")
+  compact.push("export ledger flat: Pair;", "export ledger nested: Envelope;",
+    "export ledger tiny: Uint<0..1>;", `export ledger wide: Uint<0..${bound}>;`,
+    "export ledger points: Map<Point, Uint<16>>;", "export ledger edges: Map<Uint<248>, Uint<0..1>>;")
+  missing.points = {left: 0n, right: 0n}
+  missing.edges = 0n
+  const max = bound - 1n
+  updates.push("flat = Pair {enabled: true, amount: 65535};",
+    "nested = Envelope {item: Pair {enabled: false, amount: 513}, mode: 42};",
+    "tiny = 0;", `wide = ${max};`, `edges.insert(${max}, 0);`,
+    "points.insert(Point {left: 9007199254740992, right: 1}, 10);",
+    "points.insert(Point {left: 9007199254740993, right: 1}, 20);",
+    "points.insert(Point {left: 9007199254740993, right: 2}, 30);")
   missing.people = {id: 99n}
   missing.pairs = {active: false, epoch: 99n}
   updates.push("mapFB.insert(0 as Field, false);", "mapFB.insert(2 as Field, true);",
@@ -76,6 +95,9 @@ struct Key { active: Boolean; epoch: Uint<16>; }
 struct Entry { amount: Field; ok: Boolean; }
 struct Event { id: Field; live: Boolean; }
 struct Person { id: Field; }
+struct Pair { enabled: Boolean; amount: Uint<16>; }
+struct Envelope { item: Pair; mode: Uint<8>; }
+struct Point { left: Uint<64>; right: Uint<64>; }
 ${compact.join("\n")}
 export circuit fill(): [] {
   ${updates.join("\n  ")}
@@ -158,16 +180,26 @@ function damaged(runtime, state, client) {
     reject([StateValue.newMap(balances.insert(key, StateValue.newCell(value)))])
   }
   if (slots[0].type() === "array") {
-    const first = slots[0].asArray()
-    const list = first[5].asArray()
+    const group = slots.findIndex(s => s.asArray().some(item => item.type() === "array"))
+    const fields = slots[group].asArray()
+    const index = fields.findIndex(item => item.type() === "array")
+    const list = fields[index].asArray()
     const count = list[2].asCell()
     count.value = [Uint8Array.of(2)]
     const wrongLength = array(list.with(2, StateValue.newCell(count)))
-    reject(slots.with(0, array(first.with(5, wrongLength))))
+    reject(slots.with(group, array(fields.with(index, wrongLength))))
   }
 }
 
-async function check(contract, client) {
+function aggregateClient({binding, schema}) {
+  const pair = structure("Pair", {enabled: structBoolean, amount: structInteger(65535n)})
+  const nested = structure("Envelope", {item: pair, mode: structInteger(255n)})
+  const fields = Object.fromEntries(schema.state.names.map(name => [name, schema.state.field(name)]))
+  return entrypoint(binding, {...schema, state: record({...fields, flat: pair, nested})})
+}
+
+async function check(contract, generated) {
+  const {client} = generated
   const {name, constructor, entries} = contract
   const missing = contract.missing ?? {balances: name === "Mine" ? zero : 9n, credits: zero, votes: zero}
   const source = contract.source ?? join(root, "tests/compact/usual", (contract.twin ?? name) + ".compact")
@@ -176,13 +208,20 @@ async function check(contract, client) {
   const instance = new twin.generated.Contract({})
   const {currentContractState: state} = await instance.initialState(
     rt.createConstructorContext(null, wallet), ...args(constructor.types, constructor.good))
+  const aggregate = name === "Collections" ? aggregateClient(generated) : undefined
   function read() {
     const raw = state.serialize()
     const expected = twin.generated.ledger(rt.ContractState.deserialize(raw).data)
     const actual = client.ledger(rt, raw)
     compare(actual, expected, missing)
-    if (name === "Collections") {
-      for (const [map, bad] of [["mapUU", 1n << 64n], ["mapUB", -1n], ["mapBF", 0n],
+    if (aggregate) {
+      compare(aggregate.ledger(rt, raw), expected, missing)
+      assert.equal(actual.tiny, 0n)
+      assert.equal(actual.wide, actual.edges.isEmpty() ? 0n : (1n << 248n) - 1n)
+      if (!actual.points.isEmpty()) {
+        assert.equal(actual.points.lookup({right: 1n, left: 9007199254740993n}), 20n)
+      }
+      for (const [map, bad] of [["edges", 1n << 248n], ["mapUU", 1n << 64n], ["mapUB", -1n], ["mapBF", 0n],
         ["mapXF", new Uint8Array(31)], ["mapFU", 7]]) {
         assert.throws(() => expected[map].member(bad), /type error: member argument 1/)
         assert.throws(() => actual[map].member(bad), {code: "invalid_value"})
@@ -239,8 +278,8 @@ export function inspect(bytes: Uint8Array) {
   execFileSync(join(sdk, "node_modules/.bin/tsc"), ["--module", "NodeNext", "--target", "ES2022",
     "--strict", "--skipLibCheck", "usage.ts", ...files.flat()], {cwd: work, stdio: "inherit"})
   for (const [i, contract] of contracts.entries()) {
-    const {client} = await import(pathToFileURL(files[i][0].replace(/\.ts$/, ".js")).href)
-    await check(contract, client)
+    const generated = await import(pathToFileURL(files[i][0].replace(/\.ts$/, ".js")).href)
+    await check(contract, generated)
   }
 } finally {
   rmSync(work, {recursive: true, force: true})
