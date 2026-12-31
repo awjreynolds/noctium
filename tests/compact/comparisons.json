@@ -376,6 +376,11 @@
     "source-edges.mjs": [
       "compactc",
       "runtime"
+    ],
+    "usual-contracts.mjs": [
+      "compactc",
+      "runtime",
+      "noctium"
     ]
   },
   "slow": [

@@ -800,13 +800,14 @@ fn run() -> Result<()> {
     };
     let prove = command == "prove-one";
     let summary = rest == ["--summary"];
+    let transcripts = rest == ["--transcripts"];
     ensure!(
         match command.as_str() {
             "cost" =>
                 rest.is_empty()
                     || matches!(rest, [flag, _] if flag == "--save" || flag == "--baseline"),
             "check-replay" | "check-tests" | "replay-pairs" | "prove-one" => rest.is_empty(),
-            "replay" => rest.is_empty() || summary,
+            "replay" => rest.is_empty() || summary || transcripts,
             _ => false,
         },
         Failure::Usage
@@ -840,6 +841,7 @@ fn run() -> Result<()> {
     match command.as_str() {
         "check-replay" | "check-tests" => Ok(()),
         "replay-pairs" => pair::run(&ops),
+        "replay" if transcripts => print_transcripts(&ops),
         _ => replay_calls(&ops, &pair_only, prove, summary),
     }
 }
@@ -904,6 +906,46 @@ fn read_calls() -> Result<Vec<Record>> {
             error.column()
         )
     })
+}
+
+/// Prints for each row its public ledger operations, null without any, or why it was not judged.
+fn print_transcripts(ops: &Operations) -> Result<()> {
+    PHASE.set(("reading test calls", 0));
+    let records = read_calls()?;
+    ensure!(!records.is_empty(), "empty replay");
+    let mut rows = Vec::new();
+    for (index, record) in records.iter().enumerate() {
+        PHASE.set(("replay", index + 1));
+        rows.push(match judged_program(ops, record, index + 1) {
+            Ok(program) => serde_json::to_value(program)?,
+            Err(error) => serde_json::json!({ "failed": refusal_reason(&error).to_string() }),
+        });
+    }
+    println!("{}", serde_json::to_string(&rows)?);
+    Ok(())
+}
+
+/// Judges one row and returns the public ledger operations of an accepted call.
+fn judged_program(
+    ops: &Operations,
+    record: &Record,
+    row: usize,
+) -> Result<Option<noctium_runtime::Program>> {
+    let call = match record {
+        Record::Call(call) => call,
+        Record::Deployment(deployment) => {
+            deployment.check(ops, row)?;
+            return Ok(None);
+        }
+    };
+    ensure!(
+        call.changes.is_none(),
+        "changed values have no transcript here"
+    );
+    let (_, operation) = find_operation(ops, call)?;
+    check_wallet(call, operation, &"0".repeat(64), row)?;
+    let execution = replay(call, &operation.plan, &operation.circuit)?;
+    Ok(execution.map(|execution| execution.program))
 }
 
 fn print_counts(records: usize, deployed: usize, deployments: usize, before_circuit: usize) {
