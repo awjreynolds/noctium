@@ -20,6 +20,7 @@ use onchain_runtime::ops::Op;
 use onchain_runtime::state::StateValue;
 use serde_json::Value as Json;
 use storage::arena::Sp;
+use storage::storage::HashMap;
 
 impl Operation<'_> {
     pub(super) fn map_size(
@@ -43,8 +44,9 @@ impl Operation<'_> {
             matches!(expression, Expr::Reference { name } if name == &read.name),
             "map size must bind its declared read"
         );
-        let read_context = self.read_context();
-        let StateValue::Map(ref map) = read_state_value(self.plan, read_context, *slot, &values)?
+        let stored = read_state_value(self.plan, self.read_context(), *slot, &values);
+        let StateValue::Map(ref map) =
+            self.present_or(stored, || Ok(StateValue::Map(HashMap::new())))?
         else {
             bail!("size path does not address a map")
         };
@@ -77,8 +79,9 @@ impl Operation<'_> {
     ) -> Result<NativeOp> {
         validate_map_size_path(self.plan, *slot, keys.len())?;
         let (index, values) = native_index(self.plan, *slot, keys, false, self.env)?;
-        let read_context = self.read_context();
-        let StateValue::Map(ref map) = read_state_value(self.plan, read_context, *slot, &values)?
+        let stored = read_state_value(self.plan, self.read_context(), *slot, &values);
+        let StateValue::Map(ref map) =
+            self.present_or(stored, || Ok(StateValue::Map(HashMap::new())))?
         else {
             bail!("isEmpty path does not address a map")
         };

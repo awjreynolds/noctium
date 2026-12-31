@@ -1,7 +1,9 @@
 pub(crate) mod evaluate;
 pub(crate) mod infer;
 
+use crate::preparation_refusal::has_harmless_value;
 use crate::value::Value;
+use anyhow::Result;
 use serde::Deserialize;
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
@@ -347,7 +349,59 @@ pub enum FabHashInput {
     },
 }
 
-pub type Environment = BTreeMap<String, Value>;
+#[derive(Clone, Debug, Default)]
+pub struct Environment {
+    values: BTreeMap<String, Value>,
+    refused_call: bool,
+}
+
+impl Environment {
+    /// Returns an empty environment in which every operation keeps its own check.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the same values for a call that the source already refused.
+    pub(crate) fn of_refused_call(mut self) -> Self {
+        self.refused_call = true;
+        self
+    }
+
+    /// Replaces a failed subtraction, narrowing cast or state read, only for a refused call.
+    pub(crate) fn or_harmless<T>(
+        &self,
+        result: Result<T>,
+        harmless: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        match result {
+            Err(error) if self.refused_call && has_harmless_value(&error) => harmless(),
+            result => result,
+        }
+    }
+}
+
+impl std::ops::Deref for Environment {
+    type Target = BTreeMap<String, Value>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.values
+    }
+}
+
+impl std::ops::DerefMut for Environment {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.values
+    }
+}
+
+impl FromIterator<(String, Value)> for Environment {
+    fn from_iter<I: IntoIterator<Item = (String, Value)>>(values: I) -> Self {
+        Self {
+            values: values.into_iter().collect(),
+            refused_call: false,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]

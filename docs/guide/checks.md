@@ -1,8 +1,18 @@
 # Refuse invalid claims
 
-An `assert` needs a true or false condition. A false condition refuses the call and leaves public state unchanged. Put checks before writes. Use `assert missing(balances[account]), "already claimed"` to refuse a second claim. In Solidity, a failed `require` stops execution. Here, the compiled circuit also prepares the value for the write. With 88 left and a request for 89, an unconditional subtraction would need a negative unsigned number. `when` skips the write. The circuit still has rows for the subtraction, and they work on a harmless value when the condition is false. The assertion still refuses the claim with “reserve too low”.
+An `assert` needs a true or false condition. A false condition refuses the call and leaves public state unchanged. Use `assert missing(balances[account]), "already claimed"` to refuse a second claim.
 
-Without the guard, the source tests pass and replay reports “test six claims, step 4: call 4 Token.claim: preparation failed: operation 16 push: unsigned subtraction underflow. Guard the write with `when amount <= left`.” Restore the guard before `write reserve`. The source checker alone won’t catch this case.
+## Write each check once
+
+Put an `assert` above the lines that need it. The contract below has `assert amount <= left` and then `write reserve := left - amount`, without a second condition.
+
+**The first false condition refuses the call and gives the text. A subtraction, a cast to a smaller type or a read that also fails in this call changes nothing. If every condition holds and such a line still fails, that line stops the call.**
+
+With 88 left and a request for 89, the circuit refuses the claim with “reserve too low”. The circuit also checks each subtraction and each cast itself, so a changed client can’t skip them. To let the test ask the circuit, `noctium test` works on with zero in place of the value that doesn’t exist. It does so only for a call that the source has already refused. A real client stops at once.
+
+- The place of the `assert` decides the text. If the subtraction stands above the check, `noctium test` reports “Subtraction below zero. Write 'assert b <= a' above a - b.”
+- To refuse an unknown account, write `member balances[account] as known`, then `assert known, "unknown account"`, then a plain `read`. To start at zero instead, write [`when known read`](state.md).
+- Four things still stop the test before the circuit, even below a false `assert`: the head of an empty list, a `decrement` below zero, an insert under `assert missing(...)` for a key that is already there, and `requireContractCaller` with another caller. The report names the reason. Put these checks first or use `when`.
 
 ```lean
 import Noctium
@@ -27,7 +37,7 @@ noctium_contract Token where
     assert amount <= left, "reserve too low"
     assert missing(balances[account]), "already claimed"
     insert balances[account] := amount
-    when amount <= left write reserve := left - amount
+    write reserve := left - amount
   end
 end
 ```
@@ -45,6 +55,6 @@ noctium compile Contract.lean --output build/token-guide
 
 Look for `noctium.json` in `build/token-guide`. This manifest lists the generated files. A circuit relation describes valid inputs and outputs. The native entrypoint file describes which ledger reads and writes the operation allows. State metadata describes storage. Choose a fresh output directory if you compile again.
 
-Now each accepted claim moves a positive amount from the reserve to a new balance. The last 12 tokens are available for a claim of exactly 12. A larger request fails before subtraction. One person still has access to many account numbers.
+Now each accepted claim moves a positive amount from the reserve to a new balance. The last 12 tokens are available for a claim of exactly 12. A larger request is refused. One person still has access to many account numbers.
 
 [Next, test the boundaries](testing.md)

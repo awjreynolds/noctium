@@ -95,9 +95,11 @@ fn persistent_hash_vector32(values: &[[u8; 32]]) -> [u8; 32] {
             values: value.to_vec(),
         })
         .collect();
-    let RuntimeValue::Bytes(hash) =
-        evaluate(&Expr::PersistentHashVector32 { values }, &BTreeMap::new()).unwrap()
-    else {
+    let RuntimeValue::Bytes(hash) = evaluate(
+        &Expr::PersistentHashVector32 { values },
+        &noctium_runtime::Environment::new(),
+    )
+    .unwrap() else {
         panic!("persistent hash vector returns Bytes32")
     };
     hash.try_into().expect("persistent hash is Bytes32")

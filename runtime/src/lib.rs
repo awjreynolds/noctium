@@ -136,7 +136,7 @@ mod expression;
 
 pub use expression::{Environment, Expr, FabHashInput, OpaqueProjection, TransientHashOperand};
 
-pub use expression::evaluate::{SubtractionGuard, evaluate};
+pub use expression::evaluate::evaluate;
 
 mod plan;
 
@@ -177,8 +177,8 @@ pub use preparation_refusal::{
 pub use preparation::reads::PreparationRead;
 
 pub use preparation::{
-    Execution, PreparationCursor, PreparationStep, check, prepare, prepare_replay,
-    prepare_with_context,
+    Execution, PreparationCursor, PreparationStep, RefusedCall, check, prepare, prepare_refused,
+    prepare_replay, prepare_with_context,
 };
 
 mod wipe;

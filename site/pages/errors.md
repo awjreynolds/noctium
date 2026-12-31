@@ -16,7 +16,7 @@ Use distinct names for entries and state declarations. Update callers after rena
 
 `persistentHash32 expects Bytes32, found UInt 32.` means you passed a number. Hash the private 32-byte secret and compare the result with the stored owner hash. Keep the secret out of public keys and values.
 
-A sum of two `UInt 32` values needs up to 33 bits. Before narrowing, assert the sum is at most 4294967295. Guard each write using the same condition so preparation skips the overflowing cast. Test the maximum followed by one more token.
+A sum of two `UInt 32` values needs up to 33 bits. Assert once that the sum is at most 4294967295. The casts below need no second check. Test the maximum followed by one more token.
 
 ## Find a failed check
 

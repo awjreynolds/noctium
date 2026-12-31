@@ -14,6 +14,10 @@ pub struct AssertionSpan {
 }
 
 impl AssertionDiagnostic {
+    pub(crate) fn site(&self) -> (&str, u64, u64) {
+        (&self.span.file, self.span.line, self.span.column)
+    }
+
     pub(crate) fn describe(&self) -> String {
         format!(
             "{}:{}:{}: {}",

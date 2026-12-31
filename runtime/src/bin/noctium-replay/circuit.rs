@@ -1,16 +1,16 @@
 use super::Failure;
 use anyhow::{Context, Result, ensure};
 use noctium_runtime::{CheckedCircuit, zkir::Instruction};
-use transient_crypto::proofs::ProofPreimage;
 
 pub(super) fn refuses(
     circuit: &CheckedCircuit,
-    preimage: &ProofPreimage,
+    values: (usize, usize),
+    judged: impl FnOnce() -> Result<()>,
     any_constraint: bool,
 ) -> Result<bool> {
-    enough_values(circuit, preimage)?;
-    match preimage.check(circuit.as_ir()) {
-        Ok(_) => Ok(false),
+    enough_values(circuit, values)?;
+    match judged() {
+        Ok(()) => Ok(false),
         Err(error) if constraint_failed(&error, any_constraint) => Ok(true),
         Err(error) => Err(error).context(Failure::DirectCheck),
     }
@@ -18,7 +18,7 @@ pub(super) fn refuses(
 
 fn enough_values(
     circuit: &CheckedCircuit,
-    preimage: &transient_crypto::proofs::ProofPreimage,
+    (ledger_values, private_values): (usize, usize),
 ) -> Result<()> {
     let (mut public, mut private) = (0, 0);
     for instruction in circuit.instructions.iter() {
@@ -33,11 +33,11 @@ fn enough_values(
         }
     }
     ensure!(
-        public <= preimage.public_transcript_outputs.len(),
+        public <= ledger_values,
         "the circuit reads more ledger values than the call has"
     );
     ensure!(
-        private <= preimage.private_transcript.len(),
+        private <= private_values,
         "the circuit reads more private values than the call has"
     );
     Ok(())
@@ -96,9 +96,8 @@ mod tests {
                 serde_json::json!({"op":"output","vals":[]}),
             ])
         };
-        let preimage = small_preimage(0);
-        assert!(enough_values(&circuit("%flag".into()), &preimage).is_ok());
-        let refusal = enough_values(&circuit(Json::Null), &preimage).unwrap_err();
+        assert!(enough_values(&circuit("%flag".into()), (0, 1)).is_ok());
+        let refusal = enough_values(&circuit(Json::Null), (0, 1)).unwrap_err();
         assert_eq!(
             refusal.to_string(),
             "the circuit reads more ledger values than the call has"

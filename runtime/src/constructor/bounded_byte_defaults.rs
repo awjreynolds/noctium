@@ -62,7 +62,7 @@ fn inactive_reads_bind_typed_defaults_without_reading_storage_or_keys() -> Resul
             Value::Bool(false),
         ),
     ] {
-        let mut bindings = BTreeMap::new();
+        let mut bindings = crate::Environment::new();
         step.apply(&plan, &mut [], &mut bindings, false)?;
         assert_eq!(bindings["v"], expected);
         crate::refusal::refused(
@@ -86,7 +86,7 @@ fn ordered_steps_reject_underflow_missing_keys_and_false_assertions() -> Result<
         &plan,
         &BTreeMap::from([("count".into(), json!("0")), ("slots".into(), json!([]))]),
     )?;
-    let env = BTreeMap::from([
+    let env = crate::Environment::from_iter([
         (
             "amount".into(),
             Value::UInt {
@@ -157,7 +157,7 @@ fn historic_inserts_keep_prior_roots_and_the_highest_cursor() -> Result<()> {
         number: n.into(),
         maximum: u64::MAX.into(),
     };
-    let mut env = BTreeMap::from([
+    let mut env = crate::Environment::from_iter([
         ("hash".into(), Value::Bytes(vec![7; 32])),
         ("high".into(), position(6)),
         ("low".into(), position(1)),
@@ -272,7 +272,7 @@ fn set_member_and_remove_check_the_key_before_storage() -> Result<()> {
         state: "members".into(),
         key: key.clone(),
     };
-    let mut bindings = BTreeMap::new();
+    let mut bindings = crate::Environment::new();
     for step in [&member, &remove] {
         let mut slots = [StateValue::Null];
         bindings.insert("key".into(), Value::Bool(false));

@@ -46,12 +46,9 @@ noctium_contract Token where
     assert boolNot(holder == receiver), "same account"
     assert amount <= held, "balance"
     assert add(into, amount) <= 4294967295, "overflow"
-    if disclose(boolAnd(listed, amount <= allowed)) then {
-      insert limits[disclose(holder)][disclose(receiver)] := disclose(allowed - amount)
-    } else {
-    }
-    when disclose(amount <= held) insert balances[disclose(holder)] := disclose(held - amount)
-    when disclose(add(into, amount) <= 4294967295) insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
+    when listed insert limits[disclose(holder)][disclose(receiver)] := disclose(allowed - amount)
+    insert balances[disclose(holder)] := disclose(held - amount)
+    insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
   end
   entry transfer uses movement arguments [holder, receiver, amount] where
     requireContractCaller(disclose(holder))
@@ -62,8 +59,8 @@ noctium_contract Token where
     assert boolNot(holder == receiver), "same account"
     assert amount <= held, "balance"
     assert add(into, amount) <= 4294967295, "overflow"
-    when disclose(amount <= held) insert balances[disclose(holder)] := disclose(held - amount)
-    when disclose(add(into, amount) <= 4294967295) insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
+    insert balances[disclose(holder)] := disclose(held - amount)
+    insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
   end
 end
 
@@ -88,7 +85,7 @@ noctium_contract Vault where
     when known read credits[user] as old
     assert add(old, amount) <= 4294967295, "overflow"
     claimContractCall(token, disclose(callCommitment(Token, "transferFrom", opening, [user, vault, amount], [])))
-    when add(old, amount) <= 4294967295 insert credits[user] := cast(UInt 32, add(old, amount))
+    insert credits[user] := cast(UInt 32, add(old, amount))
   end
   entry withdraw uses request where
     read tokenAddress as token
@@ -98,7 +95,7 @@ noctium_contract Vault where
     when known read credits[user] as old
     assert amount <= old, "credit"
     claimContractCall(token, disclose(callCommitment(Token, "transfer", opening, [vault, user, amount], [])))
-    when amount <= old insert credits[user] := old - amount
+    insert credits[user] := old - amount
   end
 end
 ```
@@ -200,7 +197,7 @@ The command then takes up to four accepted steps of each kind and changes values
 | `valid with another value: parent.amount and child.amount` | Both amounts changed together, and the source of both contracts allows it. Ask for each such line whether you want it. |
 | `one claim for different values, with another book: parent.amount` | Two values gave the same token call but different vault books. Check that the user cannot get more credit for the same tokens. |
 | `child calls left out: 1 (the claim names another entry): parent.rented` | The claim changed, but no token call was built for it. The line gives the number, the reason and the changed values. Write a pair test for the other entry. |
-| `NOT TRIED` | This has no verdict, for the reason in the line. With `not judged`, the source and the compiled call both refuse, but for different reasons or at different places. Often a read or a subtraction needs a guard with `when`. |
+| `NOT TRIED` | This has no verdict, for the reason in the line. With `not judged`, the source and the compiled call both refuse, but for different reasons or at different places. |
 
 The test fails with `credits without a call: parent.amount` if a changed vault call makes no claim and still writes its book. It also fails if a circuit or the ledger disagrees with the source. These changes are samples. A fault that starts at an amount that nobody tried stays hidden, so test your limits by name.
 

@@ -149,7 +149,7 @@ pub(crate) fn parse_input_environment(
         inputs.keys().all(|name| names.contains(name.as_str())),
         "input schema mismatch (missing or unknown input)"
     );
-    let mut env = BTreeMap::new();
+    let mut env = Environment::new();
     for input in &plan.circuit.inputs {
         ensure!(
             matches!(input.visibility.as_str(), "public" | "private"),
@@ -363,11 +363,8 @@ fn evaluate_shared_bindings(plan: &Plan, env: &Environment) -> Result<Vec<(Strin
         .iter()
         .map(|(name, _)| name.as_str())
         .collect();
-    let mut local: Environment = env
-        .iter()
-        .filter(|(name, _)| input_names.contains(name.as_str()))
-        .map(|(name, value)| (name.clone(), value.clone()))
-        .collect();
+    let mut local = env.clone();
+    local.retain(|name, _| input_names.contains(name.as_str()));
     let mut values = Vec::with_capacity(plan.circuit.shared_bindings.len());
 
     for (name, expression) in &plan.circuit.shared_bindings {

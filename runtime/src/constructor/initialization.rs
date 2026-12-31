@@ -103,7 +103,7 @@ fn validate_constructor_map_schemas(plan: &Plan) -> Result<()> {
 }
 
 struct ConstructorArgumentBindings<'plan, 'input> {
-    scalars: BTreeMap<String, Value>,
+    scalars: crate::Environment,
     strings: BTreeMap<&'plan str, &'input str>,
     names: BTreeSet<&'plan str>,
 }
@@ -115,7 +115,7 @@ fn bind_constructor_arguments<'plan, 'input>(
 ) -> Result<ConstructorArgumentBindings<'plan, 'input>> {
     let mut expected = BTreeSet::new();
     let mut names = BTreeSet::new();
-    let mut scalars = BTreeMap::new();
+    let mut scalars = crate::Environment::new();
     let mut strings = BTreeMap::new();
     for parameter in &constructor.parameters {
         ensure!(
@@ -156,7 +156,7 @@ fn bind_constructor_parameter<'plan, 'input>(
     parameter: &'plan Parameter,
     value: &'input Json,
     names: &mut BTreeSet<&'plan str>,
-    scalars: &mut BTreeMap<String, Value>,
+    scalars: &mut crate::Environment,
     strings: &mut BTreeMap<&'plan str, &'input str>,
 ) -> Result<()> {
     if parameter.ty != "Composite" {
@@ -187,7 +187,7 @@ fn bind_constructor_composite<'plan>(
     parameter: &'plan Parameter,
     value: &Json,
     names: &mut BTreeSet<&'plan str>,
-    scalars: &mut BTreeMap<String, Value>,
+    scalars: &mut crate::Environment,
 ) -> Result<()> {
     let schema_json = parameter
         .schema
@@ -304,7 +304,7 @@ fn validate_constructor_initializers<'plan>(
 
 fn execute_constructor_witness<'plan>(
     constructor: &'plan Constructor,
-    scalars: &mut BTreeMap<String, Value>,
+    scalars: &mut crate::Environment,
     names: &mut BTreeSet<&'plan str>,
     host: Option<ConstructorHost<'_>>,
 ) -> Result<Option<crate::control::Session>> {
@@ -326,7 +326,7 @@ fn execute_constructor_witness<'plan>(
 
 fn apply_constructor_initializers<'plan>(
     cells: &[(&'plan Initializer, &'plan StateDecl)],
-    scalars: &BTreeMap<String, Value>,
+    scalars: &crate::Environment,
     strings: &BTreeMap<&'plan str, &str>,
     config: &mut BTreeMap<String, Json>,
 ) -> Result<()> {
@@ -371,7 +371,7 @@ fn apply_constructor_initializers<'plan>(
 fn apply_constructor_counter_totals(
     plan: &Plan,
     constructor: &Constructor,
-    scalars: &BTreeMap<String, Value>,
+    scalars: &crate::Environment,
     config: &mut BTreeMap<String, Json>,
 ) -> Result<()> {
     let totals = counter_totals(plan, &constructor.counter_increments, scalars)?;

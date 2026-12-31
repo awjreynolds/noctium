@@ -254,27 +254,26 @@ fn make<'a>(ops: &'a Operations, call: &'a Call, expected: &str) -> Result<Outco
     let address = hex::encode(call.scope.address);
     check_wallet(call, operation, &address, 1)
         .map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
-    let execution = replay(call, &operation.plan, &operation.circuit)
+    let replayed = replay(call, &operation.plan, &operation.circuit)
         .map_err(|error| anyhow::anyhow!("{name}: {}", refusal_reason(&error)))?;
-    if let Some(execution) = execution {
-        return Ok(Outcome::Made(Box::new(Made {
+    Ok(match replayed {
+        Replayed::Accepted(execution) => Outcome::Made(Box::new(Made {
             name: name.clone(),
             call,
             operation,
-            execution,
-        })));
-    }
-    let before = replay_state(&operation.plan, &call.before)?;
-    let refused = call.execution(&operation.plan, &call.inputs, &before);
-    let Ok(refused) = refused else {
-        let named = expected.starts_with(&format!("{name}: "));
-        let message = if named { expected } else { name.as_str() };
-        return Ok(Outcome::Refused(message.into(), BEFORE_CIRCUIT));
-    };
-    let message = refused
-        .assertion_message()
-        .with_context(|| format!("{name}: refused without a named rule"))?;
-    Ok(Outcome::Refused(format!("{name}: {message}"), BY_CIRCUIT))
+            execution: *execution,
+        })),
+        Replayed::RefusedByCircuit(message) => {
+            let message =
+                message.with_context(|| format!("{name}: refused without a named rule"))?;
+            Outcome::Refused(format!("{name}: {message}"), BY_CIRCUIT)
+        }
+        Replayed::RefusedEarly => {
+            let named = expected.starts_with(&format!("{name}: "));
+            let message = if named { expected } else { name.as_str() };
+            Outcome::Refused(message.into(), BEFORE_CIRCUIT)
+        }
+    })
 }
 
 impl Step {

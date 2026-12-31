@@ -355,7 +355,7 @@ fn probe_order_and_impact_widths() {
         json!({"op":"mintShielded","domain":reference("first"),"amount":reference("second")}),
     )
     .unwrap();
-    let mut env = BTreeMap::new();
+    let mut env = crate::Environment::new();
     for name in ["first", "second"] {
         let input = probe_instruction(&operation, &plan, &env, &BTreeMap::new(), None)
             .unwrap()
@@ -384,9 +384,15 @@ fn probe_order_and_impact_widths() {
     );
     let missing = push("field");
     plan.circuit.inputs.clear();
-    let err = probe_instruction(&missing, &plan, &BTreeMap::new(), &BTreeMap::new(), None)
-        .err()
-        .unwrap();
+    let err = probe_instruction(
+        &missing,
+        &plan,
+        &crate::Environment::new(),
+        &BTreeMap::new(),
+        None,
+    )
+    .err()
+    .unwrap();
     assert_eq!(err.to_string(), "unbound reference 'first'");
 
     plan.state[0].kind = json!({"tree":{"map":["Native",{"map":["Native",{"counter":true}]}]}});

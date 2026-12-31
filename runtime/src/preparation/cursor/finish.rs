@@ -1,4 +1,4 @@
-use super::{Execution, PreparationCursor};
+use super::{Execution, NativeOp, PreparationCursor, RefusedCall};
 use crate::call_inputs::call_input_header;
 use crate::environment::aligned_call_inputs;
 
@@ -13,6 +13,7 @@ use crate::value::encoding::{
 };
 use crate::{ScalarType, constructor, jubjub, scalars, transaction_shape};
 use anyhow::{Context, Result, anyhow, ensure};
+use base_crypto::fab::AlignedValue;
 use ledger::construct::PreTranscript;
 use onchain_runtime::ops::Op;
 use std::borrow::Cow;
@@ -23,6 +24,20 @@ use transient_crypto::proofs::{KeyLocation, ProofPreimage};
 use transient_crypto::repr::FieldRepr;
 
 impl PreparationCursor {
+    /// Returns what the circuit judges, without running the ledger program.
+    pub(super) fn finish_refused(self) -> Result<RefusedCall> {
+        ensure!(!self.poisoned, "preparation cursor is poisoned");
+        ensure!(self.completed, "preparation cursor is not complete");
+        let (plan, env) = (&self.plan, &self.env);
+        let (return_values, ..) = call_returns(plan, env)?;
+        let call_input = aligned_call_inputs(plan, env)?;
+        let commitment = communication(&call_input, &return_values)?;
+        Ok(RefusedCall {
+            preimage: preimage(plan, env, &call_input, commitment, self.program.iter())?,
+            failed_assertion: failed_assertion(plan, env),
+        })
+    }
+
     /// Reject a poisoned or incomplete cursor and return an execution only after the ledger query succeeds.
     pub fn finish(self) -> Result<Execution> {
         ensure!(!self.poisoned, "preparation cursor is poisoned");
@@ -56,11 +71,8 @@ impl PreparationCursor {
         constructor::check_sealed_state(&plan, &context.state, &queried.context.state)?;
         let (return_values, grouped_return_fields, logical_return_views) =
             call_returns(&plan, &env)?;
-        let output = aligned_call_returns(&return_values)?;
-        let randomness = Fr::from(0u64);
         let call_input = aligned_call_inputs(&plan, &env)?;
-        let comm =
-            onchain_runtime::communication_commitment(call_input.clone(), output, randomness);
+        let comm = communication(&call_input, &return_values)?;
         let partition = transaction_shape::split_calls(
             &[PreTranscript {
                 context: context.clone(),
@@ -88,19 +100,11 @@ impl PreparationCursor {
                 .map_err(|error| anyhow!("{error}").context("fallible transcript failed"))?
                 .context;
         }
-        let (public_transcript_inputs, public_transcript_outputs) =
-            public_fields(&guaranteed, &fallible);
-        let private_transcript = private_inputs(&plan, &env)?;
-        let preimage = ProofPreimage {
-            inputs: ValueReprAlignedValue(call_input.clone()).field_vec(),
-            private_transcript,
-            public_transcript_inputs,
-            public_transcript_outputs,
-            binding_input: Fr::from(0u64),
-            communications_commitment: Some((comm, randomness)),
-            key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
-            inner_proofs: vec![],
-        };
+        let operations = guaranteed
+            .iter()
+            .chain(fallible.iter())
+            .flat_map(|part| part.program.iter_deref());
+        let preimage = preimage(&plan, &env, &call_input, comm, operations)?;
         let failed_assertion = failed_assertion(&plan, &env);
         Ok(Execution {
             failed_assertion,
@@ -119,6 +123,35 @@ impl PreparationCursor {
             grouped_return_fields,
         })
     }
+}
+
+fn communication(input: &AlignedValue, returns: &[(String, Value)]) -> Result<Fr> {
+    let output = aligned_call_returns(returns)?;
+    Ok(onchain_runtime::communication_commitment(
+        input.clone(),
+        output,
+        Fr::from(0u64),
+    ))
+}
+
+fn preimage<'a>(
+    plan: &Plan,
+    env: &Environment,
+    call_input: &AlignedValue,
+    commitment: Fr,
+    operations: impl Iterator<Item = &'a NativeOp>,
+) -> Result<ProofPreimage> {
+    let (public_transcript_inputs, public_transcript_outputs) = public_fields(operations);
+    Ok(ProofPreimage {
+        inputs: ValueReprAlignedValue(call_input.clone()).field_vec(),
+        private_transcript: private_inputs(plan, env)?,
+        public_transcript_inputs,
+        public_transcript_outputs,
+        binding_input: Fr::from(0u64),
+        communications_commitment: Some((commitment, Fr::from(0u64))),
+        key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
+        inner_proofs: vec![],
+    })
 }
 
 fn failed_assertion(
@@ -200,17 +233,10 @@ fn call_returns(plan: &Plan, env: &Environment) -> Result<CallReturns> {
     Ok((return_values, grouped_return_fields, logical_return_views))
 }
 
-fn public_fields(
-    guaranteed: &Option<onchain_runtime::transcript::Transcript<crate::Db>>,
-    fallible: &Option<onchain_runtime::transcript::Transcript<crate::Db>>,
-) -> (Vec<Fr>, Vec<Fr>) {
+fn public_fields<'a>(operations: impl Iterator<Item = &'a NativeOp>) -> (Vec<Fr>, Vec<Fr>) {
     let mut public_transcript_inputs = Vec::new();
     let mut public_transcript_outputs = Vec::new();
-    for op in guaranteed
-        .iter()
-        .chain(fallible.iter())
-        .flat_map(|t| t.program.iter_deref())
-    {
+    for op in operations {
         op.field_repr(&mut public_transcript_inputs);
         if let Op::Popeq { result, .. } = op {
             result.value_only_field_repr(&mut public_transcript_outputs);

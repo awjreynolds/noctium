@@ -118,8 +118,12 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
 
     let admission: Expr = serde_json::from_value(admission.clone())?;
     let narrowing: Expr = serde_json::from_value(narrowed["expression"].clone())?;
-    let ordinal_env =
-        |ordinal: u64| BTreeMap::from([("fieldOrdinal".into(), Value::Native(Fr::from(ordinal)))]);
+    let ordinal_env = |ordinal: u64| {
+        noctium_runtime::Environment::from_iter([(
+            "fieldOrdinal".into(),
+            Value::Native(Fr::from(ordinal)),
+        )])
+    };
     let admitted = ordinal_env(2);
     assert_eq!(evaluate(&admission, &admitted)?, Value::Bool(true));
     assert_eq!(

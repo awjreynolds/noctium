@@ -14,11 +14,12 @@ use crate::preparation::ops::{
     list_index, native_index, push_last_key, push_native_state, state_path,
 };
 use crate::preparation::reads::{
-    bind_list_scalar_read, bind_record_values, read_event, record_component_names,
+    bind_list_scalar_read, bind_record_values, inactive_record_values, read_event,
+    record_component_names,
 };
 use crate::root_layout::LogicalDepth;
-use crate::value::Value;
 use crate::value::encoding::{aligned_storage_cell, decode_state_cell, stored_alignment};
+use crate::value::{Value, inactive_read_value};
 use anyhow::{Result, anyhow, ensure};
 use onchain_runtime::ops::Op;
 use onchain_runtime::state::StateValue;
@@ -47,8 +48,8 @@ impl Operation<'_> {
             matches!(expression, Expr::Reference { name } if name == &read.name),
             "List length must bind its declared read"
         );
-        let (length, _) =
-            native_list_value(self.plan, self.read_context(), *slot, &values, schema)?;
+        let stored = native_list_value(self.plan, self.read_context(), *slot, &values, schema);
+        let (length, _) = self.present_or(stored, || Ok((0, None)))?;
         ensure!(
             !self.env.contains_key(&read.name),
             "List length shadows an existing value"
@@ -88,13 +89,25 @@ impl Operation<'_> {
             read.guard.as_ref() == self.guard,
             "List head guard mismatch"
         );
-        let (_, head) = native_list_value(
+        let stored = native_list_value(
             self.plan,
             self.read_context(),
             *slot,
             &values,
             list_element_schema_at_path(self.plan, *slot, keys.len())?,
-        )?;
+        );
+        let (_, head) = self.present_or(stored, || {
+            let head = if scalar_type.is_some() {
+                let ty = schema
+                    .as_str()
+                    .ok_or_else(|| anyhow!("invalid scalar List schema"))?;
+                aligned_storage_cell(&inactive_read_value(ty)?)?
+            } else {
+                let checked = checked_list_record_schema(schema)?;
+                aligned_record_value(&checked, &inactive_record_values(&checked)?)?
+            };
+            Ok((0, Some(head)))
+        })?;
         let head =
             head.ok_or_else(|| anyhow!(crate::preparation_refusal::PreparationRefusal::EmptyList))?;
         if let Some(ty) = scalar_type {
@@ -140,13 +153,14 @@ impl Operation<'_> {
     ) -> Result<NativeOp> {
         let scalar_type = list_operation_scalar_type(self.plan, *slot, keys, schema)?;
         let (index, values) = native_index(self.plan, *slot, keys, true, self.env)?;
-        native_list_value(
+        let stored = native_list_value(
             self.plan,
             self.read_context(),
             *slot,
             &values,
             list_element_schema_at_path(self.plan, *slot, keys.len())?,
-        )?;
+        );
+        self.present_or(stored, || Ok((0, None)))?;
         let aligned_head = if let Some(ty) = scalar_type {
             ensure!(
                 expressions.len() == 1,
@@ -201,7 +215,8 @@ impl Operation<'_> {
     pub(super) fn list_pop_front(&mut self, slot: &u32, keys: &[PathPart]) -> Result<NativeOp> {
         let schema = list_element_schema_at_path(self.plan, *slot, keys.len())?;
         let (index, values) = native_index(self.plan, *slot, keys, true, self.env)?;
-        native_list_value(self.plan, self.read_context(), *slot, &values, schema)?;
+        let stored = native_list_value(self.plan, self.read_context(), *slot, &values, schema);
+        self.present_or(stored, || Ok((0, None)))?;
         self.program.extend([
             index,
             Op::Dup { n: 0 },

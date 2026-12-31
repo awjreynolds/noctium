@@ -20,7 +20,7 @@ use crate::preparation::reads::PreparationRead;
 use crate::primitives::{Db, Program};
 use crate::value::Value;
 use crate::value::encoding::aligned_call_returns;
-use crate::{CallCoins, ShieldedAction, transaction_shape};
+use crate::{CallCoins, CheckedCircuit, ShieldedAction, transaction_shape};
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use ledger::structure::LedgerParameters;
@@ -107,6 +107,36 @@ impl Execution {
     }
 }
 
+pub struct RefusedCall {
+    preimage: ProofPreimage,
+    failed_assertion: Option<crate::plan::diagnostics::AssertionDiagnostic>,
+}
+
+impl RefusedCall {
+    /// Returns an error if a constraint of the circuit refuses the call.
+    pub fn judge(&self, circuit: &CheckedCircuit) -> Result<()> {
+        self.preimage.check(circuit.as_ir()).map(|_| ())
+    }
+
+    /// Returns how many ledger and private field values the circuit can read.
+    pub fn values(&self) -> (usize, usize) {
+        (
+            self.preimage.public_transcript_outputs.len(),
+            self.preimage.private_transcript.len(),
+        )
+    }
+
+    /// Returns the text of the first false assertion.
+    pub fn assertion_message(&self) -> Option<&str> {
+        self.failed_assertion.as_ref().map(|d| d.message.as_str())
+    }
+
+    /// Returns the source position of the first false assertion.
+    pub fn assertion_site(&self) -> Option<(&str, u64, u64)> {
+        self.failed_assertion.as_ref().map(|d| d.site())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum PreparationStep {
     PendingInputs(Vec<Input>),
@@ -171,6 +201,7 @@ struct Operation<'a> {
     has_written: bool,
     has_block_time: bool,
     writes: bool,
+    absent: bool,
 }
 
 impl Operation<'_> {
@@ -184,14 +215,28 @@ impl Operation<'_> {
 
     fn materialize(&mut self) -> Result<()> {
         if self.has_written {
-            advance_native_state_prefix(
+            let advanced = advance_native_state_prefix(
                 self.prefix_context,
                 self.program,
                 &mut self.materialized_prefix,
                 self.mutation_boundary,
                 self.cost,
-            )?;
+            );
+            self.env.or_harmless(advanced, || Ok(()))?;
+            self.materialized_prefix = self.mutation_boundary;
         }
         Ok(())
+    }
+
+    /// Returns the value read, or the harmless value at an absent key of a refused call.
+    fn present_or<T>(
+        &mut self,
+        read: Result<T>,
+        harmless: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        self.env.or_harmless(read, || {
+            self.absent = true;
+            harmless()
+        })
     }
 }

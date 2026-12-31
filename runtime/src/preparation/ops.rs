@@ -3,6 +3,7 @@ use crate::expression::evaluate::evaluate;
 use crate::expression::{Environment, Expr};
 use crate::ledger_schema::paths::{map_path_key_types, validate_ledger_key_value};
 use crate::plan::{PathPart, Plan};
+use crate::preparation_refusal::StateRejected;
 use crate::primitives::{Db, Program};
 use crate::root_layout::root_keys;
 use crate::value::Value;
@@ -229,7 +230,7 @@ pub(super) fn advance_native_state_prefix(
     }
     *context = context
         .query(&program[*materialized..boundary], None, cost)
-        .map_err(|_| anyhow!("native state prefix rejected"))?
+        .map_err(|_| StateRejected("native state prefix rejected"))?
         .context;
     *materialized = boundary;
     Ok(())
@@ -258,7 +259,7 @@ pub(super) fn native_member_result(
     });
     let result = context
         .query(&gather_program, None, cost)
-        .map_err(|_| anyhow!("native map membership query rejected"))?
+        .map_err(|_| StateRejected("native map membership query rejected"))?
         .events
         .into_iter()
         .rev()

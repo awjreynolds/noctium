@@ -266,12 +266,19 @@ impl Trials<'_> {
             Some(false) => (),
             Some(true) => {
                 let before = replay_state(plan, &call.before)?;
-                let judged = match call.execution(plan, &call.inputs, &before) {
-                    Err(error) => {
-                        let inputs = environment(plan, &call.inputs).err();
-                        refused_early(&call, plan, &error, inputs.as_ref()).is_ok()
+                let judged = if call.refused_by_condition() {
+                    match call.refused_call(plan, &before) {
+                        Ok(_) => replay(&call, plan, compiled)?.accepted().is_none(),
+                        Err(_) => false,
                     }
-                    Ok(_) => replay(&call, plan, compiled)?.is_none(),
+                } else {
+                    match call.execution(plan, &call.inputs, &before) {
+                        Err(error) => {
+                            let inputs = environment(plan, &call.inputs).err();
+                            refused_early(&call, plan, &error, inputs.as_ref()).is_ok()
+                        }
+                        Ok(_) => replay(&call, plan, compiled)?.accepted().is_none(),
+                    }
                 };
                 let same_values = change.describe(made.call).is_empty();
                 if same_values {
@@ -295,6 +302,7 @@ impl Trials<'_> {
             }
         }
         let execution = replay(&call, plan, compiled)?
+            .accepted()
             .context("the source accepts it, but the circuit refuses it")?;
         let call = offer(&call, made.operation, &execution, opening)?;
         Ok(Leg::Made(Box::new(call)))

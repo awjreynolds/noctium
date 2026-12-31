@@ -22,6 +22,25 @@ impl std::fmt::Display for CastRange {
 
 impl std::error::Error for CastRange {}
 
+#[derive(Debug)]
+pub(crate) struct StateRejected(pub(crate) &'static str);
+
+impl std::fmt::Display for StateRejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for StateRejected {}
+
+/// Returns whether a refused call goes on after this error with a harmless value.
+pub(crate) fn has_harmless_value(error: &anyhow::Error) -> bool {
+    error.is::<UnsignedUnderflow>()
+        || error.is::<CastRange>()
+        || error.is::<StateRejected>()
+        || error.downcast_ref() == Some(&PreparationRefusal::MissingKey)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PreparationRefusal {

@@ -14,8 +14,8 @@ noctium_contract Token where
   entry debit uses debitInputs where
     member balances[account] as known
     assert known, "unknown account"
-    when known read balances[account] as available
+    read balances[account] as available
     assert amount <= available, "insufficient balance"
-    when amount <= available insert balances[account] := cast(UInt 32, available - amount)
+    insert balances[account] := available - amount
   end
 end

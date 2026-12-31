@@ -71,7 +71,7 @@ fn mixed_fab_persistent_hash_matches_compact_and_native_relation() -> anyhow::Re
     };
     *length = 31;
     let malformed = Expr::PersistentHashFab { schema, values };
-    let error = evaluate(&malformed, &BTreeMap::new()).unwrap_err();
+    let error = evaluate(&malformed, &noctium_runtime::Environment::new()).unwrap_err();
     assert!(
         error
             .to_string()
@@ -274,7 +274,7 @@ fn root_fab_vectors_match_compact_digests() -> anyhow::Result<()> {
             };
             values.pop().expect("root vector field");
             let malformed = Expr::PersistentHashFab { schema, values };
-            let error = evaluate(&malformed, &BTreeMap::new()).unwrap_err();
+            let error = evaluate(&malformed, &noctium_runtime::Environment::new()).unwrap_err();
             assert!(error.to_string().contains("FAB hash value count differs"));
         }
     }

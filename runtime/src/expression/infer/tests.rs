@@ -4,8 +4,8 @@ use crate::refusal::refused_in;
 use crate::value::Value;
 use serde_json::{Value as Json, json};
 
-fn environment() -> BTreeMap<String, Value> {
-    BTreeMap::from([
+fn environment() -> crate::Environment {
+    crate::Environment::from_iter([
         ("native".into(), Value::Native(5u64.into())),
         ("flag".into(), Value::Bool(true)),
         (

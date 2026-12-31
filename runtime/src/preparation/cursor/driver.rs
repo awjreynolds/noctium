@@ -1,5 +1,6 @@
-use super::{Execution, PreparationCursor, PreparationStep};
+use super::{Execution, PreparationCursor, PreparationStep, RefusedCall};
 use crate::environment::{parse_input_environment, plan_input_value, refresh_circuit_outputs};
+use crate::expression::Environment;
 use crate::expression::evaluate::evaluate;
 use crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state;
 use crate::plan::{Instruction, Plan};
@@ -39,8 +40,34 @@ impl PreparationCursor {
         params: &LedgerParameters,
         has_block_time: bool,
     ) -> Result<Self> {
-        validate_declared_opaque_bytes_state(plan, &context.state)?;
         let env = parse_input_environment(plan, inputs, true)?;
+        Self::from_environment(plan, inputs, env, context, params, has_block_time)
+    }
+
+    /// Starts the preparation of a call that the source refused.
+    pub(crate) fn of_refused_call(
+        plan: &Plan,
+        inputs: &BTreeMap<String, Json>,
+        context: QueryContext<Db>,
+        params: &LedgerParameters,
+        has_block_time: bool,
+    ) -> Result<Self> {
+        let env = parse_input_environment(plan, inputs, true)?.of_refused_call();
+        let mut cursor =
+            Self::from_environment(plan, inputs, env, context, params, has_block_time)?;
+        cursor.replay = true;
+        Ok(cursor)
+    }
+
+    fn from_environment(
+        plan: &Plan,
+        inputs: &BTreeMap<String, Json>,
+        env: Environment,
+        context: QueryContext<Db>,
+        params: &LedgerParameters,
+        has_block_time: bool,
+    ) -> Result<Self> {
+        validate_declared_opaque_bytes_state(plan, &context.state)?;
         let supplied_inputs = inputs.keys().cloned().collect();
         let prefix_context = context.clone();
         let mut cursor = Self {
@@ -195,6 +222,16 @@ impl PreparationCursor {
 }
 
 pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execution> {
+    run_steps(&mut cursor)?;
+    cursor.finish()
+}
+
+pub(crate) fn finish_refused(mut cursor: PreparationCursor) -> Result<RefusedCall> {
+    run_steps(&mut cursor)?;
+    cursor.finish_refused()
+}
+
+fn run_steps(cursor: &mut PreparationCursor) -> Result<()> {
     loop {
         let index = cursor.next_operation;
         let step = cursor.step();
@@ -215,8 +252,7 @@ pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execut
                     .join(", ")
             ),
             PreparationStep::Operation { .. } => {}
-            PreparationStep::Complete => break,
+            PreparationStep::Complete => return Ok(()),
         }
     }
-    cursor.finish()
 }

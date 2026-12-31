@@ -6,18 +6,19 @@ use crate::ledger_schema::collections::ordinary_record_map_schema;
 use crate::ledger_schema::paths::{
     counter_schema, record_schema_at_path, validate_scalar_storage_type,
 };
-use crate::ledger_schema::record_values::decode_record_value;
+use crate::ledger_schema::record_values::{aligned_record_value, decode_record_value};
 use crate::ledger_schema::records::checked_cell_operation_record_schema;
 use crate::native_state::read::{read_state_aligned, read_state_cell};
 use crate::preparation::ops::native_member_result;
 use crate::preparation::reads::{
-    bind_record_values, read_event, record_component_names, validate_byte_read_projections,
+    bind_record_values, inactive_record_values, read_event, record_component_names,
+    validate_byte_read_projections,
 };
-use crate::value::Value;
 use crate::value::encoding::{
-    aligned, decode_state_cell, is_typed_scalar, stored_alignment, typed_scalar_field_count,
-    typed_scalar_fields, typed_scalar_schema_token,
+    aligned, aligned_storage_cell, decode_state_cell, is_typed_scalar, stored_alignment,
+    typed_scalar_field_count, typed_scalar_fields, typed_scalar_schema_token,
 };
+use crate::value::{Value, inactive_read_value};
 use anyhow::{Result, anyhow, ensure};
 use onchain_runtime::ops::Op;
 use serde_json::Value as Json;
@@ -70,13 +71,13 @@ impl Operation<'_> {
                 && alignment == "bit"
                 && name == &read.name;
             self.materialize()?;
-            let read_context = self.read_context();
             let value = if member_read {
-                Value::Bool(native_member_result(
-                    read_context,
+                let known = native_member_result(
+                    self.read_context(),
                     &self.program[self.materialized_prefix..],
                     self.cost,
-                )?)
+                );
+                Value::Bool(self.present_or(known, || Ok(false))?)
             } else {
                 let (slot, keys) = self
                     .previous_index
@@ -100,7 +101,15 @@ impl Operation<'_> {
                 {
                     validate_scalar_storage_type(self.plan, *slot, keys.len(), &read_type)?;
                 }
-                read_state_cell(self.plan, read_context, *slot, keys, &read.ty, alignment)?
+                let stored = read_state_cell(
+                    self.plan,
+                    self.read_context(),
+                    *slot,
+                    keys,
+                    &read.ty,
+                    alignment,
+                );
+                self.present_or(stored, || inactive_read_value(&read.ty))?
             };
             self.env.insert(name.clone(), value);
             produced.push(name.clone());
@@ -147,8 +156,10 @@ impl Operation<'_> {
                 .ok_or_else(|| anyhow!("typed read lacks a state index"))?;
             validate_scalar_storage_type(self.plan, *slot, keys.len(), &ty)?;
             self.materialize()?;
-            let read_context = self.read_context();
-            let value = read_state_aligned(self.plan, read_context, *slot, keys)?;
+            let stored = read_state_aligned(self.plan, self.read_context(), *slot, keys);
+            let value = self.present_or(stored, || {
+                aligned_storage_cell(&inactive_read_value(&read.ty)?)
+            })?;
             let decoded = decode_state_cell(&value, &read.ty, &stored_alignment(&ty))?;
             let fields = typed_scalar_fields(&decoded)?;
             ensure!(
@@ -179,8 +190,10 @@ impl Operation<'_> {
                 "record read differs from state schema"
             );
             self.materialize()?;
-            let read_context = self.read_context();
-            let value = read_state_aligned(self.plan, read_context, *slot, keys)?;
+            let stored = read_state_aligned(self.plan, self.read_context(), *slot, keys);
+            let value = self.present_or(stored, || {
+                aligned_record_value(&checked, &inactive_record_values(&checked)?)
+            })?;
             let values = decode_record_value(&checked, &value)?;
             let produced = bind_record_values(read, &checked, &values, self.env)?;
             self.event = Some(read_event(read, true, self.env, produced));

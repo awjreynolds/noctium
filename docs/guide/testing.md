@@ -147,7 +147,7 @@ Some calls stop at the ledger, before the circuit runs. For `assert missing(bala
 | Read the head of an empty list | `"emptyList"` |
 | Decrement a counter below zero | `"counterUnderflow"` |
 
-For a nested `tree` or a record, check membership, assert the result and guard the read with `when known`. An earlier assertion alone leaves the read active.
+For a nested `tree` or a record, check membership and assert the result with your own text. Then read without a condition.
 
 The source and the compiled call must stop at the same field for the same reason, or the test fails. The circuit itself enforces only `assert missing`. Replay tries that rule from a successful call, so test one success for each entry. Without one it prints `circuit not checked for these refusals`.
 

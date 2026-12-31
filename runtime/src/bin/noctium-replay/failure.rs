@@ -60,7 +60,5 @@ pub(super) fn cast_range(
     } else {
         format!("UIntRange<{}>", maximum + 1u8)
     };
-    format!(
-        "[CastRange] Cast to {target} exceeds {maximum}. Guard the write with `when value <= {maximum}` before casting."
-    )
+    format!("[CastRange] Cast to {target} exceeds {maximum} (source mismatch).")
 }
