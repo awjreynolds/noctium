@@ -212,3 +212,25 @@ private def inactiveByteRead (length : Nat) :=
 #guard !(runEffectsWithGuardsAndEnv bytesSemanticContext
   [.readCompositePath "payload" "record" [] (.bytes 16777216) [("field", .bytes 16777216)]]
   [some (.bool Bool.false)] [] {}).isOk
+
+noctium_circuit fixedJoinInputs where
+  public a : UInt 8
+  public target : Bytes32
+  public commitment : Native
+end
+
+noctium_contract FixedByteJoins where
+  cell stored : Bytes32
+  map seen : Bytes32 => Bool
+  entry recordJoin uses fixedJoinInputs where
+    emitEvent(ShieldedSpend, nullifier := concatBytes(toBytes(a, 4), bytes(28, "")))
+    emitEvent(ShieldedSpend, nullifier := concatBytes(bytes(28, ""), toBytes(a, 4)))
+    let joined := concatBytes(toBytes(a, 4), bytes(28, ""))
+    emitEvent(ShieldedSpend, nullifier := joined)
+    write stored := concatBytes(toBytes(a, 4), bytes(28, ""))
+    insert seen[concatBytes(toBytes(a, 4), bytes(28, ""))] := true
+    claimContractCall(target, concatBytes(toBytes(a, 4), bytes(28, "")), commitment)
+    return digest : Bytes32 := persistentHashVector32([concatBytes(toBytes(a, 4), bytes(28, ""))])
+    return payload : Bytes32 := concatBytes(toBytes(a, 4), bytes(28, ""))
+  end
+end

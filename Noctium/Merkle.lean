@@ -1,5 +1,3 @@
-import Lean
-
 namespace Noctium.Merkle
 
 inductive Tree where

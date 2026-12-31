@@ -5,6 +5,7 @@ import Noctium.Migration
 import Noctium.StateLayout
 import Noctium.Target
 import Std.Data.TreeMap.Raw.Lemmas
+import Std.Data.TreeMap.Raw.WF
 
 namespace Noctium.Compiler
 

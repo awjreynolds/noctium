@@ -16,14 +16,24 @@ fn submitted_driver() -> Driver {
     submit(begin_submission())
 }
 
-fn submit(mut driver: Driver) -> Driver {
+fn submit(driver: Driver) -> Driver {
+    submit_with_reply(driver, Submission::Broadcast, Phase::Submitted, 2)
+}
+
+pub(crate) fn submit_with_reply(
+    mut driver: Driver,
+    submission: Submission,
+    expected: Phase,
+    revision: u64,
+) -> Driver {
     for (phase, previous, revision) in [(Phase::Prepared, None, 1), (Phase::Submitted, Some(1), 2)]
     {
         let ack = persist_ack(&driver.request().unwrap(), phase, previous, revision);
         reply(&mut driver, ServiceReply::Persisted(ack));
     }
-    reply(&mut driver, ServiceReply::Submitted(Submission::Broadcast));
-    let ack = persist_ack(&driver.request().unwrap(), Phase::Submitted, Some(2), 2);
+    assert_eq!(driver.request().unwrap().operation, "chain.submit.v1");
+    reply(&mut driver, ServiceReply::Submitted(submission));
+    let ack = persist_ack(&driver.request().unwrap(), expected, Some(2), revision);
     reply(&mut driver, ServiceReply::Persisted(ack));
     assert_eq!(driver.status()["durableAcknowledged"], true);
     driver

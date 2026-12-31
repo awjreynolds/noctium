@@ -1,4 +1,4 @@
-import Lean
+import Lean.Elab.Command
 import Noctium.AsciiNames
 import Noctium.IR
 

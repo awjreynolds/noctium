@@ -1,7 +1,7 @@
 use super::*;
 use ledger::{
     error::TransactionInvalid,
-    structure::{ContractCall, ProofMarker},
+    structure::{ContractCall, ProofKind, ProofMarker},
 };
 use onchain_runtime::{error::TranscriptRejected, vm_error::OnchainProgramError};
 
@@ -180,32 +180,123 @@ pub(super) fn sealed(
     )
 }
 
-fn audit_call(
-    row: &Json,
-    step: &Step,
-    tx: &SealedTransaction,
-    prepared: &Prepared,
-    before: &(ContractAddress, ContractState<Db>),
-    params: &LedgerParameters,
-    deadline: u64,
+fn audit_call<P: ProofKind<Db>, Q: ProofKind<Db>>(
+    call: &ContractCall<P, Db>,
+    host: &Json,
+    address: ContractAddress,
+    expected: &ContractCall<Q, Db>,
+    expected_host: &Json,
 ) -> Result<()> {
-    let (_, call) = tx.calls().next().context("missing sealed call")?;
-    let expected = prepared
-        .intent
-        .calls()
-        .next()
-        .context("missing prepared call")?;
-    ensure!(
-        call.address == before.0
-            && call.entry_point == expected.entry_point
-            && call.communication_commitment == expected.communication_commitment
-            && call.guaranteed_transcript == expected.guaranteed_transcript
-            && call.fallible_transcript == expected.fallible_transcript
-            && row["host"] == prepared.host,
-        "call or host evidence differs from rebuilt operation"
+    let mut differences = Vec::new();
+    let transcript =
+        |value: &_| serde_json::to_string(value).unwrap_or_else(|_| format!("{value:?}"));
+    difference(
+        &mut differences,
+        "address",
+        &call.address,
+        &address,
+        |value| hex::encode(value.0.0),
     );
+    difference(
+        &mut differences,
+        "entry point",
+        &call.entry_point,
+        &expected.entry_point,
+        |value| format!("{value:?}"),
+    );
+    difference(
+        &mut differences,
+        "commitment",
+        &call.communication_commitment,
+        &expected.communication_commitment,
+        |value| crate::field_decimal(*value),
+    );
+    difference(
+        &mut differences,
+        "guaranteed transcript",
+        &call.guaranteed_transcript,
+        &expected.guaranteed_transcript,
+        transcript,
+    );
+    difference(
+        &mut differences,
+        "fallible transcript",
+        &call.fallible_transcript,
+        &expected.fallible_transcript,
+        transcript,
+    );
+    difference(
+        &mut differences,
+        "host",
+        host,
+        expected_host,
+        Json::to_string,
+    );
+    ensure!(differences.is_empty(), "{}", differences.join("\n"));
+    Ok(())
+}
+
+fn difference<T: PartialEq>(
+    differences: &mut Vec<String>,
+    name: &str,
+    recorded: &T,
+    rebuilt: &T,
+    render: impl Fn(&T) -> String,
+) {
+    if recorded == rebuilt {
+        return;
+    }
+    let left = render(recorded);
+    let right = render(rebuilt);
+    let common = left
+        .chars()
+        .zip(right.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let start = common.saturating_sub(40);
+    let sample = |value: &str| {
+        let snippet: String = value.chars().skip(start).take(104).collect();
+        let prefix = if start == 0 { "" } else { "..." };
+        let suffix = if value.chars().count() > start + 104 {
+            "..."
+        } else {
+            ""
+        };
+        format!("{prefix}{snippet}{suffix}")
+    };
+    differences.push(format!(
+        "{name} recorded={} rebuilt={}",
+        sample(&left),
+        sample(&right)
+    ));
+}
+
+pub(super) fn rebuild(
+    all: &Relations,
+    step: &Step,
+    row: &Json,
+    deadline: u64,
+    before: Option<&(ContractAddress, ContractState<Db>)>,
+    call: Option<&ContractCall<ProofMarker, Db>>,
+) -> Result<Prepared> {
+    let params: LedgerParameters = native_decode(&hex_bytes(&row["parameters"])?)?;
+    let block = BlockContext {
+        tblock: Timestamp::from_secs(row["proof"]["time"].as_u64().context("time")?),
+        ..Default::default()
+    };
+    let prepared = prepare(all, step, before, &params, &block)?;
+    let Some(before) = before else {
+        return Ok(prepared);
+    };
+    let call = call.context("missing sealed call")?;
+    let expected = crate::proof::preview_checked_call(
+        &prepared.intent,
+        &relation(all, step).circuit,
+        &params,
+    )?;
+    audit_call(call, &row["host"], before.0, &expected, &prepared.host)?;
     if step.id == "R.delay" {
-        time_read(&call, &before.1, params, deadline)?;
+        time_read(call, &before.1, &params, deadline)?;
     }
     if step.id == "P.pause" {
         let raw = hex_bytes(&row["event"]["raw"])?;
@@ -219,7 +310,7 @@ fn audit_call(
             "event bytes"
         );
     }
-    Ok(())
+    Ok(prepared)
 }
 
 fn audit_step(
@@ -232,12 +323,8 @@ fn audit_step(
     let sealed = &row["sealed"];
     let bytes = hex_bytes(&sealed["transaction"])?;
     let tx: SealedTransaction = native_decode(&bytes)?;
-    let params: LedgerParameters = native_decode(&hex_bytes(&row["parameters"])?)?;
-    let block = BlockContext {
-        tblock: Timestamp::from_secs(row["proof"]["time"].as_u64().context("time")?),
-        ..Default::default()
-    };
-    let prepared = prepare(all, step, before, &params, &block)?;
+    let call = tx.calls().next().map(|(_, call)| call);
+    let prepared = rebuild(all, step, row, deadline, before, call.as_ref())?;
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
@@ -260,11 +347,8 @@ fn audit_step(
         sealed["ttl"] == ttl && sealed["ctime"] == ctime,
         "sealed lifetime"
     );
-    if let Some(before) = before {
-        audit_call(row, step, &tx, &prepared, before, &params, deadline)?;
-        if step.id == "R.delay" {
-            return Ok(before.clone());
-        }
+    if step.id == "R.delay" {
+        return before.cloned().context("missing escrow");
     }
     let receipt: FinalizedReceipt = serde_json::from_value(row["receipt"].clone())?;
     reference.check_receipt(&receipt)?;
@@ -311,4 +395,71 @@ fn audit() -> Result<()> {
         states.insert(step.lane.clone(), after);
     }
     Ok(())
+}
+
+#[test]
+fn call_differences() {
+    use onchain_runtime::transcript::Transcript;
+    let original = ContractCall::<(), Db> {
+        address: ContractAddress(HashOutput([1; 32])),
+        entry_point: EntryPointBuf(b"mint".to_vec()),
+        communication_commitment: Fr::from(3u64),
+        guaranteed_transcript: None,
+        fallible_transcript: None,
+        proof: (),
+    };
+    let transcript = Some(storage::arena::Sp::new(Transcript {
+        gas: Default::default(),
+        effects: Default::default(),
+        program: Default::default(),
+        version: None,
+    }));
+    let host = json!({"commitment": "3"});
+
+    for part in [
+        "address",
+        "entry point",
+        "commitment",
+        "guaranteed transcript",
+        "fallible transcript",
+        "host",
+    ] {
+        let mut changed = original.clone();
+        let mut record = host.clone();
+        match part {
+            "address" => changed.address = ContractAddress(HashOutput([2; 32])),
+            "entry point" => changed.entry_point = EntryPointBuf(b"transfer".to_vec()),
+            "commitment" => changed.communication_commitment = Fr::from(4u64),
+            "guaranteed transcript" => changed.guaranteed_transcript = transcript.clone(),
+            "fallible transcript" => changed.fallible_transcript = transcript.clone(),
+            "host" => record = json!({"commitment": "4"}),
+            _ => unreachable!(),
+        }
+        let message = audit_call(&changed, &record, original.address, &original, &host)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            message.starts_with(&format!("{part} recorded=")),
+            "{message}"
+        );
+        assert!(
+            message.contains(" rebuilt=") && message.len() < 320,
+            "{message}"
+        );
+    }
+    let mut recorded = original.clone();
+    let mut expected = original.clone();
+    let mut cost = transcript.as_deref().unwrap().clone();
+    cost.gas.compute_time = base_crypto::cost_model::CostDuration::from_picoseconds(2_000_000_001);
+    recorded.guaranteed_transcript = Some(storage::arena::Sp::new(cost.clone()));
+    cost.gas.compute_time = base_crypto::cost_model::CostDuration::from_picoseconds(2_000_000_002);
+    expected.guaranteed_transcript = Some(storage::arena::Sp::new(cost));
+    let message = audit_call(&recorded, &Json::Null, original.address, &expected, &host)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        message.contains("2000000001") && message.contains("2000000002"),
+        "{message}"
+    );
+    assert!(message.contains("host recorded="), "{message}");
 }

@@ -469,6 +469,27 @@ fn a_refused_submission_counts_as_broadcast_only_if_the_pool_or_a_final_block_ha
     }
 }
 
+#[test]
+fn generated_client_submission_replies_match_native_journal_acknowledgements() {
+    use crate::native_client::tests::{begin_submission, submit_with_reply};
+
+    let replies: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../sdk/typescript/test/submission-replies.json"
+    ))
+    .unwrap();
+    let known = pool_submission(Some(1013), || Ok(Observation::Pending));
+    for (name, outcome, phase, revision) in [
+        ("alreadyKnown", known, Phase::Submitted, 2),
+        ("lost", Submission::Uncertain, Phase::Uncertain, 3),
+    ] {
+        let driver = submit_with_reply(begin_submission(), outcome, phase, revision);
+        let status = driver.status();
+        for field in ["status", "phase", "durableAcknowledged"] {
+            assert_eq!(status[field], replies[name][field], "{name} {field}");
+        }
+    }
+}
+
 struct JournalDirectory(std::path::PathBuf);
 impl Drop for JournalDirectory {
     fn drop(&mut self) {

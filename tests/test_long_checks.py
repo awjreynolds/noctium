@@ -279,7 +279,8 @@ class Workflow(unittest.TestCase):
 
     def test_client_network(self):
         suite = "client-network"
-        self.assertIn("python3 -B scripts/proofs/replay-usual-localnet.py --client", checks.SUITES[suite])
+        self.assertEqual(checks.SUITES[suite][-1], "python3 -B scripts/proofs/replay-usual-localnet.py"
+                         f" --client --output {checks.RESULT_LINK}/client-live.json")
         self.assertEqual(checks.RECORDS[suite], "python3 -B scripts/proofs/usual-trace.py client")
         self.assertEqual(checks.EVIDENCE[suite], "client-live.json")
         self.assertIn(suite, checks.NAMES_COMMIT)

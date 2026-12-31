@@ -89,13 +89,19 @@ def order (comparison : Comparison) (left : Typed (.uint m)) (right : Typed (.ui
    meaning := fun environment => (left.meaning environment).onNumbers (right.meaning environment)
      fun a b => .flag (comparison.holds a b)}
 
-def equal (left right : Typed type) : Typed .bool :=
-  {tree := number (.equal left.tree right.tree), secret := left.secret || right.secret
-   meaning := fun environment => (left.meaning environment).equal (right.meaning environment)}
+private def equality (left : Typed a) (right : Typed b) : Gen (Typed .bool) := do
+  let unequal ← variation (oneIn 2)
+  let tree := if unequal then Tree.unequal left.tree right.tree
+    else number (.equal left.tree right.tree)
+  return {tree, secret := left.secret || right.secret
+          meaning := fun environment =>
+            let same := (left.meaning environment).equal (right.meaning environment)
+            if unequal then same.onNumber fun value => .flag (value == 0) else same}
 
-def equalUnsigned (left : Typed (.uint m)) (right : Typed (.uint n)) : Typed .bool :=
-  {tree := number (.equal left.tree right.tree), secret := left.secret || right.secret
-   meaning := fun environment => (left.meaning environment).equal (right.meaning environment)}
+def equal (left right : Typed type) : Gen (Typed .bool) := equality left right
+
+def equalUnsigned (left : Typed (.uint m)) (right : Typed (.uint n)) : Gen (Typed .bool) :=
+  equality left right
 
 def gate (gate : Gate) (left right : Typed .bool) : Typed .bool :=
   {tree := number (.gate gate left.tree right.tree), secret := left.secret || right.secret

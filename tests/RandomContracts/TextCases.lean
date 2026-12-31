@@ -36,6 +36,13 @@ noctium_contract Loose where
   end
 end
 
+noctium_contract Logged where
+  cell f0 : UInt 8
+  entry e0 uses compared where
+    when o0 emitEvent(ShieldedSpend, nullifier := bytes32("a"))
+  end
+end
+
 noctium_contract Underflow where
   cell f0 : UInt 8
   entry e0 uses compared where
@@ -44,6 +51,13 @@ noctium_contract Underflow where
 end
 
 end
+
+#guard
+  let compare := Typed.equal (Typed.boolean true) (Typed.boolean false)
+  let different := (compare.run (Source.fixed [1])).1
+  let same := (compare.run (Source.fixed [0])).1
+  different.tree.text == "(true) != (false)" && different.meaning [] == .flag true &&
+    same.tree.text == "(true) == (false)" && same.meaning [] == .flag false
 
 private def input (name : String) : Known := fun names => (names.lookup name).getD .unknown
 
@@ -57,6 +71,17 @@ private def promise : Promise := {
 
 private def tried (operation : Entrypoint) (left right : Nat) : Except String Attempt :=
   attempt operation [("a0", .uint 255 left), ("a1", .uint 255 right)] {cells := [("f0", .uint 255 9)]}
+
+private def consecutiveLogs : Option (List Json) := do
+  let operation ← Logged.entrypoints[0]?
+  let first ← (tried operation 1 2).toOption
+  let second ← (attempt operation first.inputs first.after).toOption
+  let skipped ← (attempt operation [("a0", .uint 255 2), ("a1", .uint 255 1)] second.after).toOption
+  [first, second, skipped].mapM fun call => (call.record.getObjVal? "events").toOption
+
+#guard
+  let one := Json.arr #[Json.mkObj [("tag", toJson 0), ("payload", toJson (97 :: List.replicate 31 0))]]
+  consecutiveLogs == some [one, one, .arr #[]]
 
 private def complaints (contract : Contract) (change : Entrypoint → Entrypoint) (left right : Nat) :
     Except String (List String) := do

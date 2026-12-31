@@ -118,6 +118,37 @@ function oneComparison() {
   console.log("PASS noctium report --check has one comparison, the one that these tests call with a saved file")
 }
 
+function statements() {
+  mkdirSync(project)
+  for (const name of ["Brief.json", "Contract.lean"]) cpSync("examples/SharedPrice/" + name, file(name))
+  const name = "Proof.SharedPrice.reprice.capped"
+  for (const bound of [10, 11]) {
+    writeFileSync(file("Proof.lean"), `import Contract
+local notation "tenVotes" => (${bound} : Nat)
+theorem SharedPrice.reprice.capped {weight : Nat} (h : weight ≤ 10) : weight ≤ tenVotes := by omega
+axiom promised : True
+theorem assumed : True := promised
+`)
+    const outputFile = bound + ".json"
+    const log = output(outputFile)
+    const data = read(outputFile)
+    const row = data.theoremStatements[name]
+    assert.equal(row.module, "Proof")
+    assert.equal(row.registration, "not registered")
+    assert.ok(log.includes(name + " (module Proof): not registered\n  " + row.statement.replaceAll("\n", "\n  ")))
+    assert.match(row.statement, /∀ \{weight : Nat\}.*@LE\.le\.\{0\} Nat instLENat/s)
+    assert.match(row.statement, /\n/)
+    assert.doesNotMatch(row.statement, /tenVotes|⋯/)
+    assert.ok(row.statement.endsWith("(instOfNatNat (nat_lit " + bound + ")))"), row.statement)
+    assert.deepEqual(data.theoremAxioms["Proof.assumed"], ["promised"])
+    assert.ok(log.includes("Proof.assumed depends on promised"))
+    assert.ok(log.includes("additional axioms: promised"))
+    assert.match(data.assumptions, /implicit arguments.*notation/)
+    change(data, ["theoremStatements", name, "statement"], false, false)
+  }
+  console.log("PASS compiled bounds and axioms")
+}
+
 function local() {
   invoke(["new", project])
   assert.deepEqual(Object.keys(read("Price/Brief.json")).sort(),
@@ -173,8 +204,9 @@ theorem registered : PrivacyObligation policy := by
   have d := he.2.1
   unfold Subject.execute
   rw [a, b, c, d]
-#noctium_register_privacy registered for policy
 `)
+  writeFileSync(file("Register.lean"), "import Proofs\n#noctium_register_privacy registered for policy\n")
+  writeFileSync(file("Separate.lean"), "theorem registered : True := trivial\n")
   const log = output("first.json")
   assert.match(log, /^Verification report.*Recomputed.*not an audit/)
   assert.match(log, /suite: missing/)
@@ -189,12 +221,16 @@ theorem registered : PrivacyObligation policy := by
     assert.match(data.packages[pkg].revision, /^[0-9a-f]{40}$/)
     assert.match(data.packages[pkg].sourcesSha256, /^[0-9a-f]{64}$/)
   }
-  for (const file of ["Noctium/IR.lean", "scripts/ProjectAxioms.lean", "scripts/ProjectImports.lean", "scripts/project-report.ts"])
+  for (const file of ["Noctium/IR.lean", "scripts/ProjectAxioms.lean", "scripts/ProjectImports.lean", "scripts/project-report.ts", "scripts/project-theorems.ts"])
     assert.equal(data.packages.noctium.files[file], createHash("sha256").update(readFileSync(file)).digest("hex"), file)
   assert.ok(data.source["Nested/Rules.lean"] && data.source["Nested/Leaf.lean"])
   const alice = "DoubleBooking.bookAlice", bob = "DoubleBooking.bookBob"
   assert.deepEqual(Object.keys(data.operations), [alice, bob])
   assert.deepEqual(data.changedValues, { checked: {}, notChecked: [alice, bob] })
+  const registration = "registered for " + alice + " (privacy)"
+  assert.equal(data.theoremStatements["Proofs.registered"].registration, registration)
+  assert.ok(log.includes("Proofs.registered (module Proofs): " + registration))
+  assert.equal(data.theoremStatements["Separate.registered"].registration, "not registered")
   const first = data.operations[alice]
   assert.deepEqual(first.publicInputs, ["confirm"])
   assert.deepEqual(first.privateInputs, ["alternate", "ticket"])
@@ -434,7 +470,7 @@ function installedPackListing() {
   mkdirSync(join(kit, "libexec"))
   mkdirSync(join(kit, "noctium"))
   cpSync(process.execPath, node)
-  for (const name of ["project-report.ts", "project-deployment.ts", "project-host.ts", "project-receipts.mjs"])
+  for (const name of ["project-report.ts", "project-theorems.ts", "project-deployment.ts", "project-host.ts", "project-receipts.mjs"])
     cpSync(join("scripts", name), join(kit, "scripts", name))
   cpSync("sdk/node/project.mjs", join(kit, "sdk/node/project.mjs"))
   writeFileSync(join(kit, "SHA256SUMS"), "test manifest")
@@ -874,7 +910,7 @@ function reviewInputs() {
 }
 
 const selected = process.argv.slice(2)
-const known: Record<string, () => void> = { oneComparison, duplicateRules, failureKinds, refusalCoverage, reportingLimits, ruleSources, soleRefusal, reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
+const known: Record<string, () => void> = { oneComparison, statements, duplicateRules, failureKinds, refusalCoverage, reportingLimits, ruleSources, soleRefusal, reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
   changedFields: () => changedFields(0), otherChangedFields: () => changedFields(1) }
 try {
   for (const name of selected.length ? selected : Object.keys(known)) {

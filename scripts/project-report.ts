@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
+import { printLine, printTheorems, reportText, theoremAssumptions, theoremEvidence } from "./project-theorems.ts"
 import { answeredSource, deploymentEvidence, missing } from "./project-deployment.ts"
 import { finalizedRows, parseReplay } from "./project-receipts.mjs"
 import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
@@ -14,7 +15,7 @@ const warning = "The project's own Lean files and imported packages run during c
   "They choose the contract, the calls and the source test results. Replay counts come from a separate check of those calls. " +
   "Theorem facts come from the compiled modules without a fresh kernel check. This command is no sandbox for untrusted code. Read the sources first."
 const digest = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex")
-function fail(message: string): never { throw new Error(message) }
+function fail(message: string): never { throw new Error(reportText(message)) }
 
 function read(file: string) {
   return exact(readFileSync(file, "utf8"), file)
@@ -68,7 +69,7 @@ function receipt(file: string) {
 function execute(cmd: string, args: string[], env = process.env, input?: string) {
   const { error, status, signal, stdout, stderr } = spawnSync(cmd, args, { env, input, encoding: "utf8", maxBuffer: 64 << 20 })
   if (error) throw error
-  if (status !== 0) fail([basename(cmd) + " failed with " + (signal ?? "exit " + status), stdout.trim(), stderr.trim()]
+  if (status !== 0) throw new Error([basename(cmd) + " failed with " + (signal ?? "exit " + status), stdout.trim(), stderr.trim()]
     .filter(Boolean).join("\n"))
   return { stdout, stderr }
 }
@@ -253,6 +254,7 @@ function replay(artifacts: Files, records: ReplayRecord[], callCount: number, ru
 
 function inspect(project: string, work: string) {
   const deps = JSON.parse(run(leanCmd, ["--run", join(scripts, "ProjectImports.lean"), project]))
+  if (Object.keys(deps).some(name => reportText(name) !== name)) fail("control character in project module name")
   if (!Object.hasOwn(deps, "Contract")) fail("missing source Contract.lean")
   if (Object.keys(deps).some(name => name === "Noctium" || name.startsWith("Noctium.")))
     fail("project shadows a Noctium module")
@@ -274,8 +276,6 @@ function inspect(project: string, work: string) {
     { checked: {}, pairs: [], alone: [] }
   const imports = new Set<string>(facts.flatMap(row => row.imports))
   checkCompiler(imports)
-  const axioms: Record<string, string[]> = Object.create(null)
-  for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
   const { target, operations, gaps } = operationRows(project, artifacts, facts, calls, pairs, [...refusals, ...pairRefusals(traces)], alone)
   const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
   const suite = tested ? { tests, ...(unjudgedDuplicateRules.length ? { unjudgedDuplicateRules } : {}),
@@ -283,7 +283,7 @@ function inspect(project: string, work: string) {
     ...(pairs.length ? { pairs } : {}) } : missing
   return { artifacts, gaps, source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
-    suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
+    suite, changedValues: changedValues(operations, checked, calls.length), ...theoremEvidence(facts) }
 }
 
 function registeredRules(facts) {
@@ -532,7 +532,7 @@ function packages(imports: Set<string>, local: object, search: string) {
   }
   const workspace = groups.get(manifest.name)
   if (!workspace) fail("missing compiler package")
-  for (const file of ["scripts/ProjectAxioms.lean", "scripts/ProjectImports.lean", "scripts/project-report.ts", "scripts/project-deployment.ts",
+  for (const file of ["scripts/ProjectAxioms.lean", "scripts/ProjectImports.lean", "scripts/project-report.ts", "scripts/project-theorems.ts", "scripts/project-deployment.ts",
     "scripts/project-host.ts", "scripts/project-receipts.mjs"])
     workspace.files[file] = digest(file)
   return Object.fromEntries([...groups].map(([name, { revision, files }]) => [name, {
@@ -670,18 +670,18 @@ export function recordedDeployment(project: string, checking: boolean, local = l
 
 function printPairs({ test, operations, legs }: PairResult) {
   for (const [name, { changed, ...row }] of Object.entries(operations)) {
-    console.log("pair test " + test + ", " + name + ": " + row.accepted + " accepted, " + row.refusedByCircuit +
+    printLine("pair test " + test + ", " + name + ": " + row.accepted + " accepted, " + row.refusedByCircuit +
       " refused by a circuit, " + row.refusedBeforeCircuit + " refused before a circuit, " + row.refusedByLedger + " refused by the offline ledger")
     if (!changed) continue
-    console.log("changed pairs: " + changed.refusedByLedger + " refused by the offline ledger, " + changed.valid + " valid, " +
+    printLine("changed pairs: " + changed.refusedByLedger + " refused by the offline ledger, " + changed.valid + " valid, " +
       changed.withoutCall + " without a call and without a changed book, " + changed.notTried + " not tried")
     for (const [condition, { tried, valid }] of Object.entries(changed.conditions))
-      console.log(condition + ": " + tried + " tried, " + valid + " valid")
-    for (const same of changed.sameClaimOtherBook) console.log("one claim for different values, with another book: " + same)
-    for (const other of changed.otherValidPairs) console.log("valid with another value: " + other)
+      printLine(condition + ": " + tried + " tried, " + valid + " valid")
+    for (const same of changed.sameClaimOtherBook) printLine("one claim for different values, with another book: " + same)
+    for (const other of changed.otherValidPairs) printLine("valid with another value: " + other)
     for (const [reason, { calls, names }] of Object.entries(changed.leftOut))
-      console.log("child calls left out: " + calls + " (" + reason + "): " + names.join(", "))
-    for (const skipped of changed.notTriedNames) console.log("changed pairs NOT TRIED: " + skipped)
+      printLine("child calls left out: " + calls + " (" + reason + "): " + names.join(", "))
+    for (const skipped of changed.notTriedNames) printLine("changed pairs NOT TRIED: " + skipped)
   }
   printSamples(legs)
 }
@@ -689,10 +689,10 @@ function printPairs({ test, operations, legs }: PairResult) {
 function printSamples(checked: Record<string, Sample>) {
   for (const name of Object.keys(checked)) {
     const sample = checked[name]
-    console.log(name + " changed values: " + sample.tried + " different changes to " + sample.calls +
+    printLine(name + " changed values: " + sample.tried + " different changes to " + sample.calls +
       " accepted calls, " + sample.refused + " refused by the circuit, " + sample.trials + " trials (sample only)")
     for (const [reason, values] of Object.entries(sample.notRefused))
-      console.log(name + " changed values not refused, " + reason + ": " + keptText(values))
+      printLine(name + " changed values not refused, " + reason + ": " + keptText(values))
   }
 }
 
@@ -715,7 +715,7 @@ export function checkAssemblyInputs(evidence: Pick<ReturnType<typeof inspect>, "
 
 export async function main([project, action, file, ...rest]: string[]) {
   const usage = "Usage: noctium report <project> (--output <new-file> | --check <file> | --pack <new-directory> --public Contract.lean [Tests.lean] [other.lean ...])"
-  if (project === "--help" || project === "-h") return console.log(usage)
+  if (project === "--help" || project === "-h") return printLine(usage)
   const packing = action === "--pack"
   if (!project || !file || (packing ? rest.shift() !== "--public" || !rest.includes("Contract.lean") ||
       (existsSync(join(project, "Tests.lean")) && !rest.includes("Tests.lean")) : !["--output", "--check"].includes(action) || rest.length)) fail(usage)
@@ -753,27 +753,27 @@ export async function main([project, action, file, ...rest]: string[]) {
     const packFiles = pack ? Object.fromEntries([...pack.files].map(([name, bytes]) => [name, sha256(bytes)])) :
       checked?.packFiles ?? notPacked
     const lists = Object.fromEntries(Object.entries(gaps).filter(([, lines]) => lines.length))
-    const report = { summary, ...lists, ...(Object.keys(lists).length ? { scope } : {}), warning, schema: 5, packFiles,
+    const report = { summary, ...lists, ...(Object.keys(lists).length ? { scope } : {}), warning, schema: 6, packFiles,
       leanVersion: run(leanCmd, ["--version"]),
       repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
         "From the same built checkout, run noctium report <project> --check <report.json>",
-      assumptions: "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Optional key files and historical transactions are unchecked. A deployed report requires a separate finalized comparison during --check.",
+      assumptions: theoremAssumptions + "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Optional key files and historical transactions are unchecked. A deployed report requires a separate finalized comparison during --check.",
       maintenanceAuthority, contractBrief, ...evidence,
       localnetReceipt: receipt(join(project, "localnet.txt")) }
-    console.log(summary)
-    console.log(warning)
-    console.log(report.assumptions)
+    printLine(summary)
+    printLine(warning)
+    printLine(report.assumptions)
     for (const [theorem, sentence] of Object.entries(contractBrief.ruleDescriptions ?? {}))
-      console.log(theorem + " author description: " + sentence)
-    console.log("Recorded replacement authority", maintenanceAuthority.choice)
+      printLine(theorem + " author description: " + sentence)
+    printLine("Recorded replacement authority", maintenanceAuthority.choice)
     if (maintenanceAuthority.equalSource)
-      console.log("Contract.lean changed since the deployment. Its build equals the deployed contract.")
+      printLine("Contract.lean changed since the deployment. Its build equals the deployed contract.")
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
-      if (report[field] === missing) console.log(field + ": missing")
+      if (report[field] === missing) printLine(field + ": missing")
     if (report.suite !== missing) {
-      for (const notice of report.suite.unjudgedDuplicateRules ?? []) console.log(notice)
-      console.log("Refused deployments: " + report.suite.refusedDeployments)
-      console.log("Calls checked by the circuit: " + report.suite.calls + ", refused before the circuit: " + report.suite.refusedBeforeCircuit)
+      for (const notice of report.suite.unjudgedDuplicateRules ?? []) printLine(notice)
+      printLine("Refused deployments: " + report.suite.refusedDeployments)
+      printLine("Calls checked by the circuit: " + report.suite.calls + ", refused before the circuit: " + report.suite.refusedBeforeCircuit)
       for (const result of report.suite.pairs ?? []) printPairs(result)
     }
     if (report.operations !== missing) {
@@ -781,37 +781,30 @@ export async function main([project, action, file, ...rest]: string[]) {
       for (const [name, row] of Object.entries(report.operations)) {
         if (row.documentation === undefined) continue
         const sentence = row.documentation?.trim().replace(/\s+/g, " ")
-        if (sentence) console.log(name + " entry documentation: " + sentence)
+        if (sentence) printLine(name + " entry documentation: " + sentence)
         else undocumented.push(name)
       }
-      if (undocumented.length) console.log("Entries without documentation: " + undocumented.join(", "))
+      if (undocumented.length) printLine("Entries without documentation: " + undocumented.join(", "))
     }
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
-      console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
+      printLine(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
       for (const [rule, sentence] of Object.entries(row.policyDescriptions))
-        console.log(name + " policy description " + rule + ": " + sentence)
-      console.log(name + " verifierKey: " + (row.verifierKeySha256 === missing ? missing : "derivation unchecked"))
-      console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused +
+        printLine(name + " policy description " + rule + ": " + sentence)
+      printLine(name + " verifierKey: " + (row.verifierKeySha256 === missing ? missing : "derivation unchecked"))
+      printLine(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused +
         " refused by the circuit, " + row.compiled.refusedBeforeCircuit + " refused before the circuit" +
         (row.pairs ? " alone, see its pairs" : ""))
     }
-    for (const name of report.changedValues.notChecked) console.log(name + " changed values: NOT CHECKED")
+    for (const name of report.changedValues.notChecked) printLine(name + " changed values: NOT CHECKED")
     printSamples(report.changedValues.checked)
-    console.log("frontExecutableSha256: executable bytes only, build provenance unchecked")
-    let incomplete = false
-    if (report.theoremAxioms !== missing) {
-      console.log("theoremAxioms: compiled modules trusted, theorem scope unchecked")
-      for (const [name, axioms] of Object.entries(report.theoremAxioms)) {
-        if (axioms.length) console.log(name + " depends on " + axioms.join(", "))
-        if (axioms.includes("sorryAx")) incomplete = true
-      }
-    }
-    if (report.suite !== missing) console.log("source tests: " + report.suite.tests.length + " passed as reported by the project")
+    printLine("frontExecutableSha256: executable bytes only, build provenance unchecked")
+    const incomplete = printTheorems(report)
+    if (report.suite !== missing) printLine("source tests: " + report.suite.tests.length + " passed as reported by the project")
     if (report.localnetReceipt !== missing)
-      console.log("localnetReceipt: saved deployment and " + (1 + report.localnetReceipt.additionalCalls.length) +
+      printLine("localnetReceipt: saved deployment and " + (1 + report.localnetReceipt.additionalCalls.length) +
         " call(s), finality and deployment identity unchecked")
     if (incomplete) fail("incomplete theorem depends on sorryAx")
-    console.log("pack files: " + (typeof packFiles === "string" ? packFiles : Object.keys(packFiles).length + " listed besides report.json"))
+    printLine("pack files: " + (typeof packFiles === "string" ? packFiles : Object.keys(packFiles).length + " listed besides report.json"))
     if (!checked) {
       const text = JSON.stringify(report, null, 2).replace(/^\{\n  /, "{ ")
       if (pack) pack.files.set("report.json", text + "\n")
@@ -830,18 +823,18 @@ export async function main([project, action, file, ...rest]: string[]) {
         const bundles = assemble(stage, compiled)
         const session = openProject({ project, client, parameters: await installedParameters() })
         const head = await session.verifyReport(deployment.address, deployment.revisions.at(-1).authority, bundles)
-        console.log("Operations, authority and counter match finalized local block", head.height, head.hash)
+        printLine("Operations, authority and counter match finalized local block", head.height, head.hash)
       }
-      console.log("Verification report matches local evidence.")
+      printLine("Verification report matches local evidence.")
     }
-    if (Object.keys(lists).length) console.log(scope)
+    if (Object.keys(lists).length) printLine(scope)
     for (const [heading, lines] of Object.entries(lists)) {
-      console.log(heading)
-      for (const line of lines) console.log("  " + line)
+      printLine(heading)
+      for (const line of lines) printLine("  " + line)
     }
     if (pack) {
       writePack(file, pack.files)
-      console.log("Review public sources and brief before sharing. " + report.repeat)
+      printLine("Review public sources and brief before sharing. " + report.repeat)
     }
   } finally {
     rmSync(work, { recursive: true, force: true })

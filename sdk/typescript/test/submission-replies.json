@@ -1,0 +1,4 @@
+{
+  "alreadyKnown": {"status": "step_done", "phase": "Submitted", "durableAcknowledged": true},
+  "lost": {"status": "step_done", "phase": "Uncertain", "durableAcknowledged": true}
+}

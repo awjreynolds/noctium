@@ -274,6 +274,7 @@ fn make<'a>(
                 message.with_context(|| format!("{name}: refused without a named rule"))?;
             Outcome::Refused(format!("{name}: {message}"), BY_CIRCUIT)
         }
+        Replayed::RefusedByLedger => bail!("ledger operation refusals require a single call"),
         Replayed::RefusedEarly => {
             let named = expected.starts_with(&format!("{name}: "));
             let message = if named { expected } else { name.as_str() };

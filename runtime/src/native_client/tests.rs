@@ -901,7 +901,7 @@ pub(crate) fn test_snapshot(policy: NetworkPolicy) -> Snapshot {
     }
 }
 
-fn begin_submission() -> Driver {
+pub(crate) fn begin_submission() -> Driver {
     begin_submission_for(prepared_driver())
 }
 

@@ -5,6 +5,7 @@ import {fileURLToPath} from "node:url"
 import {build} from "esbuild"
 import {isMainThread, Worker} from "node:worker_threads"
 import {protocolVersions, SdkError} from "../dist/index.js"
+import {stepReply} from "./transaction-reply.mjs"
 import {nativeAttempt} from "../../node/transaction.mjs"
 import {browserAttempt} from "../../web/transaction.mjs"
 // Use actual Lean-generated source, and keep the SDK and factory in one graph.
@@ -31,7 +32,6 @@ const transactionId = "d".repeat(64)
 const planSha256 = "e".repeat(64)
 const stateSha256 = "f".repeat(64)
 const metadata = () => ({...protocolVersions, binding: {...binding}, contractAddress})
-const encode = value => Buffer.from(JSON.stringify(value))
 const generated = {binding, result: schema.result, state: schema.state}
 const input = {public: {expected: 14n}, private: {seed: 7n}, witnesses: {
   async cache() { return 1n },
@@ -48,12 +48,7 @@ function boundary(adapter, attemptId, event, effects, change = {}) {
   function command(name) {
     effects.push(name)
     const phase = change[name] ?? statuses[name]
-    const hash = "1".repeat(64)
-    const receipt = {transactionId, contractAddress, event, height: "7", blockHash: hash,
-      finalizedHeight: "7", finalizedHash: hash, contractStateSha256: stateSha256}
-    status = encode({abiVersion: 1, status: "step_done", phase, ...identity, transactionId,
-      durableAcknowledged: true, ...(name === "observe" || name === "commit" ? {receipt} : {}),
-      ...(name === "commit" ? {privateAcknowledged: true, privateCommitted: true} : {})})
+    status = stepReply(identity, transactionId, stateSha256, phase)
     return status
   }
   const common = {...identity, approve() { assert.fail("unexpected approval"); },
@@ -220,7 +215,7 @@ if (isMainThread) {
     await ready.close()
     assert.deepEqual(effects, ["close worker"])
   })
-  for (const [phase, code] of [["Rejected", "uncertain"], ["Conflicted", "conflicted"]]) {
+  for (const [phase, code] of [["Rejected", "rejected"], ["Conflicted", "conflicted"]]) {
     test("call-only host retires after durable " + phase + " even when cleanup succeeds", async () => {
       const effects = []
       const worker = freshWorker(browserAttempt, effects, {submit: phase})
