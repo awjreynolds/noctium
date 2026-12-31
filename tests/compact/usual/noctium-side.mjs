@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { ROOT } from './inventory.mjs';
-import { publicActions } from './public-actions.mjs';
+import { ledgerValues, publicActions } from './public-actions.mjs';
 import { mapReads, writtenAt } from './source-text.mjs';
 
 const PUBLIC = JSON.parse(
@@ -140,7 +140,7 @@ function answer({ row, message, stopped }, judged, before, { source, step, publi
   }
   return {
     accepted: true, returned: Object.values(row.outputs).map(plain), state: stored(row.after),
-    ...withoutPublished(publicActions(judged), published),
+    ...withoutPublished(publicActions(judged.program), published), ...ledgerValues(judged),
   };
 }
 

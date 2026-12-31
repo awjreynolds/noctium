@@ -35,6 +35,8 @@ function byOne(name, type, value) {
   return [bump(0), bump(type.length - 1)];
 }
 
+const numberEdges = (name, type) => type.length ? [] : edges(name, type).slice(0, 2);
+
 const forEach = (types, change) =>
   Object.entries(types).flatMap(([name, type]) => change(name, type));
 
@@ -81,6 +83,11 @@ function entrySequences(contract, entry, scene) {
     ...scene.missing.map(change => sequence('missing entry', change)),
     ...scene.filled.map(change =>
       sequence('another key filled', { ...change, again: true })),
+    ...(scene.holds ? forEach(scene.types, numberEdges) : []).map(inputs =>
+      sequence('edge with room for it',
+        { ...scene.holds({ ...scene.inputs, ...inputs }), inputs, again: true })),
+    ...(scene.others ?? []).map(inputs =>
+      sequence('repeat with other inputs', { extra: [good], inputs })),
     ...scene.wide.map(change => sequence('sum past a narrower width', change)),
     ...Object.entries(scene.breaks).map(([text, change]) =>
       sequence('one check broken', change, [good], text)),

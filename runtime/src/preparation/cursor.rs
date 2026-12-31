@@ -99,7 +99,8 @@ impl Execution {
         values.extend(self.logical_return_views.iter().cloned());
         values
     }
-    pub(crate) fn call_output(&self) -> Result<AlignedValue> {
+    /// Returns the result as the field elements that the call commitment holds.
+    pub fn call_output(&self) -> Result<AlignedValue> {
         aligned_call_returns(&self.return_values)
     }
     pub(crate) fn call_input(&self) -> Result<AlignedValue> {
