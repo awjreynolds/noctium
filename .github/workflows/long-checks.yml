@@ -37,7 +37,7 @@ jobs:
     name: Accept the request
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.suite == 'lean-files' && 60 || 10 }}
+    timeout-minutes: ${{ (inputs.suite == 'lean-files' || inputs.suite == 'random-contracts') && 60 || 10 }}
     outputs:
       build: ${{ steps.build.outputs.digest }}
       parts: ${{ steps.plan.outputs.parts }}
@@ -57,15 +57,15 @@ jobs:
           SUITE: ${{ inputs.suite }}
         run: python3 -B scripts/long-checks.py plan "$COMMIT" "$SUITE" | tee -a "$GITHUB_OUTPUT"
       - name: Keep the builder of this workflow
-        if: inputs.suite == 'lean-files'
+        if: (inputs.suite == 'lean-files' || inputs.suite == 'random-contracts')
         run: cp scripts/long-checks.py "$RUNNER_TEMP/long-checks.py"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: inputs.suite == 'lean-files'
+        if: (inputs.suite == 'lean-files' || inputs.suite == 'random-contracts')
         with:
           persist-credentials: false
           ref: ${{ inputs.commit }}
       - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
-        if: inputs.suite == 'lean-files'
+        if: (inputs.suite == 'lean-files' || inputs.suite == 'random-contracts')
         with:
           auto-config: false
           build: false
@@ -73,14 +73,21 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
-      - name: Build every Lean target once
+      - name: Install the pinned Rust
+        if: inputs.suite == 'random-contracts'
+        working-directory: runtime
+        run: |
+          version=$(sed -n 's/^channel = "\([0-9.]*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$version" --profile minimal --no-self-update
+      - name: Build the suite targets once
         id: build
-        if: inputs.suite == 'lean-files'
+        if: (inputs.suite == 'lean-files' || inputs.suite == 'random-contracts')
         env:
           COMMIT: ${{ inputs.commit }}
-        run: python3 -B "$RUNNER_TEMP/long-checks.py" prepare-lean "$COMMIT"
+          SUITE: ${{ inputs.suite }}
+        run: python3 -B "$RUNNER_TEMP/long-checks.py" prepare-lean "$COMMIT" "$SUITE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.suite == 'lean-files'
+        if: (inputs.suite == 'lean-files' || inputs.suite == 'random-contracts')
         with:
           name: lean-build-${{ github.run_id }}
           path: ${{ runner.temp }}/lean.tar.zst
@@ -128,7 +135,7 @@ jobs:
           version=$(sed -n 's/^channel = "\([0-9.]*\)"$/\1/p' rust-toolchain.toml)
           rustup toolchain install "$version" --profile minimal --no-self-update
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.suite == 'lean-files'
+        if: (inputs.suite == 'lean-files' || inputs.suite == 'random-contracts')
         with:
           name: lean-build-${{ github.run_id }}
           path: ${{ runner.temp }}/lean-build
