@@ -125,13 +125,20 @@ private def deployment (hints : Hints) (contract : Contract) : Gen (Option
   | .ok state => return some (arguments, state)
   | .error _ => return none
 
-def attempts (hints : Hints) (contract : Contract) (operation : Entrypoint) (count : Nat) :
+def attempts (hints : Hints) (contract : Contract) (operation : Entrypoint) (count : Nat)
+    (fixed : List FixedCell := []) :
     Gen (List Attempt × List String) := do
   let mut kept := []
   let mut failed := []
   let mut previous := none
   for _ in [0:count] do
     let deployed ← deployment hints contract
+    for cell in fixed do
+      let some (args, state) := deployed | failed := "missing sealed deployment" :: failed
+      let expected := (cell.constant.map Noctium.Value.native).orElse fun _ =>
+        args.lookup s!"init_{cell.name}"
+      if expected.isNone || state.cells.lookup cell.name != expected then
+        failed := s!"wrong constructor value for {cell.name}" :: failed
     let start ← match ← below 3, previous, deployed with
       | 0, some state, _ => pure state
       | 1, _, some (_, state) => pure state
