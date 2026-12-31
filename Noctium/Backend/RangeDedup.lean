@@ -1,6 +1,7 @@
-import Lean
+import Lean.Data.Json
 import Noctium.ScalarPolicy
 import Std.Data.HashMap.Lemmas
+import Std.Data.TreeMap.Raw.Lemmas
 
 namespace Noctium.Backend.RangeDedup
 open Lean
@@ -27,8 +28,7 @@ def visit (state : Widths) (instruction : Json) : Widths :=
     if (state.widths[operand]?.any (· ≤ bits)) then state
     else ⟨state.widths.insert operand bits, state.retained.push instruction⟩
 
-/-- A prior unconditional check at an equal or narrower width already bounds
-the same immutable SSA operand. Retain earlier checks before any narrowing. -/
+/-- Drops checks implied by earlier unconditional bounds on the same SSA operand. -/
 def run (instructions : Array Json) : Array Json :=
   (instructions.foldl visit {}).retained
 

@@ -1,4 +1,4 @@
-import Lean
+import Lean.Elab.Command
 import Lake.Util.Version
 
 register_option noctium.requiredTarget : String := {

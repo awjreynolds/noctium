@@ -1,4 +1,7 @@
-import Lean
+import Lean.Compiler.Old
+import Lean.Elab.Tactic.Guard
+import Lean.Meta.Eval
+import Lean.Util.FoldConsts
 
 namespace Noctium.Evaluation
 open Lean Elab Command

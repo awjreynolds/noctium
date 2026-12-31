@@ -1,3 +1,4 @@
+import Lean.Elab.Command
 import Noctium.Frontend.Syntax
 
 namespace Noctium.Surface

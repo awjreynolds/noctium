@@ -1,5 +1,5 @@
 import Noctium.IR.Expression
-import Lean
+import Lean.Elab.Command
 
 namespace Noctium
 open Lean Elab Command
