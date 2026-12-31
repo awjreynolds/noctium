@@ -48,6 +48,7 @@ of the check or a difference in the files. A refusal does not say that the circu
 [Fixtures](../../tests/EntryReasons.lean) change the named thing for each kind of cause and then get a match.
 To see the same reasons for your own contract, write `import proofs.EffectCallLine` above it and
 `#compare_circuits "folder"` below it, with the folder that `noctium compile` wrote.
+[`noctium test`](../guide/testing.md#was-the-circuit-compared-with-the-contract) prints them too.
 The [test script](../../tests/compare-circuits.sh) shows this.
 
 ## Limits not counted as rows

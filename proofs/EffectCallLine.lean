@@ -1,57 +1,56 @@
-import proofs.EffectCallReason
+import proofs.EffectCallBuild
 
 /-! The lines of `noctium test` about the circuit of each entry. -/
 namespace Noctium.EffectCall.Reason
 
 open Lean Verification
 
-/-- Returns whether the circuit file and the ledger plan file match the entry, or why not. -/
-def line (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
-    (call : Entrypoint) (circuit plan : ArtifactBytes.Bytes) : String :=
-  let verdict := match compare contract ctor decls call circuit plan with
-    | [] => if call.effects.any readsTime then s!"yes, if {premise}" else "yes"
-    | [reason] => s!"no. {reason.text}"
-    | reason :: more => s!"no. {reason.text} (and {more.length} more)"
-  s!"{contract}.{call.name}: circuit compared with contract: {verdict}"
+/-- Returns the statement with the one time test that this part of the source calls first. -/
+def writtenTest (source statement : String) : String :=
+  [Bool.true, Bool.false].foldl choose statement
 where
+  position (word : String) : Nat := ((source.splitOn (word ++ "(")).headD "").length
+  choose (statement : String) (before : _root_.Bool) : String :=
+    let (test, opposite) := timeTests before
+    match statement.splitOn s!" or {opposite}(" with
+    | [first, second] =>
+      if !first.startsWith test || position test == position opposite then statement
+      else if position test < position opposite then first else s!"{opposite}({second}"
+    | _ => statement
+
+/-- Returns the source text from the place of a reason, or no text without a readable file. -/
+def sourceFrom (span : SourceSpan) : IO String := do
+  let text ← try IO.FS.readFile span.file catch _ => return ""
+  let lines := (text.splitOn "\n").drop (span.line - 1)
+  return "\n".intercalate (((lines.headD "").drop (span.column - 1)).toString :: lines.drop 1)
+
+/-- Returns whether the files of an entry match it in our model, or why not. -/
+def verdict (built : Built) : IO String := do
+  let {declared, call, circuit, plan, fields} := built
+  if declared.migration then return "no. Not compared: the comparison does not know migrations"
+  let {contract, ..} := declared
+  match compare declared.name contract.constructor contract.state call circuit plan fields with
+  | [] => return if call.effects.any readsTime then s!"{scope}, if {premise}" else scope
+  | reason :: more =>
+    let statement := writtenTest (← sourceFrom reason.span) reason.statement
+    let rest := if more.isEmpty then "" else s!" (and {more.length} more)"
+    return s!"no. {({reason with statement} : Reason).text}{rest}"
+where
+  scope := "yes, in our model of Midnight, for this entry and this circuit file"
   premise := "Midnight gives the block time in Unix seconds at the place that our model assumes"
 
-/-- Reads the manifest that the compiler wrote into a directory. -/
-def manifest (directory : String) : IO (List (String × Json)) := do
-  let file ← IO.ofExcept (Json.parse (← IO.FS.readFile s!"{directory}/noctium.json"))
-  (← IO.ofExcept (Backend.Native.arrayField file "contracts")).toList.mapM fun listed => do
-    return (← IO.ofExcept (listed.getObjValAs? String "name"), listed)
-
-/-- Runs an action on each entry with the files that the compiler wrote for it. -/
-def eachEntry (directory : String) (contracts : List Contract)
-    (action : String → Contract → Entrypoint → ArtifactBytes.Bytes → ArtifactBytes.Bytes → IO Unit) :
-    IO Unit := do
-  let bytes (item : Json) (key : String) : IO ArtifactBytes.Bytes := do
-    let file ← IO.ofExcept (item.getObjValAs? String key)
-    return (← IO.FS.readBinFile s!"{directory}/{file}").data.toList
-  for ((name, listed), contract) in (← manifest directory).zip contracts do
-    let written ← IO.ofExcept (Backend.Native.arrayField listed "entrypoints")
-    unless written.size == contract.entrypoints.length do
-      throw (IO.userError s!"{name}: the compiler wrote {written.size} entrypoints")
-    for (call, item) in contract.entrypoints.zip written.toList do
-      let listedName ← IO.ofExcept (item.getObjValAs? String "name")
-      unless listedName == call.name do
-        throw (IO.userError s!"{name}.{call.name}: the compiler wrote {listedName} in its place")
-      action name contract call (← bytes item "nativeCircuitFile") (← bytes item "nativePlanFile")
-
-/-- Prints the line of each entry in a directory of compiled files. -/
-def printLines (directory : String) (contracts : List Contract) : IO Unit :=
-  eachEntry directory contracts fun name contract call circuit plan =>
-    IO.println (line name.toName contract.constructor contract.state call circuit plan)
+/-- Prints one line for each entry of the source, with the same reason for files of another build. -/
+def printLines (directory : String) (source : Declarations) : IO Unit := do
+  let put (declared : Declared) (call : Entrypoint) (answer : String) : IO Unit :=
+    IO.println s!"{declared.entry call}: circuit compared with contract: {answer}"
+  match ← (sameBuild directory source).run with
+  | .ok found => for built in found do put built.declared built.call (← verdict built)
+  | .error reason =>
+    for declared in source.contracts do
+      for call in declared.contract.entrypoints do put declared call s!"no. Not compared: {reason}"
 
 open Elab Command in
-/-- Returns the contracts of a directory of compiled files as a term. -/
-def contractsOf (directory : String) : CommandElabM Term := do
-  let names := (← manifest directory).toArray.map fun (name, _) => mkCIdent name.toName
-  `([$names,*])
-
-open Elab Command in
-elab "#compare_circuits " directory:str : command => do
-  elabCommand (← `(#eval printLines $directory $(← contractsOf directory.getString)))
+elab "#compare_circuits " directory:str part:(inModule)? : command => do
+  elabCommand (← `(#eval printLines $directory $(← declarations part)))
 
 end Noctium.EffectCall.Reason

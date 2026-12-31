@@ -34,18 +34,20 @@ emit() {
     --emit ledger --emit witness --output "$2" >&2
 }
 judge() {
-  local source_file=$1 work=$scratch/work-$2 module
+  local source_file=$1 work=$scratch/work-$2 module origin=''
   mkdir "$work"
   emit "$source_file" "$work/files"
   {
     printf 'import EntryVerdicts '
     if [[ -s $scratch/oleans/${source_file%.lean}.olean ]]; then
       module=${source_file%.lean}
-      echo "import ${module//\//.}"
+      module=${module//\//.}
+      origin=" in $module"
+      echo "import $module"
     else
       cat "$source_file"
     fi
-    printf '\n#entry_verdicts "%s" "%s"\n' "$work/files" "$work/verdict"
+    printf '\n#entry_verdicts "%s" "%s"%s\n' "$work/files" "$work/verdict" "$origin"
   } >"$work/judge.lean"
   isolated_lean -D warningAsError=true "$work/judge.lean" >&2
   [[ -s $work/verdict ]] || {

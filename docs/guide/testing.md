@@ -96,6 +96,21 @@ An accepted change is not a fault by itself. The table names the ordinary causes
 
 In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. It also means that the replay could not test a value: no wire of the circuit carries it, no trial gave its wires another valid value, or a private wire belongs to no value of the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
+## Was the circuit compared with the contract?
+
+After the tests, `noctium test` prints one line for each entry. This needs a source checkout. Build the comparison once with `lake build +proofs.EffectCallLine`. The first build took two to three minutes on our computer.
+
+| Line | Meaning |
+| --- | --- |
+| `yes, in our model of Midnight, for this entry and this circuit file` | In that model, the circuit file of this run accepts the same calls as the entry, with the same results. |
+| The same words, then `if Midnight gives the block time …` | The same, with one more [assumption about the block time](../trust.md#our-models-of-midnight). |
+| `no.` with a line and a statement | The comparison stops there. The text says what it does not know. |
+| `no. Not compared:` with a reason | No comparison took place. The comparison is not built, or the files are not of this build. |
+
+A “no” does not mean that the circuit is wrong. The comparison knows a [part of the language](../compatibility/whole-call-entries.md). For example, it follows only one copy of a computation. A contract that subtracts the same `amount` twice under one condition gets `no.` with this text: line 18, `write total`: the circuit computes `amount` for `sum - amount` again after line 17, and the comparison follows only the first copy.
+
+A “yes” belongs to one entry and to the files of that run. It also requires that the ledger plan file is the plan that the compiler writes for the contract. The digests, names and entries in `noctium.json` must match the files and the contracts of the source. The file of a standalone circuit has no digest there, so its content is not checked. The comparison does not relate that plan to the circuit, and it does not say that the contract does what you want. A “no” does not make the command fail. A comparison that gives no answer for an entry does.
+
 ## Add a second test and watch one failure
 
 Insert these lines immediately after `def tests : List Test := [`, before `unit "six claims"`. Keep the final comma to separate the tests. The expected reserve is deliberately wrong.

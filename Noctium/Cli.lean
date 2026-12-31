@@ -425,7 +425,53 @@ private def newProject (install : Option Installation) (project : System.FilePat
     return 0
   catch e => error e.toString
 
-private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. For Name.lean, use Name/Tests.lean. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could."
+private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. For Name.lean, use Name/Tests.lean. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could. Say for each entry whether its circuit was compared with the contract."
+
+private def comparisonModule := "proofs.EffectCallLine"
+
+/-- Returns the start of the line about each entry that the compiler wrote. -/
+private def comparedEntries (artifacts : String) : IO (List String) := do
+  let manifest ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile s!"{artifacts}/noctium.json"))
+  let mut entries := []
+  for contract in ← IO.ofExcept (manifest.getObjValAs? (Array Lean.Json) "contracts") do
+    let name ← IO.ofExcept (contract.getObjValAs? String "name")
+    for entry in ← IO.ofExcept (contract.getObjValAs? (Array Lean.Json) "entrypoints") do
+      let entry ← IO.ofExcept (entry.getObjValAs? String "name")
+      entries := s!"{name}.{entry}: circuit compared with contract: " :: entries
+  return entries.reverse
+
+/-- Refuses lines that do not answer exactly once for each entry. -/
+private def checkAnswers (entries lines : List String) : Except String Unit := do
+  for entry in entries do
+    let answers := lines.filter (·.startsWith entry)
+    unless answers.length == 1 do throw s!"{entry}{answers.length} answers instead of one"
+    unless answers.all fun line => ["yes", "no. "].any fun word => line.startsWith (entry ++ word) do
+      throw s!"{entry}the answer is neither yes nor no"
+  unless lines.length == entries.length do
+    throw s!"the comparison printed {lines.length} lines for {entries.length} entries"
+
+/-- Compares the compiled files with the module `Contract` and returns one line for each entry. -/
+private def comparison (install : Option Installation) (search artifacts : String)
+    (entries : List String) : IO (List String) := do
+  if entries.isEmpty then return []
+  let all (reason : String) := entries.map (· ++ "no. Not compared: " ++ reason)
+  if install.isSome then
+    return all "the installed release does not contain the comparison. Use a source checkout."
+  let current ← IO.Process.output {
+    cmd := "lake", args := #["--no-build", "build", "+" ++ comparisonModule]}
+  if current.exitCode != 0 then
+    return all s!"the comparison is not built. Run lake build +{comparisonModule} in the checkout."
+  let result ← IO.Process.output {
+    cmd := "lean", args := #["-D", "Elab.async=false", "--stdin"]
+    env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
+  } (some s!"import {comparisonModule}\nimport Contract\n#compare_circuits {(Lean.toJson artifacts).compress} in Contract\n")
+  if result.exitCode != 0 then
+    let lines := (result.stdout ++ "\n" ++ result.stderr).splitOn "\n"
+    let found := (lines.find? fun line => (line.splitOn "error").length > 1).getD "no message"
+    throw (IO.userError s!"Lean exit {result.exitCode}: {found}")
+  let lines := result.stdout.trimAscii.toString.splitOn "\n"
+  IO.ofExcept (checkAnswers entries lines)
+  return lines
 
 private def testProject (install : Option Installation) (path : System.FilePath)
     (matchText : Option String := none) : IO UInt32 := do
@@ -455,14 +501,18 @@ private def testProject (install : Option Installation) (path : System.FilePath)
         | some i => pure i.runner
         | none => IO.FS.realPath "runtime/target/debug/noctium-replay"
       let runner := s!"#eval do\n  Noctium.Testing.run tests {(Lean.toJson opts.output).compress} {(Lean.toJson native.toString).compress} (matchText := {repr matchText})\n  IO.FS.writeFile {(Lean.toJson doneFile.toString).compress} \"ok\""
+      let compared ← IO.asTask (comparison install search opts.output (← comparedEntries opts.output))
       let result ← IO.Process.output {
         cmd := (install.map (·.lean.toString)).getD "lean", args := #["-D", "Elab.async=false", "--stdin", tests.toString]
         env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
       } (some s!"{source}\n{runner}\n")
       (← IO.getStdout).putStr (result.stdout.replace input display)
       (← IO.getStderr).putStr (result.stderr.replace input display)
+      let answers ← IO.wait compared
+      if let .ok lines := answers then lines.forM (IO.println ·)
       if result.exitCode != 0 then return ← error s!"tests failed in {tests} (Lean exit {result.exitCode})"
       unless ← doneFile.pathExists do return ← error s!"{tests} exited before completing the suite"
+      if let .error e := answers then return ← error s!"the comparison gave no answer: {e}"
       return 0
   catch e => error e.toString
 

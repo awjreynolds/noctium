@@ -137,6 +137,11 @@ def parts (effect : Effect) : List (Sigma Expr) :=
     | .selector _ _ value | .payload _ _ value => [⟨_, value⟩]
     | .path _ keys => keys.map fun | .mk ty value => ⟨ty, value⟩
 
+/-- Returns the two time tests of the source that give the same ledger comparison. -/
+def timeTests (before : _root_.Bool) : String × String :=
+  if before then ("blockTimeBefore", "blockTimeAtOrAfter")
+  else ("blockTimeAfter", "blockTimeAtOrBefore")
+
 /-- Returns the internal name of an effect. -/
 def effectName (effect : Effect) : String :=
   match Disclosure.describeEffect effect with
@@ -178,7 +183,9 @@ def statement (effect : Effect) : String :=
   | .counterReset s keys | .listReset s keys => s!"reset {path s keys}"
   | .readContractAddress _ => "readSelf"
   | .blockTimeCompare _ before deadline =>
-    s!"{if before then "blockTimeBefore" else "blockTimeAfter"}({say ⟨_, deadline⟩})"
+    let limit := say ⟨_, deadline⟩
+    let (test, opposite) := timeTests before
+    s!"{test}({limit}) or {opposite}({limit})"
   | .emitEvent kind _ => s!"emitEvent({constructorName (reprStr kind)})"
   | .counterRead s _ keys => s!"read {path s keys}"
   | .counterLessThan s _ keys limit => s!"lessThan {path s keys} to {say ⟨_, limit⟩}"

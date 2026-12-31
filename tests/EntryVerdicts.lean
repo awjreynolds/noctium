@@ -3,13 +3,14 @@ import proofs.EffectCallLine
 namespace Noctium.EntryVerdicts
 
 open Lean Verification NativeRelation EffectCall
-open Reason (circuitLimit compare contractsOf eachEntry)
+open Reason (Built circuitLimit compare declarations inModule sameBuild)
 
 /-- Returns the verdict on an entry with every reason against it. -/
-def judge (name : String) (contract : Contract) (call : Entrypoint)
-    (circuit plan : ArtifactBytes.Bytes) : Json :=
-  let refused := compare name.toName contract.constructor contract.state call circuit plan
-  .mkObj [("contract", name), ("entry", call.name), ("check", refused.isEmpty),
+def judge (built : Built) : Json :=
+  let {declared, call, circuit, plan, fields} := built
+  let {contract, ..} := declared
+  let refused := compare declared.name contract.constructor contract.state call circuit plan fields
+  .mkObj [("contract", declared.name.toString), ("entry", call.name), ("check", refused.isEmpty),
     ("reasons", .arr (refused.toArray.map fun reason =>
       .mkObj [("text", reason.text), ("kind", reason.kind)]))]
 
@@ -57,15 +58,17 @@ private def probe (name : String) (contract : Contract) (call : Entrypoint)
     IO.println s!"{name}.{call.name}: plan accepted, {count} changed rows refused"
 
 /-- Writes the verdict on each entry of a directory of compiled files, one per line. -/
-def writeVerdicts (directory file : String) (contracts : List Contract) : IO Unit := do
-  let lines ← IO.mkRef #[]
-  eachEntry directory contracts fun name contract call circuit plan => do
-    if checkAt contract.state call circuit then probe name contract call circuit plan
-    lines.modify (·.push (judge name contract call circuit plan).compress)
-  IO.FS.writeFile file (String.join ((← lines.get).toList.map (· ++ "\n")))
+def writeVerdicts (directory file : String) (source : Reason.Declarations) : IO Unit := do
+  let mut lines := ""
+  for built in ← IO.ofExcept (← (sameBuild directory source).run) do
+    let {declared, call, circuit, plan, ..} := built
+    if checkAt declared.contract.state call circuit then
+      probe declared.name.toString declared.contract call circuit plan
+    lines := lines ++ (judge built).compress ++ "\n"
+  IO.FS.writeFile file lines
 
 open Elab Command in
-elab "#entry_verdicts " directory:str file:str : command => do
-  elabCommand (← `(#eval writeVerdicts $directory $file $(← contractsOf directory.getString)))
+elab "#entry_verdicts " directory:str file:str part:(inModule)? : command => do
+  elabCommand (← `(#eval writeVerdicts $directory $file $(← declarations part)))
 
 end Noctium.EntryVerdicts

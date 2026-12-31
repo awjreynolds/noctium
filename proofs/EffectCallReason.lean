@@ -546,39 +546,36 @@ def readsTime : Effect → _root_.Bool
   | .blockTimeCompare .. => Bool.true
   | _ => Bool.false
 
-/-- Returns the plan file without the name of the standalone circuit file of this entry. -/
-def withoutFile (call : Entrypoint) (plan : ArtifactBytes.Bytes) : ArtifactBytes.Bytes :=
-  match ArtifactBytes.parseWithLimit (1024 * 1024) plan with
-  | .ok (.obj file) => match file.get? "circuit" with
-    | some (.obj circuit) =>
-      if circuit.get? "file" == some (.str (call.circuit.name ++ ".zkir")) then
-        let circuit := Lean.Json.obj (circuit.erase "file")
-        (Lean.Json.obj (file.insert "circuit" circuit)).compress.toUTF8.data.toList
-      else plan
-    | _ => plan
-  | _ => plan
+/-- Returns the plan that the compiler writes, with these fields in its circuit. -/
+def withFields (fields : List (String × Lean.Json)) (plan : Lean.Json) : Lean.Json :=
+  match plan.getObjVal? "circuit" with
+  | .ok circuit => plan.setObjVal! "circuit"
+      (fields.foldl (fun circuit (key, value) => circuit.setObjVal! key value) circuit)
+  | .error _ => plan
 
 /-- Returns whether the ledger plan file is the plan that the compiler writes for this entry. -/
 def planned (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
-    (call : Entrypoint) (plan : ArtifactBytes.Bytes) : _root_.Bool :=
-  match ArtifactBytes.parseWithLimit (1024 * 1024) (withoutFile call plan) with
-  | .ok file => (writtenPlans contract ctor decls call).any (file == ·)
+    (call : Entrypoint) (plan : ArtifactBytes.Bytes) (fields : List (String × Lean.Json)) :
+    _root_.Bool :=
+  match ArtifactBytes.parseWithLimit (1024 * 1024) plan with
+  | .ok file => (writtenPlans contract ctor decls call).any (file == withFields fields ·)
   | .error _ => Bool.false
 
 /-- Returns every known reason against the circuit or the ledger plan, and none for a match. -/
 def compare (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
-    (call : Entrypoint) (circuit plan : ArtifactBytes.Bytes) : List Reason :=
+    (call : Entrypoint) (circuit plan : ArtifactBytes.Bytes)
+    (fields : List (String × Lean.Json) := []) : List Reason :=
   match reasons decls call circuit with
-  | [] => if planned contract ctor decls call plan then []
+  | [] => if planned contract ctor decls call plan fields then []
     else [⟨call.span, header call, .plan, "", "other ledger plan"⟩]
   | found => found
 
 /-- A comparison without a reason rests on both checks. -/
 theorem compare_nil {contract : Lean.Name} {ctor : Option Constructor} {decls : List StateDecl}
-    {call : Entrypoint} {circuit plan : ArtifactBytes.Bytes} :
-    compare contract ctor decls call circuit plan = [] ↔
+    {call : Entrypoint} {circuit plan : ArtifactBytes.Bytes} {fields : List (String × Lean.Json)} :
+    compare contract ctor decls call circuit plan fields = [] ↔
       checkAt decls call circuit = Bool.true ∧
-        planned contract ctor decls call plan = Bool.true := by
+        planned contract ctor decls call plan fields = Bool.true := by
   unfold compare
   rw [← reasons_nil]
   cases reasons decls call circuit <;> simp

@@ -128,6 +128,7 @@ for suite in tests/ReplayCollections tests/ReplayPrivate; do
 done
 python3 -B tests/project-pair.py
 bash tests/compare-circuits.sh
+bash tests/project-compare.sh
 wait "$token" || { cat "$scratch/token"; exit 1; }
 token=
 grep -Fq 'PASS compiled circuit replay (' "$scratch/token"

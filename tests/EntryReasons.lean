@@ -92,7 +92,7 @@ def cases : List Case := [
     { contract := Values, name := "announce" }, { contract := Values, name := "quiet" }⟩,
   ⟨.address, ["`readSelf`"], { contract := Values, name := "self" },
     { contract := Values, name := "other" }⟩,
-  ⟨.unusedTime, ["`blockTimeBefore(limit)`"], { contract := Timed, name := "unused" },
+  ⟨.unusedTime, ["`blockTimeBefore(limit) or blockTimeAtOrAfter(limit)`"], { contract := Timed, name := "unused" },
     { contract := Timed, name := "used" }⟩,
   ⟨.state, ["`label`", "OpaqueString"], { contract := Stored, name := "mark" },
     { contract := Stored, name := "mark", state := fun s => s.filter (·.name != "label") }⟩,
@@ -140,6 +140,13 @@ private def refusals (c : Case) : Except String Unit := do
   unless after.isEmpty do throw s!"{repr c.cause}, changed: {after.map (·.text)}"
 
 #eval show IO Unit from cases.forM fun c => IO.ofExcept (refusals c)
+
+#guard [("blockTimeBefore", Bool.true), ("blockTimeAtOrAfter", Bool.true),
+  ("blockTimeAfter", Bool.false), ("blockTimeAtOrBefore", Bool.false)].all fun (word, before) =>
+    let (test, opposite) := Reason.timeTests before
+    let both := s!"{test}(limit) or {opposite}(limit)"
+    Reason.writtenTest s!"{word}(limit) as late\n{opposite}(limit) {test}(limit)" both == s!"{word}(limit)" &&
+      Reason.writtenTest "" both == both
 
 /-- Returns the causes without a case. -/
 def untested : List Cause := Cause.all.filter fun cause => !cases.any (·.cause == cause)
