@@ -124,7 +124,7 @@ program, root, profile_path, source = map(Path, sys.argv[1:5])
 helpers = runpy.run_path("scripts/proofs/check-source-operation-artifacts.py")
 require, sha256 = helpers["require"], helpers["sha256"]
 profile_pin = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
-source_pin = "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66"
+source_pin = "9e11284fedc11372af4ece2c2becea86f1e18aa37ebcfa704fe127793a58807d"
 require(sha256(source.read_bytes()) == source_pin, "changed GuardedWitness source")
 require(sha256(profile_path.read_bytes()) == profile_pin, "changed target profile")
 binary, identity = runpy.run_path("scripts/zkir/published_tool.py")["published_program"](program)

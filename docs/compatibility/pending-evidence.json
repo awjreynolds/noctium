@@ -179,7 +179,7 @@
     "docs/guide/owner.md": "fb6efbd9bc8411180f79946580ce7726af5e80b80a3b8c5a634bae02b0690234",
     "docs/guide/pairs.md": "84500812139d8b9f37344467ce247e53f9c467f15b0decafeb3a4ce74fa8811d",
     "docs/guide/privacy.md": "570034668357ba4173e15b619cb3a659c9e4b934646cf84bc7ac03c07a1da83a",
-    "docs/guide/proof.md": "271742e6f0debb96b32b26bd129954e72dac4d223e2a8bfbab4fc1a3a2143ba5",
+    "docs/guide/proof.md": "f56abbb796e567ce7d2940a65f2eab0eef5908f802c1a20e83203b4182d31f8a",
     "docs/guide/state.md": "2e7f093bce8e64916a1837fe3d992122831aa3e34dfc3b6c7a834b38b41f6fae",
     "docs/guide/testing.md": "5627b4fb88f20fd1c7179813b7bbeeb74e02d68d96ef6c2a088858f0e8d6fd30",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
@@ -2723,7 +2723,7 @@
       "record": "runtime/tests/bounded_scalars_finality.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "090a2e7d63a64693b17fc8c61a48e6ed91403d9dbf5b614d23c19e8ad792d660"
+      "digest": "6231680eb976d79f3582543f32365629416872f590effca3dc34b019a1b06dd3"
     },
     {
       "record": "runtime/tests/bounded_scalars_proof_binding.rs",
@@ -3215,7 +3215,7 @@
       "record": "runtime/tests/typed_witness_localnet/guarded.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "b8ff3e602fcb9fc4f40d48e23d731a8a39583b25f554b1927853d8fdfe0b12fd"
+      "digest": "86d2b2961c1ef507bf53fe48e15293a946f9318f044263848dd53e2555ea9d80"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/pair.rs",
@@ -3802,7 +3802,7 @@
       "record": "scripts/proofs/replay-bounded-scalars-finality.py",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "ce87120dc5e0c68aabb495704093ee279d18576c3d5cb0a259255a4e348e21fc"
+      "digest": "177b6146544f53831a655a3b806d02f78f8d02368ca1676fe6029e78b964bca5"
     },
     {
       "record": "scripts/proofs/replay-confidential-token-funded-public.py",
@@ -3838,7 +3838,7 @@
       "record": "scripts/proofs/replay-guarded-witness-comparison.sh",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "ed8955119152c9fe423d659f006ea2ef0be549797b19a26b00d9ff4e31b6f3db"
+      "digest": "11d9eed46d134e4b2f87d8fb419f9e9732104482fba52ba3327b89c4ab7bc347"
     },
     {
       "record": "scripts/proofs/replay-layout-migration.py",
@@ -5275,10 +5275,22 @@
       "digest": "45acdf103fc10aa41b4a32a36aa2b3e5733f0bc11a69dcfe49000240197db12c"
     },
     {
-      "record": "pin:scripts/proofs/replay-bounded-scalars-finality.py#examples/BoundedScalars.lean@5777e0bfef78",
+      "record": "pin:scripts/proofs/replay-bounded-scalars-finality.py#examples/BoundedScalars.lean@8f7e26b12626",
       "step": "R9d-Bounded",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27"
+      "reason": "The source pins name the current files. The circuits and plans are byte for byte the same. The run on a node is still to be repeated.",
+      "digest": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144"
+    },
+    {
+      "record": "pin:scripts/proofs/replay-guarded-witness-comparison.sh#contracts/GuardedWitness.lean@9e11284fedc1",
+      "step": "R9d-Bounded",
+      "reason": "The source pins name the current files. The circuits and plans are byte for byte the same. The run on a node is still to be repeated.",
+      "digest": "9e11284fedc11372af4ece2c2becea86f1e18aa37ebcfa704fe127793a58807d"
+    },
+    {
+      "record": "pin:scripts/proofs/replay-guarded-witness-comparison.sh#tests/GuardedWitness.lean@000000000000",
+      "step": "R9d-Bounded",
+      "reason": "The source pins name the current files. The circuits and plans are byte for byte the same. The run on a node is still to be repeated.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "pin:scripts/proofs/run-native-assurance.py#runtime/tests/confidential_token.rs@6f00be597663",
@@ -5779,10 +5791,16 @@
       "digest": "b585a561d9e04697abdba547f050c524c96ca7e40fa678a0ece698248a0cf651"
     },
     {
-      "record": "pin:runtime/tests/typed_witness_localnet/guarded.rs#tests/GuardedWitness.lean@ada1a784815f",
+      "record": "pin:runtime/tests/typed_witness_localnet/guarded.rs#contracts/GuardedWitness.lean@9e11284fedc1",
       "step": "R1",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66"
+      "reason": "The source pins name the current files. The circuits and plans are byte for byte the same. The run on a node is still to be repeated.",
+      "digest": "9e11284fedc11372af4ece2c2becea86f1e18aa37ebcfa704fe127793a58807d"
+    },
+    {
+      "record": "pin:runtime/tests/typed_witness_localnet/guarded.rs#tests/GuardedWitness.lean@000000000000",
+      "step": "R1",
+      "reason": "The source pins name the current files. The circuits and plans are byte for byte the same. The run on a node is still to be repeated.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "pin:runtime/tests/typed_witness_localnet/pair.rs#tests/WitnessSource.lean@b4bda4b8f401",
@@ -6779,12 +6797,6 @@
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
       "digest": "1e269b26ccbea8ccb9c4bb13903d6b05b10f3a69678b5e17ffc7be55e0f0c0e8"
-    },
-    {
-      "record": "pin:scripts/proofs/replay-guarded-witness-comparison.sh#tests/GuardedWitness.lean@ada1a784815f",
-      "step": "R9d-Bounded",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66"
     },
     {
       "record": "pin:scripts/proofs/replay-sdk-counter-finality.py#contracts/MapCounter.lean@97b9294cf37e",
