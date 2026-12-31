@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
+import { printTheorems, theoremAssumptions, theoremEvidence } from "./project-theorems.ts"
 import { answeredSource, deploymentEvidence, missing } from "./project-deployment.ts"
 import { finalizedRows, parseReplay } from "./project-receipts.mjs"
 import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
@@ -274,43 +275,27 @@ function inspect(project: string, work: string) {
     { checked: {}, pairs: [], alone: [] }
   const imports = new Set<string>(facts.flatMap(row => row.imports))
   checkCompiler(imports)
-  const policies = registeredRules(facts)
-  const axioms: Record<string, string[]> = Object.create(null)
-  const theoremStatements: Record<string, { module: string, statement: string, registration: string }> = Object.create(null)
-  for (const { name: module, axioms: rows } of facts) for (const row of rows) {
-    const name = module + "." + row.theorem
-    if (Object.hasOwn(axioms, name)) fail("ambiguous theorem name " + name)
-    axioms[name] = row.axioms.sort()
-    const entries = policies.byProof.get(JSON.stringify([module, row.theorem]))
-    theoremStatements[name] = { module, statement: row.statement,
-      registration: entries ? "registered for " + [...entries].sort().join(", ") : "not registered" }
-  }
-  const { target, operations, gaps } = operationRows(project, artifacts, facts, policies, calls, pairs, [...refusals, ...pairRefusals(traces)], alone)
+  const { target, operations, gaps } = operationRows(project, artifacts, facts, calls, pairs, [...refusals, ...pairRefusals(traces)], alone)
   const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
   const suite = tested ? { tests, ...(unjudgedDuplicateRules.length ? { unjudgedDuplicateRules } : {}),
     replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.filter(row => "refusedDeployment" in row).length,
     ...(pairs.length ? { pairs } : {}) } : missing
   return { artifacts, gaps, source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
-    suite, changedValues: changedValues(operations, checked, calls.length), theoremStatements,
-    theoremAxioms: Object.keys(axioms).length ? axioms : missing }
+    suite, changedValues: changedValues(operations, checked, calls.length), ...theoremEvidence(facts) }
 }
 
 function registeredRules(facts) {
   const registered = new Map<string, Set<string>>()
   const rules = new Map<string, Map<string, string>>()
-  const byProof = new Map<string, Set<string>>()
-  for (const { operation, functional, proof, proofModule, policy, description } of facts.flatMap(row => row.registered)) {
+  for (const { operation, functional, proof, policy, description } of facts.flatMap(row => row.registered)) {
     if (!description.trim()) fail("missing rule description for " + proof)
-    const key = JSON.stringify([proofModule, proof])
-    if (!byProof.has(key)) byProof.set(key, new Set())
-    byProof.get(key)!.add(operation + (functional ? " (functional)" : " (privacy)"))
     if (!registered.has(operation)) registered.set(operation, new Set())
     if (!rules.has(operation)) rules.set(operation, new Map())
     rules.get(operation)!.set((functional ? "functional " : "privacy ") + proof + " for " + policy, description)
     if (functional) registered.get(operation)!.add(proof + " for " + policy)
   }
-  return { registered, rules, byProof }
+  return { registered, rules }
 }
 
 type Operations = Record<string, {
@@ -418,8 +403,7 @@ export function describeRules(result: ReturnType<typeof findings>, project: stri
   }
 }
 
-function operationRows(project: string, artifacts: Files, facts, { registered, rules }: ReturnType<typeof registeredRules>,
-    calls: Call[], pairs: PairResult[],
+function operationRows(project: string, artifacts: Files, facts, calls: Call[], pairs: PairResult[],
     refusals: AssertionRefusal[], alone: RefusedAlone[]) {
   const entries = new Map()
   const gaps = findings()
@@ -428,6 +412,7 @@ function operationRows(project: string, artifacts: Files, facts, { registered, r
     if (entries.has(name)) fail("duplicate operation " + name)
     entries.set(name, row)
   }
+  const { registered, rules } = registeredRules(facts)
   const metadata = exact(String(artifacts.get("noctium.json")), "noctium.json")
   const operations: Operations = Object.create(null)
   for (const contract of metadata.contracts) {
@@ -546,7 +531,7 @@ function packages(imports: Set<string>, local: object, search: string) {
   }
   const workspace = groups.get(manifest.name)
   if (!workspace) fail("missing compiler package")
-  for (const file of ["scripts/ProjectAxioms.lean", "scripts/ProjectImports.lean", "scripts/project-report.ts", "scripts/project-deployment.ts",
+  for (const file of ["scripts/ProjectAxioms.lean", "scripts/ProjectImports.lean", "scripts/project-report.ts", "scripts/project-theorems.ts", "scripts/project-deployment.ts",
     "scripts/project-host.ts", "scripts/project-receipts.mjs"])
     workspace.files[file] = digest(file)
   return Object.fromEntries([...groups].map(([name, { revision, files }]) => [name, {
@@ -771,9 +756,7 @@ export async function main([project, action, file, ...rest]: string[]) {
       leanVersion: run(leanCmd, ["--version"]),
       repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
         "From the same built checkout, run noctium report <project> --check <report.json>",
-      assumptions: "Compiled theorem types show full names and implicit arguments without project notation. Definitions stay folded. " +
-        "Check theoremAxioms for assumptions beyond propext, Classical.choice and Quot.sound. A dependency on sorryAx stops the report. " +
-        "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Optional key files and historical transactions are unchecked. A deployed report requires a separate finalized comparison during --check.",
+      assumptions: theoremAssumptions + "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Optional key files and historical transactions are unchecked. A deployed report requires a separate finalized comparison during --check.",
       maintenanceAuthority, contractBrief, ...evidence,
       localnetReceipt: receipt(join(project, "localnet.txt")) }
     console.log(summary)
@@ -814,19 +797,7 @@ export async function main([project, action, file, ...rest]: string[]) {
     for (const name of report.changedValues.notChecked) console.log(name + " changed values: NOT CHECKED")
     printSamples(report.changedValues.checked)
     console.log("frontExecutableSha256: executable bytes only, build provenance unchecked")
-    let incomplete = false
-    if (report.theoremAxioms !== missing) {
-      console.log("theoremAxioms: compiled modules trusted, theorem scope unchecked")
-      for (const [name, axioms] of Object.entries(report.theoremAxioms)) {
-        const { module, statement, registration } = report.theoremStatements[name]
-        console.log(name + " (module " + module + "): " + registration)
-        console.log("  " + statement.replaceAll("\n", "\n  "))
-        if (axioms.length) console.log(name + " depends on " + axioms.join(", "))
-        const extra = axioms.filter(axiom => !["propext", "Classical.choice", "Quot.sound", "sorryAx"].includes(axiom))
-        if (extra.length) console.log("  additional axioms: " + extra.join(", "))
-        if (axioms.includes("sorryAx")) incomplete = true
-      }
-    }
+    const incomplete = printTheorems(report)
     if (report.suite !== missing) console.log("source tests: " + report.suite.tests.length + " passed as reported by the project")
     if (report.localnetReceipt !== missing)
       console.log("localnetReceipt: saved deployment and " + (1 + report.localnetReceipt.additionalCalls.length) +
