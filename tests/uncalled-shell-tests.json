@@ -13,5 +13,5 @@
   "sdk/web/tests/qualify-maintenance.sh": "Needs the local node in Docker. Belongs in client-network of scripts/long-checks.py. Its input is the finished SDK qualification directory.",
   "tests/check-sdk-scalar-privacy-vacuity.sh": "Needs the export directory that scripts/proofs/replay-sdk-scalar.sh makes. That script calls it.",
   "tests/scalars/bounded-history.sh": "Writes the Lean history for a single run of bounded_scalars_replay. replay-bounded-scalars.sh makes and checks the same history.",
-  "tests/typescript-bindings.sh": "Red: the SDK fixture identity in check-sdk-operation-registry.py is out of date and needs a review of all declarations. Its client schedule and read epoch checks run nowhere else."
+  "tests/typescript-bindings.sh": "Red: it stops at the recorded SDK fixture identity. A new identity needs a new policy review first, step R6-i4. Its client schedule and read epoch checks run nowhere else."
 }
