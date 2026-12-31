@@ -184,12 +184,12 @@ async function check(contract, client) {
     if (name === "Collections") {
       for (const [map, bad] of [["mapUU", 1n << 64n], ["mapUB", -1n], ["mapBF", 0n],
         ["mapXF", new Uint8Array(31)], ["mapFU", 7]]) {
-        assert.throws(() => expected[map].member(bad))
+        assert.throws(() => expected[map].member(bad), /type error: member argument 1/)
         assert.throws(() => actual[map].member(bad), {code: "invalid_value"})
       }
-      assert.throws(() => actual.mapFF.member())
-      assert.throws(() => actual.mapFF.lookup(7n, 2n))
-      assert.throws(() => actual.listF.head(0))
+      assert.throws(() => actual.mapFF.member(), {code: "invalid_value"})
+      assert.throws(() => actual.mapFF.lookup(7n, 2n), {code: "invalid_value"})
+      assert.throws(() => actual.listF.head(0), {code: "invalid_value"})
     }
     return {actual, expected}
   }

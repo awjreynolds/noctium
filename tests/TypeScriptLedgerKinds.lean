@@ -31,6 +31,14 @@ run_cmd do
   for (kind, expected) in cases do
     let .ok source := bindingFor kind | throwError "missing binding for {kind.compress}"
     unless source.contains expected do throwError "missing collection codec {expected}"
+  let outer := fun inner => Json.mkObj [("map", Json.arr #[.str "Bool", inner])]
+  let deepest := (List.range 15).foldl (fun inner _ => outer inner) (json% {"scalar": "Bool"})
+  let .ok _ := bindingFor (Json.mkObj [("tree", deepest)])
+    | throwError "refused a map path with 15 keys"
+  let .error message := bindingFor (Json.mkObj [("tree", outer deepest)])
+    | throwError "accepted a map path with 16 keys"
+  unless message == "collection path exceeds the native index limit of 15 keys" do
+    throwError "wrong depth refusal {message}"
   let invalid := [
     Json.mkObj [("tree", Json.mkObj [("set", .str "Bool"), ("other", .str "Bool")])],
     Json.mkObj [("tree", Json.mkObj [("list", .str "Bool")])],

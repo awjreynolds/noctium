@@ -92,21 +92,23 @@ private def ledgerKey (key : Json) : Except String String := do
     | throw s!"unsupported ledger key '{key.compress}'"
   ledgerRecord schema
 
-private partial def ledgerTree (tree : Json) : Except String String := do
+private def ledgerTree (tree : Json) (depth : Nat := 16) : Except String String := do
+  let depth + 1 := depth | throw "collection path exceeds the native index limit of 15 keys"
   match tree.getObj?.toOption.map (·.toList) with
   | some [("scalar", Json.str token)] => codec #[] token
   | some [("composite", schema)] => ledgerRecord schema
   | some [("map", Json.arr #[key, value])] =>
     let name := if (value.getObjVal? "scalar").isOk || (value.getObjVal? "composite").isOk
       then "ledgerMap" else "ledgerIndex"
-    return s!"sdk.{name}({← ledgerKey key}, {← ledgerTree value})"
+    return s!"sdk.{name}({← ledgerKey key}, {← ledgerTree value depth})"
   | some [("set", key)] => return s!"sdk.ledgerSet({← ledgerKey key})"
   | some [("list", value)] =>
     unless (value.getObjVal? "scalar").isOk || (value.getObjVal? "composite").isOk do
       throw s!"unsupported ledger kind '{(Json.mkObj [("tree", tree)]).compress}'"
-    return s!"sdk.ledgerList({← ledgerTree value})"
+    return s!"sdk.ledgerList({← ledgerTree value depth})"
   | some [("counter", Json.bool true)] => return "sdk.ledgerCounter"
   | _ => throw s!"unsupported ledger kind '{(Json.mkObj [("tree", tree)]).compress}'"
+termination_by structural depth
 
 /-- Emit the source interface. Never expose lowered helper inputs or private returns. -/
 def generate (profile : String) (plan : Json) (control : Option Json) : Except String String := do
