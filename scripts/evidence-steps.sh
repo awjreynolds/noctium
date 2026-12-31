@@ -191,6 +191,7 @@ case "$step" in
   R7-a)
     python3 -B scripts/check-compositions.py --emit
     bash "$P/replay-effect-calls.sh" --kernel "$work/effects"
+    bash "$P/compare-row-constraints.sh"
     bash "$P/replay-either-key.sh" --kernel
     bash "$P/check-either-key-plan.sh" --kernel
     bash "$P/replay-either-key-hostile.sh"
