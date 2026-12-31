@@ -72,7 +72,7 @@ impl Context {
         base_revision: &str,
         attempt_id: &str,
     ) -> Result<Self> {
-        let mut operations = BTreeMap::new();
+        let mut operations = BTreeMap::<String, Operation>::new();
         let mut providers = Vec::new();
         let mut grants = BTreeMap::<String, BTreeSet<String>>::new();
         let mut keys = BTreeMap::<String, BTreeSet<String>>::new();
@@ -94,12 +94,20 @@ impl Context {
                     .insert(key.clone());
                 arguments.insert("key".into(), json!(key));
             }
+            let mut result_schema = text(witness, "resultType")?;
+            if operation == READ
+                && operations
+                    .get(READ)
+                    .is_some_and(|prior| prior.result_schema != result_schema)
+            {
+                result_schema = super::SOURCE_CELL_TYPE.into();
+            }
             operations.insert(
                 operation.clone(),
                 Operation {
                     operation: operation.clone(),
                     argument_schema,
-                    result_schema: text(witness, "resultType")?,
+                    result_schema,
                 },
             );
             providers.push(Provider {
