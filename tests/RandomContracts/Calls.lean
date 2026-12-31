@@ -36,6 +36,17 @@ private def ledgerRefusal (call : Noctium.Testing.Call) (start : LedgerState)
   let site := Json.mkObj [("field", .str field), ("number", toJson number)]
   return Json.mkObj [("kind", .str kind), ("site", site)]
 
+private def events (start after : LedgerState) : Json :=
+  toJson ((after.events.drop start.events.length).map fun (kind, payload) =>
+    Json.mkObj [("tag", toJson kind.tag), ("payload", toJson payload)])
+
+private def changedCall (operation : Entrypoint) (trial : Noctium.Testing.Trial) : Option Json := do
+  let result := Noctium.Testing.Entrypoint.evaluate operation Noctium.Testing.context
+    trial.inputs trial.start
+  let record ← (trial.json result).toOption
+  let .ok (_, after, _) := result | return record
+  return record.setObjVal! "events" (events trial.start after)
+
 def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
     Except String Attempt := do
   let result := operation.run Noctium.Testing.context inputs start
@@ -45,11 +56,12 @@ def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
   let refusal := match result with
     | .ok _ => none
     | .error reason => some reason
-  let changes := (call.trials start).filterMap fun trial => (trial.json
-    (Noctium.Testing.Entrypoint.evaluate operation Noctium.Testing.context trial.inputs trial.start)).toOption
-  let record := match refusal.bind (ledgerRefusal call start) with
-    | some found => record.json.setObjVal! "ledgerRefusal" found
-    | none => record.json
+  let changes := (call.trials start).filterMap (changedCall operation)
+  let record := match refusal with
+    | none => record.json.setObjVal! "events" (events start after)
+    | some reason => match ledgerRefusal call start reason with
+      | some found => record.json.setObjVal! "ledgerRefusal" found
+      | none => record.json
   return {start, inputs, after, refusal, record, changes
           outputs := (result.toOption.map (·.1)).getD []}
 
@@ -66,7 +78,8 @@ private def offeredFrom (honest other : Attempt) : Option Json := do
   return Json.mkObj [("names", toJson names),
     ("state", if same then .null else .str "state"), ("inputs", recorded other "inputs"),
     ("before", recorded other "before"), ("after", recorded other "after"),
-    ("outputs", recorded other "outputs"), ("refused", refused)]
+    ("outputs", recorded other "outputs"), ("events", recorded other "events"),
+    ("refused", refused)]
 
 private def sample (limit : Nat) (values : List α) : List α :=
   if values.length ≤ limit then values else

@@ -527,6 +527,31 @@ struct Scope {
     caller: Option<ContractAddress>,
 }
 
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordedEvent {
+    tag: u8,
+    payload: Vec<u8>,
+}
+
+impl RecordedEvent {
+    fn matches(&self, log: &onchain_runtime::ops::VersionedLogItem<noctium_runtime::Db>) -> bool {
+        use base_crypto::fab::{Alignment, AlignmentAtom, ValueAtom};
+        use onchain_runtime::state::StateValue;
+
+        let StateValue::Cell(data) = &log.data else {
+            return false;
+        };
+        log.version == 1
+            && log.event_type as u8 == self.tag
+            && data.alignment
+                == Alignment::singleton(AlignmentAtom::Bytes {
+                    length: self.payload.len() as u32,
+                })
+            && data.value.0 == [ValueAtom::from(self.payload.as_slice())]
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
@@ -551,6 +576,7 @@ struct Call {
     before: Fields,
     after: Fields,
     outputs: Fields,
+    events: Option<Vec<RecordedEvent>>,
     #[serde(default, rename = "invalidPoint")]
     invalid_point: bool,
     refused: bool,
@@ -968,6 +994,16 @@ fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<Replayed
         execution.after.state.get_ref() == after.get_ref(),
         Failure::WrongState
     );
+    if let Some(events) = &call.events {
+        ensure!(
+            events.len() == execution.logs.len()
+                && events
+                    .iter()
+                    .zip(&execution.logs)
+                    .all(|(event, log)| event.matches(log)),
+            Failure::WrongEvents
+        );
+    }
     Ok(Replayed::Accepted(Box::new(execution)))
 }
 
