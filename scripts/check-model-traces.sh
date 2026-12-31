@@ -10,25 +10,20 @@ trap 'rm -rf "${work:?}"' EXIT
 LEAN_PATH="$work/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
 
-compile_imports() {
-  local module file
-  while IFS= read -r module; do
-    file=${module//.//}
-    [[ ! -e $work/imports/$file.olean ]] || continue
-    compile_imports "$file.lean"
-    mkdir -p "$(dirname "$work/imports/$file")"
-    lean -DElab.async=false -DwarningAsError=true -o "$work/imports/$file.olean" "$file.lean"
-  done < <(sed -nE 's/^import ((proofs|contracts)\..*)/\1/p' "$1")
-}
-
-trace() {
-  compile_imports "scripts/proofs/$1.lean"
-  lean -DElab.async=false -DwarningAsError=true --run "scripts/proofs/$1.lean" >"$work/$1"
-  test -s "$work/$1"
-}
-
+mkdir -p "$work/imports/contracts" "$work/imports/proofs"
+for module in proofs/SDK{Recovery,RecoveryRead,RecoveryCallbacks,Persistence,PersistenceDriver} \
+  proofs/SDK{PersistenceObserver,Journal,Finality,ReceiptIdentity} contracts/WitnessSource \
+  proofs/SDKScalar{Policy,Relation,Impact,Bridge,Control,Finality} \
+  proofs/SDK{CommitRecovery,CompetingAttempts,TransactionSurface,PendingProgress} \
+  proofs/SDKScalar{Source,Verification,Operation,Reconstruction,ABI} \
+  proofs/SDKPair{Witness,Arguments}{Policy,Verification,Elaboration,Relation,Impact} \
+  proofs/SDKPairArguments{Bridge,Operation} proofs/SDKPairWitness{Bridge,Operation,Reconstruction} \
+  proofs/SDKPairArguments{Reconstruction,Frame} proofs/SDKPairABI; do
+  lean -DElab.async=false -DwarningAsError=true -o "$work/imports/$module.olean" "$module.lean"
+done
 for model in SDKRecoveryRead SDKRecoveryCallbacks SDKPendingProgress SDKTransactionSurface SDKPairABI; do
-  trace "$model"
+  lean -DElab.async=false -DwarningAsError=true --run "scripts/proofs/$model.lean" >"$work/$model"
+  test -s "$work/$model"
 done
 bash sdk/typescript/test/recovery-read.sh "$work/SDKRecoveryRead"
 bash sdk/typescript/test/recovery-callbacks.sh "$work/SDKRecoveryCallbacks"
