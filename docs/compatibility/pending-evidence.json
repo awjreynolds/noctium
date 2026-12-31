@@ -5311,6 +5311,12 @@
       "digest": "3800f61b5f8a3db2d7d136349c366ff9e66e29ea719d74a34051b8b8e15fc5dc"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/TypeScriptBinding.lean@f09a150c3c92",
+      "step": "R6-core",
+      "reason": "Pure function bindings changed compiler imports. Independent review and R6-core refresh are pending.",
+      "digest": "f09a150c3c92c362a44cc16488a83642b3c3133d463cd1f9dc749ab3ba70a952"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Witness/Ledger.lean@066ab7f30f3f",
       "step": "R6-core",
       "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
@@ -7259,6 +7265,12 @@
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "13aed35bde3f4ccb3dd0a902d3d1d74f80bb7d4444a5129f2a486431ef62fe11"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/TypeScriptPure.lean@96a969eb0509",
+      "step": "R6-core",
+      "reason": "Pure function bindings changed compiler imports. Independent review and R6-core refresh are pending.",
+      "digest": "96a969eb0509261b33e8f699938f8a7c2c4d25a30c309d4ecd9570768f6665fe"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Disclosure.lean@c153e2da5370",
