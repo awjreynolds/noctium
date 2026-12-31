@@ -571,20 +571,23 @@ private def pinnedFile (repo : FilePath) (rev file : String) : IO String := do
     throw (IO.userError s!"{file} differs from commit {rev}")
   return source
 
-private def sources (repo : FilePath) (pin : Pin) (version : String) : IO (String × String) := do
+private def sources (loadFile : String → IO String) (version : String) : IO (String × String) := do
+  let metadata ← loadFile "Proof.json"
+  let receipt : Receipt ← IO.ofExcept (Json.parse metadata >>= fromJson?)
+  unless receipt.noctium == version do
+    throw (IO.userError s!"requires Noctium {receipt.noctium}, running {version}")
+  let contract ← loadFile "Contract.lean"
+  unless EntryPointHash.sha256Hex contract.toUTF8 == receipt.contractSha256 do
+    throw (IO.userError "Contract.lean differs from the source recorded in Proof.json")
+  return (contract, ← loadFile "Proof.lean")
+
+private def pinnedSources (repo : FilePath) (pin : Pin) (version : String) : IO (String × String) := do
   unless ← (repo / ".git").pathExists do
     throw (IO.userError s!"expected a Git checkout at {repo}")
   let head := (← git repo #["rev-parse", "--verify", "HEAD"]).trimAscii.toString
   unless head == pin.commit do
     throw (IO.userError s!"expected commit {pin.commit}, found {head}")
-  let metadata ← pinnedFile repo head "Proof.json"
-  let receipt : Receipt ← IO.ofExcept (Json.parse metadata >>= fromJson?)
-  unless receipt.noctium == version do
-    throw (IO.userError s!"requires Noctium {receipt.noctium}, running {version}")
-  let contract ← pinnedFile repo head "Contract.lean"
-  unless EntryPointHash.sha256Hex contract.toUTF8 == receipt.contractSha256 do
-    throw (IO.userError "Contract.lean differs from the source recorded in Proof.json")
-  return (contract, ← pinnedFile repo head "Proof.lean")
+  sources (pinnedFile repo head) version
 
 private def build (lean search : String) (dir : FilePath) (name source : String) : IO Unit := do
   let input := dir / (name ++ ".lean")
@@ -608,22 +611,32 @@ private def build (lean search : String) (dir : FilePath) (name source : String)
 def check (project : FilePath) (lean library : String) : IO Unit := do
   let lock := project / "Dependency.json"
   let rules := project / "Rules.lean"
-  unless ← lock.pathExists do
-    if ← rules.pathExists then throw (IO.userError "Rules.lean needs Dependency.json")
-    return
-  let pin : Pin ← IO.ofExcept (Json.parse (← IO.FS.readFile lock) >>= fromJson?)
+  let pinned ← lock.pathExists
+  unless pinned || (← rules.pathExists) do return
+  let pin : Option Pin ← if pinned then do
+      let metadata ← IO.FS.readFile lock
+      some <$> IO.ofExcept (Json.parse metadata >>= fromJson?)
+    else pure none
+  let label := pin.map (fun p => s!"package {p.name}") |>.getD "local package"
   try
-    unless pin.name.toList.head?.any Char.isUpper && pin.name.toList.all Char.isAlphanum do
-      throw (IO.userError "use a package name with an uppercase initial and ASCII letters or digits")
-    let (contract, proof) ← sources (project / pin.name) pin version
+    let (contract, proof) ← match pin with
+      | some p => do
+        unless p.name.toList.head?.any Char.isUpper && p.name.toList.all Char.isAlphanum do
+          throw (IO.userError "use a package name with an uppercase initial and ASCII letters or digits")
+        pinnedSources (project / p.name) p version
+      | none => do
+        unless ← (project / "Proof.json").pathExists do
+          throw (IO.userError "Rules.lean needs Dependency.json")
+        sources (fun file => IO.FS.readFile (project / file)) version
     IO.FS.withTempDir fun dir => do
       let search := SearchPath.toString (dir :: SearchPath.parse library.trimAscii.toString)
       let compile := build lean search dir
       compile "Contract" contract
       compile "Proof" proof
       compile "Rules" (← IO.FS.readFile rules)
-    IO.println s!"PASS package {pin.name} at {pin.commit} and Rules.lean"
-  catch e => throw (IO.userError s!"package {pin.name}: {e}")
+    let revision := pin.map (fun p => s!" at {p.commit}") |>.getD ""
+    IO.println s!"PASS {label}{revision} and Rules.lean"
+  catch e => throw (IO.userError s!"{label}: {e}")
 
 end ContractPackage
 

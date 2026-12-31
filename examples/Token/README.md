@@ -2,6 +2,8 @@
 
 Importing a package runs its Lean code on your machine. Read the source and choose a full Git commit you trust.
 
+Run `.lake/build/bin/noctium test examples/Token` to check this package’s own [rules](Rules.lean) against its contract and proof. With a local `Proof.json` and no `Dependency.json`, the command checks the local source digest, compiler version and proof assumptions.
+
 Use a repository with the [Token contract](Contract.lean), [proof](Proof.lean) and [proof record](Proof.json) at its root. From a [built checkout](../README.md#build-and-test-a-project), set `repo` to the repository URL or local path and `rev` to the full commit ID. Start with no `Shop` directory.
 
 ```sh
