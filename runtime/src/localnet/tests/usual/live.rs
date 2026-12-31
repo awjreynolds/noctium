@@ -193,11 +193,12 @@ async fn run(wallet: &FundedLedgerTest, all: &Relations) -> Result<Json> {
     let mut rows = Vec::new();
     let mut mint = None;
     let mut timed = true;
-    for step in steps(deadline)? {
+    for mut step in steps(deadline)? {
         println!("usual network: {}", step.id);
         let snapshot = node.sync()?;
         let lane = states.get(&step.lane);
         let relation = relation(all, &step);
+        let client = client::Client::start(&mut step, relation, lane, true)?;
         let (bound, host, expected) = if step.id == "R.replay" {
             mint.take().context("missing sealed mint")?
         } else {
@@ -247,6 +248,9 @@ async fn run(wallet: &FundedLedgerTest, all: &Relations) -> Result<Json> {
         states.insert(step.lane.clone(), (address, state.clone()));
         row["state"] = serde_json::to_value(crate::ledger_fields(&relation.plan, &state.data)?)?;
         row["stateSha256"] = json!(hex::encode(sha2::Sha256::digest(&bytes)));
+        if let Some(client) = client {
+            row["client"] = client.finish(&row["receipt"])?;
+        }
         if step.id == "M.mint" {
             mint = Some((bound, host, expected));
         }
