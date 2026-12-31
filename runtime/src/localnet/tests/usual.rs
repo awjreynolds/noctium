@@ -78,10 +78,16 @@ async fn relations(cache: &ProofCache) -> Result<Relations> {
         }
         let stem = format!("{}.{}", step.contract, step.entry);
         let folder = root()?.join(&step.contract);
-        let plan: Plan =
-            serde_json::from_slice(&fs::read(folder.join(format!("{stem}.impact.json")))?)?;
+        let record = crate::CompilerRecord::from_metadata(
+            &fs::read(folder.join("noctium.json"))?,
+            &step.contract,
+            &step.entry,
+        )?;
+        let (plan, circuit) = record.load(
+            &fs::read(folder.join(format!("{stem}.impact.json")))?,
+            &fs::read(folder.join(format!("{stem}.zkir")))?,
+        )?;
         ensure!(plan.entrypoint == step.entry, "wrong operation {stem}");
-        let circuit = crate::load_circuit(fs::File::open(folder.join(format!("{stem}.zkir")))?)?;
         let parameters = cache.parameters(circuit.k().max(9)).await?;
         let (prover, verifier) = circuit.keygen(&parameters).await?;
         let material = ProvingKeyMaterial {
@@ -342,9 +348,15 @@ fn check_calls() -> Result<()> {
             if let Some(client) = client {
                 let bytes = encode(state)?;
                 row["stateSha256"] = json!(hex::encode(sha2::Sha256::digest(&bytes)));
-                row["client"] = client.finish(&json!({
-                    "contractAddress":row["address"],"contractState":bytes
-                }))?;
+                row["client"] = client.finish(
+                    &json!({
+                        "contractAddress":row["address"],"contractState":bytes
+                    }),
+                    &step,
+                    operation,
+                    &states[&step.lane],
+                    parameters,
+                )?;
             }
             rows.push(row);
         }

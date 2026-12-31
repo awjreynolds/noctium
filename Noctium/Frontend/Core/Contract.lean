@@ -8,6 +8,20 @@ open Lean Elab Command
 open Noctium.Frontend.Core.Internal Noctium.Surface
 open scoped Noctium
 
+abbrev WhenSites := List (Nat × _root_.Bool)
+
+initialize whenRegistry : SimplePersistentEnvExtension
+    (Name × String × WhenSites) (Array (Name × String × WhenSites)) ←
+  registerSimplePersistentEnvExtension {
+    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
+    addEntryFn := Array.push
+  }
+
+private def registerWhens (name : Name) (op : String) (sites : Array (Nat × _root_.Bool)) :
+    CommandElabM Unit := do
+  unless sites.isEmpty do
+    modifyEnv fun env => whenRegistry.addEntry env (name, op, sites.toList)
+
 @[command_elab contractCommand, command_elab documentedContract] unsafe def elabContract : CommandElab := fun source => do
   let (stx, doc?) ← readDocumentation source
   elaborateDeclaration stx <| match stx with
@@ -137,6 +151,7 @@ open scoped Noctium
           _root_.Bool.true
         registerAssertions ((← getCurrNamespace) ++ name.getId) (some id.getId.toString)
           lowered.diagnostics.toList
+        registerWhens ((← getCurrNamespace) ++ name.getId) id.getId.toString lowered.whenSites
         unusedCoinError lowered.unusedCoins
         interfaceSourceRefs := interfaceSourceRefs ++ [{
           contract := (← getCurrNamespace) ++ name.getId
@@ -192,6 +207,7 @@ open scoped Noctium
           _root_.Bool.true
         registerAssertions ((← getCurrNamespace) ++ name.getId) (some id.getId.toString)
           lowered.diagnostics.toList
+        registerWhens ((← getCurrNamespace) ++ name.getId) id.getId.toString lowered.whenSites
         unusedCoinError lowered.unusedCoins
         interfaceSourceRefs := interfaceSourceRefs ++ [{
           contract := (← getCurrNamespace) ++ name.getId

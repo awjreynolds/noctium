@@ -63,7 +63,7 @@ def Call.diagnostic (call : Call) (ctx : EvalContext) (before : LedgerState) (te
   let env := call.publicBefore ctx before (index.getD 0)
   let effect := index.bind (call.entry.effects[·]?)
   if let some key := effect.bind (readKey ctx env failure) then
-    return s!"{headline}\n  {action}, read {key} at {site}\nhelp: Key absent. Check membership with 'member' and guard the read with 'when'."
+    return s!"{headline}\n  {action}, read {key} at {site}\nhelp: {missingKeyHelp}"
   let condition ← match rule, effect with
     | some failed, _ => pure failed.condition
     | _, some (.require condition) => do

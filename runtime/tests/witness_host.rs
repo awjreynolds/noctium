@@ -299,6 +299,94 @@ fn source_context(signatures: &[WitnessSignature]) -> Context {
     }
 }
 
+fn private_reads(types: &[&str]) -> Json {
+    let mut witnesses = Vec::new();
+    for (index, ty) in types.iter().enumerate() {
+        witnesses.push(
+            json!({"name":format!("read{index}"), "operation":host::READ,
+            "capability":"wallet", "privateKey":format!("noctium/Wallet/cell{index}"),
+            "parameters":[], "resultType":ty}),
+        );
+    }
+    json!({"witnesses":witnesses,"functions":[]})
+}
+
+#[test]
+fn private_read_schemas_follow_the_source_cells() {
+    for (types, expected) in [
+        (&["Bool"][..], "Bool"),
+        (&["Native", "Native"], "Native"),
+        (&["Native", "Bool"], host::SOURCE_CELL_TYPE),
+        (&["Bool", "Native"], host::SOURCE_CELL_TYPE),
+        (&["Native", "Bool", "Bool"], host::SOURCE_CELL_TYPE),
+    ] {
+        let mut plan = private_reads(types);
+        let lookup = json!({"name":"lookup","operation":"lookup.v1",
+            "capability":"lookup","parameters":[],"resultType":"Native"});
+        plan["witnesses"].as_array_mut().unwrap().insert(0, lookup);
+        let context = Context::for_control_plan(&plan, "test", "r0", &"a".repeat(64)).unwrap();
+        let schemas = context
+            .operations
+            .iter()
+            .map(|op| (op.operation.as_str(), op.result_schema.as_str()))
+            .collect::<BTreeMap<_, _>>();
+        assert_eq!(
+            schemas,
+            BTreeMap::from([("lookup.v1", "Native"), (host::READ, expected)]),
+            "{types:?}"
+        );
+    }
+}
+
+#[test]
+fn each_private_read_refuses_the_type_of_the_other_cell() {
+    let attempt = "a".repeat(64);
+    let registry = Registry::default();
+    let cells = [
+        ("UIntRange<65536>", "301", "65536"),
+        ("UIntRange<256>", "51", "301"),
+    ];
+    let plan = private_reads(&[cells[0].0, cells[1].0]);
+    let mut runtime = host::Runtime::new_typed(
+        Context::for_control_plan(&plan, "test", "r0", &attempt).unwrap(),
+        &["read0".into(), "read1".into()],
+        "contract".into(),
+        "claim".into(),
+        &registry,
+    )
+    .unwrap();
+    for (index, signature) in source_signatures(&plan).iter().enumerate() {
+        let (own, valid, invalid) = cells[index];
+        let id = index as u64;
+        let request = runtime
+            .begin_typed_input(&signature.name, id, signature, &json!({}), &registry)
+            .unwrap()
+            .unwrap();
+        assert_eq!(request["schema"], own);
+        let mut finish = |schema, value| {
+            runtime.finish_typed_input(
+                &signature.name,
+                id,
+                Some(&attempt),
+                Some(host::READ),
+                Some("wallet"),
+                Some(schema),
+                &value,
+                &registry,
+            )
+        };
+        for (schema, value) in [
+            (cells[1 - index].0, json!(valid)),
+            (host::SOURCE_CELL_TYPE, json!(valid)),
+            (own, json!(true)),
+            (own, json!(invalid)),
+        ] {
+            refused(finish(schema, value), "invalid host response");
+        }
+        assert_eq!(finish(own, json!(valid)).unwrap(), valid);
+    }
+}
+
 #[test]
 fn aggregate_registry_keeps_nominal_identity_and_roundtrips_typed_leaves() {
     let registry = registry();

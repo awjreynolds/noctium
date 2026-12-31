@@ -46,9 +46,9 @@ The most common need of a contract comes first. Compact means 0.38.0.
 | --- | --- | --- |
 | Call and read a contract from an app | The compiler writes a JavaScript client. It reads and lists maps, sets and lists. | The [generated client](../sdk/typescript/README.md#read-a-serialized-ledger-snapshot) reads maps, sets and lists from a serialized snapshot. The caller checks the source and finality of the snapshot. |
 | Install it and reach a public network | Midnight publishes an installer, and names an older Compact version for its public networks. | You build it yourself. |
-| Store text from a caller | In a field, a map or a list. | `noctium test` replays accepted and refused calls with text in a cell or a `tree` under `Bytes32` keys. The generated client and the [disposable local network]ocal network commands still refuse text inputs. |
+| Store text from a caller | In a field, a map or a list. | `noctium test` replays accepted and refused calls with text in a cell or a `tree` under `Bytes32` keys. The [generated client](../sdk/typescript/test/collection-client.mjs) reads and lists text from a snapshot. Local commands accept these inputs. A finalized run and list storage are still open. |
 | Ask the wallet for a value | A typed callback. It also gets the public and private state. | The generated client and the [disposable local network](guide/localnet.md) support typed callbacks. The local network callback receives the arguments without a live wallet or ledger snapshot. |
-| Test several wallets with real proofs | Midnight's tutorials do this on a local network. | Several wallets work only in a test without a proof. A local network run takes one contract and one wallet. |
+| Test several wallets with real proofs | Midnight's tutorials do this on a local network. | [One test](guide/localnet.md) switches private wallets on one contract. The development wallet pays the fees. The two-owner case has offline proofs only so far. |
 | Format, debug and update source | A formatter, a source map and a version updater. | None of the three. Errors name the file and the line. |
 
 The [side-by-side comparison](compatibility/compact-side-by-side.md) lists circuit rows, size classes, compile times and source lines for each contract. For example, `Vault.withdraw` uses 75 rows in Compact and 72 in Noctium. Both have size class 9.

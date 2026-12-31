@@ -577,3 +577,80 @@ fn an_attempt_that_cannot_be_read_back_is_neither_saved_nor_sent() {
         (Err(Error::InvalidTransaction), 0, false, (0, vec![]))
     );
 }
+
+#[test]
+fn prepared_private_reads_restore_without_requesting_values_again() {
+    use crate::witness::{Registry, WitnessSignature};
+    use serde_json::json;
+
+    let id = "a".repeat(64);
+    let tx = synthetic_public_call_reference().bound_view();
+    let registry = Registry::default();
+    let plan = json!({"functions":[], "witnesses":[
+        {"name":"first","operation":host::READ,"capability":"wallet",
+         "privateKey":"noctium/Wallet/first","parameters":[],"resultType":"Bool"},
+        {"name":"second","operation":host::READ,"capability":"wallet",
+         "privateKey":"noctium/Wallet/second","parameters":[],"resultType":"Native"}
+    ]});
+    let context = host::Context::for_control_plan(&plan, "test", "r0", &id).unwrap();
+    let mut runtime = host::Runtime::new_typed(
+        context,
+        &["first".into(), "second".into()],
+        tx.contract_address().into(),
+        "claim".into(),
+        &registry,
+    )
+    .unwrap();
+    for (request, name, ty, value) in [
+        (1, "first", "Bool", json!(true)),
+        (2, "second", "Native", json!("7")),
+    ] {
+        let signature = WitnessSignature {
+            name: name.into(),
+            operation: host::READ.into(),
+            capability: "wallet".into(),
+            private_key: Some(format!("noctium/Wallet/{name}")),
+            result_type: ty.into(),
+            parameters: vec![],
+        };
+        runtime
+            .begin_typed_input(name, request, &signature, &json!({}), &registry)
+            .unwrap()
+            .unwrap();
+        let mut finish = |input, reply_id, result| {
+            runtime.finish_typed_input(
+                input,
+                reply_id,
+                Some(&id),
+                Some(host::READ),
+                Some("wallet"),
+                Some(ty),
+                result,
+                &registry,
+            )
+        };
+        let other = if request == 1 { "second" } else { "first" };
+        refused(finish(other, request, &value), "invalid host response");
+        refused(finish(name, 3 - request, &value), "invalid host response");
+        refused(finish(name, request, &json!(null)), "invalid host response");
+        finish(name, request, &value).unwrap();
+        refused(
+            finish(name, request, &value),
+            "invalid host lifecycle state",
+        );
+    }
+    runtime.execution_finished(true).unwrap();
+    let context = serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap();
+    let mut attempt = SubmissionAttempt::new(tx, &id, &mut runtime).unwrap();
+    let store = MemoryStore::default();
+    block_on(attempt.persist(&store)).unwrap();
+    drop(attempt);
+    drop(runtime);
+    let recovered = block_on(SubmissionAttempt::recover(&store, &id)).unwrap();
+    let restored = crate::native_client::restored_runtime(&context, &recovered).unwrap();
+    assert_eq!(recovered.phase().unwrap(), Phase::Prepared);
+    assert_eq!(
+        serde_json::to_vec(&restored.private_journal().unwrap()).unwrap(),
+        recovered.record().journal_bytes()
+    );
+}

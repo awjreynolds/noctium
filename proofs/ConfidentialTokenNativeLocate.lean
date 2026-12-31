@@ -142,6 +142,65 @@ def chosen (steps : List Constraint) (g a b : Operand) : Option Operand :=
   | some d => some (.reference d)
   | none => if a = b then some a else none
 
+/-- Checks whether two wires select the same alternatives under the same condition. -/
+def sameSelection (steps : List Constraint) (a b : Operand) : _root_.Bool :=
+  a = b || match a, b with
+    | .reference x, .reference y => steps.any fun
+      | .select c yes no d => d = x && steps.contains (.select c yes no y)
+      | _ => Bool.false
+    | _, _ => Bool.false
+
+/-- Finds the sum of the left operand and a negation of the selected right operand. -/
+def differenceWire (steps : List Constraint) (a b : Operand) : Option String :=
+  steps.findSome? fun
+    | .add left (.reference n) d =>
+      if left = a && steps.any (fun
+          | .neg amount m => m = n && sameSelection steps b amount
+          | _ => Bool.false) then some d else none
+    | _ => none
+
+private theorem sameSelection_read {ctx : EvalContext} {w : Witness} {steps : List Constraint}
+    (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a b : Operand} (same : sameSelection steps a b = Bool.true) :
+    a.read w.native = b.read w.native := by
+  simp only [sameSelection, Bool.or_eq_true, decide_eq_true_eq] at same
+  rcases same with rfl | same
+  · rfl
+  split at same <;> try contradiction
+  rename_i x y
+  obtain ⟨row, mem, eq⟩ := List.any_eq_true.mp same
+  split at eq <;> try contradiction
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.contains_iff_mem] at eq
+  obtain ⟨rfl, inside⟩ := eq
+  have value {c yes no : Operand} {d : String} (h : Constraint.select c yes no d ∈ steps) :
+      w.native d = if c.read w.native = one then yes.read w.native else no.read w.native :=
+    defined _ h _ (List.mem_cons_self ..)
+  exact (value mem).trans (value inside).symm
+
+theorem differenceWire_read {ctx : EvalContext} {w : Witness} {steps : List Constraint}
+    (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a b : Operand} {d : String} (found : differenceWire steps a b = some d) :
+    w.native d = scalar ((a.read w.native).val + (scalar (Field.modulus - (b.read w.native).val)).val) := by
+  obtain ⟨row, mem, eq⟩ := List.exists_of_findSome?_eq_some found
+  split at eq <;> try contradiction
+  split at eq <;> try contradiction
+  rename_i left n out checked
+  have result := Option.some.inj eq
+  subst d
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at checked
+  obtain ⟨leftEq, row, inside, same⟩ := checked
+  subst left
+  split at same <;> try contradiction
+  rename_i amount m
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at same
+  obtain ⟨nameEq, same⟩ := same
+  subst m
+  have neg : w.native n = scalar (Field.modulus - (amount.read w.native).val) :=
+    defined _ inside _ (List.mem_cons_self ..)
+  have sum : w.native out = _ := defined _ mem _ (List.mem_cons_self ..)
+  rw [sum, sameSelection_read defined same]
+  simp only [Operand.read, neg]
+
 /-- Decode a point, then compare its coordinates with the operands. -/
 def pointRows (a b : Operand) (d x y : String) : List Constraint :=
   [.fromCoordinates a b d, .intoCoordinates d x y, .equal a (.reference x),
@@ -365,8 +424,7 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
       let .field b := u.rep | none
       let k := Nat.log2 (m + 1)
       guard (m + 1 = 2 ^ k ∧ m + 1 + n ≤ Field.modulus)
-      let neg ← wire steps fun d => .neg b d
-      let d ← wire steps fun d => .add a (.reference neg) d
+      let d ← differenceWire steps a b
       guard (Constraint.bits (.reference d) k ∈ steps)
       return ⟨.field (.reference d), (.bits (.reference d) k) :: (v.rows ++ u.rows),
         v.bits ++ u.bits⟩

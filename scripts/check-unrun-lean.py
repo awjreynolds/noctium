@@ -226,6 +226,31 @@ def runners(root: Path) -> list[str]:
         (root / name).read_text() for name in called if not name.startswith(UNIT_TESTS)]
 
 
+SHELL_CALL = re.compile(
+    r"""(?:^|[;&|]|(?:^|\s)(?:then|do|else)\s+)\s*(?:check\s+)?(?:(?:bash|sh|source|\.)\s+(?:-\w+\s+)*)?"""
+    r"""["']?(?:(?:\./|\$\{?\w+\}?/))?(tests/[\w.-]+\.sh)(?=["'\s;&|)]|$)""", re.M)
+PROGRAM_CALL = re.compile(
+    r"""(?:^\s*["'](?:bash|sh)\s+|["'](?:bash|sh)["']\s*,\s*\[?["']|"""
+    r"""(?:run|Popen|check_call|spawn|execFile)\(\s*\[?["'])(?:\./)?(tests/[\w.-]+\.sh)\b""", re.M)
+
+
+def unrun_shell(root: Path, files: list[str]) -> list[str]:
+    """Return top-level shell tests without a command in another file."""
+    missing = {name for name in files if re.fullmatch(r"tests/[^/]+\.sh", name)}
+    for _, step in SUITES["workflow_steps"](root):
+        missing.difference_update(SHELL_CALL.findall(SUITES["joined"](step)))
+    for name in files:
+        if not name.endswith((".sh", ".py", ".mjs", ".js", ".ts")):
+            continue
+        text = (root / name).read_text()
+        if "tests/" not in text:
+            continue
+        pattern = SHELL_CALL if name.endswith(".sh") else PROGRAM_CALL
+        calls = set(pattern.findall(COMMENT.sub("", SUITES["joined"](text))))
+        missing.difference_update(calls - {name})
+    return sorted(missing)
+
+
 def unrun(root: Path, graph: dict[str, dict[str, str]]) -> list[str]:
     """Checked files that no runner names and no run file imports."""
     pending = []
@@ -602,6 +627,7 @@ def main() -> int:
     parser.add_argument("files", nargs="*", help="check only these files and what they import")
     parser.add_argument("--jobs", type=int, default=4, help="files to compile at once")
     parser.add_argument("--all", action="store_true", help="include files that scripts run")
+    parser.add_argument("--shell", action="store_true", help="check callers of tests/*.sh instead of compiling Lean")
     parser.add_argument("--library", action="store_true", help="build every library module and stop")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
     parser.add_argument("--part", metavar="P/N", help="check only part P of N parts")
@@ -615,6 +641,11 @@ def main() -> int:
         parser.error(f"no part {args.part}")
     os.chdir(ROOT)
     files = repository_files(ROOT)
+    if args.shell:
+        missing = unrun_shell(ROOT, files)
+        for name in missing:
+            print(f"{name}: no caller", file=sys.stderr)
+        return int(bool(missing))
     if args.library:
         build_library(library_modules(files))
         return 0

@@ -18,7 +18,7 @@ function readWitnessReply(action) {
 }
 
 // The native contract witness ABI exposes correlation before private arguments.
-export function checkedWitnessRequest(context, status, witness, seen = new Set()) {
+export function checkedWitnessRequest(context, status, witness, previousId = 0n) {
   const request = status?.request
   requireWitnessReply(status?.abiVersion === protocolVersions.abiVersion && status.status === "need_host" && request &&
     isDeepStrictEqual(Object.keys(status).sort(), ["abiVersion", "request", "status"]) &&
@@ -27,12 +27,18 @@ export function checkedWitnessRequest(context, status, witness, seen = new Set()
     typeof context.namespace === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(context.namespace) &&
     request.attemptId === context.attemptId && typeof request.requestId === "string" &&
     /^[1-9][0-9]{0,19}$/.test(request.requestId) && BigInt(request.requestId) < 1n << 64n &&
-    !seen.has(request.requestId))
+    BigInt(request.requestId) > previousId)
   const providers = context.providers.filter(row =>
     row.operation === request.operation && row.capability === request.capability)
   const operations = context.operations.filter(row => row.operation === request.operation)
-  requireWitnessReply(providers.length === 1 && operations.length === 1 && request.schema === operations[0].resultSchema)
-  const provider = providers[0]
+  const read = request.operation === "private_state.read.v1"
+  const byName = new Map(providers.map(row => [row.input, row]))
+  requireWitnessReply(operations.length === 1 && byName.size === providers.length &&
+    (read ? providers.length > 0 : providers.length === 1))
+  const {resultSchema, argumentSchema} = operations[0]
+  requireWitnessReply(typeof request.schema === "string" && request.schema.length > 0 &&
+    request.schema !== "SourceCellType" &&
+    (request.schema === resultSchema || (read && resultSchema === "SourceCellType")))
   let bytes
   try {
     const hidden = readWitnessReply(() => {
@@ -40,13 +46,14 @@ export function checkedWitnessRequest(context, status, witness, seen = new Set()
       return bytes
     })
     const args = hidden?.arguments
+    const provider = byName.get(hidden?.name)
     requireWitnessReply(hidden?.protocolVersion === protocolVersions.witnessProtocolVersion &&
-      hidden.attemptId === request.attemptId && hidden.namespace === context.namespace && hidden.name === provider.input &&
+      hidden.attemptId === request.attemptId && hidden.namespace === context.namespace && provider &&
       hidden.requestId === request.requestId && hidden.operation === request.operation &&
       hidden.capability === request.capability && args && typeof args === "object" && !Array.isArray(args) &&
-      isDeepStrictEqual(Object.keys(args).sort(), Object.keys(operations[0].argumentSchema).sort()) &&
+      isDeepStrictEqual(Object.keys(args).sort(), Object.keys(argumentSchema).sort()) &&
+      (!read || typeof provider.arguments.key === "string") &&
       Object.entries(provider.arguments).every(([name, value]) => args[name] === value))
-    seen.add(request.requestId)
     return {name: hidden.name, arguments: args}
   } finally { bytes?.fill(0) }
 }
@@ -97,7 +104,7 @@ function witnessResponseError(error) {
 // Drive one authenticated native witness. Its owner handles cancellation,
 // state handback, and any subsequent call-client startup.
 export async function driveNativeWitness(witness, context, input, signal) {
-  const seen = new Set()
+  let previousId = 0n
   for (;;) {
     if (signal?.aborted) throw new SdkError("cancelled")
     const status = readWitnessReply(() => witness.advance())
@@ -105,8 +112,9 @@ export async function driveNativeWitness(witness, context, input, signal) {
       requireWitnessReply(isDeepStrictEqual(status, {abiVersion: protocolVersions.abiVersion, status: "completed"}))
       return
     }
-    const hidden = checkedWitnessRequest(context, status, witness, seen)
+    const hidden = checkedWitnessRequest(context, status, witness, previousId)
     const {attemptId, requestId, operation, capability, schema} = status.request
+    previousId = BigInt(requestId)
     const identity = {attemptId, requestId, operation, capability}
     const reply = {...identity, schema, protocolVersion: protocolVersions.witnessProtocolVersion}
     let value

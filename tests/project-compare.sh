@@ -87,8 +87,7 @@ TEXT
 echo 'PASS test starts Lake once for the frontend and once for the comparison'
 grep -q '^--load-dynlib=' "$scratch/test-args"
 says "$scratch/vault.out" "Vault.store: $line $yes"
-says "$scratch/vault.out" "Vault.withdraw: $line no. line 18, \`write total\`: the circuit computes \
-\`amount\` for \`sum - amount\` again after line 17, and the comparison follows only the first copy"
+says "$scratch/vault.out" "Vault.withdraw: $line $yes"
 
 "$cli" test "$scratch/Escrow" >"$scratch/escrow.out"
 says "$scratch/escrow.out" "Escrow.release: $line $premise"

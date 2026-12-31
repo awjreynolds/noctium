@@ -7,6 +7,41 @@ loads browser declarations. The consumer models a binding for
 [ScalarWitness.claim](../../contracts/WitnessSource.lean). Compiler generation and
 host execution have separate acceptance tests. The [replay record](../../docs/development/typescript-sdk-replay.md) lists their results and gaps.
 
+## Try the generated TypeScript client
+
+After [building Noctium](../../examples/README.md#build-and-test-a-project), use Node 24 in the checkout root to build the local SDK and generate bindings for [the owner example](../../docs/guide/owner.md). Start with a fresh output directory.
+
+```sh
+(cd sdk/typescript && npm ci --ignore-scripts && ./node_modules/.bin/tsc -p tsconfig.json)
+.lake/build/bin/noctium compile examples/Owned/Contract.lean --bindings typescript --emit ledger --emit witness --output build/experiments/owned-client
+mkdir -p build/experiments/owned-client/node_modules/@noctium
+ln -s "$PWD/sdk/typescript" build/experiments/owned-client/node_modules/@noctium/sdk
+cp sdk/typescript/examples/owner.mts build/experiments/owned-client/bindings/typescript/
+node build/experiments/owned-client/bindings/typescript/owner.mts
+```
+
+Expect `{"code":"invalid_value"}`. Node runs [owner.mts](examples/owner.mts) beside
+the generated `Mine.mint.ts`. The public codec rejects a negative amount before
+the host sees a request. This step needs no Docker.
+
+To run the same file with real proofs, follow [the client-network setup](../../docs/development/long-checks.md#the-record-of-client-network).
+Use `--client --offline` for local state. For a funded disposable node, start
+Docker with the [local network prerequisites](../../docs/guide/localnet.md) and run
+`python3 -B scripts/proofs/replay-usual-localnet.py --client` from the checkout root.
+This runs the whole suite and writes `build/experiments/client-live.json`.
+
+The [Node host](../../scripts/proofs/usual-client.mjs) calls `runOwner` on a fresh
+deployment. The example passes the secret privately and mints 521 units to
+a 32-byte address. On the node, the host supplies the finalized receipt's
+[serialized state](#read-a-serialized-ledger-snapshot). The recipient has
+`521n`. A different key returns `undefined`, distinct from a stored `0n`.
+
+The second mint uses a different secret. Rust checks the compiled assertion
+before broadcast. The example returns `contract_refused` with the message
+`not the owner`. This typed refusal comes from the suite's host. An SDK
+`uncertain` result carries the attempt ID instead. Save the ID and check
+the outcome before trying another mint.
+
 ## Call a pure contract function
 
 Run `noctium compile Contract.lean --bindings typescript`. For files with
@@ -377,6 +412,9 @@ Your application must show the user those values from a source it trusts.
 The development wallet uses a public test seed. No custom JavaScript wallet
 or production signing provider qualifies through this check.
 
+If a call stops before the runtime binds the transaction, start the call again.
+The wallet asks for each private value again.
+
 After preparation, each adapter saves a recovery context before broadcasting.
 The replay covers both a normal submission and a lost acknowledgement.
 Another process or worker restores the original transaction. The recovery path only observes and
@@ -412,6 +450,22 @@ Lists expose `isEmpty()`, `length()` and `head()`. An empty list returns
 `{ is_some: false, value: ... }` with the element type's default value.
 Lengths and sizes use bigint. Each read copies byte arrays. The reader
 validates all entries up front, so memory use grows with the state.
+
+For [CallerText](../../tests/CallerText.lean), pass JavaScript strings to
+the constructor and to `store`. Read `view.note`, look up a slot with
+`view.notes.lookup(slot)` or iterate over `view.notes` for pairs of
+`Uint8Array` and `string`. The `amounts` map uses text keys. The client
+preserves the byte order mark, embedded zero bytes and distinct Unicode
+spellings. A lone surrogate, a final zero byte or more than 32,764 UTF-8
+bytes stops the call before proof. Invalid UTF-8 in a snapshot raises
+`invalid_reply`.
+
+For the [local commands](../../docs/guide/localnet.md), send the JSON
+encoding of `schema.constructor.encode({name})` to `noctium deploy`
+on descriptor 3. Send `schema.public.encode({slot, text})` as JSON to
+`noctium call store` on the same descriptor. The constructor takes a
+plain string. The call uses `{"kind":"opaqueString","value":"é"}`
+for the text field.
 
 The [comparison](test/collection-client.mjs) checks the usual contracts
 and collection fixtures against Compact 0.38.0 with runtime 0.23.0. After

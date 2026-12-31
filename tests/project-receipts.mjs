@@ -57,7 +57,7 @@ assert.deepEqual(config.state, { reserve: "100" })
 const asked = { walletCalls: [{ name: "Wallet.read", ordinal: 0, arguments: {} }], walletRule: "overdraft" }
 const { walletCalls, walletRule } = sequenceConfig([calls[0], { ...calls[1], ...asked, uncheckedWallet: true }, calls[2]], "Credit").calls[1]
 assert.deepEqual({ walletCalls, walletRule }, asked)
-assert.deepEqual(config.calls[0], { operation: "mint", inputs: {}, before: {}, after: state, refused: false, wallet: {}, walletAfter: wallet })
+assert.deepEqual(config.calls[0], { operation: "mint", inputs: {}, before: {}, after: state, refused: false, walletId: 0, wallet: {}, walletAfter: wallet })
 assert.deepEqual(config.calls[2].wallet, wallet)
 assert.equal(Object.hasOwn(config.calls[1], "message"), false)
 for (const diff of [{ constructor: {} }, { wallet: {} }, { before: {} }, { message: undefined }, { walletAfter: {} }, { after: {} }])
@@ -67,6 +67,24 @@ for (const diff of [{ wallet: {}, walletAfter: {} }, { before: {}, after: {} }])
 assert.throws(() => sequenceConfig(calls.slice(1), "Credit"), /one sequence/)
 assert.throws(() => sequenceConfig([{ ...calls[1], constructor: {} }], "Credit"), /accepted call/)
 console.log("PASS constructor arguments, private and public state continuity, refused writes and missing messages")
+
+const other = { "noctium/Wallet/previous": "664422" }
+const owners = [
+  { ...calls[0], walletId: 0, wallet: other },
+  { ...calls[1], walletId: 1, wallet: other, walletAfter: other },
+  { ...calls[2], walletId: 0, walletAfter: other },
+  { ...calls[2], walletId: 1, before: {}, wallet: other }
+]
+const switched = sequenceConfig(owners, "Credit")
+assert.deepEqual(switched.calls.map(c => c.walletId), [0, 1, 0, 1])
+for (const [index, diff, reason] of [
+  [1, { walletAfter: wallet }, /invalid refusal/],
+  [1, { before: {} }, /discontinuous state/],
+  [2, { wallet: other }, /discontinuous state/],
+  [3, { wallet: wallet }, /discontinuous state/],
+  [3, { walletId: -1 }, /wallet/]
+]) assert.throws(() => sequenceConfig(owners.map((c, i) => i === index ? { ...c, ...diff } : c), "Credit"), reason)
+console.log("PASS interleaved wallets, stale reuse and refused writes")
 
 function transaction(receipt, attemptId, recover = false) {
   const { transactionId, contractAddress } = receipt
@@ -117,13 +135,19 @@ const fields = [{ name: "cash", kind: { cell: "Native" } }, { name: "paid", kind
   { name: "count", kind: { tree: { counter: true } } }, { name: "keys", kind: { tree: { set: "Native" } } }]
 const inspect = (plan, operation = "private_state.read.v1", resultType = "Bool") => supported(metadata, file =>
   file === "wallet.json" ? { witnesses: [{ operation, name: "source", resultType, privateKey: "wallet/last" }] } : file === "mint.json" ? plan : { state: fields })
+const textFields = [{ name: "title", kind: { opaqueString: true } }, { name: "note", kind: { cell: "OpaqueString" } },
+  { name: "notes", kind: { tree: { map: ["Bytes<32>", { scalar: "OpaqueString" }] } } },
+  { name: "amounts", kind: { map: ["OpaqueString", "UIntRange<256>"] } }]
+assert.equal(inspect({ state: textFields }).operations.length, 2)
+console.log("PASS local deploy and call accept text fields and maps")
 const { operations } = inspect({ state: fields })
 assert.deepEqual(operations.map(op => op.label), ["Credit.pay", "Credit.mint"])
 assert.deepEqual(operations[0].files, [["plan", "plan.json"], ["circuit", "pay.zkir"]])
 assert.deepEqual(operations[1].files, [["plan", "mint.json"], ["circuit", "mint.zkir"],
   ["witnessBinding", "binding.json"], ["witnessControl", "wallet.json"]])
 for (const kind of [{ tree: { list: "Native" } }, { tree: { set: { composite: {} } } }, { tree: { counter: false } },
-  { map: ["Native", { map: ["Native", "Bool"] }] }, { cell: "OpaqueBytes" }])
+  { map: ["Native", { map: ["Native", "Bool"] }] }, { cell: "OpaqueBytes" }, { opaqueString: false },
+  { tree: { map: ["Native", { scalar: "OpaqueString" }] } }, { tree: { map: ["Bytes<32>", { scalar: "OpaqueBytes" }] } }])
   assert.throws(() => inspect({ state: [...fields, { name: "extra", kind }] }), /Credit.mint: state extra/)
 assert.throws(() => inspect({ state: fields, constructor: { witness: {} } }), /constructor witness/)
 assert.throws(() => inspect({ state: fields }, "external.v1"), /Credit.mint: host witness source/)

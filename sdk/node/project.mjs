@@ -14,9 +14,25 @@ export function sessionDirectory(project) {
 
 function inputText(inputs) {
   if (inputs === undefined) return ""
-  if (typeof inputs === "string") return inputs
-  if (inputs instanceof Uint8Array) return new TextDecoder("utf-8", { fatal: true }).decode(inputs)
-  return JSON.stringify(inputs)
+  const text = inputs instanceof Uint8Array ? new TextDecoder("utf-8", { fatal: true }).decode(inputs) :
+    typeof inputs === "string" ? inputs : JSON.stringify(inputs)
+  function check(value) {
+    if (typeof value === "string" && !value.isWellFormed())
+      throw Error("Input contains a lone surrogate. Supply a complete character.")
+  }
+  check(text)
+  if (/\\u[dD][89a-fA-F]/.test(text)) {
+    try {
+      JSON.parse(text, (key, value) => {
+        check(key)
+        check(value)
+        return value
+      })
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+    }
+  }
+  return text
 }
 
 function message(line) {

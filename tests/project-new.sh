@@ -13,7 +13,8 @@ for name in 'bad-name' 'lower' 'A.B' 'A B' '7Price'; do
   grep -F 'Usage: noctium new <project>' "$scratch/log"
   test ! -e "$scratch/$name"
 done
-"$cli" new "$project"
+(cd "$scratch" && "$cli" new Price)
+cmp scripts/Brief.json "$project/Brief.json"
 grep -Fx 'noctium_contract Price where' "$project/Contract.lean"
 grep -Fx 'noctium_require_target "midnight-ledger-10-zkir-4.0.0-rc.2"' "$project/Contract.lean"
 grep -Fx 'noctium_require_source_api "0.1.0"' "$project/Contract.lean"

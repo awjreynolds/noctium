@@ -4,7 +4,7 @@ import Noctium
 import XCTest
 
 final class CounterSnapshotTests: XCTestCase {
-    private let planDigest = "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e"
+    private let planDigest = "ce6f39b4313f62b5297ed7f9e8012b39bf8a283f79977246c2d98c485e327e9b"
     private let oracleDigest = "0ab98d0d684b7b371abf70cedbf838d576f1bfb0a3ded7f272bc780525d90e16"
     private let snapshots = [
         ("bump", "fe9d1546934cd0c37fe7f523c5cd44a35fa2d5ede8555f1c5fb03271b66f222d"),

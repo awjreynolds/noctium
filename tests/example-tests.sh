@@ -6,7 +6,9 @@ source tests/refused.sh
 lake build noctium Noctium.Testing Noctium.Verification.EntryAcceptTactic Noctium.Verification.EntryTactic
 cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
 TIMEFORMAT='Package reuse took %3R seconds'
-time bash tests/package-reuse.sh
+time {
+  bash tests/package-reuse.sh
+}
 
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/example-tests.XXXXXXXX")
@@ -26,7 +28,7 @@ grep -Fq 'PASS compiled circuit replay (2 calls)' "$booking"
 grep -Fq '2 passed, 1 failed' "$booking"
 
 python3 -B scripts/run-python-tests.py tests/test_replay_preparation.py tests/test_replay_identity.py \
-  tests/test_replay_metadata.py tests/test_replay_points.py &
+  tests/test_replay_metadata.py tests/test_replay_points.py tests/test_replay_assertions.py &
 first=$!
 python3 -B scripts/run-python-tests.py tests/test_replay_arguments.py tests/test_replay_hash.py \
   tests/test_replay_review.py tests/test_replay_steps.py tests/test_replay_texts.py \
