@@ -42,12 +42,12 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 | Contract | Sources | Seconds to compile | Lines | Deployments | Planted differences noticed |
 | --- | --- | --- | --- | --- | --- |
-| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.3 / 3.4 | 14 / 19 | 56 | 32 of 32 |
-| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.3 / 2.7 | 32 / 42 | 97 | 87 of 87 |
-| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../tests/compact/usual/Vault/Contract.lean) | 0.3 / 3.4 | 29 / 36 | 79 | 79 of 81 |
-| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.2 / 1.7 | 43 / 51 | 92 | 55 of 59 |
-| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 1.8 | 52 / 65 | 195 | 100 of 106 |
-| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.2 / 1.7 | 22 / 32 | 57 | 27 of 27 |
+| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.3 / 2.9 | 14 / 19 | 56 | 32 of 32 |
+| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 1.9 | 32 / 42 | 97 | 87 of 87 |
+| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../tests/compact/usual/Vault/Contract.lean) | 0.2 / 1.8 | 29 / 36 | 79 | 79 of 81 |
+| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 2.1 | 43 / 51 | 92 | 55 of 59 |
+| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 2.6 | 52 / 65 | 195 | 100 of 106 |
+| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.4 / 1.7 | 22 / 32 | 57 | 27 of 27 |
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
 

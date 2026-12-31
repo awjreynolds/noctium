@@ -1,0 +1,28 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger note: Opaque<"string">;
+export ledger notes: Map<Bytes<32>, Opaque<"string">>;
+export ledger amounts: Map<Opaque<"string">, Uint<64>>;
+
+export circuit store(slot: Bytes<32>, text: Opaque<"string">): [] {
+  note = disclose(text);
+  notes.insert(disclose(slot), disclose(text));
+  amounts.insert(disclose(text), 7);
+}
+
+export circuit readNote(): Opaque<"string"> {
+  return note;
+}
+
+export circuit readSlot(slot: Bytes<32>): Opaque<"string"> {
+  return notes.lookup(disclose(slot));
+}
+
+export circuit readAmount(text: Opaque<"string">): Uint<64> {
+  return amounts.lookup(disclose(text));
+}
+
+export circuit hashNote(): Field {
+  return transientHash<Opaque<"string">>(note);
+}

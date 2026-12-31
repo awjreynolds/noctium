@@ -294,7 +294,7 @@ fn lean_reads_each_group_as_the_instruction_of_the_ledger() {
         let ledger = written.iter().find(|(group, _)| group == words);
         let expected = match ledger {
             Some((_, text)) => Some(text.clone()),
-            None => program(words).ok().map(|ops| {
+            None => program(words, &Texts::default()).ok().map(|ops| {
                 assert_eq!(ops.len(), 1);
                 text(&ops[0])
             }),
@@ -352,7 +352,7 @@ fn changes(words: &[Fr]) -> Vec<Vec<Fr>> {
 }
 
 fn is_instruction(words: &[Fr]) -> bool {
-    program(words).is_ok_and(|ops| ops.len() == 1)
+    program(words, &Texts::default()).is_ok_and(|ops| ops.len() == 1)
 }
 
 struct Marks<'a> {
@@ -430,7 +430,7 @@ fn is_projected_instruction(words: &[Fr]) -> bool {
     for index in marks.projections {
         fields[index] = (-2).into();
     }
-    matches!(program(words), Err(Unread::Unsupported)) && is_instruction(&fields)
+    matches!(program(words, &Texts::default()), Err(Unread::Unsupported)) && is_instruction(&fields)
 }
 
 #[test]

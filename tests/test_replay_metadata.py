@@ -43,7 +43,8 @@ class ReplayMetadata(unittest.TestCase):
             self.assertIn("PASS compiled circuit replay (2 calls)", result.stdout)
             for modified, reason in [
                 (SUITE.replace('some "CRD"', 'some "BAD"'), "unexpected metadata"),
-                (SUITE.replace('deploy "Crédit"', 'deploy "Crédit\\x00"'), "invalid opaque text"),
+                (SUITE.replace('deploy "Crédit"', 'deploy "Crédit\\x00"'),
+                 "Midnight refuses a text that ends with a zero byte"),
             ]:
                 suite.write_text(modified)
                 result = shell("noctium test", work)
