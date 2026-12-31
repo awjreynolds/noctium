@@ -1,8 +1,8 @@
 {
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "fdfc84d0ba909dcb60ec7fbd288473df7f980d03a573df6107205089f504dc12",
-    "docs/ROADMAP.md": "e7e9d19066233e0efd0b8937f1a7e8f2bf23a1f043b2c315a47f1c0af3726e20",
+    "docs/README.md": "2af39879d03190cc7040d19350018107f4c3f13d7025e939125e8675191073a5",
+    "docs/ROADMAP.md": "cd4bb0328390d3084e2d6ee59eeb9139eac5f9224ee00c10e4c7154a1552327f",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -166,7 +166,7 @@
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "89354b55887c8744aeb502507372bc90a9b60cc07b973b40ebe0ba87249f50cd",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
-    "docs/guide/README.md": "75e3adedc44ed13bf032668ef5b8f9b00ab70ccb55f389ef9882185f7280aae6",
+    "docs/guide/README.md": "8bfe346308c023dca10cb68c87d57095b4967364ccd1a62675e5efb09b7934cd",
     "docs/guide/allowance.md": "3bb1f8df541b0f44835aed0553a3801498471351b32d7d5766ea513d3bb19872",
     "docs/guide/audit.md": "cd7c592a42eb1f3e2134550cb5abb9155313363a9af21e8f25321fb13c7eaf6b",
     "docs/guide/ballot.md": "3a6b79ce029d57a2f434d096a4ca9821e450dcf0a3787715c6e342196e59f95d",
@@ -177,13 +177,13 @@
     "docs/guide/from-compact.md": "3d4054362c64ccc05e596cb077f6f68cf2fd9ff37d8b4853b1a8f61b595e7f86",
     "docs/guide/from-solidity.md": "b39201ef85c885f5821c6d1e92c420a0fe0344b181400a880a208ee83b3c667d",
     "docs/guide/limits.md": "268ad0f0d040dc1d0d3d08d0dc73d1a40862f4d250dd803f8a9409e428c18c6b",
-    "docs/guide/localnet.md": "294d749be246bd3b4105d40ae03c5d191ee8e59e490779d3480eed4e904474f4",
+    "docs/guide/localnet.md": "e1610bb25dce5468434ca9e4a30cdf4917b74b57a17d420bde761a04dd4aee91",
     "docs/guide/owner.md": "cd3fa6d9a878889f9a8e343173ba3e720e35baaf782085ac87d7a09d1a51ed38",
     "docs/guide/pairs.md": "bfc0a216dcda2bd3eaf84c09c5a9a9b341759e497f96dbbda405f3fbc678b0fe",
     "docs/guide/privacy.md": "570034668357ba4173e15b619cb3a659c9e4b934646cf84bc7ac03c07a1da83a",
     "docs/guide/proof.md": "da95f365a0731e0010b7100783745739c7f4d8347caf4c84e419dca37bab8bb5",
     "docs/guide/state.md": "63ecc467f73d281d52b19212afd57081428d2660cc6025d400cae2355b4faeaa",
-    "docs/guide/testing.md": "f261a5e6cb3fb1883fd5aad798a55c29d346033c03fe7442e087f616a5f432a2",
+    "docs/guide/testing.md": "37e2fd51da9930b22107df2cb395eb0ca1db9564ec1692e8ccfc5b6fab0f6550",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -3215,7 +3215,7 @@
       "record": "runtime/tests/witness_control.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "856bcd2e74ba7925f4292532f5d1822c97b11cdd5aad842405e1a8d8093ed3d6"
+      "digest": "05456b4733fda0eb62a700b8e59f3c21608f4d6c03425fd9356c674cc70f26c6"
     },
     {
       "record": "runtime/tests/zkir_constraint_proofs.rs",
@@ -4173,7 +4173,7 @@
     {
       "record": "sdk/typescript/test/replay_corpus.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BOOTSTRAP[browserBootstrap]: pinned c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545, built 300c92503031851e9cb594bc8ea24ef62f41cfe75cf4586f2a74b24aa8c8ed50\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built a0fd44d03f2adf93900e64c9711108da0a53a6fe98482d484060b1a0bf993fc1\nreplay_corpus.REPLAY_WORKERS[browserWorker]: pinned 5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71, built b1a327a562edc88b8b7e8f2769e077fe75314f297fe568cb63f8782ee7aa5d0d\nreplay_corpus.REPLAY_WORKERS[nodeWorker]: pinned abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966, built 826ae6cfce9ed9ed0e560e2eab58f90d5f518ca582a501ead6b5068352b85fbd",
+      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BOOTSTRAP[browserBootstrap]: pinned c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545, built 300c92503031851e9cb594bc8ea24ef62f41cfe75cf4586f2a74b24aa8c8ed50\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built fea3de1803bdfcd76df5dfc32c42c7be62c508f61b352ef3d4f06887e59e17ff\nreplay_corpus.REPLAY_NODE_ADAPTER: pinned bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139, built a36afcf16d9a5b192ce274ad3e3ad473bf11b1c0c7a411156362ca36575101f0\nreplay_corpus.REPLAY_WORKERS[browserWorker]: pinned 5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71, built b1a327a562edc88b8b7e8f2769e077fe75314f297fe568cb63f8782ee7aa5d0d\nreplay_corpus.REPLAY_WORKERS[nodeWorker]: pinned abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966, built 826ae6cfce9ed9ed0e560e2eab58f90d5f518ca582a501ead6b5068352b85fbd",
       "digest": "d67841b502c1b8555cfa7d6a4ecbc07384c0ed5b4099bb44f5e0a0fb3c21425b"
     },
     {
@@ -4185,7 +4185,7 @@
     {
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built 09bad4bdf5bb01099469e56f3b25cb1b431f103e0b265574fb1b414da81fc322\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built 384567e2f01b64ee4a3708f7193a4cd8bdb93f79f3221fa03ced3424a0b08f3c\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-QR6QHOQH.js]: pinned nothing, built 6f565e93cbae5a53506425cbccf4c043450df1e02395662769c5bf9050beb25b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-ZA3QUHD2.js]: pinned nothing, built b095cd6829fe7d6bb991bac5476d350bad66898958661c09b94b99dfa59661b8\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built 4b80626384de63f91088be0b8744d2b9550a47c32ec039cd5f6c93202bcff728\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built f3a878dccb7fdc7cc1be55a47a4620b6c15e63bb00f57ccff87971ccbd1270f0",
+      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built 81a77d43dbbf8445079a64cd7b2c08507165290c0c72f4a748f5dc63d059a371\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built eaa9dd6f45b2e28c784ef715c9a63d1ed4a46eb8c99873ab48133ccb6b976f0b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-CKGWGART.js]: pinned nothing, built ecab82fbc98173a8ba54106ba34e31617db53ff1cd7b1c9166606fb036ed225b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-OMBV6YCZ.js]: pinned nothing, built f7694f8305e49ef4350e9b0baeb2e2222d92b95c1317437ae53eafc0e7ce10ac\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built 8beb74982270c039705de744be073320f731af0d06011a3b00e064b26c8c0ba9\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 0c8b8b81fc4fe24bd113c88f21e63e36355a76cf52973e1bf30749e5560e2f47",
       "digest": "7d1f09238051d309e52857e30a812498bbd4a8434f37f03278ca7e8ce20dcc17"
     },
     {
@@ -4258,7 +4258,7 @@
       "record": "tests/check-private-claim-retained-receipts.sh",
       "step": "R9d-receipts",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "ceb1ca630498868a5c640884174a139fdb4f29b5d5e167348ca1552b2925904d"
+      "digest": "1dd9d7fcbd2e6156e6acb1b808160b1f119658df45eb34177dfa4909d5de81e3"
     },
     {
       "record": "tests/composite-types/manifest.json",
@@ -8147,6 +8147,12 @@
       "step": "R6-i0",
       "reason": "Host recovery workers and the recorder await the reviewed ScalarWitness and R14 runs.",
       "digest": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/node/transaction.mjs@bff3970f4172",
+      "step": "R6-i0",
+      "reason": "Node private read routing changed. R6-i0 host replay awaits a local network.",
+      "digest": "bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139"
     },
     {
       "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/web/tests/transaction-replay.mjs@5e186b8720a6",

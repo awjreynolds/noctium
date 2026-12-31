@@ -1,7 +1,7 @@
 {
- "run": "https://github.com/awjreynolds/noctium/actions/runs/52815523953",
- "commit": "df3d8d70ce99aedb94470f559a5fce75226fb93f",
- "recordSha256": "f2b61346cb083b0fe8dc05856f77fc5e7ff092e31309e3b37d18638d26604f6e",
+ "run": "https://github.com/awjreynolds/noctium/actions/runs/53003611823",
+ "commit": "ac18d8d5219cb19e98ec5c2ba5eb5597441d0dee",
+ "recordSha256": "535dbde53f0957f404ac46b4a77a9ce280426ee8f12ac8adb0451d8fd55f1a81",
  "target": {
   "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
   "ledger": "10.1.0.0-rc.2",
@@ -20,8 +20,8 @@
   "arch": "x64"
  },
  "build": {
-  "bundle": "7985b9ce6ac830efeae3b6625aeed65e532c3e92cbfda1a04c8216d72b684b02",
-  "package": "c88a0c79928d4d47348a9185897ed476a73f64dab76c58d5a22ed9ed60a57e46",
+  "bundle": "2c96f0dc247c1b66c4ed03d16a4c0ace0249c5cfd00392fe32f6d3dab0fbe4c5",
+  "package": "c09c9a0179502174848624dde8ea066a7199eecc262b340bfad18cd8e7bf68fe",
   "client": "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750",
   "circuitSha256": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
   "verifierKeySha256": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
@@ -30,6 +30,7 @@
   "node-normal": {
    "broadcasts": 3,
    "submissionsAfterRefusal": 0,
+   "secondPrivateUpdates": 1,
    "privateUpdates": 1,
    "storeRetries": 2,
    "staleWritesRefused": 3
@@ -37,6 +38,7 @@
   "chrome-normal": {
    "broadcasts": 3,
    "submissionsAfterRefusal": 0,
+   "secondPrivateUpdates": 1,
    "privateUpdates": 1,
    "storeRetries": 2,
    "staleWritesRefused": 3
@@ -44,6 +46,7 @@
   "node-lost": {
    "broadcasts": 3,
    "submissionsAfterRefusal": 0,
+   "secondPrivateUpdates": 1,
    "privateUpdates": 1,
    "storeRetries": 2,
    "staleWritesRefused": 3
@@ -51,6 +54,7 @@
   "chrome-lost": {
    "broadcasts": 3,
    "submissionsAfterRefusal": 0,
+   "secondPrivateUpdates": 1,
    "privateUpdates": 1,
    "storeRetries": 2,
    "staleWritesRefused": 3
@@ -71,18 +75,108 @@
    "broadcasts": 2,
    "privateUpdates": 1,
    "staleWritesRefused": 1,
-   "storeRetries": 2,
+   "storeRetries": 1,
    "writesAfterRecovery": 0
+  }
+ },
+ "packageFiles": {
+  "LICENSE": "920bd8ebfc810338a9259f7ef2dd01f104710d389183f2495ed63367fbe8021d",
+  "web/LICENSE": "920bd8ebfc810338a9259f7ef2dd01f104710d389183f2495ed63367fbe8021d",
+  "typescript/dist/binding.js": "f8ab4140be9564b30c2d5b03d294155c447b4bb40776234cdeb9b437fc0e6e13",
+  "typescript/dist/index.js": "b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee",
+  "web/noctium_witness.js": "eaf4d4ffcebf0616daa00d3eb89eb6e6c67ffc1eb65efdd0b7126e93f2c3ae9e",
+  "typescript/dist/transaction-host.js": "6d6fbb24df31d07fcdf5dc041ac56792a0c26ebe4d8f3d67d7ad7260aee40177",
+  "typescript/dist/transaction.js": "0167765cd86d7d93257b4d3c90c56a3f99765648e9417e58bb1c81d402491a9b",
+  "package.json": "886a82ec57f829245ccecaf7ad8edde9b5a1e9c5a8c76bd8a3ef1dea3dc3b2ca",
+  "README.md": "bad6eda1f6fcc5d8a5e9eb3d5f71d6923471ef0af628827ced0fd0716a2f35e2",
+  "node/index.mjs": "afef02e6d74f3a1fc0ed3a75cd03f46fb2fe7680cfda9eab7cb3215052aa46cc",
+  "node/proof-worker.mjs": "6ce76c76e4e21925db61b0f536510d69be81ccb63365724f09b6caea952bb4da",
+  "web/proof-worker.mjs": "5589f34a6777b94a8bc198b5719db8afd6e39bb2f5d6db2e0ac1742bedf373e3",
+  "node/proof.mjs": "fb321e07d973d2224de665f7cf41d42b95e5174ffcbbbc246887314000dc5792",
+  "web/proof.mjs": "eb5a39e182cc545ddbe2b0ca1b6d18ffbdf7029a06b7aab4f4fa4b3875f0b2a2",
+  "node/transaction.mjs": "bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139",
+  "web/transaction.mjs": "e2b6c8667b1335918d28db9fda58a8a8889a78feb3c7c8702f586eb14c00cfd1",
+  "node/proof.d.mts": "6f1c5db0cdfbea98ab97b52dda22cd491eba74b5a38c9ea3350ccce38c9ef60f",
+  "web/proof.d.mts": "015db1abb855f6ba20b42c1ac4e8a5de15537b1425c5884349292ed7db476bec",
+  "node/noctium_node.node": "a7b1ec6c4e70d3065cdd409c2052edea103eff8c7c5a31d6249c48703cec376e",
+  "typescript/dist/binding.d.ts": "a5f42959f98549295a334e62499a6dc85afdadd10d664f5f7d4771a9dae8ed80",
+  "typescript/dist/index.d.ts": "d7bef2c3ae2643d3fe8dae9977e04214178b80929d0145fe364179d0a14676f6",
+  "web/noctium_witness_bg.wasm.d.ts": "4286c662d26eec054d1d89d156bc012964c01da9b31d601dc35ed4a6b7676fc8",
+  "web/noctium_witness.d.ts": "9796fdf99e80f363e276cae3a878f05d1d86034bcd955f9e7253931bf646749e",
+  "typescript/dist/transaction-host.d.ts": "d1f8261d32533a99b1db2ed8df360b1b3c8e486839c0d260065671bf495f8830",
+  "typescript/dist/transaction.d.ts": "38a7c21494b1e3392cfba5b561e5bc4262457c223b88ab610350d3fac13a0f23",
+  "web/noctium_witness_bg.wasm": "b5e9e01b38a412ff529bfa1434c501e52bc53421e62e779d69f6017c3fde030e"
+ },
+ "appEvidence": {
+  "node-normal": {
+   "loaded": {
+    "node/transaction.mjs": "bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139",
+    "typescript/dist/transaction.js": "0167765cd86d7d93257b4d3c90c56a3f99765648e9417e58bb1c81d402491a9b",
+    "typescript/dist/index.js": "b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee",
+    "typescript/dist/binding.js": "f8ab4140be9564b30c2d5b03d294155c447b4bb40776234cdeb9b437fc0e6e13",
+    "node/index.mjs": "afef02e6d74f3a1fc0ed3a75cd03f46fb2fe7680cfda9eab7cb3215052aa46cc",
+    "node/noctium_node.node": "a7b1ec6c4e70d3065cdd409c2052edea103eff8c7c5a31d6249c48703cec376e",
+    "typescript/dist/transaction-host.js": "6d6fbb24df31d07fcdf5dc041ac56792a0c26ebe4d8f3d67d7ad7260aee40177"
+   },
+   "privateRevisions": {
+    "first": 2,
+    "second": 3
+   }
+  },
+  "chrome-normal": {
+   "loaded": {
+    "web/noctium_witness.js": "eaf4d4ffcebf0616daa00d3eb89eb6e6c67ffc1eb65efdd0b7126e93f2c3ae9e",
+    "web/transaction.mjs": "e2b6c8667b1335918d28db9fda58a8a8889a78feb3c7c8702f586eb14c00cfd1",
+    "typescript/dist/index.js": "b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee",
+    "typescript/dist/transaction-host.js": "6d6fbb24df31d07fcdf5dc041ac56792a0c26ebe4d8f3d67d7ad7260aee40177",
+    "typescript/dist/binding.js": "f8ab4140be9564b30c2d5b03d294155c447b4bb40776234cdeb9b437fc0e6e13",
+    "typescript/dist/transaction.js": "0167765cd86d7d93257b4d3c90c56a3f99765648e9417e58bb1c81d402491a9b",
+    "web/noctium_witness_bg.wasm": "b5e9e01b38a412ff529bfa1434c501e52bc53421e62e779d69f6017c3fde030e"
+   },
+   "privateRevisions": {
+    "first": 1,
+    "second": 2
+   }
+  },
+  "node-lost": {
+   "loaded": {
+    "node/transaction.mjs": "bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139",
+    "typescript/dist/transaction.js": "0167765cd86d7d93257b4d3c90c56a3f99765648e9417e58bb1c81d402491a9b",
+    "typescript/dist/index.js": "b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee",
+    "typescript/dist/binding.js": "f8ab4140be9564b30c2d5b03d294155c447b4bb40776234cdeb9b437fc0e6e13",
+    "node/index.mjs": "afef02e6d74f3a1fc0ed3a75cd03f46fb2fe7680cfda9eab7cb3215052aa46cc",
+    "node/noctium_node.node": "a7b1ec6c4e70d3065cdd409c2052edea103eff8c7c5a31d6249c48703cec376e",
+    "typescript/dist/transaction-host.js": "6d6fbb24df31d07fcdf5dc041ac56792a0c26ebe4d8f3d67d7ad7260aee40177"
+   },
+   "privateRevisions": {
+    "first": 2,
+    "second": 3
+   }
+  },
+  "chrome-lost": {
+   "loaded": {
+    "web/noctium_witness.js": "eaf4d4ffcebf0616daa00d3eb89eb6e6c67ffc1eb65efdd0b7126e93f2c3ae9e",
+    "web/transaction.mjs": "e2b6c8667b1335918d28db9fda58a8a8889a78feb3c7c8702f586eb14c00cfd1",
+    "typescript/dist/index.js": "b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee",
+    "typescript/dist/transaction-host.js": "6d6fbb24df31d07fcdf5dc041ac56792a0c26ebe4d8f3d67d7ad7260aee40177",
+    "typescript/dist/transaction.js": "0167765cd86d7d93257b4d3c90c56a3f99765648e9417e58bb1c81d402491a9b",
+    "typescript/dist/binding.js": "f8ab4140be9564b30c2d5b03d294155c447b4bb40776234cdeb9b437fc0e6e13",
+    "web/noctium_witness_bg.wasm": "b5e9e01b38a412ff529bfa1434c501e52bc53421e62e779d69f6017c3fde030e"
+   },
+   "privateRevisions": {
+    "first": 1,
+    "second": 2
+   }
   }
  },
  "limits": [
   "Rust runs the same compiled contract through our own Rust host. It does not run the generated app. Only Node and Chrome run that app.",
-  "The counter outside the hosts counted the broadcasts. Each host counted all other numbers about itself.",
+  "The counter outside the hosts counted broadcasts. The app workers read private store revisions after each call and its retries. The runner subtracts the first revision from the second.",
   "A second attempt to store is a repeat after the private value was stored. It changes nothing, and it counts neither as a private update nor as a broadcast.",
   "This is a local node with a public development wallet, not a public network.",
   "In the two normal app cases the call was finished before the restart. The new process or worker finds it committed and must not store it a second time.",
   "In the two app cases with a lost answer the host program drops the answer after the node took the call. The connection stays up. The new process or worker finds the call uncertain.",
-  "The private updates of the four app cases are those of the first call. Each case then makes a second call, which the broadcasts count.",
+  "Node records module and addon loads. Chrome lists resources from the restarted app worker. The runner compares SHA-256 digests of the loaded Node files and served Chrome files with the archive.",
   "The run shows that it worked once. It proves nothing about other calls.",
   "The node ran ledger 10.1.0.0-rc.0, not the target 10.1.0.0-rc.2."
  ]

@@ -16,6 +16,8 @@ from functools import cache
 import io
 import json
 from pathlib import Path
+import re
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -56,6 +58,8 @@ COUPLING = {
     "private-reach": "It opens a private name of another module. Use or state a public interface there.",
 }
 RULES = {
+    "missing-unittest-main": 'Start the tests with unittest.main() under if __name__ == "__main__":',
+    "uncalled-shell-test": "Call this shell test from a workflow, script or test.",
     "rule-count": "Match each assertion to its source position. Equal list lengths do not identify rules.",
     "runner-prose": "Decide the test outcome from the failure code. Render the message afterward.",
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
@@ -135,7 +139,16 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
         except (OSError, ValueError) as error:
             raise ToolError(str(error)) from error
     found += ruff_hits(root, ending(".py"))
+    main = re.compile(r'^if __name__ == "__main__":\n(?: .*\n|\n)*? +unittest\.main\(', re.M)
+    for path in ending(".py"):
+        if Path(path).name.startswith("test_"):
+            text = (root / path).read_text()
+            if "(unittest.TestCase)" in text and not main.search(text):
+                found.append(Hit("missing-unittest-main", path, 1, "missing test entry point"))
     found += shell_hits(root, ending(".sh"))
+    if any(name.startswith("tests/") for name in ending(".sh")):
+        check = runpy.run_path(str(Path(__file__).with_name("check-unrun-lean.py")))
+        found += [Hit("uncalled-shell-test", path, 1, "no caller") for path in check["unrun_shell"](root, files)]
     found += feature_hits(root, files)
     found += toolchain_hits(root, files)
     found += finality_hits(root, ending(".rs"))
@@ -381,7 +394,8 @@ def main() -> int:
         hits = [*source_hits(ROOT, source_files(ROOT)), *project_hits(ROOT)]
         hits += relabelled_hits(ROOT, options.base) if options.base else ()
     except ToolError as error:
-        print(error, file=sys.stderr)
+        sys.stdout.flush()
+        print(f"RED: {error}", file=sys.stderr)
         return 2
     if options.show:
         rule, below = options.show[0], options.show[1] if len(options.show) > 1 else ""
@@ -391,7 +405,8 @@ def main() -> int:
     problems = [*report(hits, options.update), *related_checks(ROOT)]
     problems += raised(ROOT, options.base) if options.base else ()
     if problems:
-        print("\n".join(problems), file=sys.stderr)
+        sys.stdout.flush()
+        print("RED: " + "\nRED: ".join(problems), file=sys.stderr)
         return 1
     print("No new hits. Known hits that are left to repair:")
     print("\n".join(totals(hits)))

@@ -169,3 +169,39 @@ test('contract witness rejects altered completion statuses after the accepted re
     assert.equal(witness.advances(), 2);
   }
 });
+
+const second = {...context.providers[0], input: 'second', arguments: {key: 'cache/second'}};
+const wallet = {...context, providers: [second, ...context.providers]};
+
+test('private reads sharing a type route by hidden name and key regardless of provider order', () => {
+  for (const provider of [context.providers[0], second]) {
+    const {status, hidden} = fixture('cache');
+    const bytes = Buffer.from(JSON.stringify({...hidden, name: provider.input, arguments: provider.arguments}));
+    const routed = checkedWitnessRequest(wallet, status, {privateRequest: () => bytes});
+    assert.equal(routed.name, provider.input);
+    assert.ok(routed.arguments.key === provider.arguments.key);
+    assert.ok(bytes.every(byte => byte === 0));
+  }
+});
+
+test('shared private reads reject unknown names and crossed keys after opening and clearing the request', () => {
+  const {status, hidden} = fixture('cache');
+  for (const change of [{name: 'unknown'}, {name: second.input}, {arguments: second.arguments}]) {
+    const bytes = Buffer.from(JSON.stringify({...hidden, ...change}));
+    assert.throws(() => checkedWitnessRequest(wallet, status, {privateRequest: () => bytes}),
+      {code: 'invalid_reply', message: 'invalid_reply'});
+    assert.ok(bytes.every(byte => byte === 0));
+  }
+});
+
+test('shared reads still reject ambiguous names, non-read operations and wrong public types before private access', () => {
+  const {status} = fixture('cache');
+  const lookup = fixture('lookup').status;
+  rejectPublic(status, {...wallet, providers: [...wallet.providers, {...second, arguments: {key: 'cache/other'}}]});
+  rejectPublic(lookup, {...wallet, providers: [...wallet.providers, {...context.providers[1], input: 'other'}]});
+  rejectPublic({...status, request: {...status.request, schema: 'Bool'}}, wallet);
+  const operations = context.operations.map(row => ({...row, resultSchema: 'SourceCellType'}));
+  rejectPublic(lookup, {...wallet, operations});
+  for (const schema of ['', null, 'SourceCellType', 1])
+    rejectPublic({...status, request: {...status.request, schema}}, {...wallet, operations});
+});

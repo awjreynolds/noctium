@@ -362,7 +362,7 @@ private def mapSetupFailure (state : Noctium.LedgerState) : String :=
 #guard !(mapSetupFailure {}).contains "3567190281" && !(mapSetupFailure {}).contains "173"
 
 #guard (lockFailure (Locks.unchecked 73 73 bytes Bool.false 2 10)).contains
-  "Key absent. Check membership with 'member' and guard the read with 'when'."
+  "Key absent. Use 'member ... as known' then 'assert known, \"unknown account\"' before a plain 'read'. To start at zero, use 'when known read'."
 #guard (unit "missing account stays refused" do
   discard (refuse (← Locks.deploy) "unknown account" (Locks.checked 73 73 bytes Bool.false 2 10))).result.isOk
 

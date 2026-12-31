@@ -1511,7 +1511,7 @@ class KnownHits(unittest.TestCase):
             "project_hits": lambda _: [],
             "related_checks": None,
             "relabelled_hits": lambda *_: [],
-            "raised": lambda *_: ["comment 2, 1 at the merge base"],
+            "raised": lambda *_: ["ci.yml grew by 136 bytes"],
         }
         main = CHECK["main"]
         saved = {name: main.__globals__[name] for name in replaced}
@@ -1533,7 +1533,7 @@ class KnownHits(unittest.TestCase):
         self.known.write_text(listed)
         with contextlib.redirect_stderr(io.StringIO()) as shown:
             self.assertEqual(main(), 1)
-        self.assertEqual(shown.getvalue(), "comment 2, 1 at the merge base\n")
+        self.assertEqual(shown.getvalue(), "RED: ci.yml grew by 136 bytes\n")
 
     def test_new_files_count_before_they_are_added_to_git(self):
         subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True)

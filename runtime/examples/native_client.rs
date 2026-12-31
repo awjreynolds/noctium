@@ -162,6 +162,8 @@ type Fields = BTreeMap<String, Json>;
 #[serde(deny_unknown_fields)]
 struct Call {
     operation: String,
+    #[serde(default, rename = "walletId")]
+    wallet_id: usize,
     wallet: Fields,
     #[serde(rename = "walletAfter")]
     wallet_after: Fields,
@@ -180,6 +182,54 @@ struct Call {
 struct Sequence {
     state: Fields,
     calls: Vec<Call>,
+}
+
+fn wallet_key(id: usize, key: &str) -> String {
+    format!("noctium/{id}/{}", hex::encode(Sha256::digest(key)))
+}
+
+fn initial_wallets(steps: &[Call]) -> Result<BTreeMap<usize, &Fields>> {
+    let mut wallets = BTreeMap::new();
+    let mut latest = BTreeMap::new();
+    for step in steps {
+        let id = step.wallet_id;
+        wallets.entry(id).or_insert(&step.wallet);
+        ensure!(
+            latest
+                .insert(id, &step.wallet_after)
+                .is_none_or(|prior| prior == &step.wallet)
+                && (!step.refused || step.wallet == step.wallet_after),
+            "private sequence mismatch"
+        );
+    }
+    Ok(wallets)
+}
+
+fn initial_writes(
+    wallets: &BTreeMap<usize, &Fields>,
+    types: &BTreeMap<String, String>,
+) -> Result<Json> {
+    let mut writes = json!({});
+    for (&id, &wallet) in wallets {
+        for (key, value) in wallet {
+            let ty = types
+                .get(key)
+                .ok_or_else(|| anyhow!("unknown private field {key}"))?;
+            writes[wallet_key(id, key)] = json!({"type":ty,"value":value});
+        }
+    }
+    Ok(writes)
+}
+
+fn caller_writes(step: &Call, writes: Json) -> Result<Json> {
+    let mut scoped = json!({});
+    for (key, write) in writes
+        .as_object()
+        .ok_or_else(|| anyhow!("invalid writes"))?
+    {
+        scoped[wallet_key(step.wallet_id, key)] = write.clone();
+    }
+    Ok(scoped)
 }
 
 struct SubmissionNode<'a> {
@@ -661,22 +711,8 @@ async fn run(configuration: Configuration) -> Result<()> {
         ttl,
         &mut OsRng,
     )?;
-    let wallet_writes = |wallet: &Fields| -> Result<Json> {
-        let mut writes = json!({});
-        for (key, value) in wallet {
-            let ty = types
-                .get(key)
-                .ok_or_else(|| anyhow!("unknown private field {key}"))?;
-            writes[key] = json!({"type":ty,"value":value});
-        }
-        Ok(writes)
-    };
-    let mut wallet = &steps[0].wallet;
+    let mut wallets = initial_wallets(&steps)?;
     for step in &steps {
-        ensure!(
-            wallet == &step.wallet && (!step.refused || step.wallet == step.wallet_after),
-            "private sequence mismatch"
-        );
         if let Some((_, _, _, _, None)) = operations.get(&step.operation) {
             ensure!(step.wallet == step.wallet_after, "unexpected private write");
         }
@@ -684,9 +720,8 @@ async fn run(configuration: Configuration) -> Result<()> {
             operations.contains_key(&step.operation),
             "unknown operation"
         );
-        wallet = &step.wallet_after;
     }
-    let initial_writes = wallet_writes(&steps[0].wallet)?;
+    let initial_writes = initial_writes(&wallets, &types)?;
     let (_, deploy) = target
         .deployment_intent()?
         .prove(
@@ -723,12 +758,12 @@ async fn run(configuration: Configuration) -> Result<()> {
         let source = if let Some(step) = step {
             for (key, expected) in &step.wallet {
                 let saved = store
-                    .private_value(&namespace, key)
+                    .private_value(&namespace, &wallet_key(step.wallet_id, key))
                     .map_err(|_| anyhow!("private read failed"))?
                     .ok_or_else(|| anyhow!("missing committed private state"))?;
                 ensure!(&saved["value"] == expected, "private input mismatch");
             }
-            writes = match witness {
+            let staged = match witness {
                 Some(control) => control.check(
                     &hosted::WalletCall {
                         operation: &step.operation,
@@ -788,6 +823,7 @@ async fn run(configuration: Configuration) -> Result<()> {
                 println!("{}", json!({"refused":index,"ledger":ledger}));
                 continue;
             }
+            writes = caller_writes(step, staged)?;
             let memory = ProofMemory::start()?;
             let started = Instant::now();
             call = prove_call(&prepared?, call_srs).await?;
@@ -803,7 +839,6 @@ async fn run(configuration: Configuration) -> Result<()> {
             writes = initial_writes.clone();
             TransactionSource::Action(&deploy)
         };
-        let wallet = step.map_or(&steps[0].wallet, |step| &step.wallet_after);
         let landed = match step {
             Some(step) => {
                 accepted += 1;
@@ -825,16 +860,21 @@ async fn run(configuration: Configuration) -> Result<()> {
             landed,
         )
         .await?;
-        for (key, expected) in wallet {
-            ensure!(
-                store
-                    .private_value(&namespace, key)
-                    .map_err(|_| anyhow!("private read failed"))?
-                    .as_ref()
-                    .and_then(|write| write.get("value"))
-                    == Some(expected),
-                "private commit mismatch"
-            );
+        if let Some(step) = step {
+            wallets.insert(step.wallet_id, &step.wallet_after);
+        }
+        for (&id, &wallet) in &wallets {
+            for (key, expected) in wallet {
+                ensure!(
+                    store
+                        .private_value(&namespace, &wallet_key(id, key))
+                        .map_err(|_| anyhow!("private read failed"))?
+                        .as_ref()
+                        .and_then(|write| write.get("value"))
+                        == Some(expected),
+                    "private commit mismatch"
+                );
+            }
         }
         if let Some((fingerprint, proved)) = competing {
             race.submit(operation.contract_address(), index, &fingerprint, proved)
@@ -920,6 +960,61 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn independent_wallet_journals() -> Result<()> {
+        let step = |id: usize, before: &str, after: &str, refused: bool| {
+            serde_json::from_value::<Call>(json!({
+                "operation":"mint", "inputs":{}, "before":{}, "after":{}, "refused":refused,
+                "walletId":id, "wallet":{"noctium/Wallet/count":before},
+                "walletAfter":{"noctium/Wallet/count":after}
+            }))
+        };
+        let mut steps = [
+            step(0, "51", "52", false)?,
+            step(1, "51", "51", true)?,
+            step(0, "52", "53", false)?,
+            step(1, "51", "52", false)?,
+        ];
+        assert!(wallet_key(1, &"a".repeat(128)).len() <= 128);
+        let key = "noctium/Wallet/count";
+        let types = BTreeMap::from([(key.to_owned(), "UIntRange<256>".to_owned())]);
+        let writes = initial_writes(&initial_wallets(&steps)?, &types)?;
+        assert_eq!(writes.as_object().unwrap().len(), 2);
+        for id in 0..2 {
+            assert_eq!(writes[wallet_key(id, key)]["value"], "51");
+        }
+        let staged = json!({(key):{"type":"UIntRange<256>", "value":"52"}});
+        let only_bob = caller_writes(&steps[3], staged.clone())?;
+        assert_eq!(only_bob, json!({(wallet_key(1, key)):staged[key]}));
+        let mut runtime = fresh_runtime(
+            &"a".repeat(64),
+            &"1".repeat(64),
+            "mint",
+            "test",
+            "r1",
+            &only_bob,
+        )?;
+        runtime.notify(host::Notice {
+            abi_version: 1,
+            event: "bind".into(),
+            attempt_id: "a".repeat(64),
+            transaction_id: "2".repeat(64),
+        })?;
+        assert_eq!(runtime.private_journal()?["writes"], only_bob);
+        steps[2] = step(0, "51", "53", false)?;
+        assert_eq!(
+            initial_wallets(&steps).unwrap_err().to_string(),
+            "private sequence mismatch"
+        );
+        steps[2] = step(0, "52", "53", false)?;
+        steps[1] = step(1, "51", "52", true)?;
+        assert_eq!(
+            initial_wallets(&steps[..2]).unwrap_err().to_string(),
+            "private sequence mismatch"
+        );
+        Ok(())
+    }
 
     #[test]
     fn wallet_replies_are_inputs_and_never_private_cells() -> Result<()> {

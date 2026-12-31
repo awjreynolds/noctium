@@ -39,6 +39,7 @@ PYTHONPATH=tests python3 -B -m unittest -v tests/test_guide_asserts.py tests/tes
 bash tests/owned.sh
 node tests/project-compile.ts
 bash tests/project-selection.sh
+bash tests/project-skipped-writes.sh
 
 expect_failure() {
   refused "$report" "$report" "$cli" test "$project"

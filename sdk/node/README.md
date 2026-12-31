@@ -67,6 +67,9 @@ change their bytes during a Rust call.
 The [reply table](../typescript/README.md#who-checks-each-host-reply) lists what
 Rust checks in each host reply and what is taken on trust.
 
+If a call stops before the runtime binds the transaction, start the call again.
+The wallet asks for each private value again.
+
 Client.resolve(pending, localnet, options) rechecks the exact pending request,
 obtains a checked reply from the loopback development adapter, and frees request
 and reply tokens if a rejected resume leaves them live. A successful resume

@@ -14,7 +14,7 @@ Disposable tests always lock the verifier. Each run creates a fresh chain. Omit 
 
 Localnet runs the last test in `Tests.lean` by default. To choose another one, add `--test "six claims"` with its full name, without `--save-evidence`. The node supplies block time and ignores `warp`. Start the chosen sequence at `deploy`. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair out of this run.
 
-Private reads use the test wallet. The client stages writes and commits them after full acceptance. A refusal leaves both the wallet and ledger unchanged. The saved transcript omits private values. Keep secrets out of assertion messages, which appear in the transcript.
+Private reads use the caller’s test wallet. The client stages writes and commits them to this wallet after full acceptance. A refusal leaves the ledger and every wallet unchanged. The saved transcript omits private values. Keep secrets out of assertion messages, which appear in the transcript.
 
 Compare the ledger lines with [the six claims](testing.md). Deployment starts at 100 with no balances. Claim 1 leaves 88 and stores 12 for account 7. The client discards the submission reply, reopens the journal and waits for the same transaction. Claims 2, 3 and 4 fail locally before submission. Claim 5 spends the last 88 on account 8. Claim 6 fails locally. Account 9 stays absent. Only claims 1 and 5 get proofs and reach the ledger.
 
@@ -27,6 +27,12 @@ Keep the address, heights, transaction IDs and public values from `localnet.txt`
 To try another sequence, copy [the token contract](../../tests/LocalnetToken/Contract.lean) and [its tests](../../tests/LocalnetToken/Tests.lean) into a fresh project. Run the same command. Mint gives account 7 a balance of 100. Transfer moves 35 to account 8. The next transfer asks for 66 and prints `call 3 refused locally before submission, expected refusal: "insufficient balance"`. Call 4 uses an account without a balance and prints `"sender has no balance"`. Compare ledger steps 2, 3 and 4. All show balances of 65 and 35 and a supply of 100. The tests also check the private nonce stayed at 2.
 
 For a set and counter, use the first [Vault example](../../tests/guide-cases/language.md) as `Contract.lean` and copy [its sequence](../../tests/guide-cases/VaultTests.lean.in) to `Tests.lean`. The constructor sets the limit to 20. Deposits of 12 and 4 leave one member in `seen`, two deposits and a total of 16. A deposit of 21 prints `"deposit exceeds the limit"`.
+
+## Switch wallets in one test
+
+Use the same [wallet snapshots](testing.md) with `noctium test` and `noctium localnet . --test "two wallets"`. Each wallet holds separate private state for one contract, and the funded development wallet pays every fee.
+
+Each `deploy` in the test sets up a snapshot. Only the first call supplies the constructor for the network deployment. Keep the latest ledger when switching callers. If you reuse an earlier wallet after a successful write, localnet stops before submission with `discontinuous state before call` and the call number.
 
 ## Answer a witness from the wallet
 

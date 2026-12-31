@@ -68,6 +68,7 @@ private def parameter (token tag : String) : Option Nat := do
   ((token.drop tag.length).dropEnd 1).toString.toNat?
 
 def codec (types : Array Json) (token : String) : Except String String := do
+  if token == "OpaqueString" then return "sdk.opaqueString"
   if token == "Bool" then return "sdk.boolean"
   if token == "Native" then return "sdk.nativeField"
   if let some n := parameter token "UIntRange<" then return ← uintCodec n
@@ -78,8 +79,11 @@ def codec (types : Array Json) (token : String) : Except String String := do
     return ← layoutCodec (← (← found[0]!.getObjVal? "schema").getObjVal? "layout")
   throw s!"unsupported type '{token}'"
 
-private def record (types items : Array Json) : Except String String := do
-  let obj ← fields items fun item => do codec types (← str item "type")
+private def record (types items : Array Json) (constructorArgs := false) : Except String String := do
+  let obj ← fields items fun item => do
+    let token ← str item "type"
+    if constructorArgs && token == "OpaqueString" then return "sdk.constructorString"
+    codec types token
   return "sdk.record(" ++ obj ++ ")"
 
 private def ledgerRecord (schema : Json) : Except String String := do
@@ -147,6 +151,7 @@ def generate (profile : String) (plan : Json) (control : Option Json) : Except S
   let state ← fields (← rows plan "state") fun item => do
     let kind ← item.getObjVal? "kind"
     match kind.getObj?.toOption.map (·.toList) with
+    | some [("opaqueString", Json.bool true)] => pure "sdk.opaqueString"
     | some [("cell", Json.str token)] => codec types token
     | some [("map", Json.arr #[Json.str "Native", Json.str "Bool"])] => pure "sdk.nativeBoolMap"
     | some [("map", Json.arr #[Json.str key, Json.str value])] =>
@@ -169,7 +174,7 @@ def generate (profile : String) (plan : Json) (control : Option Json) : Except S
     "  public: " ++ (← record types pub) ++ ",",
     "  private: " ++ (← record types priv) ++ ",",
     "  witnesses: " ++ providers ++ ",",
-    "  constructor: " ++ (← record types params) ++ ",",
+    "  constructor: " ++ (← record types params true) ++ ",",
     "  state: sdk.record(" ++ state ++ "),",
     "  result: " ++ result,
     "} as const",

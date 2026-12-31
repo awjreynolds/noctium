@@ -99,7 +99,7 @@ class UsualTrace(unittest.TestCase):
         self.assertEqual(self.rows["M.transfer"]["state"]["supply"], "521")
         self.assertEqual(self.rows["V.withdraw"]["state"]["total"], "144")
 
-    def test_client_record(self):
+    def client_reports(self):
         reports = {}
         for step in TRACE["plan"](DEADLINE):
             name, contract = step["id"], step["contract"]
@@ -114,6 +114,26 @@ class UsualTrace(unittest.TestCase):
                                  stateSha256=row["stateSha256"], finalizedHash=receipt["finalizedHash"],
                                  maps={k: v for k, v in row["state"].items() if isinstance(v, list)})
         self.assertEqual(len(reports), 16)
+        reports["M.mint"]["owner"] = dict(balance="521", missing=True, invalid="invalid_value",
+                                           refusal=dict(code="contract_refused", message="not the owner"))
+        return reports
+
+    def test_owner_example(self):
+        reports = self.client_reports()
+        check = TRACE["check_clients"]
+        check(self.data, reports)
+        owner = reports["M.mint"].pop("owner")
+        with self.assertRaisesRegex(ValueError, "M.mint"):
+            check(self.data, reports)
+        for field, value in (("balance", "0"), ("missing", 0), ("invalid", "uncertain"),
+                             ("refusal", {"code": "uncertain"}),
+                             ("refusal", {"code": "contract_refused", "message": "supply overflow"})):
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, "M.mint"):
+                reports["M.mint"]["owner"] = owner | {field: value}
+                check(self.data, reports)
+
+    def test_client_record(self):
+        reports = self.client_reports()
         self.data["clients"] = reports
         TRACE["check_rows"](self.data, client=True)
         for field, value in (("maps", {"balances": [["17", "845"]]}), ("address", "a"*64),

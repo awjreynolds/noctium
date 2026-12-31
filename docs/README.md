@@ -38,7 +38,7 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Exchange contract state with Compact | [State layout](development/state-layout.md) |
 | See what the Rust, Node and Chrome hosts did in one run | [Results of the three hosts](compatibility/host-results.md), with [the kept numbers](compatibility/host-run.json) |
 | Embed native execution | [Rust runtime](development/native-rust-runtime.md), [C control header](../runtime/include/noctium_control.h) for Node. Separate C and C++ hosts are paused. |
-| Build an application | [Rust client](development/native-client.md), [TypeScript with WASM](development/web-witness-sdk.md), [paused hosts](development/paused-hosts.md), [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
+| Build an application | [Generate a TypeScript mint client](../sdk/typescript/README.md#try-the-generated-typescript-client), [Rust client](development/native-client.md), [TypeScript with WASM](development/web-witness-sdk.md), [paused hosts](development/paused-hosts.md), [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
 | Understand native call composition | [Call claims, intent assembly and proof attachment](development/native-call-claims.md) |
 | Review contract correctness | [Actual-source proofs](development/private-claim-proofs.md), [registered obligations and axiom policy](development/proof-registration.md) |
 | Start an outside security or specification review | [Review pack](review/README.md), with scope, threat model, runbook, open questions and known gaps |

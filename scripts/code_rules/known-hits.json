@@ -1663,7 +1663,7 @@
 "tests/check-private-claim-hosts.py": {"comment": 1},
 "tests/check-private-claim-reconstruction.py": {"comment": 1},
 "tests/check-private-claim-restored.py": {"comment": 2},
-"tests/check-private-claim-retained-receipts.sh": {"comment": 2},
+"tests/check-private-claim-retained-receipts.sh": {"comment": 2, "uncalled-shell-test": 1},
 "tests/check-retained-proof-profiles.py": {"comment": 3},
 "tests/check-sdk-deployment-corpus.py": {"comment": 3},
 "tests/check-sdk-operation-coverage.py": {"comment": 4, "oversized-file": 74389},

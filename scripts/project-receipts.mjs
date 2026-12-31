@@ -2,6 +2,12 @@ import { isDeepStrictEqual } from "node:util"
 
 const scalar = type => typeof type === "string" && /^(Native|Bool|(UIntRange|Bytes)<[0-9]+>)$/.test(type)
 
+function textStorage(kind) {
+  if (kind.opaqueString === true || kind.cell === "OpaqueString") return true
+  if (isDeepStrictEqual(kind.tree, { map: ["Bytes<32>", { scalar: "OpaqueString" }] })) return true
+  return Array.isArray(kind.map) && kind.map.length === 2 && kind.map[0] === "OpaqueString" && scalar(kind.map[1])
+}
+
 export function supported(metadata, readArtifact, callbacks = false) {
   const { contracts, hostWitnessPlans = [] } = metadata
   if (contracts.length !== 1) throw Error("localnet expects one contract, found " + contracts.map(c => c.name).join(", "))
@@ -13,7 +19,7 @@ export function supported(metadata, readArtifact, callbacks = false) {
     const unsupported = reason => { throw Error("localnet unsupported " + label + ": " + reason) }
     const plan = readArtifact(entry.nativePlanFile)
     for (const { name, kind } of plan.state) {
-      if (scalar(kind.cell) || scalar(kind.tree?.set) || kind.tree?.counter === true) continue
+      if (textStorage(kind) || scalar(kind.cell) || scalar(kind.tree?.set) || kind.tree?.counter === true) continue
       if (Array.isArray(kind.map) && kind.map.length === 2 && kind.map.every(scalar)) continue
       unsupported("state " + name + " " + JSON.stringify(kind))
     }
@@ -57,12 +63,17 @@ export function sequenceConfig(calls, name) {
   if (!calls.length || !Object.hasOwn(calls[0], "constructor") || calls.slice(1).some(c => Object.hasOwn(c, "constructor")))
     throw Error("localnet " + name + ": end Tests.lean with one sequence starting from deploy")
   if (!calls.some(c => !c.refused)) throw Error("localnet " + name + ": expected at least one accepted call")
-  const steps = calls.map(({ operation, inputs, before, after, refused, message, wallet = {}, walletAfter = {}, walletCalls, walletRule }, i) => {
-    if (i && (!isDeepStrictEqual(calls[i - 1].after, before) || !isDeepStrictEqual(calls[i - 1].walletAfter ?? {}, wallet)))
+  const wallets = new Map()
+  const steps = calls.map(({ operation, inputs, before, after, refused, message, walletId = 0,
+    wallet = {}, walletAfter = {}, walletCalls, walletRule }, i) => {
+    if (!Number.isSafeInteger(walletId) || walletId < 0) throw Error("invalid localnet wallet")
+    if ((i && !isDeepStrictEqual(calls[i - 1].after, before)) ||
+        (wallets.has(walletId) && !isDeepStrictEqual(wallets.get(walletId), wallet)))
       throw Error("localnet " + name + ": discontinuous state before call " + (i + 1))
     if (refused && (typeof message !== "string" || !isDeepStrictEqual(before, after) || !isDeepStrictEqual(wallet, walletAfter)))
       throw Error("localnet " + name + ": invalid refusal at call " + (i + 1))
-    return { operation, inputs, before, after, refused, wallet, walletAfter,
+    wallets.set(walletId, walletAfter)
+    return { operation, inputs, before, after, refused, walletId, wallet, walletAfter,
       ...(walletCalls && { walletCalls }), ...(walletRule !== undefined && { walletRule }) }
   })
   return { state: calls[0].constructor, calls: steps }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compare the retained public K9 development records without contacting a node.
+# Needs an independently reviewed R9d-deployment ledger record matching the retained K9 deployment.
 set -euo pipefail
 if (( $# )); then
   printf '%s\n' 'Usage: check-private-claim-retained-receipts.sh' >&2

@@ -75,13 +75,28 @@ private def narrow : Given := { contract := Values, name := "narrow" }
 private def tell : Given := { contract := Values, name := "tell" }
 private def single : Given := { contract := Values, name := "single" }
 
+#eval show IO Unit from do
+  for contract in [Walk, Known, Cast] do
+    for name in ["withdraw", "changed"] do
+      let reasons ← IO.ofExcept (Given.found { contract, name })
+      unless reasons.isEmpty do
+        throw (IO.userError s!"{contract.name}.{name}: {reasons.map (·.text)}")
+
+private def changeAmount (key replacement : String) (rows : Array Json) : Array Json := Id.run do
+  let mut seen := Bool.false
+  for row in rows, i in [:rows.size] do
+    if op row == "cond_select" && (row.getObjVal? "a").toOption == some (.str "%input_amount") then
+      if seen then return rows.set! i (row.setObjVal! key (.str replacement))
+      seen := Bool.true
+  return rows
+
+#eval show IO Unit from do
+  for (key, value) in [("a", "%input_account"), ("b", "0x01"), ("bit", "0x01")] do
+    let g : Given := { contract := Walk, name := "withdraw", rows := changeAmount key value }
+    let reasons ← IO.ofExcept g.found
+    if reasons.isEmpty then throw (IO.userError s!"accepted a changed {key} on the second amount")
+
 def cases : List Case := [
-  ⟨.repeated, ["line 38, `write total`", "`amount` for `sum - amount` again after line 37"],
-    { contract := Walk, name := "withdraw" }, { contract := Walk, name := "changed" }⟩,
-  ⟨.repeated, ["`write total`", "`amount` for `sum - amount` again"],
-    { contract := Known, name := "withdraw" }, { contract := Known, name := "changed" }⟩,
-  ⟨.repeated, ["`write total`", "`amount` for `sum - amount` again"],
-    { contract := Cast, name := "withdraw" }, { contract := Cast, name := "changed" }⟩,
   ⟨.valueType, ["`step`", "UIntRange 300"], { contract := Values, name := "wide" }, narrow⟩,
   ⟨.constantCondition, ["`write total`", "`true`"], { contract := Values, name := "constant" },
     { contract := Values, name := "flagged" }⟩,

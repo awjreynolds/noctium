@@ -99,10 +99,10 @@ echo 'PASS the premise about the block time is named'
 
 grep '^Vault.withdraw' "$scratch/faults.out" | head -1 >"$scratch/withdraw.out"
 cat >"$scratch/expected" <<TEXT
-Vault.withdraw: $line no. line 18, \`write total\`: the circuit computes \`amount\` for \`sum - amount\` again after line 17, and the comparison follows only the first copy
+Vault.withdraw: $line $yes
 TEXT
 diff "$scratch/expected" "$scratch/withdraw.out"
-echo 'PASS a refusal names the line and the operation'
+echo 'PASS both guarded subtractions match the contract'
 
 grep '^Vault.store' "$scratch/faults.out" >"$scratch/set.out"
 cat >"$scratch/expected" <<TEXT

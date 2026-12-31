@@ -1,3 +1,5 @@
+import contextlib
+import io
 import importlib.util
 import json
 import os
@@ -56,6 +58,29 @@ class UnrunLeanTests(unittest.TestCase):
             if text is not None:
                 path.write_text(text)
         return check.unprepared(self.root, prepared)
+
+    def test_shell_callers(self):
+        files = {
+            ".github/workflows/ci.yml": WORKFLOW % "bash tests/first.sh",
+            "tests/first.sh": "source tests/refused.sh\n# bash tests/package-reuse.sh\n",
+            "tests/refused.sh": "",
+            "scripts/runner.sh": "./tests/second.sh\n",
+            "tests/second.sh": "",
+            "scripts/runner.py": 'subprocess.run(["bash", "tests/third.sh"], check=True)\n',
+            "tests/third.sh": "",
+            "tests/package-reuse.sh": "echo tests/package-reuse.sh\n",
+            "README.md": "bash tests/package-reuse.sh\n",
+        }
+        for name, text in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        with (contextlib.chdir(self.root), mock.patch.object(check, "ROOT", self.root),
+              mock.patch.object(sys, "argv", ["", "--shell"]), contextlib.redirect_stderr(io.StringIO()) as err):
+            self.assertEqual(check.main(), 1)
+            self.assertEqual(err.getvalue(), "tests/package-reuse.sh: no caller\n")
+            (self.root / "tests/first.sh").write_text("source tests/refused.sh\nbash tests/package-reuse.sh\n")
+            self.assertEqual(check.main(), 0)
 
     def test_new_files_are_found_and_named_or_imported_files_are_not(self):
         sources, _ = self.unrun(
@@ -404,6 +429,21 @@ class UnrunLeanTests(unittest.TestCase):
             self.enterContext(mock.patch.object(check, "RESULTS", set(sources)))
             self.enterContext(mock.patch.object(check, "PEAKS", {name: 100 + len(name) for name in sources}))
             check.record_part(own, part, parts, self.root / f"{part}.json")
+
+    def test_a_slow_file_gets_its_own_part(self):
+        timings = json.loads((ROOT / "scripts/lean-file-seconds.json").read_text())
+        self.assertTrue(all(type(value) is int and value > 1 for value in timings.values()))
+        slow = max(timings, key=timings.get)
+        fast = [f"tests/New{index}.lean" for index in range(10)]
+        graph = {name: {} for name in [slow, *fast]}
+        self.assertEqual(check.divided(list(graph), graph, 2), [[slow], fast])
+
+    def test_prebuilt_parts_refuse_to_rebuild(self):
+        with (mock.patch.dict(os.environ, {"NOCTIUM_LEAN_PREBUILT": "1"}),
+              mock.patch.object(subprocess, "run") as run):
+            check.build_library(["Noctium.Field"])
+            run.assert_called_once_with(["lake", "--no-build", "build", "--wfail", "--log-level=warning",
+                                         "Noctium:shared", "Noctium.Field"], check=True)
 
     def test_the_parts_hold_every_lean_file_once(self):
         sources = [f"tests/F{index:02}.lean" for index in range(20)]
