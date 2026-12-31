@@ -39,12 +39,6 @@ def lowerProjection (stx : Syntax) (value : Lowered)
     nominalUInt
     nominalUIntFields}
 
-def payloadLeaves (site : Syntax) (value : Lowered) (layout : Types.Layout)
-    (reference : Helpers.Term) : ExprM (List Helpers.Term) := do
-  match Helpers.Iteration.flattenResult (← liftM (spanValue site)) value.type layout (value.rawUIntTerm reference) with
-  | .ok leaves => pure leaves
-  | .error diagnostic => throwErrorAt site diagnostic.message
-
 def stageValues (context : LowerContext) (site : Syntax) (values : List Lowered) :
     ExprM (List Statement × List Helpers.Term) := do
   let span ← liftM (spanValue site)

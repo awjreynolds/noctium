@@ -1391,33 +1391,28 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         let valueName := id.getId.toString
         if sourceBody.env.any (·.1 == valueName) || authoredOutputs.any (·.name == valueName) then
           throwErrorAt id s!"duplicate readable witness output '{valueName}'"
-        let scalars := fun (inputs : List Input) => inputs.map fun input => (input.name, input.ty)
-        let publicInputs := scalars (inputs.filter (·.visibility == .public))
-        let sourceExpr ← authorizeCommitmentOutput value
-          (scalars inputs ++ aggregateInputs.map fun input => (input.name, .native))
-          publicInputs (Frontend.Core.Internal.syntaxIdentifiers stx)
+        let value ← authorizeOutput stx value inputs aggregateInputs
         let annotation ← type.mapM (readSourceScalarType ·)
-        let expected := match (Surface.readTree sourceExpr).numeral? with
+        let expected := match (Surface.readTree value).numeral? with
           | some _ => annotation.map (ResultType.scalar ·.type)
           | _ => none
         let (lowered, updatedBody) ← sourceBody.lower programNameText (toString ordinal) exprState
-          sourceExpr expected
+          value expected
         let outputSpan ← spanValue statement
-        let value ← match annotation with
-          | some annotation => coerceSourceType sourceExpr lowered annotation
+        let lowered ← match annotation with
+          | some annotation => coerceSourceType value lowered annotation
           | none => do
             let .composite _ := lowered.type
               | throwErrorAt id "scalar outputs require a type annotation"
             pure lowered
-        let source := readableAliasSource value sourceExpr
         authoredOutputs := authoredOutputs ++ [{
           name := valueName
-          value := value
+          value := lowered
           span := outputSpan
           ordinal := ordinal
-          source := source
+          source := readableAliasSource lowered value
         }]
-        sourceBody := updatedBody.observe value [sourceExpr]
+        sourceBody := updatedBody.observe lowered [value]
       | _ =>
         sourceBody ← lowerReadableStatement programNameText (toString ordinal) exprState codecTerms
           sourceBody statement (fun _ => sourceStatements.drop (ordinal + 1))
