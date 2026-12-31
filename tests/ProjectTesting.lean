@@ -556,3 +556,48 @@ test_interface DeploymentRules
 #guard (sample.privateFailure {} .emptyList).contains "empty"
 #guard (sample.privateFailure {} .castRange).contains "cast"
 #guard (sample.privateFailure {} (classify (encodeIssue .expressionAssertion)).code).contains "inside an expression"
+
+noctium_uint_type SmallAmount := UInt 8
+
+noctium_circuit smallSum where
+  public x : SmallAmount
+  public y : SmallAmount
+  output total : SmallAmount := add(x, y)
+end
+
+noctium_circuit narrowing where
+  public value : Native
+  output small : UInt 64 := cast(UInt 64, value)
+end
+
+noctium_circuit noInputs where
+end
+
+noctium_contract CallMistakes where
+  map stored : UInt 8 => UInt 8
+  counter count
+  entry sum uses smallSum where
+  end
+  entry narrow uses narrowing where
+  end
+  entry lookup uses noInputs where
+    read stored[1] as found
+  end
+  entry lower uses noInputs where
+    decrement count by 1
+  end
+end
+
+test_interface CallMistakes
+
+private def callMistake (action : Action CallMistakes) : String :=
+  (failure (unit "mistake" do discard (call (← CallMistakes.deploy) action))).takeWhile (· != '\n') |>.toString
+
+#guard (unit "sum at the limit" do discard (call (← CallMistakes.deploy) (CallMistakes.sum 200 55))).result.isOk
+#guard callMistake (CallMistakes.sum 255 1) ==
+  "A cast, sum or product exceeds its type’s range. Assert the limit before it."
+#guard callMistake (CallMistakes.narrow (2 ^ 64)) ==
+  "A cast, sum or product exceeds its type’s range. Assert the limit before it."
+#guard callMistake CallMistakes.lookup == "missing map key in 'stored'"
+#guard callMistake CallMistakes.lower ==
+  "Counter subtraction below zero. Check the balance before decrementing."
