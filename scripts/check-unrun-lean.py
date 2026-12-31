@@ -393,10 +393,15 @@ def imported_modules(sources: set[str]) -> list[str]:
     return sorted(name for name in found if name.split(".")[0] == "Noctium")
 
 
+def lake_build(*targets: str) -> None:
+    """Refuse a missing or stale target on a machine using the verified build."""
+    flags = ["--no-build"] if os.environ.get("NOCTIUM_LEAN_PREBUILT") == "1" else []
+    subprocess.run(["lake", *flags, "build", *targets], check=True)
+
+
 def build_library(modules: list[str]) -> None:
     """Build these modules and the compiled library, and refuse a warning."""
-    build = ["lake", "build", "--wfail", "--log-level=warning", "Noctium:shared", *modules]
-    subprocess.run(build, check=True)
+    lake_build("--wfail", "--log-level=warning", "Noctium:shared", *modules)
 
 
 def lean_command(scratch: Path, modules: list[str] | None = None) -> list[str]:
@@ -425,7 +430,7 @@ def emit_token(sources: list[str], scratch: Path) -> None:
     """Compile the confidential token now if a source reads its artifacts."""
     if not any(TOKEN_FIXTURE in (ROOT / source).read_text() for source in sources):
         return
-    subprocess.run(["lake", "build", "noctium"], check=True)
+    lake_build("noctium")
     output = scratch / "token-artifacts"
     command = [".lake/build/bin/noctium", "compile", "examples/openzeppelin/ConfidentialToken.lean"]
     command += ["--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"]
@@ -520,28 +525,36 @@ def separate_jobs(names: set[str]) -> dict[str, str]:
             for name in names if name in jobs or name.startswith(EXERCISES)}
 
 
-def packed(needs: dict[str, set[tuple]], parts: int, most: int) -> list[list[str]] | None:
-    """Give each file to the part that holds most of its jobs. No part gets more jobs than `most`."""
-    files, jobs = [[] for _ in range(parts)], [set() for _ in range(parts)]
-    for name in sorted(needs, key=lambda name: (-len(needs[name]), name)):
-        added = [len(needs[name] - held) for held in jobs]
-        free = [i for i in range(parts) if len(jobs[i]) + added[i] <= most]
-        if not free:
-            return None
-        best = min(free, key=lambda i: (added[i], len(jobs[i]), i))
-        files[best].append(name)
-        jobs[best] |= needs[name]
-    return [sorted(own) for own in files]
-
-
 def divided(sources: list[str], graph: dict[str, dict[str, str]], parts: int) -> list[list[str]]:
-    """Divide the files so that the largest part is small, and files with the same imports stay together."""
+    """Pack by measured seconds, counting each imported job once per machine."""
+    seconds = json.loads((ROOT / "scripts/lean-file-seconds.json").read_text())
     needs = {name: set(jobs_for([name], graph)) for name in sources}
-    low, high = 0, sum(map(len, needs.values()))
+
+    def cost(jobs):
+        return sum(seconds.get(source, 1) for _, source in jobs)
+
+    order = sorted(needs, key=lambda name: (-cost(needs[name]), name))
+
+    def packed(limit):
+        files = [[] for _ in range(parts)]
+        jobs = [set() for _ in range(parts)]
+        loads = [0] * parts
+        for name in order:
+            added = [cost(needs[name] - held) for held in jobs]
+            free = [i for i in range(parts) if loads[i] + added[i] <= limit]
+            if not free:
+                return None
+            best = min(free, key=lambda i: (added[i], loads[i], i))
+            files[best].append(name)
+            jobs[best] |= needs[name]
+            loads[best] += added[best]
+        return [sorted(own) for own in files]
+
+    low, high = 0, sum(map(cost, needs.values()))
     while high - low > 1:
         middle = (low + high) // 2
-        low, high = (low, middle) if packed(needs, parts, middle) else (middle, high)
-    return packed(needs, parts, high) or []
+        low, high = (low, middle) if packed(middle) else (middle, high)
+    return packed(high) or []
 
 
 def record_part(sources: list[str], part: int, parts: int, path: Path) -> None:
