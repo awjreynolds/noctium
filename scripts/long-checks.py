@@ -144,6 +144,17 @@ SUITES = {
     ],
     "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],
     "lean-files": ["lake build noctium"],
+    "wallet-network": [
+        PULL_IMAGES,
+        FETCH_PARAMETERS,
+        "node scripts/zkir/bootstrap-native.mjs build/zkir",
+        "lake build noctium Noctium.Testing",
+        "env CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked"
+        " --manifest-path runtime/Cargo.toml --features localnet --bin noctium-bundle"
+        " --bin noctium-replay --example native_client",
+        "node tests/project-witnesses.mjs",
+        "node scripts/localnet/check-wallet.mjs",
+    ],
 }
 COMMIT = re.compile(r"[0-9a-f]{40}")
 RESULT_FIELDS = {"commit", "suite", "part", "parts", "commands", "minutes", "peakMemoryMiB"}

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util"
 
 const scalar = type => typeof type === "string" && /^(Native|Bool|(UIntRange|Bytes)<[0-9]+>)$/.test(type)
 
-export function supported(metadata, readArtifact) {
+export function supported(metadata, readArtifact, callbacks = false) {
   const { contracts, hostWitnessPlans = [] } = metadata
   if (contracts.length !== 1) throw Error("localnet expects one contract, found " + contracts.map(c => c.name).join(", "))
   const [{ name, entrypoints }] = contracts
@@ -21,14 +21,22 @@ export function supported(metadata, readArtifact) {
       unsupported("migration, continuation or constructor witness")
     const witness = hostWitnessPlans.find(w => w.target === "entrypoint" && w.contract === name && w.entrypoint === entry.name)
     const files = [["plan", entry.nativePlanFile], ["circuit", entry.nativeCircuitFile]]
+    const providers = []
     if (witness) {
       matched.add(witness)
       for (const provider of readArtifact(witness.controlFile).witnesses) {
-        if (provider.operation !== "private_state.read.v1") unsupported("host witness " + provider.name)
+        if (provider.operation !== "private_state.read.v1") {
+          if (!callbacks) unsupported("host witness " + provider.name + " needs localnet --witnesses FILE")
+          if (!scalar(provider.resultType) || !provider.parameters.every(p => scalar(p.type)))
+            unsupported("host witness " + provider.name + " needs scalar arguments and result")
+          providers.push(provider)
+          continue
+        }
         if (!scalar(provider.resultType)) unsupported("private state " + provider.privateKey)
       }
       files.push(["witnessBinding", witness.bindingFile], ["witnessControl", witness.controlFile])
     }
+    if (providers.length) return { entry, label, files, providers, bindings: readArtifact(witness.bindingFile).calls }
     return { entry, label, files }
   })
   const circuits = new Set([...matched].map(w => w.circuit))

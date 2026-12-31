@@ -58,7 +58,7 @@ export function operationSizes(operations, costs, pins) {
   return sizes
 }
 
-export async function compile(project: string, work: string, accept: (source: string) => void = () => {}) {
+export async function compile(project: string, work: string, accept: (source: string) => void = () => {}, callbacks = false) {
   const snapshot = join(work, "source")
   const source = join(snapshot, "Contract.lean")
   mkdirSync(snapshot)
@@ -67,17 +67,17 @@ export async function compile(project: string, work: string, accept: (source: st
   const artifacts = join(work, "compiled")
   execFileSync(cli, ["compile", "Contract.lean", ...(release ? [] : ["--target", join(root, target)]), "--output", artifacts],
     { cwd: snapshot, stdio: "inherit", env: release ? process.env : { ...process.env, NOCTIUM_USE_LEAN_PATH: "1", LEAN_PATH: library() } })
-  return prepareArtifacts(work, source, artifacts)
+  return prepareArtifacts(work, source, artifacts, callbacks)
 }
 
-export async function prepareArtifacts(work: string, source: string, artifacts: string) {
+export async function prepareArtifacts(work: string, source: string, artifacts: string, callbacks = false) {
   const [pins, compilerDigest] = [await networkPins(), await compilerIdentity()]
   const metadata = join(artifacts, "noctium.json")
   function artifact(file: string) {
     if (basename(file) !== file) throw Error("invalid localnet artifact name")
     return join(artifacts, file)
   }
-  const { name, operations } = supported(read(metadata), file => read(artifact(file)))
+  const { name, operations } = supported(read(metadata), file => read(artifact(file)), callbacks)
   const costs = join(work, "cost.json")
   execFileSync(runnerPath, ["cost", artifacts, "--save", costs], { stdio: "inherit" })
   const sizes = operationSizes(operations, read(costs), pins)
