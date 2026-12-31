@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the checks of a pull request that need Git and Python only.
+"""Run the checks of a pull request with Git, Python and Node.
 
   required-checks.py [links] [pins] [quick] [--base REV]
 
