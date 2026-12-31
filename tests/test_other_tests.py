@@ -510,8 +510,42 @@ class OtherTests(unittest.TestCase):
         with self.assertRaisesRegex(subprocess.CalledProcessError, "'worktree', 'add'"):
             CHECK["on_base"](self.root, "no-such-revision", [])
 
+    def test_node_imports_need_a_runner_even_without_the_test_suffix(self):
+        for name, source in (("zz.mjs", "import {test} from 'node:test'"),
+                             ("suite.cjs", 'const test = require("node:test")'),
+                             ("suite.ts", 'import test from "node:test"'),
+                             ("dynamic.js", "await import('node:test')")):
+            with self.subTest(name=name):
+                path = self.root / "tests" / name
+                path.write_text(source)
+                imports = CHECK["node_imports"](self.root, [f"tests/{name}"], set())
+                with self.assertRaisesRegex(ValueError, re.escape(f"tests/{name}")):
+                    CHECK["check_node_routes"](imports, set())
+                CHECK["check_node_routes"](imports, {f"tests/{name}"})
+
+    def test_only_node_commands_in_reached_suites_count(self):
+        name = "tests/helper.mjs"
+        script = self.root / "scripts/hosts.sh"
+        script.write_text(f"# node {name}\necho {name}\nnode --test tests/first.mjs # {name}\n")
+        suites = {"all-tests": ["bash scripts/hosts.sh"]}
+        self.assertNotIn(name, CHECK["suite_nodes"](self.root, suites))
+        script.write_text(f"node --test tests/first.mjs {name}\n")
+        self.assertNotIn(name, CHECK["suite_nodes"](self.root, {}))
+        self.assertIn(name, CHECK["suite_nodes"](self.root, suites))
+
+    def test_removing_a_suite_command_leaves_an_unrouted_import(self):
+        with self.assertRaisesRegex(ValueError, "sdk/typescript/test/transaction-host.mjs"):
+            CHECK["check_node_routes"](CHECK["selection"]()[1], set())
+
+    def test_all_tests_runs_the_transaction_host(self):
+        suites = runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]
+        self.assertIn("sdk/typescript/test/transaction-host.mjs",
+                      CHECK["suite_nodes"](ROOT, {"all-tests": suites["all-tests"]}))
+
     def test_every_test_file_is_named_by_a_step_or_chosen(self):
-        chosen = CHECK["chosen"]()
+        chosen, specialized = CHECK["selection"]()
+        suites = runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]
+        CHECK["check_node_routes"](specialized, CHECK["suite_nodes"](ROOT, suites))
         self.assertEqual(len(chosen), len(set(chosen)))
         self.assertLessEqual({"tests/test_unrun_lean.py", "sdk/typescript/test/client.test.mjs"}, {*chosen})
         self.assertNotIn("tests/test_swift_rust_record.py", chosen)

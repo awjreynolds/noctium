@@ -117,13 +117,19 @@ class RequiredChecks(unittest.TestCase):
             with self.subTest(file=file):
                 self.assertEqual(re.findall(r"^    name: (.*)$", text, re.M), [title])
                 name = re.search(r"^      - name: (.*)$", text, re.M)[1]
+                if job == "links":
+                    setup = (r"^      - uses: actions/setup-node@[0-9a-f]{40} # v6\n"
+                             r"        with:\n          node-version: '24'\n"
+                             r"          package-manager-cache: false\n")
+                    text, count = re.subn(setup, "", text, flags=re.M)
+                    self.assertEqual(count, 1)
                 self.assertTrue(text.endswith("          fetch-depth: 0\n" + STEP.format(name=name, job=job)))
                 self.assertEqual(len(re.findall(r"^ +(?:- )?(?:run|uses):", text, re.M)), 2)
 
     def test_the_real_list_holds_the_page_tests(self):
         marked = CHECKS["marked_tests"]()
         self.assertLessEqual({"tests/test_reader_pages.py", "tests/test_markdown_links.py",
-                              "tests/test_required_checks.py"}, set(marked))
+                              "tests/test_required_checks.py", "tests/test_compact_page.py"}, set(marked))
 
     def test_everything_passes(self):
         self.expect(0, "PASS tests/test_page.py: 1 passed, 0 skipped", base="HEAD")
