@@ -116,7 +116,7 @@ function failedRead(source, { operation, preparationRefusal, refusalSite }, step
 }
 
 function failedCast(source, text) {
-  const [, line] = text.match(/^A cast exceeds .*\n.*\.lean:(\d+):\d+/) ?? [];
+  const [, line] = text.match(/^A cast, sum or product exceeds .*\n.*\.lean:(\d+):\d+/) ?? [];
   return line ? { failed: writtenAt(source, Number(line)) } : {};
 }
 

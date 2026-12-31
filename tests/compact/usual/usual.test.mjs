@@ -203,7 +203,7 @@ test('a sum that does not fit is listed only at the same write of the same entry
   const compact = { ...refused, failed, text: 'Vault.compact line 21 char 24: ' +
     'cast from Field or Uint value to smaller Uint value failed: 65540 is greater than 65535' };
   const noctium = { ...refused, failed,
-    text: 'A cast exceeds the target type’s range. Assert first.\n  deposit(account=7)' };
+    text: 'A cast, sum or product exceeds its type’s range. Assert first.\n  deposit(account=7)' };
   const inputs = { who: 1n, amount: 2n };
   const parts = (one, ...answers) => judged(one, ...answers).unlisted.map(row => row.parts);
   assert.deepEqual(parts(named('Vault', 'deposit', inputs), compact, noctium), []);

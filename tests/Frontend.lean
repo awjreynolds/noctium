@@ -134,7 +134,7 @@ private def expectedCommands : List Noctium.Effect := [
 
 #guard reprStr (CommandOrder.entrypoints.flatMap (·.effects)) == reprStr expectedCommands
 
-/-- error: State 'marker' is already declared.
+/-- error: State 'marker' is already declared at line 141.
 help: Give each state declaration a unique name and update its uses. -/
 #guard_msgs in
 noctium_contract RepeatedState where

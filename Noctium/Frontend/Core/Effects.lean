@@ -304,7 +304,10 @@ def elaborateEffect (schema : List (String × StateKind))
     state := ← elaborateNamedPathRead schema operation.getId.toString path destination depth guard state
   | `(nleffect| write $storage:ident := $value:nlexpr)
   | `(nleffect| when $_:nlexpr write $storage:ident := $value:nlexpr) => do
-    let some (.cell ty) := schema.lookup storage.getId.toString
+    let name := storage.getId.toString
+    if schema.lookup name == some (.tree .counter) then
+      throwErrorAt storage s!"'write' needs a cell. '{name}' is a counter.\nhelp: Use 'increment {name} by 1', 'decrement {name} by 1' or 'reset {name}'."
+    let some (.cell ty) := schema.lookup name
       | throwErrorAt storage "write requires a declared state cell"
     let nominalUInt := state.nominalUIntCells.lookup storage.getId.toString
     let nominalField := state.nominalFieldCells.lookup storage.getId.toString

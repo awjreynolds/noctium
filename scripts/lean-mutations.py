@@ -216,7 +216,7 @@ def frontend_group(prefix, module, suite, cases):
 frontend_group("frontState", "Frontend/Core", "Frontend", [
     ("startsWith \"sealed\" state", "_root_.Bool.false", None, "Frontend/Core/StateDeclarations"),
     ("if isSealed", "if _root_.Bool.false", None, "Frontend/Core/LongList"),
-    ("schema.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false", None, "Frontend/Core/StateDeclarations"),
+    ("declaredLines.lookup id.getId.toString", "(none : Option Nat)", None, "Frontend/Core/StateDeclarations"),
     ("initializedNames.contains destination", "_root_.Bool.false", "| _ => throwErrorAt initializer \"unsupported constructor initializer\"\n      if «HERE» then", "Frontend/Core/Constructor"),
     ("entryNames", "[]", "      | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        checkEntryName «HERE» id", "Frontend/Core/Contract"),
 ])

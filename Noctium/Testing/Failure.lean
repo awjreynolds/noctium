@@ -148,7 +148,7 @@ def FailureCode.changed : FailureCode → Lean.Json
 
 def FailureCode.advice : FailureCode → Option String
   | .expressionAssertion => some "An assertion inside an expression refused this call. Move the assertion to its own line to test it by name."
-  | .castRange => some "A cast exceeds the target type’s range. Assert the limit before the cast."
+  | .castRange => some "A cast, sum or product exceeds its type’s range. Assert the limit before it."
   | .subtraction => some "Subtraction below zero. Write 'assert b <= a' above a - b."
   | .counterUnderflow => some "Counter subtraction below zero. Check the balance before decrementing."
   | .emptyList => some "Cannot read the head of an empty list. Check the length before reading."
