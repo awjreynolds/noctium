@@ -31,7 +31,6 @@ mod hash;
 mod hosted;
 #[path = "noctium-replay/pair.rs"]
 mod pair;
-/// The texts of the assertions which refused a call as the only false one, for each entry.
 type RefusedAlone = BTreeMap<String, BTreeSet<String>>;
 
 #[derive(Serialize)]

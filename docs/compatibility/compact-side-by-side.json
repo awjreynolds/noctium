@@ -8,7 +8,7 @@
   "examples/Owned/Contract.lean": "83a6120b4bf0fc81e0bce632a7a916c38a7b1c6d979f246539589bd3aaabe77f",
   "examples/Token/Contract.lean": "5bf2a47e0fb0fb856149c06a91c5b4b46dac60e1c4e09c7337956c95c5911f2b",
   "examples/Vault/Contract.lean": "bf580b4efcf2ec705d2c202a9631ecdbf92e4c01c9b35f5ef17216dfa05657f0",
-  "runtime/src/bin/noctium-replay.rs": "8bcb9b5d097968cb5bcdb0a3be63bacbcab6e2a2f4333563df855601fa454a2d",
+  "runtime/src/bin/noctium-replay.rs": "509adad6427e072d8b57413fc989c8991a6fa31ee48e388a96691d0372dbd746",
   "runtime/src/bin/noctium-replay/circuit.rs": "9955befd0068436c23c662e20133bfbf7c11d4bd77af6a51c02805464b304906",
   "runtime/src/bin/noctium-replay/deployment.rs": "21a288f3859327932144e1e0ef7d07b832a1a8ca0f35d0793dbabf4d570f09c5",
   "runtime/src/bin/noctium-replay/dishonest.rs": "75fe65fe16c8f3ef8c56afd2209da3114d8a3cc992ffa57c84a3b7dd3f5c0b6c",
@@ -110,7 +110,7 @@
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.6
+    "noctium": 1.8
    },
    "lines": {
     "compact": 14,
@@ -167,7 +167,7 @@
    "twin": "tests/compact/usual/Owned.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.6
+    "noctium": 1.9
    },
    "lines": {
     "compact": 32,
@@ -248,7 +248,7 @@
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.7
+    "noctium": 1.9
    },
    "lines": {
     "compact": 29,
@@ -337,7 +337,7 @@
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 1.6
+    "noctium": 2
    },
    "lines": {
     "compact": 43,
@@ -428,7 +428,7 @@
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 1.7
+    "noctium": 1.8
    },
    "lines": {
     "compact": 52,
@@ -508,8 +508,8 @@
    "source": "tests/compact/usual/Pausable/Contract.lean",
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1.7
+    "compact": 0.3,
+    "noctium": 1.9
    },
    "lines": {
     "compact": 22,

@@ -1,7 +1,8 @@
-use crate::expression::Expr;
+use crate::expression::{Environment, Expr};
 use crate::plan::Plan;
 use crate::plan::diagnostics::{AssertionDiagnostic, AssertionSpan};
-use crate::{RefusedCall, construct_state, prepare_refused};
+use crate::preparation_refusal::{CastRange, PreparationRefusal, StateRejected, UnsignedUnderflow};
+use crate::{RefusedCall, Value, construct_state, evaluate, prepare_refused};
 use ledger::structure::INITIAL_PARAMETERS;
 use onchain_runtime::context::QueryContext;
 use serde_json::json;
@@ -58,5 +59,69 @@ fn a_refused_call_tells_which_assertions_are_false() {
             "{account} {amount}"
         );
         assert_eq!(call.fails_one_assertion(), alone, "{account} {amount}");
+    }
+}
+
+#[test]
+fn only_a_missing_value_is_replaced_for_a_refused_call() {
+    let replaced = |environment: &Environment, error: anyhow::Error| {
+        environment.or_harmless(Err(error), || Ok(0)).is_ok()
+    };
+    let strict = Environment::new();
+    let refused = strict.clone().of_refused_call();
+    let missing: [fn() -> anyhow::Error; 4] = [
+        || UnsignedUnderflow.into(),
+        || CastRange(256_u32.into()).into(),
+        || StateRejected("no such map").into(),
+        || PreparationRefusal::MissingKey.into(),
+    ];
+    for error in missing {
+        assert!(replaced(&refused, error()), "{}", error());
+        assert!(!replaced(&strict, error()), "{}", error());
+    }
+    for error in [
+        PreparationRefusal::DuplicateKey.into(),
+        PreparationRefusal::EmptyList.into(),
+        PreparationRefusal::CounterUnderflow.into(),
+        PreparationRefusal::WrongCaller.into(),
+        anyhow::anyhow!("unknown reference"),
+    ] {
+        let text = error.to_string();
+        assert!(!replaced(&refused, error), "{text}");
+    }
+}
+
+#[test]
+fn a_refused_subtraction_and_cast_give_zero() {
+    let read = |value: serde_json::Value| -> Expr { serde_json::from_value(value).unwrap() };
+    let reference = |name: &str| json!({"tag": "reference", "name": name});
+    let number = |value: u32| Value::UInt {
+        number: value.into(),
+        maximum: 65535_u32.into(),
+    };
+    let mut strict = Environment::new();
+    strict.insert("less".into(), number(5));
+    strict.insert("more".into(), number(300));
+    let refused = strict.clone().of_refused_call();
+    for (expression, zero) in [
+        (
+            json!({"tag": "usub", "left": reference("less"), "right": reference("more"),
+                "maximum": "65535"}),
+            number(0),
+        ),
+        (
+            json!({"tag": "cast", "type": "UIntRange<256>", "value": reference("more")}),
+            Value::UInt {
+                number: 0_u32.into(),
+                maximum: 255_u32.into(),
+            },
+        ),
+    ] {
+        let expression = read(expression);
+        assert!(evaluate(&expression, &strict).is_err());
+        assert_eq!(
+            format!("{:?}", evaluate(&expression, &refused).unwrap()),
+            format!("{zero:?}")
+        );
     }
 }

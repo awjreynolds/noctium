@@ -292,7 +292,7 @@ VARIANTS = {
         "pair 2: credits without a call: parent.amount"),
     "no allowance check": (
         {'    assert amount <= allowed, "allowance"\n': ""}, {},
-        "expected refusal: Token.transferFrom: allowance, actual: accepted"),
+        "Subtraction below zero. Write 'assert b <= a' above a - b."),
     "anyone moves the tokens of the vault": (
         {"    requireContractCaller(disclose(holder))\n": ""}, {},
         "expected refusal: Token.transfer: wrongCaller, actual: accepted"),

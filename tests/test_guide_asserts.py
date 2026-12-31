@@ -214,6 +214,7 @@ noctium_contract Shelf where
   tree lists : UInt 8 => List UInt 16
   list queue : UInt 16
   counter total
+  cell root : Native
   entry fill uses request where
     insert single[key] := amount
     insert pairs[key] := fields(amount, true)
@@ -277,6 +278,10 @@ noctium_contract Shelf where
   entry lower uses request where
     assert amount == 0, "lower"
     decrement total by 1
+  end
+  entry invert uses request where
+    assert amount == 0, "invert"
+    write root := inv(cast(Native, key - 7))
   end
   entry again uses request where
     assert amount == 0, "again"
@@ -544,6 +549,7 @@ class AssertCovers(unittest.TestCase):
         cases = [
             ("front", "", "head of empty List"),
             ("lower", "", "counter subtraction underflow"),
+            ("invert", "", "cannot invert zero"),
             ("again", "let s ← call s (Shelf.fill 7 5)", "map key already present"),
         ]
 
@@ -557,7 +563,7 @@ class AssertCovers(unittest.TestCase):
                 result = shell("noctium test", work)
                 return result, result.stdout + result.stderr
 
-        with ThreadPoolExecutor(3) as pool:
+        with ThreadPoolExecutor(4) as pool:
             attempts = list(pool.map(attempt, cases))
         for (entry, _, reason), (result, output) in zip(cases, attempts):
             with self.subTest(entry=entry):

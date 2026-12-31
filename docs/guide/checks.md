@@ -12,7 +12,7 @@ With 88 left and a request for 89, the circuit refuses the claim with “reserve
 
 - The place of the `assert` decides the text. If the subtraction stands above the check, `noctium test` reports “Subtraction below zero. Write 'assert b <= a' above a - b.”
 - To refuse an unknown account, write `member balances[account] as known`, then `assert known, "unknown account"`, then a plain `read`. To start at zero instead, write [`when known read`](state.md).
-- Four things still stop the test before the circuit, even below a false `assert`: the head of an empty list, a `decrement` below zero, an insert under `assert missing(...)` for a key that is already there, and `requireContractCaller` with another caller. The report names the reason. Put these checks first or use `when`.
+- Some lines still stop the test before the circuit, even below a false `assert`: the head of an empty list, a `decrement` below zero, the inverse of zero, an insert under `assert missing(...)` for a key that is already there, and `requireContractCaller` with another caller. The test names the operation and the reason. Put these checks first or use `when`.
 
 ```lean
 import Noctium
