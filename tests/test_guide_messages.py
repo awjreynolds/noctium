@@ -1,6 +1,8 @@
 """Check the messages that authors from Solidity and new authors get."""
 
+import json
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -289,6 +291,57 @@ class NewcomerMessages(unittest.TestCase):
             self.assertIn("PASS unit deadline", output)
             self.assertIn("PASS native constructor replay (1 refused)", output)
             self.assertIn("Deadline.claim compiled replay: 1 accepted, 1 refused", output)
+
+    def test_conflicting_assertions(self):
+        guide = (ROOT / "docs/guide/checks.md").read_text()
+        extra = 'assert amount == 0, "zero only"'
+        self.assertIn(extra, guide)
+        message = "unexpected refusal: zero only (expected acceptance)"
+        self.assertIn(message, guide)
+        rule = 'assert amount > 0, "empty claim"'
+        tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
+        with linked_repository("conflict-") as work:
+            (work / "Contract.lean").write_text(self.contract.replace(rule, rule + "\n    " + extra))
+            (work / "Tests.lean").write_text(tests)
+            result = shell("noctium check Contract.lean", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn(message, output)
+            (work / "Contract.lean").write_text(self.contract)
+            result = shell("noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_project_proof_report(self):
+        guide = (ROOT / "docs/guide/proof.md").read_text()
+        command = ".lake/build/bin/noctium report MyProject --output review.json"
+        self.assertIn("audit.md#check-a-project-from-source", guide)
+        audit = (ROOT / "docs/guide/audit.md").read_text()
+        self.assertIn(command, audit)
+        messages = ("Token.debit source rule proved: none registered",
+                    "Proof.Token.Accounting.debitMoves depends on")
+        for message in messages:
+            self.assertIn(message, audit)
+        parent = ROOT / "build/experiments"
+        parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as directory:
+            project = Path(directory) / "MyProject"
+            subprocess.run([command.split()[0], "new", project], cwd=ROOT, check=True)
+            brief = project / "Brief.json"
+            brief.write_text(json.dumps(dict.fromkeys(json.loads(brief.read_text()), "Local test")))
+            for name in ("Contract.lean", "Tests.lean"):
+                (project / name).write_bytes((ROOT / "examples/Token" / name).read_bytes())
+            proof = dict(FENCE.findall(guide))["lean token"]
+            (project / "Proof.lean").write_text(proof)
+            report = Path(directory) / "review.json"
+            args = [*command.split()[:2], project, "--output", report]
+            result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            for message in messages:
+                self.assertIn(message, output)
+            self.assertIn("Proof.Token.Accounting.debitMoves", json.loads(report.read_text())["theoremAxioms"])
 
     def test_subtraction_above_its_check(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]

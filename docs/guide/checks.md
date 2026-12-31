@@ -58,4 +58,10 @@ Look for `noctium.json` in `build/token-guide`. This manifest lists the generate
 
 Now each accepted claim moves a positive amount from the reserve to a new balance. The last 12 tokens are available for a claim of exactly 12. A larger request is refused. One person still has access to many account numbers.
 
+## Check for conflicting rules
+
+`noctium check` does not establish whether any call passes all the assertions. Try adding `assert amount == 0, "zero only"` immediately after `assert amount > 0, "empty claim"`. Both lines pass the source check. Together they refuse every claim.
+
+Run `noctium test` with the [six claims](testing.md). The first call expects success and reports `unexpected refusal: zero only (expected acceptance)`. Remove the extra assertion and rerun the test. Keep at least one successful call for each entry alongside your refusal tests.
+
 [Next, test the boundaries](testing.md)
