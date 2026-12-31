@@ -2,13 +2,15 @@
 
 Start with the first error in your file. In `Contract.lean:28:31`, 28 is the line and 31 is the column counting from zero. If Lean points to the next declaration or the end of the file, count one `end` for each `where`.
 
+A [test](../../tests/owned-diagnostics.py) makes ten mistakes in the Owned contract and expects the exact message for each. They include the two messages below, a key on a cell, a repeated name and a cell set twice.
+
 ## Fix a read
 
 In [Owned](../../docs/guide/owner.md), `supply` holds one number. Use `read supply as before` before referring to `before`. A cell has no key.
 
 `Map 'balances' needs one key, found 0.` means the contract needs an account. Look before `=>` in the map declaration for the key type. Here, use a `Bytes32` account such as `to`, never the amount or a private key.
 
-For a new recipient, check membership with `member balances[to] as known`, then use `when known read balances[to] as old`. A direct read expects an existing key. Test the first mint to an empty map.
+For a new recipient, check membership with `member balances[to] as known`, then use `when known read balances[to] as old`. A direct read refuses a missing key, as the test `another secret` of [this vault](../../tests/CompactVault/Tests.lean) shows. Test the first mint to an empty map.
 
 ## Check names and types
 
@@ -16,7 +18,7 @@ Use distinct names for entries and state declarations. Update callers after rena
 
 `persistentHash32 expects Bytes32, found UInt 32.` means you passed a number. Hash the private 32-byte secret and compare the result with the stored owner hash. Keep the secret out of public keys and values.
 
-A sum of two `UInt 32` values needs up to 33 bits. Assert once that the sum is at most 4294967295. The casts below need no second check. Test the maximum followed by one more token.
+A sum of two `UInt 32` values needs up to 33 bits. Assert once that the sum is at most 4294967295. The casts below need no second check. Test the maximum followed by one more token, like `supply overflow` in the [Owned tests](../../examples/Owned/Tests.lean).
 
 ## Find a failed check
 

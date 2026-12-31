@@ -1,6 +1,6 @@
 # From Compact
 
-This page writes one vault in both languages. An account is the hash of a secret. Anyone deposits, up to a limit per account that the constructor sets. Only a caller who knows the secret withdraws, and never more than the balance.
+This page writes one vault in both languages. An account is the hash of a secret. Anyone deposits, up to a limit per account that the constructor sets. Only a caller who knows the secret withdraws, and never more than the balance. Only numbers in the ledger change. No coin moves.
 
 Read the [Compact vault](../../tests/CompactVault/Vault.compact) beside this one:
 
@@ -55,12 +55,15 @@ An exported Compact circuit becomes two blocks. The `noctium_circuit` declares t
 | `constructor(maxBalance: Uint<64>) {` | `constructor(maxBalance : UInt 64) where` |
 | `limit = disclose(maxBalance);` | `initialize limit := maxBalance` |
 | `export circuit deposit(account: Bytes<32>, amount: Uint<64>): [] {` | `noctium_circuit depositInputs where`<br>`public account : Bytes32`<br>`public amount : UInt 64`<br>`entry deposit uses depositInputs where` |
+| `const id = disclose(account);` | `public account : Bytes32` |
 | `const added = disclose(amount);` | `public amount : UInt 64` |
 | `const max = limit;` | `read limit as max` |
 | `const old = balances.member(id) ? balances.lookup(id) : 0;` | `member balances[account] as known`<br>`when known read balances[account] as old` |
 | `assert(old + added <= max, "account limit exceeded");` | `assert add(old, amount) <= max, "account limit exceeded"` |
 | `balances.insert(id, (old + added) as Uint<64>);` | `insert balances[account] := cast(UInt 64, add(old, amount))` |
 | `latest = added;` | `write latest := amount` |
+| `export circuit withdraw(amount: Uint<64>): [] {` | `noctium_circuit withdrawInputs where`<br>`public amount : UInt 64`<br>`entry withdraw uses withdrawInputs where` |
+| `const taken = disclose(amount);` | `public amount : UInt 64` |
 | `witness ownerSecret(): Bytes<32>;` | `private secret : Bytes32` |
 | `const id = disclose(persistentHash<Bytes<32>>(ownerSecret()));` | `output account : Bytes32 := disclose(persistentHash32(secret))` |
 | `const held = balances.lookup(id);` | `read balances[account] as held` |
@@ -69,6 +72,8 @@ An exported Compact circuit becomes two blocks. The `noctium_circuit` declares t
 
 - **Constructor.** Its parameters are public, so they need no `disclose`. Later calls can write a `cell`, but not a `sealed cell`.
 - **Private input.** For a witness that only returns a secret, declare a `private` input and use its name. The test or the application supplies the value with the call. For a value that the application calculates during the call, see [witnesses](../language/witnesses.md).
+- **Skipped read.** When `known` is false, the read is skipped and `old` is zero. A read without `when` refuses a missing key.
+- **Sum.** `add` gives a wider number, so the sum does not wrap. The `cast` back to `UInt 64` refuses a number that is too large.
 - **Account from a hash.** Both hashes give the same 32 bytes. The key of a map is public, so the hash needs `disclose`. To name the account in the call instead, [compare it with the hash](owner.md#who-gets-to-spend).
 - **`assert` before a calculation.** One `assert` is enough, as in Compact. If it is false, it refuses the call and gives the text, even when `held - amount` below it is impossible. See [checks](checks.md).
 
@@ -88,6 +93,6 @@ Each form on the left stops the check with this message. Write the form on the r
 
 ## Test it
 
-The [tests](../../tests/CompactVault/Tests.lean) make one good withdrawal and refuse one above the balance. `call` expects success. `refuse` expects the message. [The same calls in Compact](../../tests/compact/guide-vault.mjs) give the same balances and refusals. Neither run makes a proof. From a [source checkout](README.md#run-from-a-source-checkout), run `.lake/build/bin/noctium test tests/CompactVault`.
+The [tests](../../tests/CompactVault/Tests.lean) make one good withdrawal and refuse one above the balance. `call` expects success. `refuse` expects the message. [The same calls in Compact](../../tests/compact/guide-vault.mjs) give the same balances and refusals. Neither run makes a proof. Do not copy the secrets of the tests: everyone can read them. Use 32 random bytes for each secret. From a [source checkout](README.md#run-from-a-source-checkout), run `.lake/build/bin/noctium test tests/CompactVault`.
 
 Next, read [an owner and a transfer](owner.md) for accounts, [testing](testing.md) for more tests, or [prove one rule](proof.md). The [cheat sheet](cheat-sheet.md) lists the other forms.
