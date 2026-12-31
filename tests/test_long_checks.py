@@ -46,7 +46,7 @@ SETTINGS = {
 JOBS = {
     "plan": {
         "if": PUBLIC,
-        "timeout-minutes": "${{ inputs.suite == 'lean-files' && 60 || 10 }}",
+        "timeout-minutes": "${{ (inputs.suite == 'lean-files' || inputs.suite == 'random-contracts') && 60 || 10 }}",
         "outputs": {
             "build": "${{ steps.build.outputs.digest }}",
             **{name: f"${{{{ steps.plan.outputs.{name} }}}}" for name in ("parts", "count", "machines")},
@@ -216,7 +216,7 @@ class Workflow(unittest.TestCase):
                     checks, "request_problem", return_value=None):
                 checks.plan(mock.Mock(commit=COMMIT, suite=suite))
                 count = checks.MACHINES if suite in checks.DIVIDED else 1
-                if suite == "lean-files":
+                if suite in ("lean-files", "random-contracts"):
                     count = 4
                 self.assertEqual(said.getvalue().splitlines()[-1], f"machines={count}")
 
@@ -322,19 +322,19 @@ class Workflow(unittest.TestCase):
 
 class Split(unittest.TestCase):
     def test_the_parts_hold_every_seed_once(self):
-        parts = [checks.seeds_of(part) for part in range(1, checks.MACHINES + 1)]
+        parts = [checks.seeds_of(part) for part in range(1, checks.RANDOM_PARTS + 1)]
         self.assertEqual(checks.seed_problems(parts), [])
         self.assertEqual(sum(count for _, count in parts), 2400)
         self.assertEqual((parts[0][0], sum(parts[-1]) - 1), (1001, 3400))
 
     def test_another_number_of_machines_still_holds_every_seed_once(self):
         for machines in range(1, 17):
-            with self.subTest(machines=machines), mock.patch.object(checks, "MACHINES", machines):
+            with self.subTest(machines=machines), mock.patch.object(checks, "RANDOM_PARTS", machines):
                 parts = [checks.seeds_of(part) for part in range(1, machines + 1)]
                 self.assertEqual(checks.seed_problems(parts), [])
 
     def test_planted_faults_of_the_split_are_found(self):
-        good = [checks.seeds_of(part) for part in range(1, checks.MACHINES + 1)]
+        good = [checks.seeds_of(part) for part in range(1, checks.RANDOM_PARTS + 1)]
         for index, (first, count) in enumerate(good):
             rest = [*good[:index], *good[index + 1:]]
             for title, parts, words in (
@@ -406,7 +406,12 @@ class PlantedFaults(unittest.TestCase):
         plan = jobs["plan"]["steps"]
         self.assertEqual(jobs["part"]["needs"], "plan")
         self.assertEqual(plan[2]["id"], "plan")
-        self.assertEqual([step["if"] for step in plan[3:]], ["inputs.suite == 'lean-files'"] * 5)
+        self.assertEqual(plan[-3]["if"], "inputs.suite == 'random-contracts'")
+        self.assertEqual(plan[-3]["working-directory"], "runtime")
+        self.assertEqual(plan[-3]["run"], jobs["part"]["steps"][-4]["run"])
+        self.assertEqual(plan[-2]["env"]["SUITE"], "${{ inputs.suite }}")
+        self.assertIn('prepare-lean "$COMMIT" "$SUITE"', plan[-2]["run"])
+        self.assertEqual([step["if"] for step in plan[3:-3] + plan[-2:]], ["(inputs.suite == 'lean-files' || inputs.suite == 'random-contracts')"] * 5)
         self.assertIn("cp scripts/long-checks.py", plan[3]["run"])
         self.assertEqual(plan[4]["with"]["ref"], "${{ inputs.commit }}")
         self.assertEqual(plan[-2]["id"], "build")
@@ -414,7 +419,7 @@ class PlantedFaults(unittest.TestCase):
         self.assertIn("actions/upload-artifact@", plan[-1]["uses"])
         steps = jobs["part"]["steps"]
         self.assertIn("actions/download-artifact@", steps[-3]["uses"])
-        self.assertEqual(steps[-3]["if"], "inputs.suite == 'lean-files'")
+        self.assertEqual(steps[-3]["if"], "(inputs.suite == 'lean-files' || inputs.suite == 'random-contracts')")
         self.assertEqual(steps[-2]["env"]["LEAN_BUILD_DIGEST"], "${{ needs.plan.outputs.build }}")
         self.assertEqual(jobs["join"]["name"], "Every part ran and passed")
         self.assertEqual(jobs["part"]["name"], "${{ inputs.suite }} ${{ matrix.part }} of ${{ needs.plan.outputs.count }}")
@@ -426,17 +431,24 @@ class PlantedFaults(unittest.TestCase):
             self.assertEqual(checks.commands_of("lean-files", part), [
                 f"{checks.LEAN_FILES} --jobs 1 --part {part}/4 --record {checks.RESULT_LINK}/lean-files.json"])
 
+    def test_random_wrong_commit(self):
+        self.refuse_build("random-contracts", "b" * 40)
+
     def test_damaged_build_fails_the_part(self):
+        self.refuse_build("lean-files", COMMIT)
+
+    def refuse_build(self, suite, commit):
         archive = self.folder / "lean-build/lean.tar.zst"
         archive.parent.mkdir()
         archive.write_bytes(b"original")
         digest = checks.build_digest(archive, COMMIT, "42")
-        archive.write_bytes(b"modified")
+        if commit == COMMIT:
+            archive.write_bytes(b"modified")
         env = {"RUNNER_TEMP": str(self.folder), "GITHUB_RUN_ID": "42", "LEAN_BUILD_DIGEST": digest}
-        args = mock.Mock(suite="lean-files", part=1, out=self.folder / "result")
+        args = mock.Mock(suite=suite, part=1, out=self.folder / "result")
         os.chdir(self.folder)
         with (mock.patch.dict(os.environ, env), mock.patch.object(checks, "environment", return_value={}),
-              mock.patch.object(checks, "git", return_value=mock.Mock(stdout=COMMIT)),
+              mock.patch.object(checks, "git", return_value=mock.Mock(stdout=commit)),
               mock.patch.object(subprocess, "run") as extract,
               mock.patch.object(checks, "execute", return_value=(0, 1)) as execute,
               self.assertRaisesRegex(SystemExit, "digest")):
@@ -465,7 +477,7 @@ class PlantedFaults(unittest.TestCase):
         module.write_bytes(b"module")
         archive = self.folder / "lean-build/lean.tar.zst"
         archive.parent.mkdir()
-        digest = checks.pack_build(archive, COMMIT, "42")
+        digest = checks.pack_build(archive, COMMIT, "42", "lean-files")
         Path(".lake").rename("original")
         env = {"RUNNER_TEMP": str(self.folder), "GITHUB_RUN_ID": "42", "LEAN_BUILD_DIGEST": digest}
         args = mock.Mock(suite="lean-files", part=1, out=self.folder / "result")
@@ -717,7 +729,7 @@ class Join(unittest.TestCase):
 
     def test_each_missing_part_is_named(self):
         self.fill("random-contracts")
-        for part in range(1, checks.MACHINES + 1):
+        for part in range(1, checks.RANDOM_PARTS + 1):
             folder = self.folder("random-contracts", part)
             moved = self.results.parent / "moved"
             folder.rename(moved)

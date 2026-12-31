@@ -2,7 +2,7 @@
 """Run our long checks in parts on GitHub's machines, and join the results.
 
   long-checks.py plan COMMIT SUITE    refuse a wrong request, print the parts for the workflow
-  long-checks.py prepare-lean COMMIT    build and seal the library for this run
+  long-checks.py prepare-lean COMMIT SUITE   build and seal the targets for this run
   long-checks.py run SUITE PART OUT   run one part in the current checkout, write its results
   long-checks.py join COMMIT SUITE RESULTS OUTCOME
                                       fail unless every part ran and passed
@@ -14,6 +14,7 @@
 
 import argparse
 import hashlib
+from itertools import accumulate
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,19 @@ import tomllib
 
 MACHINES = 12
 LEAN_PARTS = 4
+RANDOM_PARTS = 4
+SEED_SECONDS = (
+    (36.2, 38.9, 68.3, 38.1, 35.3, 57.5, 42.7, 36.0, 50.0, 50.1, 32.0, 36.1, 55.2, 33.7, 46.4, 37.4),
+    (42.3, 40.0, 44.0, 40.0, 49.5, 45.9, 44.8, 45.4, 49.8, 34.6, 65.0, 46.3, 43.0, 40.9, 47.7, 62.1),
+    (81.5, 40.8, 60.2, 46.2, 44.3, 53.5, 65.3, 45.3, 44.0, 55.1, 72.5, 71.2),
+)
+BUILD_PATHS = {
+    "lean-files": (".lake/build",),
+    "random-contracts": (
+        ".lake/build/lib", "runtime/target/debug/noctium-replay",
+        "build/experiments/random-contracts/oleans", "build/experiments/random-contracts/stamp",
+    ),
+}
 FIRST_SEED, LAST_SEED = 1001, 3400
 SEED_REPORT = "build/experiments/random-contracts-report.json"
 JUDGE = "cargo build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay"
@@ -207,6 +221,8 @@ def machines_of(suite):
     """Return the number of machines that one run of this suite takes at once."""
     if suite == "lean-files":
         return LEAN_PARTS
+    if suite == "random-contracts":
+        return RANDOM_PARTS
     return MACHINES if suite in DIVIDED else 1
 
 
@@ -216,10 +232,27 @@ def parts_of(suite):
     return machines_of(suite)
 
 
+def seed_times():
+    """Estimate cumulative seconds by spreading each measured part over its seeds."""
+    total = LAST_SEED - FIRST_SEED + 1
+    costs = [0.0] * total
+    for run in SEED_SECONDS:
+        size = total // len(run)
+        for index in range(total):
+            costs[index] += run[index // size] / size / len(SEED_SECONDS)
+    return list(accumulate(costs, initial=0.0))
+
+
+SEED_TIMES = seed_times()
+
+
 def seeds_of(part):
     """Return the first seed of a part and the number of its seeds."""
-    total = LAST_SEED - FIRST_SEED + 1
-    start, stop = (total * edge // MACHINES for edge in (part - 1, part))
+    def boundary(edge):
+        target = SEED_TIMES[-1] * edge / RANDOM_PARTS
+        return min(range(len(SEED_TIMES)), key=lambda index: abs(SEED_TIMES[index] - target))
+
+    start, stop = boundary(part - 1), boundary(part)
     return FIRST_SEED + start, stop - start
 
 
@@ -237,7 +270,7 @@ def commands_of(suite, part):
         return SUITES[suite]
     first, count = seeds_of(part)
     judged = f"python3 -B scripts/random-contracts.py --seed {first} --count {count} --jobs 4"
-    return [*SUITES[suite], f"{judged} --report {SEED_REPORT}"]
+    return [f"{judged} --report {SEED_REPORT}"]
 
 
 def git(*arguments):
@@ -378,8 +411,8 @@ def build_digest(archive, commit, run_id):
     return digest.hexdigest()
 
 
-def pack_build(archive, commit, run_id):
-    subprocess.run(["tar", "--zstd", "-cf", archive, ".lake/build"], check=True)
+def pack_build(archive, commit, run_id, suite):
+    subprocess.run(["tar", "--zstd", "-cf", archive, *BUILD_PATHS[suite]], check=True)
     return build_digest(archive, commit, run_id)
 
 
@@ -387,10 +420,10 @@ def prepare_lean(args):
     if git("rev-parse", "HEAD").stdout.strip() != args.commit:
         raise SystemExit("wrong commit for the Lean build")
     env = environment()
-    for command in SUITES["lean-files"]:
+    for command in SUITES[args.suite]:
         subprocess.run(shlex.split(command), env=env, check=True)
     archive = Path(os.environ["RUNNER_TEMP"]) / "lean.tar.zst"
-    value = pack_build(archive, args.commit, os.environ["GITHUB_RUN_ID"])
+    value = pack_build(archive, args.commit, os.environ["GITHUB_RUN_ID"], args.suite)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"digest={value}", file=output)
 
@@ -432,7 +465,7 @@ def run(args):
     link_results(args.out)
     Path(SEED_REPORT).unlink(missing_ok=True)
     env, started = environment(), time.monotonic()
-    if args.suite == "lean-files":
+    if args.suite in BUILD_PATHS:
         archive = Path(os.environ["RUNNER_TEMP"]) / "lean-build/lean.tar.zst"
         restore_build(archive, result["commit"], os.environ["GITHUB_RUN_ID"], os.environ["LEAN_BUILD_DIGEST"])
         env["NOCTIUM_LEAN_PREBUILT"] = "1"
@@ -649,6 +682,7 @@ def main():
     planned.set_defaults(action=plan)
     prepare = actions.add_parser("prepare-lean")
     prepare.add_argument("commit")
+    prepare.add_argument("suite", choices=BUILD_PATHS)
     prepare.set_defaults(action=prepare_lean)
     ran = actions.add_parser("run")
     ran.add_argument("suite", choices=SUITES)
