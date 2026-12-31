@@ -2,7 +2,7 @@ import json
 import re
 import unittest
 
-from test_guide_examples import FENCE, ROOT, linked_repository, shell
+from test_guide_examples import FENCE, ROOT, check, linked_repository, shell
 
 ROWS = json.loads((ROOT / "tests/fixtures/opaque-texts.json").read_text())
 STORED = [row for row in ROWS if row["stored"] is not None]
@@ -33,6 +33,11 @@ noctium_circuit written where
 end
 noctium_circuit asked where
   public slot : Bytes32
+end
+noctium_circuit expectedTexts where
+  public slot : Bytes32
+  public noteText : OpaqueString
+  public slotText : OpaqueString
 end
 noctium_circuit counted where
   public text : OpaqueString
@@ -66,6 +71,12 @@ noctium_contract Texts where
   entry readSlot uses asked where
     read notes[disclose(slot)] as saved
     return text : OpaqueString := saved
+  end
+  entry verify uses expectedTexts where
+    read note as current
+    read notes[disclose(slot)] as saved
+    assert current == noteText, "wrong note"
+    assert saved == slotText, "wrong slot"
   end
   entry count uses counted where
     insert amounts[disclose(text)] := disclose(number)
@@ -125,6 +136,52 @@ def round_trip(number, row):
 
 
 class ReplayTexts(unittest.TestCase):
+    def test_last_byte_in_cell_and_tree(self):
+        body = """  unit "last byte" do
+    let stem := "".pushn 'é' 16381
+    let text := stem ++ "é"
+    let changed := stem ++ "è"
+    let s ← call (← Texts.deploy "") (Texts.store (slot 1) "")
+    let s ← call s (Texts.store (slot 2) text)
+    let s ← call s (Texts.verify (slot 1) text "")
+    let s ← refuse s "wrong note" (Texts.verify (slot 2) changed text)
+    let s ← refuse s "wrong slot" (Texts.verify (slot 2) text changed)
+    let s ← call s (Texts.verify (slot 2) text text)
+    let s ← call s Texts.readNote
+    unless Texts.readNote.text s == some text do throw "wrong note answer"
+    let s ← call s (Texts.readSlot (slot 2))
+    unless Texts.readSlot.text s == some text do throw "wrong slot answer\""""
+        with linked_repository("texts-") as work:
+            code, output = run(work, [body])
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS compiled circuit replay (8 calls)", output)
+        self.assertIn("Texts.verify compiled replay: 2 accepted, 2 refused by the circuit", output)
+
+    def test_one_byte_too_many(self):
+        for action, site in (
+            ("Texts.deploy long", "constructor input 1 'name'"),
+            ('call (← Texts.deploy "") (Texts.store (slot 1) long)', "call input 2 'text'"),
+        ):
+            body = f"""  unit "too long" do
+    let long := "".pushn 'é' 16382 ++ "a"
+    discard ({action})"""
+            with self.subTest(site=site), linked_repository("texts-") as work:
+                code, output = run(work, [body])
+                self.assertEqual(code, 1, output)
+                self.assertIn(f"{site}: OpaqueString has 32765 bytes, the limit is 32764 bytes", output)
+                self.assertNotIn("PASS compiled circuit replay", output)
+
+    def test_unsupported_text_storage_names_the_alternative(self):
+        for original, invalid, help_text in (
+            ("tree notes", "map notes", "tree notes : Bytes32 => OpaqueString"),
+            ("read note as saved", "read title as saved", "cell title : OpaqueString"),
+            ("write note :=", "write title :=", "cell title : OpaqueString"),
+        ):
+            with self.subTest(invalid=invalid):
+                code, output = check(CONTRACT.replace(original, invalid, 1))
+                self.assertEqual(code, 1, output)
+                self.assertIn(f"help: Use '{help_text}'", output)
+
     def test_texts_in_fields_maps_and_answers(self):
         with linked_repository("texts-") as work:
             code, output = run(work, [round_trip(n, row) for n, row in enumerate(STORED, 1)])

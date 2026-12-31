@@ -380,7 +380,7 @@ private def validateInputs (role : String) (inputs : EvalEnv) : Except String Un
       for (byte, j) in bytes.zipIdx do
         if byte > 255 then throw s!"{site}, byte {j + 1}: use an integer from 0 through 255."
     | .opaqueString text =>
-      fitCell name text
+      fitCell s!"{site}: OpaqueString" text
       if text.endsWith "\x00" then throw s!"{site}: Midnight refuses a text that ends with a zero \
 byte. Remove the zero byte at the end."
     | _ => pure ()
