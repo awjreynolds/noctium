@@ -112,7 +112,7 @@ def resolve (source : Source) : Except Refusal Resolved := do
   let circuits ← source.circuits.mapM (resolveCircuit contracts)
   for (_, migration) in source.migrations do
     located <| migration.validate Capabilities.source
-  if circuits.isEmpty && source.controls.isEmpty && source.migrations.isEmpty then
+  if circuits.isEmpty && source.controls.isEmpty && source.migrations.isEmpty && source.functions.isEmpty then
     throw <| .plain "source contains no Noctium circuit declarations"
   checkNames source circuits contracts
   let witnesses ← source.witnesses.mapM fun item => return (item, ← resolveWitness item)

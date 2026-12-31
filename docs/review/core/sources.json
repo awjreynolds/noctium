@@ -77,6 +77,7 @@
   "Noctium/Compile/Resolve.lean": "02eddbf23d8507c70a9075b6544ce66c1b498b92e1de079ea5483defe5f766a4",
   "Noctium/Compile/Source.lean": "cb892d8a2bcb5e83df60f03d2a8cbb6f03b9f165bcdc43c88d7887c56351a5c8",
   "Noctium/Compile/Standalone.lean": "13aed35bde3f4ccb3dd0a902d3d1d74f80bb7d4444a5129f2a486431ef62fe11",
+  "Noctium/Compile/TypeScriptPure.lean": "96a969eb0509261b33e8f699938f8a7c2c4d25a30c309d4ecd9570768f6665fe",
   "Noctium/Compile/Witness.lean": "cf766c0c3982fae3b245d2465724454ea9426c05a3d3bd08cbc19a418bd8afb4",
   "Noctium/Compile/WrittenNames.lean": "9ca42a8c58fa4c9b0f8c975bfd56997c251c6be377795cc45aab700b38307f78",
   "Noctium/Compiler.lean": "84b1e31d55166cd3741509970a4fcb2b2b68e80ab8ad3ce50993a67caa5df08a",

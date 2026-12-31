@@ -375,6 +375,11 @@
       "compactc",
       "noctium"
     ],
+    "pure-bindings.mjs": [
+      "compactc",
+      "runtime",
+      "noctium"
+    ],
     "source-edges.mjs": [
       "compactc",
       "runtime"
