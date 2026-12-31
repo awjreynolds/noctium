@@ -359,6 +359,9 @@ def mapError (schema : List (String × StateKind)) (storage : TSyntax `ident)
     s!"Unknown state map '{name}'.{spellingHint name maps}"
   else s!"{reason}, found '{name}'."
 
+def sealedTextMessage (name : Name) : String :=
+  s!"An entry cannot read or write sealed OpaqueString '{name}'.\nhelp: Use 'cell {name} : OpaqueString' for text an entry reads or writes."
+
 def elaborateNamedPathRead (schema : List (String × StateKind))
     (operation : String) (path : TSyntax `nlpath) (destination : TSyntax `ident)
     (depth : Nat) (guard : TSyntax `term) (state : EntryEffects) : CommandElabM EntryEffects := do
@@ -448,7 +451,7 @@ def elaborateNamedPathRead (schema : List (String × StateKind))
     | some (.tree treeSchema) =>
       elaborateTreeRead storage destination sourceKeys treeSchema depth state
     | some .opaqueString =>
-      throwErrorAt storage "OpaqueString constructor metadata cannot be read by entrypoints"
+      throwErrorAt storage (sealedTextMessage storage.getId)
     | none =>
       let name := storage.getId.toString
       throwErrorAt storage s!"Unknown state '{name}'.{spellingHint name (schema.map Prod.fst)}"

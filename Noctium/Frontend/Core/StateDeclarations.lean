@@ -210,6 +210,8 @@ def readContractState (name : Ident) (states : TSyntaxArray `nlstate) : CommandE
         | `(nlstate| map $id:ident : $key:nltype => $value:nltype) => do
           let key ← readCollectionScalarSourceType key _root_.Bool.true
           let value ← readCollectionScalarSourceType value _root_.Bool.true
+          if value.type == .opaqueString then
+            throwErrorAt state s!"Map '{id.getId}' does not support OpaqueString values.\nhelp: Use 'tree {id.getId} : Bytes32 => OpaqueString' for text under Bytes32 keys."
           let nominal : CollectionNominals := {
             pathKeys := [key.nominalUInt]
             pathFieldKeys := [key.nominalField]
