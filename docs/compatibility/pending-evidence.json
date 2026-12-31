@@ -2453,7 +2453,7 @@
       "record": "runtime/src/localnet/tests.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "72c18d12738a87049087f424c32d6efbff5b81655a90c5559df60d2e6876f504"
+      "digest": "c323162061ad55f8f8da53945329f690d61e1724f7b24c038d6fb32366c0cc0d"
     },
     {
       "record": "runtime/src/localnet/tests/block_time.rs",

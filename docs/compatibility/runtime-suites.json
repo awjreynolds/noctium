@@ -5891,6 +5891,16 @@
       },
       {
         "names": [
+          "localnet::tests::usual::check_calls",
+          "localnet::tests::usual::live::network",
+          "localnet::tests::usual::verify::audit"
+        ],
+        "reason": "Needs fresh usual contracts and proving parameters. The network run also needs a funded disposable development ledger and produces the record for the audit.",
+        "issue": 2908,
+        "startedBy": "scripts/proofs/replay-usual-localnet.py"
+      },
+      {
+        "names": [
           "localnet::tests::staged_upgrade::an_owner_finishes_a_migration_that_a_stranger_races",
           "localnet::tests::staged_upgrade::stored_layout_migrates_after_an_interrupted_upgrade"
         ],
