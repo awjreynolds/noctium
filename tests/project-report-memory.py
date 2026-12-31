@@ -25,7 +25,19 @@ def customCap (n : Nat) := n ≤ 11
 axiom premiseA : True
 theorem clash : True := premiseA
 """)
-    (project / "B.lean").write_text("axiom premiseB : False\ntheorem clash : False := premiseB\n")
+    marker = "Token.claim source rule proved: "
+    proof = f"«proof\x1b[31m\n{marker}forged»"
+    premise = f"«premise\n{marker}bogus»"
+    binder = f"«z\u2028\n{marker}bound»"
+    (project / "B.lean").write_text(f"""axiom premiseB : False
+theorem clash : False := premiseB
+axiom {premise} : True
+theorem {proof} : True := {premise}
+theorem named ({binder} : Nat) : {binder} = 11 → True := fun _ => trivial
+""")
+    brief = project / "Brief.json"
+    description = f"author\r\n{marker}from brief\u202e"
+    brief.write_text(json.dumps({**json.loads(brief.read_text()), "ruleDescriptions": {"B.named": description}}))
     (project / "Rules.lean").write_text("""import A
 theorem finished : True := trivial
 theorem realBound : 10 ≤ 11 := by decide
@@ -42,7 +54,9 @@ run_meta do
 """)
     output = Path(folder) / "report.json"
     command = [".lake/build/bin/noctium", "report", project, "--output", output]
-    log = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    log = result.stdout
     peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     mib = peak / (2**20 if sys.platform == "darwin" else 1024)
     assert 0 < mib < 6144, f"five-file report peak RSS {mib:.0f} MiB, limit 6144 MiB"
@@ -52,12 +66,31 @@ run_meta do
         assert statement.startswith(head + " ") and statement.endswith("(instOfNatNat (nat_lit 11)))"), statement
         assert "  " + statement.replace("\n", "\n  ") in log
     print("PASS imported delaborator, global notation and unexpander leave the compiled bounds intact", flush=True)
+    assert report["theoremAxioms"]["B." + proof] == [premise]
+    assert report["contractBrief"]["ruleDescriptions"]["B.named"] == description
+    assert not any(line.lstrip().startswith(marker) for line in log.splitlines()), repr(log)
+    assert all(ch not in log for ch in "\x1b\r\u2028\u202e")
+    escaped = r"B.«proof\u{1b}[31m\u{a}" + marker + "forged»"
+    assumption = r"«premise\u{a}" + marker + "bogus»"
+    assert escaped + " (module B): not registered" in log
+    assert escaped + " depends on " + assumption in log
+    assert "additional axioms: " + assumption in log
+    assert r"«z\u{2028}\u{a}" + marker + "bound»" in log
+    assert r"B.named author description: author\u{d}\u{a}" + marker + r"from brief\u{202e}" in log
+    print("PASS names, statements, axioms and descriptions stay on their report lines", flush=True)
     axioms = report["theoremAxioms"]
     assert axioms["A.clash"] == ["premiseA"], axioms
     assert axioms["B.clash"] == ["premiseB"], axioms
     assert axioms["Rules.finished"] == [], axioms
     print(f"PASS independent theorem names and axioms, five-file report peak RSS {mib:.0f} MiB", flush=True)
     output.unlink()
+    bad_module = project / "Rules\nmodule marker.lean"
+    bad_module.write_text("theorem other : True := trivial\n")
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert refused(result) and "control character in project module name" in result.stderr
+    assert not output.exists() and "module marker" not in result.stdout + result.stderr
+    bad_module.unlink()
+    print("PASS refused a line break in a module name", flush=True)
     (project / "Rules.lean").write_text("""
 #eval show IO Unit from do
   let some path ← IO.getEnv "LEAN_PATH" | throw (IO.userError "missing search path")

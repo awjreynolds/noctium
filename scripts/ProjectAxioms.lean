@@ -97,13 +97,21 @@ private def registrations (env : Environment) : Except String (Array (Name × Au
 private def inModule (env : Environment) (act : CoreM α) : IO α :=
   Prod.fst <$> act.toIO {fileName := "", fileMap := default, maxHeartbeats := 0} {env}
 
+private def escapeTokenLines : Format → Format
+  | .text s => .text (s.replace "\n" "\\u{a}")
+  | .nest i f => .nest i (escapeTokenLines f)
+  | .append a b => .append (escapeTokenLines a) (escapeTokenLines b)
+  | .group f mode => .group (escapeTokenLines f) mode
+  | .tag t f => .tag t (escapeTokenLines f)
+  | f => f
+
 private def statement (info : ConstantInfo) : CoreM String := Meta.MetaM.run' do
   withOptions (fun opts => pp.maxSteps.set (pp.all.set opts Bool.true) 1000000) do
     let term ← PrettyPrinter.delab info.type
     for node in term.raw.topDown do
       if node.isOfKind ``Lean.Parser.Term.omission then
         throwError "incomplete statement for {info.name}"
-    return (← PrettyPrinter.ppTerm term).pretty 100
+    return (escapeTokenLines (← PrettyPrinter.ppTerm term)).pretty 100
 
 private def theorems (env : Environment) (module : Name) : CoreM Json := do
   let some index := env.getModuleIdx? module | throwError "missing module {module}"
