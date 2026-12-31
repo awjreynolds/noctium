@@ -34,7 +34,7 @@ grep -Fq 'protectedAction: operation merkleTreeCheckRoot' "$report"
 suite=examples/openzeppelin/ConfidentialToken/Tests.lean
 "$cli" test "${suite%/Tests.lean}.lean" >"$scratch/token" 2>&1 &
 token=$!
-PYTHONPATH=tests python3 -B -m unittest -v tests/test_assert_covers.py tests/test_replay_preparation.py tests/test_replay_steps.py \
+PYTHONPATH=tests python3 -B -m unittest -v tests/test_replay_preparation.py tests/test_replay_steps.py \
   tests/test_replay_hash.py tests/test_replay_arguments.py tests/test_replay_wallet.py tests/test_replay_points.py tests/test_replay_metadata.py tests/test_replay_review.py tests/test_replay_identity.py
 bash tests/owned.sh
 node tests/project-compile.ts

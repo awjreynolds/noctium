@@ -303,7 +303,7 @@ jobs:
           python3 -B tests/compiler-core/test_documentation.py
           python3 -B tests/project-report-memory.py
           python3 -B tests/project-review-pack.py
-          python3 -B scripts/run-python-tests.py tests/test_{guide_*,site_lemma,package_bindings}.py
+          python3 -B scripts/run-python-tests.py tests/test_{guide_*,assert_covers,site_lemma,package_bindings}.py
       - name: Replay frozen theorems and claim policy
         env:
           NOCTIUM_PROOF_JOBS: 2
