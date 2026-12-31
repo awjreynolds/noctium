@@ -41,6 +41,14 @@ def sha(*words):
     return hashlib.sha256(" ".join(map(str, words)).encode()).hexdigest()
 
 
+def package_files():
+    return {path: sha(path) for path in CHECK["FILES"]} | {
+        "node/noctium_node.node": sha("addon"), "web/noctium_witness_bg.wasm": RECOVERY_BUILD["browserWasmSha256"]}
+
+
+RECOVERY_BUILD = json.loads(RECOVERY["RECORD"].read_bytes())
+
+
 def chain(name, number):
     return [{"event": CHECK["EVENTS"][place], "outcome": "TxApplied", "height": 10 + place,
              "transactionId": sha(name, place, "id"), "extrinsicHash": sha(name, place, "bytes"),
@@ -57,7 +65,11 @@ def a_case(name):
                 | {"event": row["event"].removeprefix("Contract"), "height": str(row["height"])}
                 for role, row in zip(CHECK["RECEIPTS"], rows)}
     if name in CHECK["APP_CASES"]:
-        return entry | {"app": dict(APP_FILES), "seen": dict(CHECK["SEEN"][name]), "receipts": receipts}
+        host = name.split("-")[0]
+        loaded = {path: value for path, value in package_files().items() if path in CHECK["LOADED"][host]}
+        first = 2 if host == "node" else 1
+        return entry | {"app": dict(APP_FILES), "seen": dict(CHECK["SEEN"][name]), "receipts": receipts,
+                        "loaded": loaded, "privateRevisions": {"first": first, "second": first + 1}}
     if name == RACE:
         counts["storeRetries"] = 2
         worker = {"broadcasts": 0, "privateCommits": 0, "storeRetries": 1}
@@ -115,7 +127,7 @@ def a_record():
         "target": CHECK["target"](),
         "node": {**CHECK["published_node"](), "reported": "3.0.0-62d488e6"},
         "tools": {"chrome": recovery["browser"].split()[-1], "node": "24.14.1", "platform": "linux", "arch": "x64"},
-        "build": build,
+        "build": build | {"packageFiles": package_files()},
         "app": {"compiled": sha("client"), "used": sha("client"), "files": dict(APP_FILES)},
         "cases": cases, "recovery": recovery}
 
@@ -168,7 +180,43 @@ class PlantedFaults(unittest.TestCase):
                         self.assertIn(name, reason)
                         self.assertIn(count, reason)
                         self.assertIn("is missing" if value is None else words.strip(), reason)
-        self.assertEqual(tried, 5 * (4 * 5 + 2 * 4 + 4))
+        self.assertEqual(tried, 5 * (4 * 6 + 2 * 4 + 4))
+
+    def test_store_revisions_refuse_a_missing_or_double_update_despite_a_good_count(self):
+        for name in CHECK["APP_CASES"]:
+            for field in ("first", "second"):
+                for change in (-1, 1, None, True):
+                    record = a_record()
+                    revisions = record["cases"][name]["privateRevisions"]
+                    if change is None:
+                        del revisions[field]
+                    elif change is True:
+                        revisions[field] = True
+                    else:
+                        revisions[field] += change
+                    with self.subTest(case=name, field=field, change=change):
+                        self.assertIn(f"{name}.privateRevisions.{field}", refusal(record))
+
+    def test_each_host_must_load_its_package_files_from_the_archive(self):
+        for name in CHECK["APP_CASES"]:
+            for path in a_case(name)["loaded"]:
+                for fault in ("missing", "edited", "other archive"):
+                    record = a_record()
+                    loaded = record["cases"][name]["loaded"]
+                    if fault == "missing":
+                        del loaded[path]
+                    elif fault == "edited":
+                        loaded[path] = sha("edited")
+                    else:
+                        record["build"]["packageFiles"][path] = sha("other archive")
+                    with self.subTest(case=name, path=path, fault=fault):
+                        self.assertRegex(refusal(record), r"(loaded|archive has another)")
+            for path in ("web/absent.js", "node/proof.mjs", "../outside.js"):
+                record = a_record()
+                record["cases"][name]["loaded"][path] = sha(path)
+                self.assertIn(f"{name}.loaded", refusal(record))
+                record["build"]["packageFiles"][path] = sha(path)
+                self.assertIsNotNone(refusal(record))
 
     def test_a_count_that_stands_twice_in_the_file_is_refused(self):
         text = json.dumps(a_record())
@@ -385,7 +433,8 @@ class PlantedFaults(unittest.TestCase):
         self.assertIn("| our Rust host, not the generated app | 2 |", text)
         self.assertEqual(text.count("| the generated app | 3 |"), 4)
         self.assertIn("It does not run the generated app.", text)
-        self.assertIn("| Who counted | | the counter outside the hosts |" + " the host about itself |" * 5, text)
+        self.assertIn("| Who counted | | the counter outside the hosts |", text)
+        self.assertIn("| the difference between private store revisions |", text)
         for field, name, other in (("programs", "rust-restart", "the generated app"),
                                    ("countedBy", "privateUpdates", CHECK["OUTSIDE"]),
                                    ("countedBy", "broadcasts", CHECK["ITSELF"])):
@@ -633,6 +682,42 @@ class Driver(unittest.TestCase):
         self.assertEqual(json.loads(self.path.read_text())["logs"],
                          {"recovery": {"sent": ["1"], "failures": ["broken"]}})
 
+    def test_second_updates_count_only_changes_in_the_store(self):
+        for first in (1, 2):
+            for delta in (0, 1, 2):
+                revisions = {"first": first, "second": first + delta}
+                self.assertEqual(RUN["second_updates"](revisions), delta)
+        for revisions in (None, {}, {"first": 1}, {"second": 2}, {"first": True, "second": 2}):
+            self.assertEqual(RUN["second_updates"](revisions), "unconfirmed")
+
+    def test_chrome_counts_only_loaded_resources_and_hashes_the_served_bytes(self):
+        web = self.build.web = self.build.fixture
+        package = web / "node_modules/@noctium/sdk/web"
+        package.mkdir(parents=True)
+        self.build.chrome = None
+        adapter = package / "transaction.mjs"
+        adapter.write_text("served")
+        (package / "unused.js").write_text("unused")
+        (web / "noctium_witness_bg.wasm").write_text("binary")
+        report = {"packageResources": ["/node_modules/@noctium/sdk/web/transaction.mjs", "/noctium_witness_bg.wasm"]}
+        with patch.dict(SCOPE, replay=lambda _: report):
+            result = RUN["chrome_host"](self.build, self.chain, False)
+        self.assertEqual(dict(result["packageLoads"]), {"web/transaction.mjs": sha("served"),
+                                                       "web/noctium_witness_bg.wasm": sha("binary")})
+
+        def changed(_):
+            adapter.write_text("different")
+            return report
+
+        with patch.dict(SCOPE, replay=changed), self.assertRaisesRegex(ValueError, "served package files changed"):
+            RUN["chrome_host"](self.build, self.chain, True)
+
+    def test_package_loads_refuse_different_bytes_on_retry(self):
+        seen = [("module.js", sha("first"))]
+        self.assertEqual(RUN["package_loads"](seen * 2), dict(seen))
+        with self.assertRaisesRegex(ValueError, "changed between loads"):
+            RUN["package_loads"]([*seen, ("module.js", sha("second"))])
+
     def test_an_app_case_keeps_what_its_worker_saw(self):
         receipts = a_case("node-lost")["receipts"]
         full = {role: receipt | {"blockHash": "x"} for role, receipt in receipts.items()}
@@ -646,13 +731,17 @@ class Driver(unittest.TestCase):
         self.build.manifest = self.build.plan = ""
         for host, own in (("node", {"host": "node", "recoveredInFreshProcess": True}),
                           ("browser", {"host": "chrome", "workerRestarted": True})):
+            case = a_case(f"{own['host']}-lost")
+            report.update(privateRevisions=case["privateRevisions"], packageLoads=list(case["loaded"].items()))
             found = lambda *_, own=own: report | own
             with patch.dict(RUN["FINALITY"], finality), patch.dict(
                     SCOPE, node_host=found, chrome_host=found, host_height=lambda *_: None,
                     app_files=lambda _web: APP_FILES):
                 counts, details = RUN["app_case"](self.build, self.chain, host, True)
             self.assertEqual(counts, {name: CHECK["APP"][name] for name in counts})
-            self.assertEqual(details, {"app": APP_FILES, "receipts": receipts,
+            self.assertEqual(counts["secondPrivateUpdates"], 1)
+            self.assertEqual(details, {"app": APP_FILES, "receipts": receipts, "loaded": case["loaded"],
+                                       "privateRevisions": case["privateRevisions"],
                                        "seen": CHECK["SEEN"][f"{own['host']}-lost"]})
 
     def test_a_failed_app_case_leaves_the_others_running(self):

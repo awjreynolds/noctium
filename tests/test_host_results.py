@@ -57,7 +57,7 @@ RACE = ("Two workers: one broadcast and one private update", "Two workers: the s
         "Two workers: a cached receipt, no second broadcast, no new private commit")
 REQUIRED = [
     ("One package archive, with the same digest before and after the run", 2673, OUT, YES, YES),
-    ("The package files that each host loaded", 2673, OUT, NO, NO),
+    ("The package files that each host loaded", 2673, OUT, YES, YES),
     ("The generated client is the unchanged output of the compiler", 2673, OUT, YES, YES),
     (APP_FILES, 2673, OUT, YES, YES),
     ("The callbacks in the expected order", 2673, YES, YES, YES),
@@ -68,7 +68,7 @@ REQUIRED = [
     ("After a restart the host finds its call again", 2673, YES, YES, YES),
     (OLD, 2673, OUT, YES, YES),
     ("One private update for the first call", 2673, YES, YES, YES),
-    ("One private update for the second call of the app", 2673, OUT, NO, NO),
+    ("One private update for the second call of the app", 2673, OUT, YES, YES),
     ("A person reviewed the run", 2673, OUT, NO, NO),
     ("The circuit size comes from the bundle", 1657, YES, OUT, YES),
     ("The rows of the node agree with the receipts", 1657, YES, OUT, YES),
@@ -96,7 +96,22 @@ class HostResults(unittest.TestCase):
 
     def test_the_page_has_each_required_row_with_its_words(self):
         self.assertEqual(rows(self.run_), REQUIRED)
-        self.assertEqual(rows(RESULTS["current"]()), REQUIRED)
+        earlier = deepcopy(self.run_)
+        del earlier["appEvidence"], earlier["packageFiles"]
+        for name in full.CHECK["APP_CASES"]:
+            del earlier["counts"][name]["secondPrivateUpdates"]
+        gaps = ("The package files that each host loaded", "One private update for the second call of the app")
+        self.assertEqual(confirmed(earlier), self.all - of("node chrome", *gaps))
+        for title in gaps:
+            self.assertIn("- " + title, RESULTS["page"](earlier))
+            self.assertNotIn("- " + title, RESULTS["page"](self.run_))
+
+    def test_a_kept_run_needs_the_measured_files_and_revisions(self):
+        for name in full.CHECK["APP_CASES"]:
+            for key in ("privateRevisions", "loaded"):
+                run = deepcopy(self.run_)
+                del run["appEvidence"][name][key]
+                self.assertEqual(confirmed(run), self.all - NEEDED[name])
 
     def test_a_removed_row_is_missed_on_the_page(self):
         fewer = tuple(result for result in RESULTS["RESULTS"] if result.title != OLD)

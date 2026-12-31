@@ -81,13 +81,11 @@ function plain(value) {
 const stored = fields => Object.fromEntries(
   Object.keys(fields).sort().map(name => [name, plain(fields[name])]));
 
-const UNPREPARED = new RegExp('^preparation failed: .*(' + [
-  '\\[CastRange\\]', 'unsigned subtraction underflow', 'The source stopped at an earlier assertion',
-].join('|') + ')');
+const UNPREPARED = 'map key already present (source mismatch). The source stopped at an earlier assertion.';
 
 function refusedBy(row, judged) {
   if (!judged?.failed) return row.preparationRefusal ? 'host' : 'circuit';
-  if (UNPREPARED.test(judged.failed)) return 'source';
+  if (judged.failed.includes(UNPREPARED)) return 'source';
   throw new Error(`${row.contract}.${row.operation}: ${judged.failed}`);
 }
 
@@ -118,7 +116,7 @@ function failedRead(source, { operation, preparationRefusal, refusalSite }, step
 }
 
 function failedCast(source, text) {
-  const [, line] = text.match(/^A cast exceeds .*\n.*\.lean:(\d+):\d+/) ?? [];
+  const [, line] = text.match(/^A cast, sum or product exceeds .*\n.*\.lean:(\d+):\d+/) ?? [];
   return line ? { failed: writtenAt(source, Number(line)) } : {};
 }
 

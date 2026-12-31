@@ -63,14 +63,14 @@ fn eager_selection_and_type_errors_are_preserved() {
         json!({"tag":"select","condition":{"tag":"bool","value":true},"yes":{"tag":"constant","value":"1"},"no":{"tag":"reference","name":"missing"}}),
     );
     exact::refused(
-        evaluate(&tree, &BTreeMap::new()),
+        evaluate(&tree, &noctium_runtime::Environment::new()),
         "unbound reference 'missing'",
     );
     let mismatch = expr(
         json!({"tag":"eq","left":{"tag":"constant","value":"1"},"right":{"tag":"bool","value":true}}),
     );
     exact::refused(
-        evaluate(&mismatch, &BTreeMap::new()),
+        evaluate(&mismatch, &noctium_runtime::Environment::new()),
         "equality type mismatch",
     );
 }
@@ -81,7 +81,7 @@ fn native_arithmetic_wraps_at_field_modulus() {
         json!({"tag":"add","left":{"tag":"constant","value":"52435875175126190479447740508185965837690552500527637822603658699938581184512"},"right":{"tag":"constant","value":"1"}}),
     );
     assert_eq!(
-        evaluate(&tree, &BTreeMap::new()).unwrap(),
+        evaluate(&tree, &noctium_runtime::Environment::new()).unwrap(),
         Value::Native(canonical_field("0").unwrap())
     );
 }
@@ -91,7 +91,8 @@ fn official_poseidon_matches_qualified_public_fixture_vector() {
     let tree = expr(
         json!({"tag":"poseidon2","domain":"3","left":{"tag":"constant","value":"42"},"right":{"tag":"constant","value":"9"}}),
     );
-    let Value::Native(result) = evaluate(&tree, &BTreeMap::new()).unwrap() else {
+    let Value::Native(result) = evaluate(&tree, &noctium_runtime::Environment::new()).unwrap()
+    else {
         panic!("wrong hash type")
     };
     assert_eq!(
@@ -116,7 +117,7 @@ fn call_inputs_match_the_schema_exactly_and_are_not_coerced() {
         environment(plan, &serde_json::from_value(inputs.clone()).unwrap())
     };
     assert_eq!(
-        parse(&plan, &good).unwrap(),
+        *parse(&plan, &good).unwrap(),
         BTreeMap::from([
             ("x".into(), Value::Bool(true)),
             ("n".into(), Value::Native(canonical_field("42").unwrap())),

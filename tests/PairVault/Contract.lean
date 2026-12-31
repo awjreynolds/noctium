@@ -39,12 +39,9 @@ noctium_contract Token where
     assert boolNot(holder == receiver), "same account"
     assert amount <= held, "balance"
     assert add(into, amount) <= 4294967295, "overflow"
-    if disclose(boolAnd(listed, amount <= allowed)) then {
-      insert limits[disclose(holder)][disclose(receiver)] := disclose(allowed - amount)
-    } else {
-    }
-    when disclose(amount <= held) insert balances[disclose(holder)] := disclose(held - amount)
-    when disclose(add(into, amount) <= 4294967295) insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
+    if listed then { insert limits[disclose(holder)][disclose(receiver)] := disclose(allowed - amount) } else { }
+    insert balances[disclose(holder)] := disclose(held - amount)
+    insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
   end
   entry transfer uses movement arguments [holder, receiver, amount] where
     requireContractCaller(disclose(holder))
@@ -55,8 +52,8 @@ noctium_contract Token where
     assert boolNot(holder == receiver), "same account"
     assert amount <= held, "balance"
     assert add(into, amount) <= 4294967295, "overflow"
-    when disclose(amount <= held) insert balances[disclose(holder)] := disclose(held - amount)
-    when disclose(add(into, amount) <= 4294967295) insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
+    insert balances[disclose(holder)] := disclose(held - amount)
+    insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
   end
 end
 
@@ -81,7 +78,7 @@ noctium_contract Vault where
     when known read credits[user] as old
     assert add(old, amount) <= 4294967295, "overflow"
     claimContractCall(token, disclose(callCommitment(Token, "transferFrom", opening, [user, vault, amount], [])))
-    when add(old, amount) <= 4294967295 insert credits[user] := cast(UInt 32, add(old, amount))
+    insert credits[user] := cast(UInt 32, add(old, amount))
   end
   entry withdraw uses request where
     read tokenAddress as token
@@ -91,6 +88,6 @@ noctium_contract Vault where
     when known read credits[user] as old
     assert amount <= old, "credit"
     claimContractCall(token, disclose(callCommitment(Token, "transfer", opening, [vault, user, amount], [])))
-    when amount <= old insert credits[user] := old - amount
+    insert credits[user] := old - amount
   end
 end

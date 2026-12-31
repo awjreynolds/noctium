@@ -27,7 +27,7 @@ noctium_contract Pausable where
   entry balanceOf uses balanceInputs where
     member balances[account] as known
     assert known, "unknown account"
-    when known read balances[account] as held
+    read balances[account] as held
     return balance : UInt 32 := held
   end
   /-- The guardian may pause once. The call emits the event `Paused`. -/

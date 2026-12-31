@@ -8,8 +8,9 @@
     "constrain_bits amount 32": "implied by the range check in less_than(available, amount)",
     "constrain_to_boolean known": "implied by cond_select, which needs a boolean selector",
     "constrain_bits available 32": "implied by the range check in less_than(available, amount)",
-    "assert test_eq(available, cond_select(known, available, 0x00))": "implied by assert known",
-    "constrain_bits add(cond_select(test_eq(%v11, 0x00), available, 0x00), neg(cond_select(%v12, amount, 0x00))) 32": "implied by amount <= available, both below 2^32"
+    "assert known": "needed; only an unknown account with amount 0 passes the other checks, and Tests.lean refuses that call",
+    "assert test_eq(less_than(available, amount), 0x00)": "implied by constrain_bits add(available, neg(amount)) 32",
+    "constrain_bits add(available, neg(amount)) 32": "implied by amount <= available, both below 2^32"
   },
   "tests/DishonestProver": {
     "constrain_bits total 16": "implied by the range check in less_than(total, previous)",

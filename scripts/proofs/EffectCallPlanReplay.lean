@@ -389,8 +389,8 @@ private def replay (directory : System.FilePath) (file : String) (contract : Con
       ("NativeHelperBranches.update", NativeHelperBranches, update, ["enabled"], 2, 561),
       ("HelperLowering.Vault.transfer", HelperLowering.Vault, transfer, [], 21, 1338),
       ("HelperLowering.Vault.settle", HelperLowering.Vault, settle, [], 310, 9356),
-      ("Mine.transfer", Mine, named Mine.state Mine.entrypoints "transfer", ["secret"], 6, 1488),
-      ("Mine.mint", Mine, named Mine.state Mine.entrypoints "mint", ["secret"], 17, 1677)].mapM
+      ("Mine.transfer", Mine, named Mine.state Mine.entrypoints "transfer", ["secret"], 6, 1240),
+      ("Mine.mint", Mine, named Mine.state Mine.entrypoints "mint", ["secret"], 7, 1173)].mapM
     fun (file, contract, operation, needs, same, total) =>
       IO.asTask (replay directory file contract operation needs same total)
   let results := tasks.map (·.get)

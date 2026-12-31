@@ -13,13 +13,13 @@ use crate::plan::Instruction;
 use crate::plan::PathPart;
 use crate::preparation::reads::{
     bind_caller_reads, bind_context_scalar, bind_contract_address, bind_list_scalar_read,
-    bind_record_values, consume_contract_caller_reads, read_event, record_component_names,
-    validate_byte_read_projections,
+    bind_record_values, consume_contract_caller_reads, inactive_record_values, read_event,
+    record_component_names, validate_byte_read_projections,
 };
 use crate::value::encoding::{
     byte_alignment_length, typed_scalar_field_count, typed_scalar_fields, typed_scalar_schema_token,
 };
-use crate::value::{Value, inactive_read_value, record_type_name};
+use crate::value::{Value, inactive_read_value};
 use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::Value as Json;
 
@@ -248,11 +248,7 @@ impl Operation<'_> {
         } else {
             let checked = checked_cell_operation_record_schema(schema)?;
             record_component_names(read, expressions, schema, &checked)?;
-            let defaults = checked
-                .fields
-                .iter()
-                .map(|field| inactive_read_value(record_type_name(&field.ty)?.as_ref()))
-                .collect::<Result<Vec<_>>>()?;
+            let defaults = inactive_record_values(&checked)?;
             let produced = bind_record_values(read, &checked, &defaults, self.env)?;
             self.event = Some(read_event(read, false, self.env, produced));
         }
@@ -354,11 +350,7 @@ impl Operation<'_> {
         } else {
             let checked = checked_list_record_schema(schema)?;
             record_component_names(read, expressions, schema, &checked)?;
-            let defaults = checked
-                .fields
-                .iter()
-                .map(|field| inactive_read_value(record_type_name(&field.ty)?.as_ref()))
-                .collect::<Result<Vec<_>>>()?;
+            let defaults = inactive_record_values(&checked)?;
             let produced = bind_record_values(read, &checked, &defaults, self.env)?;
             self.event = Some(read_event(read, false, self.env, produced));
         }

@@ -74,7 +74,7 @@ def effects : List Effect :=
    .writeCell "reserve" (.uint 65535) (.usub left amount)]
 
 def guards : List (Option (Expr .bool)) :=
-  [none, none, none, none, none, some covered]
+  [none, none, none, none, none, none]
 
 private theorem readReserve {ctx : EvalContext} {env : EvalEnv} {s : LedgerState}
     {result : EvalEnv × LedgerState}
@@ -105,10 +105,8 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
       (inputs.lookup "account").bind (Value.as (.uint 255)) = some account ∧
       0 < paid ∧ paid ≤ old ∧ reserve after = some (old - paid) ∧
       balances s account = none ∧ balances after account = some paid := by
-  simp [runEffectsWithGuardsAndEnv, effects, guards, List.zipIdx,
-    runGuardedEffectStep_unguarded_readCell, runGuardedEffectStep_unguarded_require,
-    runGuardedEffectStep_unguarded_requireAbsent, runGuardedEffectStep_unguarded_writeMap,
-    runEffectsWithEnv_singleton] at h
+  simp [runEffectsWithGuardsAndEnv, effects, guards] at h
+  simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, bind_pure] at h
   obtain ⟨_, hr, h⟩ := acceptedBind h
   obtain ⟨old, hreserve, rfl⟩ := readReserve hr
   obtain ⟨_, hp, h⟩ := acceptedBind h
@@ -138,7 +136,6 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
     cases he : entries.lookup (.uint 255 account) with
     | none => rfl
     | some _ => exact (missing (congrArg Option.isSome he)).elim
-  have active := cov
   let env := ("left", Value.uint 65535 old) :: ("amount", Value.uint 65535 paid) :: inputs
   change covered.eval ctx env = _ at cov
   change positive.eval ctx env = _ at pos
@@ -170,9 +167,6 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
   rw [entriesAt] at hw
   obtain ⟨_, _, hw⟩ := acceptedBind hw
   cases hw
-  dsimp only at h
-  have guardEq : covered.eval ctx env = .ok true := active
-  erw [runGuardedEffectStep_writeCell_of_true _ _ _ _ _ _ _ guardEq] at h
   have keyOk : key.eval ctx env = .ok account := hk
   change key.eval ctx env = .ok k at hk'
   change amount.eval ctx env = .ok v at hv
@@ -342,7 +336,7 @@ elab "payout_rule " source:ident operation:ident " := " predicate:term : command
     · refine derive ?_ ?_ ?_ sufficient
       · first | rfl | fail "expected one UInt 16 output named amount"
       · first | rfl | fail "expected positive and covered amount, fresh balances[account], credit amount and subtract amount from reserve"
-      · first | rfl | fail "expected only the reserve write guarded by amount <= left"
+      · first | rfl | fail "expected no write under when or if"
     · first | decide +kernel | fail "source must accept account 7, base 9, bonus 3 from reserve 100"))
   elabCommand (← `(abbrev $(field "history"):ident := History $entryId))
   elabCommand (← `(theorem $(field "total"):ident (proof : $obligation)

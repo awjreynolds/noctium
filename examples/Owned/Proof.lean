@@ -86,7 +86,7 @@ def transferEffects : List Effect := [
   .writeMap "balances" key coin receiver (plus "into")]
 
 def transferGuards : List (Option (Expr .bool)) :=
-  [none, none, none, none, none, some (.ref "listed"), some covered, none]
+  [none, none, none, none, none, some (.ref "listed"), none, none]
 
 theorem transferShape : transfer.name = "transfer" ∧ transfer.effects = transferEffects ∧
     transfer.effectGuards = transferGuards ∧ transfer.circuit.outputs = [] := by
@@ -119,7 +119,7 @@ def mintEffects : List Effect := [
   .writeCell "supply" coin (plus "before")]
 
 def mintGuards : List (Option (Expr .bool)) :=
-  [none, none, none, none, none, some (.ref "known"), some fits, some fits]
+  [none, none, none, none, none, some (.ref "known"), none, none]
 
 theorem mintShape : mint.name = "mint" ∧ mint.effects = mintEffects ∧
     mint.effectGuards = mintGuards ∧ mint.circuit.outputs = [] := by

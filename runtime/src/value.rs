@@ -357,7 +357,10 @@ impl Value {
             ScalarType::UInt(maximum) => {
                 ensure!(
                     number <= *maximum,
-                    crate::preparation_refusal::CastRange(maximum.clone())
+                    crate::preparation_refusal::CastRange {
+                        maximum: maximum.clone(),
+                        fits_bits: number.bits() <= maximum.bits(),
+                    }
                 );
                 Self::UInt {
                     number,

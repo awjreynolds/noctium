@@ -126,7 +126,7 @@ fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
     )
     .unwrap();
     assert_eq!(
-        evaluate(&native, &BTreeMap::new()).unwrap(),
+        evaluate(&native, &noctium_runtime::Environment::new()).unwrap(),
         Value::Bytes(
             digest("f5411ec7e51e46159c654bdbdf3cc20785a217b87384810ed2e541dc0016943a").to_vec()
         )
@@ -135,7 +135,7 @@ fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
         values: vec![0; 31],
     };
     refused(
-        evaluate(&bad_literal, &BTreeMap::new()),
+        evaluate(&bad_literal, &noctium_runtime::Environment::new()),
         "Bytes32 literal must contain exactly 32 bytes",
     );
     for values in [
@@ -148,7 +148,10 @@ fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
         ],
     ] {
         refused(
-            evaluate(&Expr::PersistentHashVector32 { values }, &BTreeMap::new()),
+            evaluate(
+                &Expr::PersistentHashVector32 { values },
+                &noctium_runtime::Environment::new(),
+            ),
             "persistent hash vector must contain 1 to 32 Bytes32 values",
         );
     }
@@ -157,7 +160,7 @@ fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
             &Expr::PersistentHashNative {
                 value: Box::new(Expr::Bool { value: true }),
             },
-            &BTreeMap::new(),
+            &noctium_runtime::Environment::new(),
         ),
         "expected Native value",
     );

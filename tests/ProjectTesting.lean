@@ -367,7 +367,7 @@ private def mapSetupFailure (state : Noctium.LedgerState) : String :=
   discard (refuse (← Locks.deploy) "unknown account" (Locks.checked 73 73 bytes Bool.false 2 10))).result.isOk
 
 #guard (lockFailure (Locks.debit 73 73 bytes Bool.false 2 0)).contains
-  "Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for a - b."
+  "Subtraction below zero. Write 'assert b <= a' above a - b."
 #guard (lockFailure (Locks.debit 73 73 bytes Bool.false 2 65537)).contains "Check the cast range."
 
 #guard lockFailure (Locks.denied 300 73 bytes Bool.false 2 10) ==

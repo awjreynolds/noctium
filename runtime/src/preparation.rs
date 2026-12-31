@@ -10,7 +10,8 @@ use crate::primitives::Db;
 use anyhow::{Context, Result, anyhow, ensure};
 use coin_structure::contract::ContractAddress;
 pub(crate) use cursor::driver::finish_preparation;
-pub use cursor::{Execution, PreparationCursor, PreparationStep};
+use cursor::driver::finish_refused;
+pub use cursor::{Execution, PreparationCursor, PreparationStep, RefusedCall};
 use ledger::structure::LedgerParameters;
 use onchain_runtime::context::QueryContext;
 use onchain_runtime::state::ChargedState;
@@ -28,6 +29,19 @@ pub fn prepare_replay(
         .context(crate::PreparationOperation::Setup)?;
     cursor.replay = true;
     finish_preparation(cursor)
+}
+
+/// Returns a call that the source refused, prepared with harmless values for its circuit alone.
+pub fn prepare_refused(
+    plan: &Plan,
+    inputs: &BTreeMap<String, Json>,
+    context: QueryContext<Db>,
+    params: &LedgerParameters,
+    has_block_time: bool,
+) -> Result<RefusedCall> {
+    let cursor = PreparationCursor::of_refused_call(plan, inputs, context, params, has_block_time)
+        .context(crate::PreparationOperation::Setup)?;
+    finish_refused(cursor)
 }
 
 pub fn prepare(
@@ -75,8 +89,7 @@ impl Execution {
     }
 
     pub fn assertion_site(&self) -> Option<(&str, u64, u64)> {
-        let span = &self.failed_assertion.as_ref()?.span;
-        Some((&span.file, span.line, span.column))
+        self.failed_assertion.as_ref().map(|d| d.site())
     }
 }
 

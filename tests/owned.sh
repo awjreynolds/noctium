@@ -37,7 +37,7 @@ sed 's/cast(UInt 32, add(old, amount))/cast(UInt 8, add(old, amount))/' examples
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
 refused "$report" "$report" check_owned "$owned/Run.lean"
 grep -Fq "private call failed writing map 'balances'." "$report"
-grep -Fq 'help: Check the cast range. Assert the bound and guard the write with the same condition.' "$report"
+grep -Fq 'help: Check the cast range. Assert the bound above the write.' "$report"
 grep -Fq 'Contract.lean:32:5' "$report"
 echo 'PASS narrow mint points to the cast'
 sed 's/when known read balances/read balances/' examples/Owned/Contract.lean > "$owned/Contract.lean"
@@ -47,11 +47,11 @@ grep -Fq "private call failed reading map 'balances'." "$report"
 grep -Fq "help: Key absent. Check membership with 'member' and guard the read with 'when'." "$report"
 grep -Fq 'Contract.lean:31:5' "$report"
 echo 'PASS missing recipient points to the read'
-sed 's/when add(before, amount) <= 4294967295 write supply/write supply/' examples/Owned/Contract.lean > "$owned/Contract.lean"
+sed 's/    write supply :=/    when add(before, amount) <= 4294967295 write supply :=/' examples/Owned/Contract.lean > "$owned/Contract.lean"
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
 refused "$report" "$report" check_owned examples/Owned/Proof.lean
 grep -Fq 'mint.effectGuards = mintGuards' "$report"
-echo 'PASS removing the supply cast guard breaks the mint proof'
+echo 'PASS a condition on the supply write breaks the mint proof'
 sed '/"wrong spender"/d' examples/Owned/Contract.lean > "$owned/Contract.lean"
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
 refused "$report" "$report" check_owned "$owned/Run.lean"
