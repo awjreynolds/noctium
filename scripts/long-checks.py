@@ -160,6 +160,7 @@ SUITES = {
         JUDGE,
         "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
         "sh examples/CheckIn/build.sh",
+        "bash scripts/check-node-hosts.sh",
         "python3 -B scripts/run-other-tests.py --built",
     ],
     "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],

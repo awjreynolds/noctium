@@ -510,6 +510,38 @@ class OtherTests(unittest.TestCase):
         with self.assertRaisesRegex(subprocess.CalledProcessError, "'worktree', 'add'"):
             CHECK["on_base"](self.root, "no-such-revision", [])
 
+    def test_node_imports_need_a_runner_even_without_the_test_suffix(self):
+        for name, source in (("zz.mjs", "import {test} from 'node:test'"),
+                             ("suite.cjs", 'const test = require("node:test")'),
+                             ("suite.ts", 'import test from "node:test"'),
+                             ("dynamic.js", "await import('node:test')")):
+            with self.subTest(name=name):
+                path = self.root / "tests" / name
+                path.write_text(source)
+                with self.assertRaisesRegex(ValueError, re.escape(f"tests/{name}")):
+                    CHECK["check_node_routes"](self.root, [f"tests/{name}"], set())
+                CHECK["check_node_routes"](self.root, [f"tests/{name}"], {f"tests/{name}"})
+
+    def test_only_node_commands_in_reached_suites_count(self):
+        name = "tests/helper.mjs"
+        script = self.root / "scripts/hosts.sh"
+        script.write_text(f"# node {name}\necho {name}\nnode --test tests/first.mjs # {name}\n")
+        suites = {"all-tests": ["bash scripts/hosts.sh"]}
+        self.assertNotIn(name, CHECK["suite_nodes"](self.root, suites))
+        script.write_text(f"node --test tests/first.mjs {name}\n")
+        self.assertNotIn(name, CHECK["suite_nodes"](self.root, {}))
+        self.assertIn(name, CHECK["suite_nodes"](self.root, suites))
+
+    def test_removing_a_suite_command_leaves_an_unrouted_import(self):
+        with patch.dict(CHECK["chosen"].__globals__, suite_nodes=lambda root, suites: set()):
+            with self.assertRaisesRegex(ValueError, "sdk/typescript/test/transaction-host.mjs"):
+                CHECK["chosen"]()
+
+    def test_all_tests_runs_the_transaction_host(self):
+        suites = runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]
+        self.assertIn("sdk/typescript/test/transaction-host.mjs",
+                      CHECK["suite_nodes"](ROOT, {"all-tests": suites["all-tests"]}))
+
     def test_every_test_file_is_named_by_a_step_or_chosen(self):
         chosen = CHECK["chosen"]()
         self.assertEqual(len(chosen), len(set(chosen)))

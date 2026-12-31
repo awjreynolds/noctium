@@ -3,7 +3,8 @@
   run-other-tests.py [--base REV] [--list] [--built]
 
 The files are the test files of the repository without those that a pull request step or a script behind
-it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
+it names. A new *.test.mjs file joins by itself. Other node:test imports need a named suite command.
+With a base, a red file runs on the base too, and only a test
 that fails here and not there is a fault of this change. A file that ends at the limit runs again alone first. The rest is named as RED BEFORE. When a file lacks
 its build on both sides, a test that the base does not have is NOT JUDGED, and so is a new file that a workflow job
 runs by name. A file that ends at the limit while it waits for
@@ -69,6 +70,34 @@ UNPREPARED = re.compile(rf"(?:{UNBUILT.pattern}|No such file or directory: \S*/t
                         r"missing \S+ \(\d+ bytes\), run curl)[^\s'\")]*")
 ASKED = re.compile(r"Command '?\['git', (.*)\]'? returned non-zero exit status 128|^fatal: (.*)$", re.MULTILINE)
 COMMIT_ID = re.compile(r"\b[0-9a-f]{40}\b")
+NODE_IMPORT = re.compile(r"""\b(?:from\s*|import\s*|(?:require|import)\s*\(\s*)["']node:test["']""")
+NODE_SOURCE = re.compile(r"\.(?:[cm]?[jt]s|[jt]sx)$")
+
+
+def suite_nodes(root, suites):
+    """Return the Node test paths run directly by long suites or their shell scripts."""
+    texts = [command for commands in suites.values() for command in commands]
+    scripts = [words[1] for command in texts if (words := command.split())[:1] in (["bash"], ["sh"])
+               and len(words) > 1 and words[1].endswith(".sh")]
+    texts.extend((root / name).read_text() for name in scripts)
+    found = set()
+    for text in texts:
+        for line in text.splitlines():
+            words = line.partition("#")[0].split()
+            if words[:2] == ["node", "--test"]:
+                found.update(words[2:])
+            elif words[:1] == ["node"]:
+                found.update(words[1:2])
+    return found
+
+
+def check_node_routes(root, files, routed):
+    """Refuse imports of node:test outside the automatic runner and named suite commands."""
+    missing = [name for name in files if name not in routed and NODE_SOURCE.search(name)
+               and NODE_IMPORT.search((root / name).read_text())]
+    if missing:
+        raise ValueError("No runner for node:test. Use *.test.mjs or name a Node command in a long suite: "
+                         + ", ".join(missing))
 
 
 def chosen(root=ROOT):
@@ -79,9 +108,15 @@ def chosen(root=ROOT):
     texts += [("", (root / name).read_text()) for name in scripts if name.endswith(".sh")]
     patterns = LISTER["named_patterns"](texts, root)
     paused = set(paused_gaps(root)["files"])
-    found = [name for kind in KINDS for name in LISTER["tracked_files"](root)
+    files = LISTER["tracked_files"](root)
+    found = [name for kind in KINDS for name in files
              if re.search(LISTER["KINDS"][kind], name) and name not in paused and not paused_hosts.paused(name)
              and not any(fnmatch(name, pattern) for pattern in patterns)]
+    suites = runpy.run_path(str(root / "scripts/long-checks.py"))["SUITES"]
+    routed = suite_nodes(root, suites) | set(found)
+    routed.update(name for name in files if re.search(LISTER["KINDS"]["node"], name)
+                  and any(fnmatch(name, pattern) for pattern in patterns))
+    check_node_routes(root, files, routed)
     if not found:
         raise ValueError("every test file has a step. Remove this program and its step")
     return found

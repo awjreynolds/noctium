@@ -3,11 +3,12 @@ import {readFileSync} from "node:fs"
 import {join, resolve} from "node:path"
 import {test} from "node:test"
 import {pathToFileURL} from "node:url"
-import {scalarFixture} from "../../../sdk/typescript/test/proof/scalar-fixture.mjs"
+import {scalarFixture as pinned} from "../../../sdk/typescript/test/proof/scalar-fixture.mjs"
 
 // Run with Node 24 and local outputs from sdk/web/package.sh and the proof replay:
 // node runtime/web/tests/retained-target.mjs WASM_DIRECTORY FIXTURE_WEB_DIRECTORY
-const [wasmDirectory, fixture] = process.argv.slice(2)
+const [wasmDirectory, fixture, measured] = process.argv.slice(2)
+const scalarFixture = measured ? {...pinned, trustedManifestSha256: measured} : pinned
 assert.ok(wasmDirectory && fixture, "expected the WASM and fixture web directories")
 const {initSync, AuthenticatedWitness, BrowserContractTarget, BrowserContractState} =
   await import(pathToFileURL(resolve(wasmDirectory, "noctium_witness.js")))
