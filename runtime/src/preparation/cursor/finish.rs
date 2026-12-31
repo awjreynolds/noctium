@@ -1,4 +1,4 @@
-use super::{Execution, NativeOp, PreparationCursor, RefusedCall};
+use super::{Db, Execution, NativeOp, PreparationCursor, RefusedCall};
 use crate::call_inputs::call_input_header;
 use crate::environment::aligned_call_inputs;
 
@@ -15,7 +15,9 @@ use crate::{ScalarType, constructor, jubjub, scalars, transaction_shape};
 use anyhow::{Context, Result, anyhow, ensure};
 use base_crypto::fab::AlignedValue;
 use ledger::construct::PreTranscript;
+use onchain_runtime::error::TranscriptRejected;
 use onchain_runtime::ops::Op;
+use onchain_runtime::vm_error::OnchainProgramError;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -25,41 +27,39 @@ use transient_crypto::proofs::{KeyLocation, ProofPreimage};
 use transient_crypto::repr::FieldRepr;
 
 impl PreparationCursor {
-    /// Confirms the VM error at the exact instruction within the recorded step.
-    fn ledger_refusal(&self, target: Option<Range<usize>>) -> Option<()> {
-        use onchain_runtime::error::TranscriptRejected;
+    /// Returns the first VM error only when the recorded instruction and operands explain the refusal.
+    pub(super) fn ledger_refusal(
+        &self,
+        mut target: Range<usize>,
+    ) -> Option<OnchainProgramError<Db>> {
         use onchain_runtime::state::StateValue;
         use onchain_runtime::vm::run_program;
         use onchain_runtime::vm_error::OnchainProgramError::{ArithmeticOverflow, TypeError};
 
         let cost = &self.params.cost_model.runtime_cost_model;
-        let Err(TranscriptRejected::Execution(error)) =
-            self.context.query(&self.program, None, cost)
-        else {
-            return None;
-        };
         let stack = self.context.to_vm_stack();
-        let index = target?
+        let index = target
             .find(|&i| matches!(self.program[i], Op::Addi { .. } | Op::Size | Op::Rem { .. }))?;
         let before = run_program(&stack, &self.program[..index], None, cost)
             .ok()?
             .stack;
-        if run_program(&stack, &self.program[..=index], None, cost).err()? != error {
-            return None;
-        }
+        let error = run_program(&stack, &self.program[..=index], None, cost).err()?;
         let mut top = before.iter().rev().map(|item| &item.value);
-        match (&self.program[index], error) {
-            (Op::Addi { .. }, ArithmeticOverflow) => Some(()),
-            (Op::Size, TypeError(_)) if matches!(top.next(), Some(StateValue::Null)) => Some(()),
+        match (&self.program[index], &error) {
+            (Op::Addi { .. }, ArithmeticOverflow) => Some(error),
+            (Op::Size, TypeError(_)) if matches!(top.next(), Some(StateValue::Null)) => Some(error),
             (Op::Rem { .. }, TypeError(_)) if matches!(top.nth(1), Some(StateValue::Null)) => {
-                Some(())
+                Some(error)
             }
             _ => None,
         }
     }
 
     /// Judges the ledger program and prepares the refused call for the circuit.
-    pub(super) fn finish_refused(self, target: Option<Range<usize>>) -> Result<RefusedCall> {
+    pub(super) fn finish_refused(
+        self,
+        failure: Option<OnchainProgramError<Db>>,
+    ) -> Result<RefusedCall> {
         ensure!(!self.poisoned, "preparation cursor is poisoned");
         ensure!(self.completed, "preparation cursor is not complete");
         let (plan, env) = (&self.plan, &self.env);
@@ -67,7 +67,11 @@ impl PreparationCursor {
         let call_input = aligned_call_inputs(plan, env)?;
         let commitment = communication(&call_input, &return_values)?;
         Ok(RefusedCall {
-            ledger_refusal: self.ledger_refusal(target).is_some(),
+            ledger_refusal: failure.is_some_and(|expected| {
+                let cost = &self.params.cost_model.runtime_cost_model;
+                matches!(self.context.query(&self.program, None, cost),
+                    Err(TranscriptRejected::Execution(error)) if error == expected)
+            }),
             preimage: preimage(plan, env, &call_input, commitment, self.program.iter())?,
             failed_assertions: failed_assertions(plan, env),
             fails_unnamed: fails_unnamed(plan, env),

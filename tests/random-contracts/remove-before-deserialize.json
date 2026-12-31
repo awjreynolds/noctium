@@ -1,0 +1,17 @@
+{
+ "fault": null,
+ "cases": [
+  {
+   "before": {
+    "nested": []
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {},
+   "operation": "erase"
+  }
+ ]
+}
