@@ -1,4 +1,4 @@
-import Lean
+import Lean.Data.Json
 import Noctium.IR.HashLayout
 import Noctium.Types.ValueSchema
 

@@ -96,7 +96,7 @@ A sentence about an audit must be in [audit-sentences.txt](audit-sentences.txt).
 | [`zkir/`](zkir/README.md) | Midnight's own ZKIR tools, to check compiler output |
 | [`localnet10/`](localnet10/README.md), `localnet/`, `persistent-local-smoke.sh`, `persistent-local-preview.mjs`, `persistent-local-recovery.py`, `grouped-call-localnet.sh` | A disposable local ledger, and programs that call it |
 | [`preview/`](preview/README.md) | Wallet checks |
-| `audit-sentences.txt`, `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
+| `audit-sentences.txt`, `lean-file-seconds.json`, `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
 | `required-checks.py`, `quick_commands.py`, `clippy-rules.sh`, `impact.py`, `build_queue.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `FirstStates.lean`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
 | `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `host-results.py`, `reconcile_pending.py`, `join-next.py`, `lost_tests.py`, `proof_*` | Evidence records |
 | `random-contracts.py`, `random_contracts.py`, `random_faults.py`, `check-random-contracts.sh` | [Random contracts](../docs/designs/random-contracts.md), judged by the pinned Midnight code |

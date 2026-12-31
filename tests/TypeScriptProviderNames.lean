@@ -1,4 +1,5 @@
 import Noctium.TypeScriptBinding
+import Lean.Elab.Command
 
 open Lean Noctium.TypeScriptBinding
 

@@ -1,4 +1,5 @@
 import Noctium.Backend.NativeMeaning
+import Lean.Elab.Command
 
 /-! The compiled `Term.equal`, `Term.dagStats` and `Term.boundsCovered` are faster replacements of
 their definitions, which no proof covers. Compare them with independent versions on random terms. -/

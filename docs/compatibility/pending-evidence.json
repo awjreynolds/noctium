@@ -168,11 +168,11 @@
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/guide/README.md": "8bfe346308c023dca10cb68c87d57095b4967364ccd1a62675e5efb09b7934cd",
     "docs/guide/allowance.md": "3bb1f8df541b0f44835aed0553a3801498471351b32d7d5766ea513d3bb19872",
-    "docs/guide/audit.md": "cd7c592a42eb1f3e2134550cb5abb9155313363a9af21e8f25321fb13c7eaf6b",
+    "docs/guide/audit.md": "ac5c47b9ae11bdd87542680edea27793f3599cfae3f332aced53c8af256c8bd6",
     "docs/guide/ballot.md": "3a6b79ce029d57a2f434d096a4ca9821e450dcf0a3787715c6e342196e59f95d",
     "docs/guide/calls.md": "5ae82f334ebb7bcfe5e871f58dc62f33aca8bb67894e38b98abe20ccf640c2fd",
     "docs/guide/cheat-sheet.md": "a118bfa303af035de0442e4e53880b028ac26aeed1b599999854cb6dbb080671",
-    "docs/guide/checks.md": "33912c71ef03ac34984a638659cc643940d36a7dbf12acbaaf628e771b2a847d",
+    "docs/guide/checks.md": "f51dd79852e5c5052fc1ff9c3a0227465c38f41f9c4b13111cc876070ce62b6d",
     "docs/guide/first.md": "f0e5080ddd856e334ac56c3a22f2baefbc5cb4413f8336a22fa231529b090b1f",
     "docs/guide/from-compact.md": "3d4054362c64ccc05e596cb077f6f68cf2fd9ff37d8b4853b1a8f61b595e7f86",
     "docs/guide/from-solidity.md": "b39201ef85c885f5821c6d1e92c420a0fe0344b181400a880a208ee83b3c667d",
@@ -181,7 +181,7 @@
     "docs/guide/owner.md": "cd3fa6d9a878889f9a8e343173ba3e720e35baaf782085ac87d7a09d1a51ed38",
     "docs/guide/pairs.md": "bfc0a216dcda2bd3eaf84c09c5a9a9b341759e497f96dbbda405f3fbc678b0fe",
     "docs/guide/privacy.md": "570034668357ba4173e15b619cb3a659c9e4b934646cf84bc7ac03c07a1da83a",
-    "docs/guide/proof.md": "da95f365a0731e0010b7100783745739c7f4d8347caf4c84e419dca37bab8bb5",
+    "docs/guide/proof.md": "f3061943a926565ad43ea18433a357f7b5f8795d15c5ae47f18c77f1bfe56975",
     "docs/guide/state.md": "63ecc467f73d281d52b19212afd57081428d2660cc6025d400cae2355b4faeaa",
     "docs/guide/testing.md": "37e2fd51da9930b22107df2cb395eb0ca1db9564ec1692e8ccfc5b6fab0f6550",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
@@ -2561,7 +2561,7 @@
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "822c2abcf526832a67de105d40e93a59973b8207902c8fe757905a32cdcb1f83"
+      "digest": "b06ab8580df56639b5c60815717b95d23a5d6971e7efdfb3642bdbd4f5bf82cb"
     },
     {
       "record": "runtime/src/proof/current_state.rs",
@@ -5311,6 +5311,12 @@
       "digest": "3800f61b5f8a3db2d7d136349c366ff9e66e29ea719d74a34051b8b8e15fc5dc"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Target.lean@026e1acf94b6",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "026e1acf94b6939d15c6ff6b0012c4b88013d5feec46b97ec24fb9ba8776fa46"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/TypeScriptBinding.lean@f09a150c3c92",
       "step": "R6-core",
       "reason": "Collection readers and pure function bindings changed the TypeScript generator. Independent review and R6-core refresh are pending.",
@@ -5611,6 +5617,12 @@
       "digest": "1b9406d346c8c3c0564570c8a48b508bd4eb388cdf90f052b99d0660c6e05883"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Merkle.lean@37573b3c7319",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "37573b3c7319bb0287d03fad1b5c6ed3d905fb2d6d6aab04e4d73d26efea9369"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Semantics.lean@dca2a9a96305",
       "step": "R6-core",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
@@ -5645,6 +5657,12 @@
       "step": "R6-core",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
       "digest": "22a65503778d485bf8de33983a0c31e2a800ec8fe0e03cf7a71d2c32e23cf9b8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Types/ValueSchema.lean@a07a10d83b47",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "a07a10d83b47cfcb37c7df46909ab80226c3d41bd36d417e13094685747c7127"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Verification/ImpactOpcodeSchedule.lean@2f60d2749056",
@@ -7279,6 +7297,18 @@
       "digest": "c153e2da5370f86c12b12e4a65ae664e1dd2604ac44a7e3ea7daf9753df36db4"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Evaluation.lean@15898d621f74",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "15898d621f742c714ea1d5ad5c137ee61ccdcfd228660390c6d4fcc6601ed72c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Field.lean@f51d2c6a5337",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "f51d2c6a53375f7111885e41b7ceb7a238435e650bbd90f6f971257c5bbd70cb"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/CallArguments.lean@05de138f2034",
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
@@ -7769,6 +7799,18 @@
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "731f3bcae149b7afbb47f0828149030eb796e3d03c22c6f649489d5618a1f387"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/RustBinding.lean@b17d1e65e0d0",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "b17d1e65e0d0f6cc7700bf62cffa07b35979c2d65a8ee79fe453549e3fdb9ae8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/ScalarPolicy.lean@b25512117dd2",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "b25512117dd2c4c8e5ede34d3a040f490623061d63269920ec4e2c8a1b5a998f"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Zkir/Row/Operand.lean@02ca416b5d0c",

@@ -77,7 +77,7 @@ private def explored (promise : Option Promise) (operation : String)
     (attempts : List Attempt) (recording : List String) : Tried := Id.run do
   let answers := attempts.map fun attempt => (attempt, promise.bind (·.broken attempt))
   let broken := answers.filter fun (_, answer) => answer.any (!·.isEmpty)
-  let (accepted, refused) := chosen attempts 3
+  let (accepted, refused) := chosen attempts 4
   let kept := (broken.map (·.1)).take 3 ++ accepted ++ refused
   let expected := fun (attempt : Attempt) => promise.bind (·.expected attempt.inputs attempt.start)
   return {attempts := accepted ++ refused, recording
@@ -107,13 +107,19 @@ private def record (job : Job) (text : String) (contract : Noctium.Contract)
       tried := given contract operation calls
       count := tried.attempts.length
     | none =>
-      let ((attempts, recording), next) := (attempts hints contract operation 24).run source
+      let promise := promises.find? (·.entry == declared.name)
+      let fixed := (promise.map (·.fixed)).getD []
+      let ((attempts, recording), next) := (attempts hints contract operation 24 fixed).run source
       source := next
       count := attempts.length
-      tried := explored (promises.find? (·.entry == declared.name)) operation.name attempts recording
+      tried := explored promise operation.name attempts recording
     let (accepted, refused) := chosen tried.attempts tried.attempts.length
+    let sealedReads := operation.effects.countP fun effect => match effect with
+      | .readCell name .. => contract.state.any fun field => field.sealed && field.name == name
+      | _ => false
     let entry := Json.mkObj [("name", toJson operation.name), ("accepted", toJson accepted.length),
-      ("refused", toJson (refused.filterMap (·.refusal))), ("recording", toJson tried.recording)]
+      ("sealedReads", toJson sealedReads), ("refused", toJson (refused.filterMap (·.refusal))),
+      ("recording", toJson tried.recording)]
     whole := {
       calls := whole.calls.join (judged accepted refused), cases := whole.cases ++ tried.cases
       entries := whole.entries ++ [entry], complaints := whole.complaints ++ tried.complaints

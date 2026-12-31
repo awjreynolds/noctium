@@ -1,6 +1,6 @@
 import Noctium.IR.Circuit
 import Noctium.IR.HashLayout
-import Lean
+import Std.Data.HashMap.Basic
 
 namespace Noctium.Backend.Native
 
@@ -98,9 +98,7 @@ end
 /- This follows `Term.equal` because Lean names shared pattern-match helpers after
 the first definition that needs them. Frozen theorem digests cover those names. -/
 
-/-- Compare at most `fuel` pairs of nodes side by side. This stops at the first
-difference and skips subterms that are the same object. `none` means the terms
-share too little structure to decide within the budget. -/
+/-- Returns `none` if comparing up to `fuel` node pairs leaves equality undecided. -/
 private unsafe def Term.equalWithin : Nat → List (Term × Term) → Option Bool
   | _, [] => some true
   | 0, _ :: _ => none

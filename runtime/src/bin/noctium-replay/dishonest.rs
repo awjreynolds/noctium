@@ -23,6 +23,7 @@ pub(super) struct Change {
     before: Fields,
     after: Fields,
     outputs: Fields,
+    events: Option<Vec<RecordedEvent>>,
     pub(super) refused: Option<bool>,
     #[serde(default)]
     duplicate: bool,
@@ -65,10 +66,12 @@ impl Change {
             before: self.before.clone(),
             after: self.after.clone(),
             outputs: self.outputs.clone(),
+            events: self.events.clone(),
             invalid_point: self.invalid_point,
             refused: self.refused == Some(true),
             any_constraint: self.refused == Some(true),
             preparation_refusal: self.preparation_refusal,
+            ledger_refusal: None,
             refusal_site: self.refusal_site.clone(),
             changes: None,
         }

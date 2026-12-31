@@ -41,7 +41,11 @@ fn debit(account: &str, amount: &str) -> RefusedCall {
     refused_debit(&plan, account, amount)
 }
 
-fn refused_debit(plan: &Plan, account: &str, amount: &str) -> RefusedCall {
+fn debit_case(
+    plan: &Plan,
+    account: &str,
+    amount: &str,
+) -> (BTreeMap<String, Json>, QueryContext<crate::Db>) {
     let arguments = BTreeMap::from([("owner".into(), json!("7")), ("supply".into(), json!("20"))]);
     let state = construct_state(plan, &arguments).unwrap();
     let inputs = BTreeMap::from([
@@ -49,7 +53,12 @@ fn refused_debit(plan: &Plan, account: &str, amount: &str) -> RefusedCall {
         ("amount".into(), json!(amount)),
     ]);
     let context = QueryContext::new(state, Default::default());
-    prepare_refused(plan, &inputs, context, &INITIAL_PARAMETERS, true).unwrap()
+    (inputs, context)
+}
+
+fn refused_debit(plan: &Plan, account: &str, amount: &str) -> RefusedCall {
+    let (inputs, context) = debit_case(plan, account, amount);
+    prepare_refused(plan, &inputs, context, &INITIAL_PARAMETERS, true, None).unwrap()
 }
 
 #[test]
@@ -265,4 +274,86 @@ fn a_refused_subtraction_and_cast_give_zero() {
             format!("{zero:?}")
         );
     }
+}
+
+fn project_message(
+    plan: &Plan,
+    account: &str,
+    amount: &str,
+    reason: Option<&str>,
+) -> Option<String> {
+    let (inputs, context) = debit_case(plan, account, amount);
+    let strict = crate::prepare_with_context(plan, &inputs, context.clone(), &INITIAL_PARAMETERS);
+    match reason {
+        Some(reason) => refused_in("strict preparation", strict, reason),
+        None => drop(strict.unwrap()),
+    }
+    let bytes = include_bytes!("../../../tests/fixtures/refused-calls/321/Token.debit.zkir");
+    let circuit = crate::load_circuit(&bytes[..]).unwrap();
+    crate::preparation::refused_assertion(plan, &inputs, context, &INITIAL_PARAMETERS, &circuit)
+}
+
+#[test]
+fn project_debit_names_only_the_failed_balance_guard() {
+    let mut plan: Plan = serde_json::from_str(PLAN).unwrap();
+    plan.circuit.diagnostics = named();
+    assert_eq!(project_message(&plan, "7", "20", None), None);
+    assert_eq!(
+        project_message(&plan, "7", "21", Some("unsigned subtraction underflow")).as_deref(),
+        Some("insufficient balance")
+    );
+    plan.circuit.diagnostics.pop();
+    assert_eq!(
+        project_message(&plan, "7", "21", Some("unsigned subtraction underflow")),
+        None
+    );
+}
+
+#[test]
+fn project_missing_read_returns_only_contract_text() {
+    let mut plan: Plan = serde_json::from_str(PLAN).unwrap();
+    plan.circuit.diagnostics = named();
+    for input in &mut plan.circuit.inputs {
+        input.visibility = "private".into();
+    }
+    assert_eq!(
+        project_message(
+            &plan,
+            "834521",
+            "invalid-witness",
+            Some("invalid input 'amount'")
+        ),
+        None
+    );
+    assert_eq!(
+        project_message(&plan, "834521", "37091", Some("missing map path key")).as_deref(),
+        Some("unknown account")
+    );
+}
+
+#[test]
+fn project_cast_names_a_false_guard_only() {
+    let mut source: Json = serde_json::from_str(PLAN).unwrap();
+    source["operations"][14]["expression"]["value"] = small_cast();
+    let mut plan: Plan = serde_json::from_value(source).unwrap();
+    plan.circuit.diagnostics = named();
+    assert_eq!(
+        project_message(
+            &plan,
+            "7",
+            "12",
+            Some("unsigned value outside declared type")
+        ),
+        None
+    );
+    assert_eq!(
+        project_message(
+            &plan,
+            "7",
+            "21",
+            Some("unsigned value outside declared type")
+        )
+        .as_deref(),
+        Some("insufficient balance")
+    );
 }

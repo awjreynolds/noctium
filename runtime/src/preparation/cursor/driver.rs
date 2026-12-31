@@ -222,16 +222,34 @@ impl PreparationCursor {
 }
 
 pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execution> {
-    run_steps(&mut cursor)?;
+    run_steps(&mut cursor, |_| {})?;
     cursor.finish()
 }
 
-pub(crate) fn finish_refused(mut cursor: PreparationCursor) -> Result<RefusedCall> {
-    run_steps(&mut cursor)?;
-    cursor.finish_refused()
+pub(crate) fn finish_refused(
+    mut cursor: PreparationCursor,
+    ledger_step: Option<usize>,
+) -> Result<RefusedCall> {
+    let mut failure = None;
+    let mut start = 0;
+    run_steps(&mut cursor, |cursor| {
+        let end = cursor.program.len();
+        if ledger_step == Some(cursor.next_operation - 1) {
+            failure = cursor.ledger_refusal(start..end);
+            if failure.is_some() {
+                cursor.replay = false;
+                cursor.env.after_ledger_refusal();
+            }
+        }
+        start = end;
+    })?;
+    cursor.finish_refused(failure)
 }
 
-fn run_steps(cursor: &mut PreparationCursor) -> Result<()> {
+fn run_steps(
+    cursor: &mut PreparationCursor,
+    mut record: impl FnMut(&mut PreparationCursor),
+) -> Result<()> {
     loop {
         let index = cursor.next_operation;
         let step = cursor.step();
@@ -251,7 +269,7 @@ fn run_steps(cursor: &mut PreparationCursor) -> Result<()> {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            PreparationStep::Operation { .. } => {}
+            PreparationStep::Operation { .. } => record(cursor),
             PreparationStep::Complete => return Ok(()),
         }
     }

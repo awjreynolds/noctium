@@ -1,0 +1,112 @@
+{
+ "fault": "nested-remove-lost",
+ "cases": [
+  {
+   "before": {
+    "nested": [
+     [
+      "0",
+      []
+     ]
+    ],
+    "total": "1"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "nested": {
+      "entries": [
+       [
+        "0",
+        {
+         "entries": []
+        }
+       ]
+      ]
+     },
+     "total": {
+      "leaves": [
+       "0"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "key": "0"
+   },
+   "operation": "measure"
+  },
+  {
+   "before": {
+    "nested": [],
+    "total": "0"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "key": "0"
+   },
+   "operation": "measure"
+  },
+  {
+   "before": {
+    "nested": [
+     [
+      "0",
+      [
+       [
+        "0",
+        "255"
+       ]
+      ]
+     ]
+    ],
+    "total": "1"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "nested": {
+      "entries": [
+       [
+        "0",
+        {
+         "entries": []
+        }
+       ]
+      ]
+     },
+     "total": {
+      "leaves": [
+       "1"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "key": "0"
+   },
+   "operation": "erase"
+  },
+  {
+   "before": {
+    "nested": [],
+    "total": "0"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "key": "0"
+   },
+   "operation": "erase"
+  }
+ ]
+}

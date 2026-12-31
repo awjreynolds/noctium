@@ -80,6 +80,11 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
     rule = "functional payout for Token.claim.policy"
     assert op["policyDescriptions"][rule] == "Accepted payout postcondition. Progress for the sample claim only."
     assert "Contract.allClaims" in data["theoremAxioms"]
+    payout = data["theoremStatements"]["Contract.payout"]
+    assert payout == {"module": "Contract", "statement": "Token.claim.obligation",
+                      "registration": "registered for Token.claim (functional)"}, payout
+    assert "Contract.payout (module Contract): registered for Token.claim (functional)" in log
+    assert data["theoremStatements"]["Contract.allClaims"]["registration"] == "not registered"
     print("PASS Faucet payout, 4 accepted, 3 refused by the circuit, 1 refused before the circuit, planted secrets excluded, receipt and key fixtures only", flush=True)
     shutil.rmtree(project)
     check = ["report", pack, "--check", report]
