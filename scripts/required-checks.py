@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run pull request checks. Changed SDK bundle inputs also need Node and npm.
+"""Run the checks of a pull request with Git, Python and Node. Changed SDK bundle inputs also need npm.
 
   required-checks.py [links] [pins] [quick] [--base REV]
 
