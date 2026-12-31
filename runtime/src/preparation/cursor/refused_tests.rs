@@ -6,7 +6,7 @@ use crate::refusal::refused_in;
 use crate::{RefusedCall, Value, construct_state, evaluate, prepare_refused};
 use ledger::structure::INITIAL_PARAMETERS;
 use onchain_runtime::context::QueryContext;
-use serde_json::json;
+use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
 const PLAN: &str =
@@ -94,7 +94,107 @@ fn a_condition_without_a_known_text_is_judged_too() {
     let refused = refused_debit(&plan, "7", "21");
     assert!(refused.fails_an_assertion() && !refused.fails_one_assertion());
     plan.circuit.unnamed_conditions = vec![json!({"tag": "unknown"})];
-    assert!(refused_debit(&plan, "7", "20").fails_an_assertion());
+    assert!(!refused_debit(&plan, "7", "21").fails_an_assertion());
+}
+
+fn name(name: &str) -> Json {
+    json!({"tag": "reference", "name": name})
+}
+
+fn equal(left: Json, right: Json) -> Json {
+    json!({"tag": "eq", "left": left, "right": right})
+}
+
+fn small_cast() -> Json {
+    json!({"tag": "cast", "type": "UIntRange<10>", "value": name("amount")})
+}
+
+/// Returns whether a debit of 12 from an account with 20 makes the condition false.
+fn condition_fails(condition: &Json) -> bool {
+    let output = |field: &str, ty: &str, expression: Json| {
+        json!({
+            "visibility": "public", "name": field, "type": ty, "expression": expression,
+        })
+    };
+    let mut plan: Json = serde_json::from_str(PLAN).unwrap();
+    let circuit = &mut plan["circuit"];
+    circuit["sharedBindings"] = json!([["small", small_cast()], ["whole", name("amount")]]);
+    circuit["outputs"] = json!([
+        output("part", "UIntRange<10>", name("small")),
+        output("again", "UIntRange<10>", name("part")),
+        output("direct", "UIntRange<10>", small_cast()),
+        output("plain", "UIntRange<4294967296>", name("whole")),
+    ]);
+    let mut plan: Plan = serde_json::from_value(plan).unwrap();
+    plan.circuit.unnamed_conditions = vec![condition.clone()];
+    refused_debit(&plan, "7", "12").fails_an_assertion()
+}
+
+#[test]
+fn a_condition_is_false_only_without_a_replaced_value() {
+    let below = json!({"tag": "usub", "left": name("amount"), "right": name("available"),
+        "maximum": "4294967295"});
+    let no = json!({"tag": "bool", "value": false});
+    let not_zero = |value: Json| {
+        let native = json!({"tag": "cast", "type": "Native", "value": value});
+        let zero = equal(native, json!({"tag": "constant", "value": "0"}));
+        equal(zero, json!({"tag": "bool", "value": false}))
+    };
+    let bound =
+        |value: Json, body: Json| json!({"tag": "let", "name": "x", "value": value, "body": body});
+    let listed = |value: Json, body: Json| {
+        json!({
+            "tag": "lets", "bindings": [["x", value], ["y", name("x")]], "body": body,
+        })
+    };
+    let checked = |condition: Json| {
+        json!({
+            "tag": "assertThen", "condition": condition, "body": {"tag": "bool", "value": true},
+        })
+    };
+    for replaced in [
+        not_zero(small_cast()),
+        not_zero(below),
+        bound(small_cast(), not_zero(name("x"))),
+        listed(small_cast(), not_zero(name("y"))),
+        not_zero(name("part")),
+        not_zero(name("again")),
+        not_zero(name("direct")),
+        checked(not_zero(small_cast())),
+        bound(
+            checked(not_zero(small_cast())),
+            json!({"tag": "bool", "value": true}),
+        ),
+        json!({"tag": "inv", "value": {"tag": "constant", "value": "0"}}),
+    ] {
+        assert!(!condition_fails(&replaced), "{replaced}");
+    }
+    let is_available = |value: &str| equal(name(value), name("available"));
+    for alone in [
+        no.clone(),
+        bound(small_cast(), no.clone()),
+        listed(small_cast(), no.clone()),
+        bound(small_cast(), bound(name("amount"), is_available("x"))),
+        checked(no.clone()),
+        bound(checked(no.clone()), json!({"tag": "bool", "value": true})),
+        bound(small_cast(), checked(no)),
+        is_available("plain"),
+        is_available("amount"),
+    ] {
+        assert!(condition_fails(&alone), "{alone}");
+    }
+}
+
+#[test]
+fn a_failed_cast_that_fits_its_bits_is_named() {
+    let largest = json!({"tag": "uint", "maximum": "9", "value": "9"});
+    let mut plan: Plan = serde_json::from_str(PLAN).unwrap();
+    plan.circuit.unnamed_conditions = vec![equal(small_cast(), largest)];
+    for (amount, named) in [("9", false), ("10", true), ("15", true), ("16", false)] {
+        let refused = refused_debit(&plan, "7", amount);
+        assert_eq!(refused.replaced_like_an_assertion(), named, "{amount}");
+        assert!(!refused.fails_an_assertion(), "{amount}");
+    }
 }
 
 #[test]
@@ -106,7 +206,11 @@ fn only_a_missing_value_is_replaced_for_a_refused_call() {
     let refused = strict.clone().of_refused_call();
     let missing: [fn() -> anyhow::Error; 4] = [
         || UnsignedUnderflow.into(),
-        || CastRange(256_u32.into()).into(),
+        || {
+            let maximum = 255_u32.into();
+            let fits_bits = false;
+            CastRange { maximum, fits_bits }.into()
+        },
         || StateRejected("no such map").into(),
         || PreparationRefusal::MissingKey.into(),
     ];

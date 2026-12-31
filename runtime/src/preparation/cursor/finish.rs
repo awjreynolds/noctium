@@ -2,7 +2,7 @@ use super::{Execution, NativeOp, PreparationCursor, RefusedCall};
 use crate::call_inputs::call_input_header;
 use crate::environment::aligned_call_inputs;
 
-use crate::expression::evaluate::evaluate;
+use crate::expression::evaluate::{InlineAssertionFailed, evaluate};
 use crate::expression::{Environment, Expr};
 use crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state;
 use crate::plan::Plan;
@@ -36,6 +36,7 @@ impl PreparationCursor {
             preimage: preimage(plan, env, &call_input, commitment, self.program.iter())?,
             failed_assertions: failed_assertions(plan, env),
             fails_unnamed: fails_unnamed(plan, env),
+            replaced_like_an_assertion: env.replaced_like_an_assertion(),
         })
     }
 
@@ -168,32 +169,36 @@ fn failed_assertion(
         .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.clone()))
 }
 
-/// Returns every assertion that is not true, also one that cannot be evaluated.
+/// Returns every assertion that is false without a replaced value.
 fn failed_assertions(
     plan: &Plan,
     env: &Environment,
 ) -> Vec<crate::plan::diagnostics::AssertionDiagnostic> {
     let mut failed = Vec::new();
     for (expr, diagnostic) in &plan.circuit.diagnostics {
-        if !holds(expr, env) {
+        if fails(expr, env) {
             failed.push(diagnostic.clone());
         }
     }
     failed
 }
 
-/// Returns whether a condition without a known text is not true.
+/// Returns whether a condition without a known text is false without a replaced value.
 fn fails_unnamed(plan: &Plan, env: &Environment) -> bool {
     plan.circuit.unnamed_conditions.iter().any(|condition| {
         let condition = serde_json::from_value(condition.clone());
-        !condition.is_ok_and(|expr| holds(&expr, env))
+        condition.is_ok_and(|expr| fails(&expr, env))
     })
 }
 
-/// Returns whether a condition can be evaluated and is true.
-fn holds(expr: &Expr, env: &Environment) -> bool {
-    let passed = evaluate(expr, env).and_then(|value| value.boolean());
-    passed.unwrap_or(false)
+/// Returns whether a condition is false and does not rest on a replaced subtraction or cast.
+fn fails(expr: &Expr, env: &Environment) -> bool {
+    let (value, replaced) = env.traced(|| evaluate(expr, env));
+    let failed = match value.and_then(|value| value.boolean()) {
+        Ok(passed) => !passed,
+        Err(error) => error.is::<InlineAssertionFailed>(),
+    };
+    failed && !replaced
 }
 
 fn private_inputs(plan: &Plan, env: &Environment) -> Result<Vec<Fr>> {

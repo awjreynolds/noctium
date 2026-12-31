@@ -60,6 +60,17 @@ fn evaluated_operation_bytes(value: &Expr, length: usize, env: &Environment) -> 
     evaluated_bytes(value, length, env)
 }
 #[derive(Debug)]
+pub(crate) struct InlineAssertionFailed;
+
+impl std::fmt::Display for InlineAssertionFailed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("helper assertion failed")
+    }
+}
+
+impl std::error::Error for InlineAssertionFailed {}
+
+#[derive(Debug)]
 struct UnboundReference(String);
 
 impl std::fmt::Display for UnboundReference {
@@ -438,26 +449,23 @@ fn eval_umul(left: &Expr, right: &Expr, maximum: &str, env: &Environment) -> Res
 }
 
 fn eval_let(name: &str, value: &Expr, body: &Expr, env: &Environment) -> Result<Value> {
-    let value = evaluate(value, env)?;
     let mut local = env.clone();
-    local.insert(name.to_owned(), value);
+    let (value, replaced) = env.traced_value(|| evaluate(value, env))?;
+    local.bind(name.to_owned(), value, replaced);
     evaluate(body, &local)
 }
 
 fn eval_lets(bindings: &[(String, Expr)], body: &Expr, env: &Environment) -> Result<Value> {
     let mut local = env.clone();
     for (name, value) in bindings {
-        let value = evaluate(value, &local)?;
-        local.insert(name.to_owned(), value);
+        let (value, replaced) = local.traced_value(|| evaluate(value, &local))?;
+        local.bind(name.to_owned(), value, replaced);
     }
     evaluate(body, &local)
 }
 
 fn eval_assert_then(condition: &Expr, body: &Expr, env: &Environment) -> Result<Value> {
-    ensure!(
-        evaluate(condition, env)?.boolean()?,
-        "helper assertion failed"
-    );
+    ensure!(evaluate(condition, env)?.boolean()?, InlineAssertionFailed);
     evaluate(body, env)
 }
 
@@ -550,7 +558,7 @@ fn eval_opaque_empty(ty: &str) -> Result<Value> {
 }
 
 fn eval_reference(name: &str, env: &Environment) -> Result<Value> {
-    env.get(name)
+    env.read(name)
         .cloned()
         .ok_or_else(|| anyhow::Error::new(UnboundReference(name.to_owned())))
 }

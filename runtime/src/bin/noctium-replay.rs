@@ -31,7 +31,14 @@ mod hash;
 mod hosted;
 #[path = "noctium-replay/pair.rs"]
 mod pair;
-type RefusedAlone = BTreeMap<String, BTreeSet<String>>;
+type RefusedAlone = BTreeMap<String, BTreeMap<String, Alone>>;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Alone {
+    Judged,
+    CastFailed,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -765,7 +772,7 @@ enum Replayed {
     Accepted(Box<noctium_runtime::Execution>),
     RefusedByCircuit {
         message: Option<String>,
-        alone: bool,
+        alone: Option<Alone>,
     },
     RefusedEarly,
 }
@@ -779,8 +786,9 @@ impl Replayed {
         } = self
         {
             let messages = entries.entry(name.into()).or_default();
-            if *alone {
-                messages.insert(message.clone());
+            if let Some(alone) = alone {
+                let known = messages.entry(message.clone()).or_insert(*alone);
+                *known = (*known).min(*alone);
             }
         }
     }
@@ -832,7 +840,13 @@ fn judge_refused(
     let message = refused.assertion_message().map(str::to_owned);
     Ok(Replayed::RefusedByCircuit {
         message,
-        alone: refused.fails_one_assertion(),
+        alone: refused.fails_one_assertion().then(|| {
+            if refused.replaced_like_an_assertion() {
+                Alone::CastFailed
+            } else {
+                Alone::Judged
+            }
+        }),
     })
 }
 

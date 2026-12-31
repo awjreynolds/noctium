@@ -12,7 +12,10 @@ impl std::fmt::Display for UnsignedUnderflow {
 impl std::error::Error for UnsignedUnderflow {}
 
 #[derive(Debug)]
-pub struct CastRange(pub BigUint);
+pub struct CastRange {
+    pub maximum: BigUint,
+    pub(crate) fits_bits: bool,
+}
 
 impl std::fmt::Display for CastRange {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -33,10 +36,21 @@ impl std::fmt::Display for StateRejected {
 
 impl std::error::Error for StateRejected {}
 
+/// Returns whether a subtraction or a cast failed.
+pub(crate) fn is_range_failure(error: &anyhow::Error) -> bool {
+    error.is::<UnsignedUnderflow>() || error.is::<CastRange>()
+}
+
+/// Returns whether the circuit refuses this cast in the same words as a false assertion.
+pub(crate) fn refuses_like_an_assertion(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<CastRange>()
+        .is_some_and(|range| range.fits_bits)
+}
+
 /// Returns whether a refused call goes on after this error with a harmless value.
 pub(crate) fn has_harmless_value(error: &anyhow::Error) -> bool {
-    error.is::<UnsignedUnderflow>()
-        || error.is::<CastRange>()
+    is_range_failure(error)
         || error.is::<StateRejected>()
         || error.downcast_ref() == Some(&PreparationRefusal::MissingKey)
 }

@@ -299,6 +299,16 @@ noctium_circuit request where
   public amount : UInt 16
   public value : Native
   public flag : Bool
+  public fee : UInt 16
+end
+
+noctium_circuit scaled where
+  public amount : UInt 16
+  public value : Native
+  public flag : Bool
+  public fee : UInt 16
+  assert amount <= 9, "scaled"
+  output part : UIntRange 10 := disclose(cast(UIntRange 10, amount))
 end
 
 noctium_contract Bounds where
@@ -373,6 +383,44 @@ noctium_contract Bounds where
     read left as a
     assert amount <= a, "limitWrite"
     when a - amount > 5 write share := amount
+  end
+  entry named uses request where
+    assert amount <= 9, "named"
+    let part := cast(UIntRange 10, amount)
+    assert part > 5, "named big"
+    write small := part
+  end
+  entry inline uses request where
+    assert amount <= 9, "inline"
+    assert cast(UIntRange 10, amount) > 5, "inline big"
+    write left := amount
+  end
+  entry nonzero uses request where
+    assert amount <= 9, "nonzero"
+    let part := cast(UIntRange 10, amount)
+    assert part != 0, "nonzero big"
+    write small := part
+  end
+  entry scale uses scaled where
+    assert part > 5, "scale big"
+    write small := part
+  end
+  entry checked uses request where
+    assert amount <= 9, "checked"
+    let part := cast(UIntRange 10, amount)
+    assert part > 5, "checked big"
+  end
+  entry other uses request where
+    assert amount <= 9, "other"
+    let part := cast(UIntRange 10, fee)
+    assert part > 5, "other big"
+    write small := part
+  end
+  entry stored uses request where
+    assert amount <= 9, "stored"
+    write small := cast(UIntRange 10, amount)
+    read small as kept
+    assert kept > 5, "stored big"
   end
 end
 """
@@ -501,6 +549,14 @@ RANGES = [
     ("total", "total", 11, "[DirectCheck]"),
     ("product", "product", 6, "[DirectCheck]"),
     ("mixed", "mixed", 12, "[DirectCheck]"),
+    ("named", "named", 10, "[DirectCheck]"),
+    ("named", "named", 12, "[DirectCheck]"),
+    ("inline", "inline", 12, "[DirectCheck]"),
+    ("nonzero", "nonzero", 12, "[DirectCheck]"),
+    ("scale", "scaled", 12, "[DirectCheck]"),
+    ("checked", "checked", 12, "[DirectCheck]"),
+    ("other", "other", 12, "[DirectCheck]"),
+    ("stored", "stored", 12, "[DirectCheck]"),
 ]
 
 
@@ -509,7 +565,7 @@ def call(entry, amount, fee, cap):
 
 
 def bounds(entry, amount, flag="true"):
-    return f"(Bounds.{entry} (amount := {amount}) (value := 0) (flag := {flag}))"
+    return f"(Bounds.{entry} (amount := {amount}) (value := 0) (flag := {flag}) (fee := 12))"
 
 
 def attempt(name, source, tests, unit):
@@ -530,8 +586,8 @@ def run(lines):
 
 def without(source, entry, text):
     """Return the contract with one assert of one entry removed."""
-    start = re.search(rf"  (entry {entry} uses|noctium_function {entry}\()", source).start()
-    end = source.index("\n  end\n", start)
+    start = re.search(rf"(  entry {entry} uses|  noctium_function {entry}\(|noctium_circuit {entry} )", source).start()
+    end = re.compile(r"\n(  )?end\n").search(source, start).start()
     body = source[start:end].splitlines(keepends=True)
     kept = [line for line in body if f'"{text}"' not in line]
     if len(kept) != len(body) - 1:
@@ -635,7 +691,8 @@ class AssertCovers(unittest.TestCase):
     def test_a_range_check_of_the_compiler_is_no_assert(self):
         units = [f'    discard (refuse (← Bounds.deploy) "{text}" {bounds(entry, amount)})'
                  for entry, text, amount, _ in RANGES]
-        changed = [without(BOUNDS, "store" if text == "called" else entry, text)
+        holders = {"called": "store", "scaled": "scaled"}
+        changed = [without(BOUNDS, holders.get(text, entry), text)
                    for entry, text, *_ in RANGES]
         cases = [(case[:3], case[-1]) for case in RANGES]
         with ThreadPoolExecutor(1) as pool:
@@ -703,23 +760,39 @@ class AssertCovers(unittest.TestCase):
                 (work / "Brief.json").write_text(json.dumps(dict.fromkeys(fields, "Limits test")))
                 result = noctium("report", work, "--output", work / "report.json")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                rules = json.loads((work / "report.json").read_text())["Rules without a test"]
-                return [line for line in rules if line.startswith(entries)]
+                saved = json.loads((work / "report.json").read_text())
+                return [[line for line in saved[title] if line.startswith(entries)]
+                        for title in ("Rules without a test", "Rules the test tool cannot check")]
 
         both = refusal("both", "amount", call("apart", 11, 0, 11))
         cap = refusal("cap", "cap", call("apart", 10, 0, 11))
         amount = refusal("amount", "amount", call("apart", 11, 0, 10))
-        copies = [refusal(entry, entry, bounds(entry, 12)) for entry in ("loop", "called")]
+        copies = [refusal(entry, entry, bounds(entry, 16)) for entry in ("loop", "called")]
+        casts = [refusal(entry, text, bounds(entry, 12))
+                 for entry, text in (("named", "named"), ("inline", "inline"), ("scale", "scaled"))]
         till = (CONTRACT, TILL_TESTS, ("Till.apart ",))
         with ThreadPoolExecutor(4) as pool:
             hidden, half, none, copied = pool.map(lambda case: gaps(*case), [
                 (*till, [both]), (*till, [both, cap]), (*till, [both, cap, amount]),
-                (BOUNDS, BOUNDS_TESTS, ("Bounds.loop ", "Bounds.called "), copies)])
+                (BOUNDS, BOUNDS_TESTS,
+                 ("Bounds.loop ", "Bounds.called ", "Bounds.named ", "Bounds.inline ", "Bounds.scale "),
+                 copies + casts)])
+        missed, unknown = copied
+        self.assertEqual(hidden.pop() + half.pop() + none.pop(), [])
+        [hidden], [half], [none] = hidden, half, none
         self.assertRegex("\n".join(hidden), r'"amount": it refused a test call, but .*\n.*"cap": no test call was refused')
         self.assertEqual(len(half), 1, half)
         self.assertRegex(half[0], r'"amount": it refused a test call, but .* the only false rule')
         self.assertEqual(none, [])
-        self.assertEqual(copied, [])
+        self.assertEqual(len(missed), 3, missed)
+        self.assertRegex("\n".join(missed), '(?s)"named big": no test.*"inline big": no test.*"scale big": no test')
+        [untold, silent, *casts] = unknown
+        self.assertIn('"named": it refused a test call, but the report cannot tell', untold)
+        self.assertIn("this rule has no refusal message", silent)
+        self.assertEqual(len(casts), 2, casts)
+        for text, line in zip(("inline", "scaled"), casts):
+            self.assertIn(f'"{text}": it refused a test call, but a cast failed in that call too', line)
+            self.assertIn("If there is no such call, the casts and the other rules refuse", line)
 
     def test_a_lost_membership_assert_is_reported(self):
         start = {"no inner": "call (← Shelf.deploy) (Shelf.table 7 0)"}

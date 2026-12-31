@@ -114,6 +114,7 @@ pub struct RefusedCall {
     preimage: ProofPreimage,
     failed_assertions: Vec<crate::plan::diagnostics::AssertionDiagnostic>,
     fails_unnamed: bool,
+    replaced_like_an_assertion: bool,
 }
 
 impl RefusedCall {
@@ -145,6 +146,11 @@ impl RefusedCall {
         let mut sites = self.failed_assertions.iter().map(|d| d.site());
         let first = sites.next();
         first.is_some() && sites.all(|site| Some(site) == first)
+    }
+
+    /// Returns whether a cast failed that the circuit refuses like a false assertion.
+    pub fn replaced_like_an_assertion(&self) -> bool {
+        self.replaced_like_an_assertion
     }
 
     /// Returns the source position of the first false assertion.
