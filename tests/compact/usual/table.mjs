@@ -12,11 +12,20 @@ export function changedFor(contract, contracts, changed) {
   return changed.filter(path => !others.includes(path));
 }
 
+const addsUp = ({ calls, accepted, refused }) => {
+  const parts = [accepted, refused.circuit, refused.host, refused.source];
+  return parts.every(count => Number.isInteger(count) && count >= 0)
+    && calls === parts.reduce((sum, count) => sum + count, 0);
+};
+
+const noticed = ({ planted, silent, unnoticed }) => planted - silent.length - unnoticed.length;
+
 /** Returns why an entry has no level, or null when its evidence is complete. */
 export function missing(contract, entry, changed) {
   const evidence = contract.entries[entry];
   if (changed.length) return 'a file changed after the run';
   if (contract.constructor.unlisted || evidence.unlisted) return 'a difference that is not listed';
+  if (!addsUp(evidence)) return 'counts that do not add up';
   if (!evidence.accepted) return 'no accepted call';
   if (!evidence.refused.circuit) return 'no call that the circuit refused';
   if (contract.uncalledChecks.length) return 'a check that no call broke';
@@ -44,10 +53,9 @@ function row(contract, entry, changed) {
 function contractRow(contract) {
   const { name, seconds, lines, plants, source, twin, constructor } = contract;
   const link = (text, path) => `[${text}](../../${path})`;
-  const silent = plants.silent.length;
   return [`\`${name}\``, `${link('Compact', twin)} / ${link('Noctium', source)}`,
     `${seconds.compact.toFixed(1)} / ${seconds.noctium.toFixed(1)}`, beside(lines),
-    constructor.calls, `${plants.planted - silent} of ${plants.planted}`];
+    constructor.calls, `${noticed(plants)} of ${plants.planted}`];
 }
 
 const table = (head, rows) =>
@@ -64,6 +72,8 @@ function totals(contracts) {
     source: sum(entry => entry.refused.source),
     deployments: contracts.reduce((total, { constructor }) => total + constructor.calls, 0),
     planted: contracts.reduce((total, { plants }) => total + plants.planted, 0),
+    noticed: contracts.reduce((total, { plants }) => total + noticed(plants), 0),
+    unnoticed: contracts.reduce((total, { plants }) => total + plants.unnoticed.length, 0),
     silent: contracts.reduce((total, { plants }) => total + plants.silent.length, 0),
   };
 }
@@ -88,7 +98,7 @@ Five usual contracts and one small contract, each written in Compact and in Noct
 
 "Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact ${compact} ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
 
-The run made ${all.deployments} deployments and ${all.calls} calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted ${all.accepted} in the circuit and refused ${all.circuit} in the circuit. The host refused ${all.host} before a circuit ran, and ${all.source} were refused by the source only. The program also planted ${all.planted} differences and noticed ${all.planted - all.silent}. The other ${all.silent} cannot change an answer.
+The run made ${all.deployments} deployments and ${all.calls} calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted ${all.accepted} in the circuit and refused ${all.circuit} in the circuit. The host refused ${all.host} before a circuit ran, and ${all.source} were refused by the source only. The program also planted ${all.planted} differences and noticed ${all.noticed}. ${all.unnoticed ? `No call noticed ${all.unnoticed} of them. ` : ''}${all.silent} cannot change an answer.
 
 ## The entries
 
@@ -125,21 +135,25 @@ After each deployment and each call:
 - Every stored field with every entry of each map, also after a refusal.
 - For a read of a missing entry, the map and the key that failed.
 - For an accepted call, each public read and write in its order, with the key and the value.
-- The returned value. Only \`Pausable.balanceOf\` returns one.
-- Each event with its kind and content, in its order among the reads and writes. Only \`Pausable.pause\` emits one.
+- The returned value, its type in whole bytes, and the field elements that the call commitment hashes for it. The hash holds no type, so a wider type would not show there. Only \`Pausable.balanceOf\` returns one.
+- Each event with its kind and content, in its order among the reads and writes, and beside it the event as Midnight's own code decodes it, with its version, its type and its data. Only \`Pausable.pause\` emits one.
+
+"Same results, checker" leaves out what only a proof and a ledger can show: that the ledger accepts the call, how it orders calls and drops events that are too large, what remains when a later part of a transaction fails, and the call commitment itself, which in Compact holds every argument and in Noctium only those that \`arguments [...]\` selects, here none.
 
 The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone, combinations of two such calls, one second around a deadline, each input changed by one and moved to the edge of its type, two inputs of one type swapped, and random calls from the seed ${seed}. A combination takes the inputs of both calls. Where both change the same input the second wins, so it does not always break two checks.
 
-Two more rules look for a wrong key and for a number that is too narrow:
+Four more rules look for a wrong key, a number that is too narrow, an edge value that is refused and a repeat that is accepted:
 
 - Another key filled: the call names one account while another account holds something else, once with its own account empty and once with it filled. \`Token\` and \`Pausable\` hold one account, so there the other account is the only one filled. \`Escrow\` credits one account once, so there the account itself is another one.
 - Sum past a narrower width: two accounts, or one, bring a stored number past 8 bits, past 16 bits and past one bit less than its type, where the type is wide enough and the contract can reach it. \`Escrow\` and \`Ballot\` have no such sum: they store at most 100 and 2.
+- Edge with room for it: each number of a call goes to 0 and to the largest value of its type, in a state that has room for it. The call then runs twice, so an account is also emptied and asked again.
+- Repeat with other inputs: a member votes, and then votes again with another salt and another choice.
 
 One thing is not compared: the order in which a constructor writes. Compact's constructor writes field by field, and Noctium's gives only the finished state. A constructor that writes a value and then replaces it looks the same here.
 
 ## Differences on purpose
 
-Each other difference makes the check fail. A difference counts as listed only in the named entries and for the same argument or the same read or write on both sides. The arguments that Noctium publishes stand in [a reviewed list](../../tests/compact/usual/public.json), not in the program's reading of the source.
+Each other difference in what is compared makes the check fail. The compared answers are those of the listed calls, and the text of each source gives the names of its entries. The names of arguments and what the two compilers write into their files are not compared. A difference counts as listed only in the named entries and for the same argument or the same read or write on both sides. The arguments that Noctium publishes stand in [a reviewed list](../../tests/compact/usual/public.json), not in the program's reading of the source.
 
 ${table(['Difference', 'Where', 'Calls and deployments', 'What is still compared', 'Reason'], differences.map(({ name, entries: where, compared, reason }, index) => [name, where.join(', '), counts[index], compared, reason].map(cell => escaped(String(cell)))))}
 
@@ -153,7 +167,7 @@ ${table(['Form', 'In Compact', 'Used here instead', 'Reason', 'Test'], others)}
 
 ## Planted differences
 
-The program changes one line of the Compact contract at a time: it removes a check or an event, moves a limit by one, emits another event, changes a returned value, swaps two public actions, uses another key in a map, or narrows a number. A key is changed for every account and also for one account only. A number in an argument or a cast is narrowed to each of 8, 16 and 32 bits below its type, and by one bit. The comparison must then fail. A removed check, a moved limit or a narrower number must change a verdict or the text of a refusal.
+The program makes one change to the Compact contract at a time: it removes a check or an event, moves a limit by one, emits another event, changes a returned value, swaps two public actions, uses another key in a map, narrows a number, uses another name of the same kind, refuses the smallest or the largest number, accepts a repeat that carries another value, or widens the type of a result. A key is changed for every account and also for one account only. A number in an argument or a cast is narrowed to each of 8, 16 and 32 bits below its type, and by one bit. Each number is replaced by every other number that the compiler takes there, and each 32-byte value by the next one. A stored number is narrowed to 8, 16 and 32 bits together with every write to it, because the compiler refuses one without the other. The comparison must then fail. A removed check, a moved limit or a narrower number must change a verdict or the text of a refusal, a changed event must change the decoded events, and a wider result must change its types.
 ${silent.length ? `\nThese changes make another contract with the same behaviour, so no call can notice them:\n\n${silent.join('\n')}\n` : ''}
 ## Run it
 

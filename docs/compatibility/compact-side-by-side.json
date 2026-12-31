@@ -7,7 +7,7 @@
   "examples/Escrow/Contract.lean": "3953d771af15a8f5938eb3ada2980a98860cd72dff39c4fb94136fb1e7ec1218",
   "examples/Owned/Contract.lean": "93fcc682aff7de7b2b62f1bab4dbe77bf890e9bbc7117c0a335601e1b2d8abcf",
   "examples/Token/Contract.lean": "68c37d55c5ba3f19870f644ed5d45889e71d480ac169a13769ff166cff074315",
-  "runtime/src/bin/noctium-replay.rs": "ed222fc98b1fdba51e648cebbffb125f5f2ea5b0b31eb86b33a57f4d1115ac68",
+  "runtime/src/bin/noctium-replay.rs": "242ce6c28e092bbf808686626b827d02013c85c10a8cc713c725ba2d418b4ae9",
   "runtime/src/bin/noctium-replay/circuit.rs": "484dadc7436de10928484ac2f6ddc97597f1f5a700d1faf4ef1e7bdce9a3be46",
   "runtime/src/bin/noctium-replay/deployment.rs": "21a288f3859327932144e1e0ef7d07b832a1a8ca0f35d0793dbabf4d570f09c5",
   "runtime/src/bin/noctium-replay/dishonest.rs": "75fe65fe16c8f3ef8c56afd2209da3114d8a3cc992ffa57c84a3b7dd3f5c0b6c",
@@ -26,7 +26,7 @@
   "runtime/src/bin/noctium-replay/statement_tests.rs": "b0aafaabaf71b63a53c0ce99fccb2242fadb62008741b87060e450ce1ff77c45",
   "runtime/src/bin/noctium-replay/wires.rs": "9b1563524770511a30d1fb59648cbe60d7585e3475cf1763fbdb922f5c0ddf60",
   "runtime/src/bin/noctium-replay/wires_tests.rs": "4c635f289c41118bfb6d5e2a23d0b64fe5ed8fb237ee45efb488ca353ff1e27c",
-  "tests/compact/usual-contracts.mjs": "f6b4f537813aa6da894ef7bef5366b43ffbdc21579b6dcf8cfa2e767e50031ac",
+  "tests/compact/usual-contracts.mjs": "06f9db90dc808077a87e7e18add69a580b6b78ec53b730b78705a9a4f948d503",
   "tests/compact/usual/Ballot.compact": "2779b7efcfe4166f308b118672b280e3f892572f099cd7f05639b5c59b8ba018",
   "tests/compact/usual/Calls.lean": "ee01b36b0d73ff2c9601c3d12d9d235d7cc29e890586c221d5cfbfb47bf18014",
   "tests/compact/usual/Escrow.compact": "28dc79958b95afc89e0fc646e39b6b6d784d13c798448b04c1469c6376dfd96c",
@@ -36,19 +36,20 @@
   "tests/compact/usual/Token.compact": "a2fcc1064d2c086492c47279551e3ceac0fc417dfdbc8a26da3b326a2305afd9",
   "tests/compact/usual/Vault.compact": "02a089711e6983b916e4acb10a6f3ec14376121da1de46a66d81cef57903a32d",
   "tests/compact/usual/Vault/Contract.lean": "5e5ca33f5572d3f5ecf8f4c2624729343a93a01485f20cbfcbf3b44ded9aaf32",
-  "tests/compact/usual/calls.mjs": "0eab617f742294cb694cfe9f0df20dc1e2e132985a8b68702f5bfa08da5c387d",
-  "tests/compact/usual/compact-side.mjs": "af73f9a83279f81060b29f6637002bd6b0da8ddd3c0ad1cddace78776aa003e2",
-  "tests/compact/usual/compare.mjs": "fb3d38e96c30b5234d996dd9fe34e27255dd8b90cbd332d090c9bf4bacd9a485",
-  "tests/compact/usual/contracts.mjs": "9c40bd8f7cf7693d474d7b9b222bafaec3e7f5b1781e9e8c9d036d2ffae96e9d",
+  "tests/compact/usual/calls.mjs": "a96a3badfd12047eb207baf1518b79d8ea58930963b63b2cda9fb8fbfd859c05",
+  "tests/compact/usual/compact-side.mjs": "7b8293a13deaaf03556323d1c92a32f6e774d0ae830b9f83e8f0d3aee3a354e1",
+  "tests/compact/usual/compare.mjs": "7457d81a20f71cd76f67317b9b08904fbda9451ed5b48d98936cae871e89ca5b",
+  "tests/compact/usual/contracts.mjs": "df56dec1d5ced9da76bf81aad3320bfce2993e8fd65c9b2164f1db6ae51558be",
   "tests/compact/usual/differences.json": "d0c408cef16b0edb0b0db24f4afa8eb4977451e72b746058a22a2a68d82d8be3",
   "tests/compact/usual/inventory.mjs": "606405245bdb4a5cdf2b58ece1a633e29992ae519afe4f5b54ec279fb215fa20",
-  "tests/compact/usual/noctium-side.mjs": "140d799134105e3ff9f1448aefdea6a531a665e50662cfbd769418063ecefaac",
-  "tests/compact/usual/not-copied.json": "6d31847b6cf7c9771d1e23fa2b4810a04443394645120a50a2bd04a2e0aa4684",
-  "tests/compact/usual/plants.mjs": "351c5598f760f72d1208a89e3beb4102736c8dfa0b8a984ce7e255ba3f8d4285",
-  "tests/compact/usual/public-actions.mjs": "b7df77418989f1d2d183ca47baec9b5acbe6cb56d1a4cfe73bddeef9403db62e",
+  "tests/compact/usual/noctium-side.mjs": "38b486e8443edc413894cc41cc0ca7b6f58d142ea96d0f9989c3cf75eb64b58f",
+  "tests/compact/usual/not-copied.json": "67e912e64772beae1598fd422972ce17f56504e9675f0f4450b3be76d38049eb",
+  "tests/compact/usual/plants.mjs": "723feae1fcb0b0b5f8aebf328fac05681dd7b66c290fbfbbefeddf91aafeec22",
+  "tests/compact/usual/public-actions.mjs": "21993f628681f4123a92c057f12ba37878408575f801b142fff0ece3357d482f",
   "tests/compact/usual/public.json": "4634edb5509b31f29c9224ec82c3095c072d33655d24f04dc809fdbe27da6416",
-  "tests/compact/usual/source-text.mjs": "668b89a4a2b40ed4d7b1ec622fedea633fad05b2f4f9c91ca0ab620aa565095f",
-  "tests/compact/usual/table.mjs": "bd4eca2fd8408c54f204d5a8f0251378ddf4557d68218e87aea05c3fa915f043"
+  "tests/compact/usual/source-text.mjs": "f0e59c313969fe98056361a7a576f56acb001c8f1364280779a67df36199cbfa",
+  "tests/compact/usual/table.mjs": "897b4c8aa4c6dadd342b9bac62089a9d4c4505a69b56cbc7e5d2a199590b4e6d",
+  "tests/compact/usual/value-plants.mjs": "dcfce0ce966f17ec9017e2cfbb2e979ccae9e0fff1ba0a5b6cd43eb42460f467"
  },
  "differences": [
   {
@@ -91,7 +92,7 @@
    "name": "owner by `ownPublicKey()`",
    "pattern": "ownPublicKey",
    "compact": "An `assert` on `ownPublicKey()` compiles.",
-   "instead": "Both owner contracts store the hash of a secret, and each call proves that the caller knows the secret.",
+   "instead": "Both owner contracts store the hash of a secret. `Mine.mint` and `Pausable.pause` check the secret of the caller against it, and `Mine.transfer` checks it against the sender. Anyone may call `Pausable.balanceOf`.",
    "reason": "The caller chooses the value that `ownPublicKey()` returns, so it does not show who calls.",
    "source": {
     "text": "Midnight, smart contract security",
@@ -109,16 +110,16 @@
    "source": "examples/Token/Contract.lean",
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1.7
+    "compact": 0.3,
+    "noctium": 3.4
    },
    "lines": {
     "compact": 14,
     "noctium": 19
    },
    "constructor": {
-    "calls": 52,
-    "accepted": 50,
+    "calls": 56,
+    "accepted": 54,
     "refused": {
      "circuit": 0,
      "host": 0,
@@ -131,15 +132,15 @@
    },
    "entries": {
     "debit": {
-     "calls": 241,
-     "accepted": 126,
+     "calls": 249,
+     "accepted": 131,
      "refused": {
-      "circuit": 113,
+      "circuit": 116,
       "host": 0,
       "source": 2
      },
      "listed": {
-      "published arguments": 126,
+      "published arguments": 131,
       "argument outside its type": 2
      },
      "unlisted": 0,
@@ -156,7 +157,7 @@
    },
    "uncalledChecks": [],
    "plants": {
-    "planted": 18,
+    "planted": 32,
     "unnoticed": [],
     "silent": []
    }
@@ -166,16 +167,16 @@
    "source": "examples/Owned/Contract.lean",
    "twin": "tests/compact/usual/Owned.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1.7
+    "compact": 0.3,
+    "noctium": 2.7
    },
    "lines": {
     "compact": 32,
     "noctium": 42
    },
    "constructor": {
-    "calls": 93,
-    "accepted": 91,
+    "calls": 97,
+    "accepted": 95,
     "refused": {
      "circuit": 0,
      "host": 0,
@@ -188,15 +189,15 @@
    },
    "entries": {
     "mint": {
-     "calls": 289,
-     "accepted": 232,
+     "calls": 295,
+     "accepted": 237,
      "refused": {
-      "circuit": 52,
+      "circuit": 53,
       "host": 0,
       "source": 5
      },
      "listed": {
-      "published arguments": 232,
+      "published arguments": 237,
       "argument outside its type": 5
      },
      "unlisted": 0,
@@ -211,15 +212,15 @@
      }
     },
     "transfer": {
-     "calls": 164,
-     "accepted": 55,
+     "calls": 168,
+     "accepted": 58,
      "refused": {
       "circuit": 47,
       "host": 27,
-      "source": 35
+      "source": 36
      },
      "listed": {
-      "published arguments": 55,
+      "published arguments": 58,
       "argument outside its type": 7,
       "read of a missing entry": 27
      },
@@ -237,7 +238,7 @@
    },
    "uncalledChecks": [],
    "plants": {
-    "planted": 42,
+    "planted": 87,
     "unnoticed": [],
     "silent": []
    }
@@ -248,15 +249,15 @@
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 1.6
+    "noctium": 3.4
    },
    "lines": {
     "compact": 29,
     "noctium": 36
    },
    "constructor": {
-    "calls": 71,
-    "accepted": 70,
+    "calls": 79,
+    "accepted": 78,
     "refused": {
      "circuit": 0,
      "host": 0,
@@ -269,17 +270,17 @@
    },
    "entries": {
     "deposit": {
-     "calls": 202,
-     "accepted": 166,
+     "calls": 214,
+     "accepted": 175,
      "refused": {
-      "circuit": 32,
+      "circuit": 34,
       "host": 0,
-      "source": 4
+      "source": 5
      },
      "listed": {
-      "published arguments": 166,
+      "published arguments": 175,
       "argument outside its type": 2,
-      "sum that does not fit": 1
+      "sum that does not fit": 2
      },
      "unlisted": 0,
      "form": "stated once",
@@ -293,15 +294,15 @@
      }
     },
     "withdraw": {
-     "calls": 149,
-     "accepted": 41,
+     "calls": 157,
+     "accepted": 48,
      "refused": {
-      "circuit": 30,
+      "circuit": 31,
       "host": 76,
       "source": 2
      },
      "listed": {
-      "published arguments": 41,
+      "published arguments": 48,
       "read of a missing entry": 76,
       "argument outside its type": 2
      },
@@ -319,7 +320,7 @@
    },
    "uncalledChecks": [],
    "plants": {
-    "planted": 33,
+    "planted": 81,
     "unnoticed": [],
     "silent": [
      {
@@ -327,6 +328,12 @@
       "line": 22,
       "text": "total = (sum + added) as Uint<32>;",
       "reason": "The 256 accounts hold at most 65535 each, so the total never needs more than 24 bits."
+     },
+     {
+      "plant": "zero refused in amount",
+      "line": 22,
+      "text": "total = (sum + added) as Uint<32>;",
+      "reason": "The contract refuses a deposit of 0 before."
      }
     ]
    }
@@ -336,8 +343,8 @@
    "source": "examples/Escrow/Contract.lean",
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 3.7
+    "compact": 0.2,
+    "noctium": 1.7
    },
    "lines": {
     "compact": 43,
@@ -404,9 +411,21 @@
    },
    "uncalledChecks": [],
    "plants": {
-    "planted": 33,
+    "planted": 59,
     "unnoticed": [],
     "silent": [
+     {
+      "plant": "zero refused in d",
+      "line": 21,
+      "text": "locked = 100;",
+      "reason": "The two checks of the date refuse this value before."
+     },
+     {
+      "plant": "the largest value refused in d",
+      "line": 21,
+      "text": "locked = 100;",
+      "reason": "The two checks of the date refuse this value before."
+     },
      {
       "line": 30,
       "text": "assert(amount > 0, \"closed\");",
@@ -428,15 +447,15 @@
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 2
+    "noctium": 1.8
    },
    "lines": {
     "compact": 52,
     "noctium": 65
    },
    "constructor": {
-    "calls": 194,
-    "accepted": 186,
+    "calls": 195,
+    "accepted": 187,
     "refused": {
      "circuit": 0,
      "host": 5,
@@ -449,15 +468,15 @@
    },
    "entries": {
     "vote": {
-     "calls": 486,
-     "accepted": 305,
+     "calls": 489,
+     "accepted": 307,
      "refused": {
       "circuit": 134,
-      "host": 18,
+      "host": 19,
       "source": 29
      },
      "listed": {
-      "published arguments": 305,
+      "published arguments": 307,
       "argument outside its type": 11
      },
      "unlisted": 0,
@@ -498,9 +517,46 @@
    },
    "uncalledChecks": [],
    "plants": {
-    "planted": 44,
+    "planted": 106,
     "unnoticed": [],
-    "silent": []
+    "silent": [
+     {
+      "plant": "zero refused in second",
+      "line": 16,
+      "text": "yesCount = 0;",
+      "reason": "The two checks of the date refuse this value before."
+     },
+     {
+      "plant": "the largest value refused in second",
+      "line": 16,
+      "text": "yesCount = 0;",
+      "reason": "The two checks of the date refuse this value before."
+     },
+     {
+      "plant": "the largest value refused in choice",
+      "line": 37,
+      "text": "votes.insert(who, disclose(commitment));",
+      "reason": "The contract takes only 0 and 1."
+     },
+     {
+      "plant": "the largest value refused in choiceA",
+      "line": 57,
+      "text": "counted = true;",
+      "reason": "The contract takes only 0 and 1 for each choice, so the total is at most 2."
+     },
+     {
+      "plant": "the largest value refused in choiceB",
+      "line": 57,
+      "text": "counted = true;",
+      "reason": "The contract takes only 0 and 1 for each choice, so the total is at most 2."
+     },
+     {
+      "plant": "the largest value refused in total",
+      "line": 57,
+      "text": "counted = true;",
+      "reason": "The contract takes only 0 and 1 for each choice, so the total is at most 2."
+     }
+    ]
    }
   },
   {
@@ -508,7 +564,7 @@
    "source": "tests/compact/usual/Pausable/Contract.lean",
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
-    "compact": 0.4,
+    "compact": 0.2,
     "noctium": 1.7
    },
    "lines": {
@@ -516,8 +572,8 @@
     "noctium": 32
    },
    "constructor": {
-    "calls": 55,
-    "accepted": 51,
+    "calls": 57,
+    "accepted": 53,
     "refused": {
      "circuit": 0,
      "host": 0,
@@ -530,15 +586,15 @@
    },
    "entries": {
     "balanceOf": {
-     "calls": 136,
-     "accepted": 78,
+     "calls": 140,
+     "accepted": 82,
      "refused": {
       "circuit": 57,
       "host": 0,
       "source": 1
      },
      "listed": {
-      "published arguments": 78,
+      "published arguments": 82,
       "argument outside its type": 1
      },
      "unlisted": 0,
@@ -577,7 +633,7 @@
    },
    "uncalledChecks": [],
    "plants": {
-    "planted": 18,
+    "planted": 27,
     "unnoticed": [],
     "silent": []
    }

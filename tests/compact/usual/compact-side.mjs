@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { publicActions } from './public-actions.mjs';
+import { ledgerValues, publicActions } from './public-actions.mjs';
 import { writtenAt } from './source-text.mjs';
 
 const start = promisify(execFile);
@@ -98,9 +98,11 @@ async function play(twin, contract, sequence) {
       const done = await instance.circuits[step.entry](context,
         ...passed(contract.entries[step.entry].types, step.inputs));
       state = done.context.callContext.currentQueryContext.state;
+      const [proof] = done.context.callProofDataTrace;
       answers.push({
         accepted: true, returned: returned(done.result), state: stored(twin, state),
-        actions: publicActions(done.context.callProofDataTrace[0].publicTranscript),
+        actions: publicActions(proof.publicTranscript),
+        ...ledgerValues({ ...proof, events: done.context.events }),
       });
     } catch (error) {
       answers.push({ ...refusal(error), ...failure(error, twin, state),

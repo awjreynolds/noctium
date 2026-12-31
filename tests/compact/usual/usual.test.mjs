@@ -8,9 +8,10 @@ import { CONTRACTS } from './contracts.mjs';
 import { ROOT, changedInputs, inventory } from './inventory.mjs';
 import { publishedText, withoutPublished } from './noctium-side.mjs';
 import { plants } from './plants.mjs';
-import { publicActions } from './public-actions.mjs';
-import { form, mapReads, publicArguments, writtenAt } from './source-text.mjs';
+import { ledgerValues, publicActions } from './public-actions.mjs';
+import { entryNames, form, mapReads, publicArguments, writtenAt } from './source-text.mjs';
 import { PAGE, RECORD, changedFor, level, page } from './table.mjs';
+import { valuePlants } from './value-plants.mjs';
 
 const read = path => readFileSync(join(ROOT, path), 'utf8');
 const record = JSON.parse(readFileSync(RECORD, 'utf8'));
@@ -72,9 +73,77 @@ test('each part of an answer is compared', () => {
   assert.deepEqual(parts(paid, { ...paid, returned: ['1'] }), [['returned']]);
   assert.deepEqual(parts(paid, { ...paid, state: { sum: '3' } }), [['state']]);
   assert.deepEqual(parts(paid, { ...paid, actions: [] }), [['actions']]);
+  assert.deepEqual(parts(paid, { ...paid, types: ['Bytes 4'] }), [['types']]);
+  assert.deepEqual(parts(paid, { ...paid, output: ['0x01'] }), [['output']]);
+  assert.deepEqual(parts(paid, { ...paid, events: [[1, 'paused', '[]']] }), [['events']]);
   assert.deepEqual(parts(refused, { ...refused, text: 'empty' }), [['text']]);
   assert.deepEqual(parts(refused, { ...refused, state: { sum: '2' } }), [['state']]);
   assert.deepEqual(parts(paid, undefined), [['number of answers']]);
+});
+
+test('answers that are missing on both sides are a difference', () => {
+  const lone = compare(contract, list, [[deployed]], [[deployed]], differences);
+  assert.deepEqual(lone.unlisted.map(({ parts }) => parts), [['number of answers']]);
+  const [closed] = [{ ...refused, by: 'host' }];
+  assert.deepEqual(compare(contract, list, [[closed]], [[closed]], differences).unlisted, []);
+});
+
+test('a planted difference that no call noticed is not counted as noticed', () => {
+  const [whole, ...rest] = record.contracts;
+  const [{ plants: before }] = [whole];
+  const plant = { line: 1, plant: 'check removed', text: 'x' };
+  const text = page({ ...record, contracts: [
+    { ...whole, plants: { ...before, unnoticed: [plant] } }, ...rest] }, []);
+  const noticed = before.planted - before.silent.length - 1;
+  assert.ok(text.includes(`| ${noticed} of ${before.planted} |`));
+  const sum = pick => record.contracts.reduce((total, one) => total + pick(one.plants), 0);
+  const all = sum(({ planted }) => planted);
+  const silent = sum(one => one.silent.length);
+  assert.ok(text.includes(`planted ${all} differences and noticed ${all - silent - 1}.`));
+  assert.ok(text.includes('No call noticed 1 of them.'));
+  assert.doesNotMatch(page(record, []), /No call noticed/);
+});
+
+test('counts that do not add up take the level away', () => {
+  const [whole] = record.contracts;
+  const [entry] = Object.keys(whole.entries);
+  const evidence = whole.entries[entry];
+  const { refused: parts } = evidence;
+  for (const more of [{ calls: 0 }, { calls: evidence.calls + 1 },
+    { accepted: evidence.accepted + 0.5, calls: evidence.calls + 0.5 },
+    { refused: { ...parts, host: -1 }, calls: evidence.calls - parts.host - 1 }]) {
+    const changed = { ...whole, entries: { [entry]: { ...evidence, ...more } } };
+    assert.equal(level(changed, entry), 'none: counts that do not add up');
+  }
+});
+
+const inventoryOf = contracts => contracts.map(({ name, source, twin, entries }) =>
+  [name, source, twin, Object.keys(entries)]);
+const wanted = inventoryOf(CONTRACTS.map(one => ({ ...one, source: one.noctium,
+  twin: `tests/compact/usual/${one.twin ?? one.name}.compact` })));
+
+test('the record holds exactly the contracts and entries of the comparison', () => {
+  assert.deepEqual(inventoryOf(record.contracts), wanted);
+});
+
+test('the page claims a secret and a comparison only where there is one', () => {
+  const [{ instead }] = JSON.parse(read('tests/compact/usual/not-copied.json'));
+  for (const one of CONTRACTS.filter(({ name }) => ['Mine', 'Pausable'].includes(name))) {
+    for (const entry of Object.keys(one.entries)) {
+      const [sentence] = instead.split('. ').filter(text => text.includes(`${one.name}.${entry}`));
+      assert.equal(/secret|checks/.test(sentence), 'secret' in one.entries[entry].types);
+    }
+  }
+  assert.match(page(record, []), /Each other difference in what is compared makes the check fail/);
+});
+
+test('each source has exactly the entries that are called', () => {
+  for (const [name, source, twin, entries] of wanted) {
+    for (const path of [source, twin]) assert.deepEqual(entryNames(read(path)), entries, name);
+  }
+  const more = '\nexport circuit unpause(): [] {\n  paused = false;\n}\n';
+  assert.deepEqual(entryNames(`${read('tests/compact/usual/Pausable.compact')}${more}`),
+    ['balanceOf', 'pause', 'unpause']);
 });
 
 const read9 = { read: 'balances', key: '09' };
@@ -209,8 +278,9 @@ test('each key and each number of a twin gives its plants', () => {
     'export circuit pay(who: Uint<8>,', '    amount: Uint<32>): Uint<32> {',
     '  names.insert(who, (old + amount) as Uint<16>);', '}'].join('\n');
   const keys = { missing: 'M', other: 'O' };
-  const changed = plants(source, keys).map(({ line, plant, source: text }) =>
-    [line, plant, text.split('\n')[line - 1].trim()]);
+  const changed = plants(source, keys)
+    .filter(({ plant }) => /key|number/.test(plant)).map(({ line, plant, source: text }) =>
+      [line, plant, text.split('\n')[line - 1].trim()]);
   assert.deepEqual(changed, [
     [1, 'number in cap narrowed to 8 bits', 'constructor(cap: Uint<8>) {'],
     [1, 'number in cap narrowed to 15 bits', 'constructor(cap: Uint<15>) {'],
@@ -288,7 +358,8 @@ test('each check gives a removed and a moved plant and each pair of writes a swa
     '  assert(blockTimeLt(end), "late");', '  assert(open, "closed");', '  sum = amount;',
     '  names.insert(1, amount);', '  assert(amount > 5, "few");', '  emit(Paused {});',
     '  return sum;', '}'].join('\n');
-  const changed = plants(source, {}).filter(({ plant }) => !/key|number/.test(plant))
+  const others = /key|number|refused in|in place of|widened|repeat/;
+  const changed = plants(source, {}).filter(({ plant }) => !others.test(plant))
     .map(({ line, plant, source: text }) =>
     [line, plant, text.split('\n')[line - 1].trim()]);
   assert.deepEqual(changed, [
@@ -307,6 +378,76 @@ test('each check gives a removed and a moved plant and each pair of writes a swa
     [8, 'other event', 'emit(Unpaused {});'],
     [9, 'result changed', 'return (sum + 1) as Uint<32>;'],
   ]);
+});
+
+test('a returned value keeps its type and an event its version, type and data', () => {
+  const typed = (length, byte) => ({ value: [Uint8Array.of(byte)],
+    alignment: [{ tag: 'atom', value: { tag: 'bytes', length } }] });
+  const result = (length, more) => ledgerValues({ output: typed(length, 49), events: [], ...more });
+  assert.deepEqual(result(4), { types: ['Bytes 4'], output: ['0x31'], events: [] });
+  assert.deepEqual(result(8).types, ['Bytes 8']);
+  assert.deepEqual(result(8, { types: ['Bytes 4'] }).types, ['Bytes 4']);
+  assert.throws(() => result(32), /several field elements/);
+  const event = (version, eventType, byte) => ledgerValues({ output: typed(1, 0), events: [
+    { version, eventType, data: { tag: 'cell', content: typed(1, byte) } }] }).events;
+  assert.deepEqual(event(1, 'paused', 2), [[1, 'paused', 'Bytes 1 0x02']]);
+});
+
+test('names, edges, repeats, fields and results give their plants', () => {
+  const source = [
+    'export ledger cap: Uint<8>;', 'export ledger sums: Map<Uint<8>, Uint<32>>;',
+    'export circuit pay(who: Uint<8>, amount: Uint<32>, more: Uint<32>): Uint<32> {',
+    '  const key = disclose(who);', '  const paid = disclose(amount);', '  const sum = cap;',
+    '  assert(!sums.member(key), "paid");', '  sums.insert(key, paid);', '  return paid;',
+    '}'];
+  const lineOf = ({ line, source: text }) => text.split('\n')[line - 1].trim();
+  const found = valuePlants(source).map(plant => [plant.plant, lineOf(plant)]);
+  assert.deepEqual(found, [
+    ['stored number narrowed to 8 bits', 'export ledger sums: Map<Uint<8>, Uint<8>>;'],
+    ['stored number narrowed to 16 bits', 'export ledger sums: Map<Uint<8>, Uint<16>>;'],
+    ['result type widened', source[2].replace(/32> \{$/, '64> {')],
+    ['more in place of amount', 'const paid = disclose(more);'],
+    ['sum in place of key', 'assert(!sums.member(sum), "paid");'],
+    ['sum in place of key', 'sums.insert(sum, paid);'],
+    ['zero refused in who', 'assert(disclose(who) != 0, "edge refused");'],
+    ['the largest value refused in who', 'assert(disclose(who) != 255, "edge refused");'],
+    ['zero refused in amount', 'assert(disclose(amount) != 0, "edge refused");'],
+    ['the largest value refused in amount',
+      'assert(disclose(amount) != 4294967295, "edge refused");'],
+    ['zero refused in more', 'assert(disclose(more) != 0, "edge refused");'],
+    ['the largest value refused in more',
+      'assert(disclose(more) != 4294967295, "edge refused");'],
+    ['repeat accepted with another value',
+      'assert((sums.member(key) ? sums.lookup(key) != paid : true), "paid");'],
+  ]);
+  const [narrow] = valuePlants(source);
+  assert.match(narrow.source, /sums\.insert\(key, \(paid\) as Uint<8>\);/);
+});
+
+test('a changed event must show in the events and a wider result in its types', () => {
+  const source = ['export circuit ask(): Uint<32> {', '  emit(Paused {});', '  return 1;', '}'];
+  const shown = Object.fromEntries(plants(source.join('\n'), {})
+    .map(({ plant, shows }) => [plant, shows]));
+  assert.deepEqual(shown['event removed'], ['events']);
+  assert.deepEqual(shown['other event'], ['events']);
+  assert.deepEqual(shown['result changed'], ['returned']);
+  assert.deepEqual(shown['result type widened'], ['types']);
+});
+
+test('each number of a call reaches both edges in a state with room for it', () => {
+  for (const one of CONTRACTS) {
+    const lists = sequences(one).filter(({ rule }) => rule === 'edge with room for it');
+    for (const [entry, { types, holds }] of Object.entries(one.entries)) {
+      const names = holds ? Object.keys(types).filter(name => types[name].largest) : [];
+      const reached = lists.filter(list => list.entry === entry)
+        .map(({ steps }) => steps.at(-1).inputs);
+      assert.equal(reached.length, 2 * names.length);
+      for (const name of names) {
+        assert.ok(reached.some(inputs => inputs[name] === 0n), `${entry} ${name} 0`);
+        assert.ok(reached.some(inputs => inputs[name] === types[name].largest));
+      }
+    }
+  }
 });
 
 test('only arguments of the same type are swapped', () => {
