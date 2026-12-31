@@ -24,8 +24,45 @@ use transient_crypto::proofs::{KeyLocation, ProofPreimage};
 use transient_crypto::repr::FieldRepr;
 
 impl PreparationCursor {
-    /// Returns what the circuit judges, without running the ledger program.
-    pub(super) fn finish_refused(self) -> Result<RefusedCall> {
+    /// Returns the failing plan step only if the pinned VM fails at its exact instruction.
+    fn ledger_refusal(&self, ends: &[usize]) -> Option<usize> {
+        use onchain_runtime::error::TranscriptRejected;
+        use onchain_runtime::state::StateValue;
+        use onchain_runtime::vm::run_program;
+        use onchain_runtime::vm_error::OnchainProgramError::{ArithmeticOverflow, TypeError};
+
+        let cost = &self.params.cost_model.runtime_cost_model;
+        let Err(TranscriptRejected::Execution(error)) =
+            self.context.query(&self.program, None, cost)
+        else {
+            return None;
+        };
+        let stack = self.context.to_vm_stack();
+        let prefix = |end| run_program(&stack, &self.program[..end], None, cost);
+        let step = ends.partition_point(|end| prefix(*end).is_ok());
+        let start = if step == 0 { 0 } else { ends[step - 1] };
+        let end = *ends.get(step)?;
+        let offset = self.program[start..end]
+            .iter()
+            .position(|op| matches!(op, Op::Addi { .. } | Op::Size | Op::Rem { .. }))?;
+        let index = start + offset;
+        let before = prefix(index).ok()?.stack;
+        if prefix(index + 1).err()? != error {
+            return None;
+        }
+        let mut top = before.iter().rev().map(|item| &item.value);
+        match (&self.program[index], error) {
+            (Op::Addi { .. }, ArithmeticOverflow) => Some(step),
+            (Op::Size, TypeError(_)) if matches!(top.next(), Some(StateValue::Null)) => Some(step),
+            (Op::Rem { .. }, TypeError(_)) if matches!(top.nth(1), Some(StateValue::Null)) => {
+                Some(step)
+            }
+            _ => None,
+        }
+    }
+
+    /// Judges the ledger program and prepares the refused call for the circuit.
+    pub(super) fn finish_refused(self, ends: &[usize]) -> Result<RefusedCall> {
         ensure!(!self.poisoned, "preparation cursor is poisoned");
         ensure!(self.completed, "preparation cursor is not complete");
         let (plan, env) = (&self.plan, &self.env);
@@ -33,6 +70,7 @@ impl PreparationCursor {
         let call_input = aligned_call_inputs(plan, env)?;
         let commitment = communication(&call_input, &return_values)?;
         Ok(RefusedCall {
+            ledger_refusal: self.ledger_refusal(ends),
             preimage: preimage(plan, env, &call_input, commitment, self.program.iter())?,
             failed_assertions: failed_assertions(plan, env),
             fails_unnamed: fails_unnamed(plan, env),

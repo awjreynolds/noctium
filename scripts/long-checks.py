@@ -197,6 +197,7 @@ COUNTS = (
     "refusedCalls",
     "refusedByHost",
     "refusedByCircuit",
+    "refusedByLedger",
     "recordingErrors",
 )
 

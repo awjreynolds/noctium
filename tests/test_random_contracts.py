@@ -162,6 +162,8 @@ class Verdict(unittest.TestCase):
 def summary_of(**tally):
     plain = {"calls": 1, "tried": 0, "trials": 0, "refused": 0, "outcomes": {}, "untried": {}}
     return json.dumps({
+        "refusedByLedger": 0,
+        "refusedByHost": 0,
         "changedValues": {"Subject.e0": plain | tally},
         "refusedAlone": {"Subject.e0": {"rule": "judged"}},
     }).encode()
@@ -169,19 +171,26 @@ def summary_of(**tally):
 
 class Judge(unittest.TestCase):
     def test_refusal_summary_has_no_changed_values(self):
-        self.assertEqual(random.changes(b'{"changedValues":{},"refusedAlone":{"e0":{}}}'), {})
+        summary = {"changedValues": {}, "refusedByHost": 1, "refusedByLedger": 2}
+        self.assertEqual(random.read_summary(json.dumps(summary)), {"host": 1, "ledger": 2, "changes": {}})
+
+    def test_missing_direct_counts_stop_the_run(self):
+        for bad in (None, -1, True):
+            summary = json.loads(summary_of()) | {"refusedByLedger": bad}
+            with self.assertRaisesRegex(random.Broken, "direct refusal counts"):
+                random.read_summary(json.dumps(summary))
 
     def test_missing_change_counts_stop_the_run(self):
         for summary in (b"", b"{}", b'{"refusedAlone":{}}', b'{"changedValues":[]}'):
             with self.subTest(summary=summary), self.assertRaisesRegex(random.Broken, "changedValues"):
-                random.changes(summary)
+                random.read_summary(summary)
 
     def test_counts_every_entry_in_the_replay_summary(self):
         summary = json.loads(summary_of(tried=2, refused=2))
         counts = summary["changedValues"]
         counts["Subject.e1"] = dict(counts["Subject.e0"], tried=3, outcomes={"other call": 1})
         self.assertEqual(
-            random.changes(json.dumps(summary)),
+            random.read_summary(json.dumps(summary))["changes"],
             {"tried": 5, "refused by the circuit": 4, "other call": 1},
         )
 
@@ -200,19 +209,19 @@ class Judge(unittest.TestCase):
             notRefused=kept,
         )
         self.assertEqual(
-            random.changes(summary),
+            random.read_summary(summary)["changes"],
             {"tried": 3, "refused by the circuit": 2, "another call": 1, "not tried: no reads": 1},
         )
 
     def test_a_change_without_an_outcome_stops_the_run(self):
         with self.assertRaisesRegex(random.Broken, "counts 3 changes"):
-            random.changes(summary_of(tried=3, refused=2))
+            random.read_summary(summary_of(tried=3, refused=2))
 
     def answers(self, *complaints, stopped=()):
-        return {"complaints": list(complaints), "stopped": list(stopped), "changes": {}}
+        return {"complaints": list(complaints), "stopped": list(stopped), "changes": {}, "host": 0, "ledger": 0}
 
-    def judged(self, answers, accepted, refused):
-        calls = [[{"operation": "e0"}] * accepted, [{"operation": "e0"}] * refused]
+    def judged(self, answers, accepted, refused, **record):
+        calls = [[{"operation": "e0"}] * accepted, [{"operation": "e0", **record}] * refused]
         with (
             patch.object(random, "products", return_value=({}, {})),
             patch.object(random, "replay", side_effect=answers),
@@ -229,8 +238,26 @@ class Judge(unittest.TestCase):
         result = self.judged([good, self.answers("call 1 Subject.e0: refusal")], 1, 1)
         self.assertEqual(len(result["replay"]), 1)
         result = self.judged([good, good], 1, 1)
-        self.assertEqual(result["direct"], {"circuit": 1, "host": 0})
+        self.assertEqual(result["direct"], {"circuit": 1, "host": 0, "ledger": 0})
         self.assertEqual(result["atCircuit"], {"e0": 2})
+
+    def test_ledger_refusals_need_a_matching_replay_and_reach_the_circuit(self):
+        ledger = self.answers() | {"ledger": 1}
+        result = self.judged([ledger], 0, 1, ledgerRefusal={})
+        self.assertEqual(result["atCircuit"], {"e0": 1})
+        host = self.judged([self.answers() | {"host": 1}], 0, 1)
+        self.assertEqual(host["atCircuit"], {})
+        circuit = self.judged([self.answers()], 0, 1)
+        with redirect_stdout(io.StringIO()):
+            report = command.summary([result, host, circuit], [])
+        self.assertEqual([report["refusedBy" + kind] for kind in ("Ledger", "Host", "Circuit")], [1, 1, 1])
+        with self.assertRaisesRegex(random.Broken, "ledger count"):
+            self.judged([self.answers()], 0, 1, ledgerRefusal={})
+        for message in ("preparation failed", "[CircuitAccepted]"):
+            answer = self.answers(f"call 1 Subject.e0: {message}")
+            mismatch = self.judged([answer], 0, 1, ledgerRefusal={})
+            self.assertTrue(mismatch["replay"])
+            self.assertEqual(sum(mismatch["direct"].values()), 0)
 
     def test_a_host_stop_of_an_accepted_call_differs(self):
         result = self.judged([self.answers("call 1 Subject.e0: [Inputs] Invalid arguments.")], 1, 0)

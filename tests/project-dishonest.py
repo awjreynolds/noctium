@@ -10,6 +10,9 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import random_contracts
+
 CLI = ROOT / ".lake/build/bin/noctium"
 TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"](ROOT)
 HOST = TARGET / "debug/noctium-replay"
@@ -126,6 +129,8 @@ def summary(bundle, calls):
     result = run(HOST, "replay", bundle, "--summary", input=json.dumps(calls))
     assert result.returncode == 0, result.stdout
     [row] = json.loads(result.stderr)["changedValues"].values()
+    counts = random_contracts.read_summary(result.stderr)["changes"]
+    assert counts["tried"] == row["tried"] and counts["refused by the circuit"] == row["refused"]
     return row
 
 

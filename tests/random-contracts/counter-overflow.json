@@ -1,5 +1,5 @@
 {
- "fault": null,
+ "fault": "increment-zero",
  "cases": [
   {
    "before": {

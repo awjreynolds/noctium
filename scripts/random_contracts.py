@@ -241,7 +241,7 @@ def judge(result, directory):
     accepted = json.loads((directory / "accepted.json").read_text())
     refused = json.loads((directory / "refused.json").read_text())
     result["replay"], result["stopped"] = [], []
-    result["changes"], result["direct"] = {}, {"circuit": 0, "host": 0}
+    result["changes"], result["direct"] = {}, {"circuit": 0, "host": 0, "ledger": 0}
     result["replayed"], result["atCircuit"] = Counter(), Counter()
     if accepted:
         answer = replay(artifacts, accepted)
@@ -255,10 +255,16 @@ def judge(result, directory):
         found = answer["complaints"]
         result["stopped"] += answer["stopped"]
         result["replayed"][call["operation"]] += 1
-        if found and HOST_REFUSAL.search(found[0]):
+        if "ledgerRefusal" not in call and found and HOST_REFUSAL.search(found[0]):
             result["direct"]["host"] += 1
             continue
-        result["direct"]["circuit"] += not answer["stopped"]
+        if not found and not answer["stopped"]:
+            if answer["ledger"] != int("ledgerRefusal" in call):
+                raise Broken("noctium-replay ledger count differs from the recorded refusal")
+            if answer["host"]:
+                result["direct"]["host"] += 1
+                continue
+            result["direct"]["ledger" if answer["ledger"] else "circuit"] += 1
         result["atCircuit"][call["operation"]] += not answer["stopped"]
         result["replay"] += found
     return result
@@ -281,6 +287,8 @@ def found_after(fault, results, workers=4):
                 return False, None
             found = judge({"stage": "judge"}, copy)
         real = [line for line in found["replay"] if not OWN_FILES.search(line)]
+        if fault in random_faults.LEDGER:
+            real = [line for line in real if "ledger did not refuse at the recorded source operation" in line]
         return True, real[0] if real else None
 
     changed = 0
@@ -306,7 +314,7 @@ def replay(artifacts, calls):
     )
     text = run.stdout.decode()
     if run.returncode == 0:
-        return {"complaints": [], "stopped": [], "changes": changes(run.stderr)}
+        return {"complaints": [], "stopped": [], **read_summary(run.stderr)}
     if run.returncode != 1:
         reason = f"noctium-replay ended with exit code {run.returncode}"
         return {"complaints": [], "stopped": [reason], "changes": {}}
@@ -316,15 +324,19 @@ def replay(artifacts, calls):
     return {"complaints": lines, "stopped": stopped, "changes": {}}
 
 
-def changes(summary):
-    """Count each different change once. Every tried change must have exactly one outcome."""
-    found = Counter()
+def read_summary(summary):
+    """Read direct refusal counts and count each different change once."""
     try:
-        tallies = json.loads(summary)["changedValues"]
+        report = json.loads(summary)
+        tallies = report["changedValues"]
     except (ValueError, KeyError, TypeError) as error:
         raise Broken("noctium-replay summary lacks changedValues") from error
     if not isinstance(tallies, dict):
         raise Broken("noctium-replay changedValues must be an object")
+    host, ledger = report.get("refusedByHost"), report.get("refusedByLedger")
+    if any(type(count) is not int or count < 0 for count in (host, ledger)):
+        raise Broken("noctium-replay summary lacks direct refusal counts")
+    found = Counter()
     for tally in tallies.values():
         outcomes = tally["outcomes"]
         if tally["tried"] != tally["refused"] + sum(outcomes.values()):
@@ -332,7 +344,7 @@ def changes(summary):
         found.update({"tried": tally["tried"], "refused by the circuit": tally["refused"]})
         found.update(outcomes)
         found.update({f"not tried: {reason}": count for reason, count in tally["untried"].items()})
-    return dict(found)
+    return {"host": host, "ledger": ledger, "changes": dict(found)}
 
 
 def products(artifacts):

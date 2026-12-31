@@ -111,6 +111,7 @@ impl Execution {
 }
 
 pub struct RefusedCall {
+    ledger_refusal: Option<usize>,
     preimage: ProofPreimage,
     failed_assertions: Vec<crate::plan::diagnostics::AssertionDiagnostic>,
     fails_unnamed: bool,
@@ -118,6 +119,11 @@ pub struct RefusedCall {
 }
 
 impl RefusedCall {
+    /// Returns the plan step where the VM refused an overflowing addition or an absent map parent.
+    pub fn ledger_refusal(&self) -> Option<usize> {
+        self.ledger_refusal
+    }
+
     /// Returns an error if a constraint of the circuit refuses the call.
     pub fn judge(&self, circuit: &CheckedCircuit) -> Result<()> {
         self.preimage.check(circuit.as_ir()).map(|_| ())

@@ -222,16 +222,17 @@ impl PreparationCursor {
 }
 
 pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execution> {
-    run_steps(&mut cursor)?;
+    run_steps(&mut cursor, |_| {})?;
     cursor.finish()
 }
 
 pub(crate) fn finish_refused(mut cursor: PreparationCursor) -> Result<RefusedCall> {
-    run_steps(&mut cursor)?;
-    cursor.finish_refused()
+    let mut ends = Vec::with_capacity(cursor.plan.operations.len());
+    run_steps(&mut cursor, |end| ends.push(end))?;
+    cursor.finish_refused(&ends)
 }
 
-fn run_steps(cursor: &mut PreparationCursor) -> Result<()> {
+fn run_steps(cursor: &mut PreparationCursor, mut record: impl FnMut(usize)) -> Result<()> {
     loop {
         let index = cursor.next_operation;
         let step = cursor.step();
@@ -251,7 +252,7 @@ fn run_steps(cursor: &mut PreparationCursor) -> Result<()> {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            PreparationStep::Operation { .. } => {}
+            PreparationStep::Operation { .. } => record(cursor.program.len()),
             PreparationStep::Complete => return Ok(()),
         }
     }

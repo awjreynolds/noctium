@@ -69,6 +69,7 @@ impl Change {
             refused: self.refused == Some(true),
             any_constraint: self.refused == Some(true),
             preparation_refusal: self.preparation_refusal,
+            ledger_refusal: None,
             refusal_site: self.refusal_site.clone(),
             changes: None,
         }

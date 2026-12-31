@@ -36,7 +36,7 @@ The host builds the witness and the instructions from the plan file. That part i
 
 Every sampled call goes to the judge, also when the entry has no accepted call. The run fails when an entry was never replayed, when Lean could not record a call, when a change was accepted and not judged, and when the judge stops without an answer. A complaint about the text hides none of these.
 
-Submitted is not the same as judged by the circuit. The host stops many refused calls before a circuit runs. So the report counts refusals in the host and at the circuit apart, and for each entry how many calls reached the circuit.
+The report counts refusals by the host, circuit and ledger VM separately. Host refusals stop before the circuit. For counter overflow and a missing parent during nested size or removal, Lean records the operation, field and occurrence. Replay checks the circuit and runs the plan's ledger instructions in the pinned VM. Only a matching VM error at the recorded operation satisfies the ledger refusal. Those calls also count toward circuit coverage.
 
 A refusal with a name that only the compiler makes, such as `$evaluated`, counts as an internal failure.
 

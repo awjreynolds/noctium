@@ -18,6 +18,24 @@ structure Attempt where
 
 def Attempt.accepted (attempt : Attempt) : Bool := attempt.refusal.isNone
 
+private def ledgerSite : Noctium.Effect → Option (String × String × String)
+  | .counterAdjust name _ false _ => some ("counterOverflow", name, "Counter addition overflow")
+  | .mapSize name _ (_ :: _) =>
+    some ("missingSizeParent", name, s!"size path does not address a map or set '{name}'")
+  | .removePath name (_ :: _ :: _) =>
+    some ("missingRemoveParent", name, s!"nested map or set parent is missing or not a map '{name}'")
+  | _ => none
+
+private def ledgerRefusal (call : Noctium.Testing.Call) (start : LedgerState)
+    (reason : String) : Option Json := do
+  let index ← (call.failureSite Noctium.Testing.context start).2
+  let (kind, field, expected) ← ledgerSite (← call.entry.effects[index]?)
+  guard (reason == expected)
+  let prior := (call.entry.effects.take index).filterMap ledgerSite
+  let number := (prior.filter (·.1 == kind)).length + 1
+  let site := Json.mkObj [("field", .str field), ("number", toJson number)]
+  return Json.mkObj [("kind", .str kind), ("site", site)]
+
 def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
     Except String Attempt := do
   let result := operation.run Noctium.Testing.context inputs start
@@ -29,7 +47,10 @@ def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
     | .error reason => some reason
   let changes := (call.trials start).filterMap fun trial => (trial.json
     (Noctium.Testing.Entrypoint.evaluate operation Noctium.Testing.context trial.inputs trial.start)).toOption
-  return {start, inputs, after, refusal, record := record.json, changes
+  let record := match refusal.bind (ledgerRefusal call start) with
+    | some found => record.json.setObjVal! "ledgerRefusal" found
+    | none => record.json
+  return {start, inputs, after, refusal, record, changes
           outputs := (result.toOption.map (·.1)).getD []}
 
 private def recorded (attempt : Attempt) (name : String) : Json :=

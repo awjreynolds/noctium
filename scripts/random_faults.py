@@ -97,6 +97,35 @@ CIRCUIT = {
     "guard-of-instructions-lost": on("impact", lambda row: {**row, "guard": "0x01"}),
     "guard-of-read-lost": on("public_input", lambda row: {**row, "guard": None}),
 }
+
+
+def increment_zero(steps, rows):
+    """Replace the increment and its public instruction by addition of zero."""
+    if not any(step["op"] == "addImmediate" for step in steps):
+        return False
+    for step in steps:
+        if step["op"] == "addImmediate":
+            step["amount"] = {"tag": "uint", "maximum": "4294967295", "value": "0"}
+    for row in rows:
+        if row["op"] == "impact" and row["inputs"][0] == "0x0e":
+            row["inputs"][1] = "0x00"
+    return True
+
+
+def nested_remove_lost(steps, rows):
+    """Drop a final two-key removal and the matching index, push, remove and insert."""
+    if not steps or steps[-1]["op"] != "mapRemove" or len(steps[-1]["keys"]) != 2:
+        return False
+    impacts = [i for i, row in enumerate(rows) if row["op"] == "impact"]
+    if [rows[i]["inputs"][0] for i in impacts[-4:]] != ["0x71", "0x10", "0x19", "0x92"]:
+        return False
+    steps.pop()
+    for index in reversed(impacts[-4:]):
+        rows.pop(index)
+    return True
+
+
+LEDGER = {"increment-zero": increment_zero, "nested-remove-lost": nested_remove_lost}
 PLAN = {
     "add-is-subtract": on_step(("addImmediate",), lambda step: {**step, "op": "subImmediate"}),
     "write-not-stored": on_step(("push",), lambda step: {**step, "storage": False}),
@@ -118,16 +147,24 @@ def plant(name, artifacts):
                 artifacts / entry["nativeCircuitFile"],
                 artifacts / entry["nativePlanFile"],
             )
-            path, key, table = (
-                (circuit, "instructions", CIRCUIT)
-                if name in CIRCUIT
-                else (plan, "operations", PLAN)
-            )
-            content = json.loads(path.read_text())
-            rows = table[name](content[key])
-            changed |= rows != content[key]
-            content[key] = rows
-            path.write_text(json.dumps(content))
+            if name in LEDGER:
+                body, relation = json.loads(plan.read_text()), json.loads(circuit.read_text())
+                if not LEDGER[name](body["operations"], relation["instructions"]):
+                    continue
+                plan.write_text(json.dumps(body))
+                circuit.write_text(json.dumps(relation))
+                changed = True
+            else:
+                path, key, table = (
+                    (circuit, "instructions", CIRCUIT)
+                    if name in CIRCUIT
+                    else (plan, "operations", PLAN)
+                )
+                content = json.loads(path.read_text())
+                rows = table[name](content[key])
+                changed |= rows != content[key]
+                content[key] = rows
+                path.write_text(json.dumps(content))
             entry["nativeCircuitSha256"] = sha256(circuit.read_bytes()).hexdigest()
             entry["nativePlanSha256"] = sha256(plan.read_bytes()).hexdigest()
             rebind(artifacts / f"{contract['name']}.{entry['name']}.witness.control.json", circuit)
