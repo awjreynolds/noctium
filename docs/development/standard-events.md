@@ -35,12 +35,12 @@ Lean emits two Impact groups per event. The first pushes the version, tag and en
 
 ## Size limits of the ledger
 
-`Log` measures the serialized nodes of a value: 32 bytes for each node plus its data. [Ledger source](https://github.com/midnightntwrk/midnight-ledger/blob/e95ea686c5c586be7607af360b24f8e296cf6114/onchain-vm/src/vm.rs#L38-L43)
+For each limit, `Log` counts each distinct node hash once, adding 32 bytes for the hash plus the serialized node data. [Ledger source](https://github.com/midnightntwrk/midnight-ledger/blob/e95ea686c5c586be7607af360b24f8e296cf6114/onchain-vm/src/vm.rs#L38-L43) · [Node size](https://github.com/midnightntwrk/midnight-ledger/blob/e95ea686c5c586be7607af360b24f8e296cf6114/storage-core/src/arena.rs#L1911-L1923)
 
 | What is measured | Limit | Above the limit |
 | --- | ---: | --- |
-| The whole argument of `Log`: version, tag and payload | 524,288 bytes | `Log` fails with `LogBoundExceeded`, and so does its section |
-| The payload alone | 1,024 bytes | `Log` succeeds and is charged, but the ledger writes no event |
+| The serialized argument of `Log`: version, tag and payload | 524,288 bytes | `Log` fails with `LogBoundExceeded`, and so does its section |
+| The serialized payload alone | 1,024 bytes | If the argument fits and gas suffices, `Log` charges gas but writes no event |
 
 The largest standard payload is `ShieldedReceive` with 578 bytes. The tests below read all eleven events back from the ledger code.
 
