@@ -39,7 +39,7 @@ noctium_contract Token where
     assert boolNot(holder == receiver), "same account"
     assert amount <= held, "balance"
     assert add(into, amount) <= 4294967295, "overflow"
-    when listed insert limits[disclose(holder)][disclose(receiver)] := disclose(allowed - amount)
+    if listed then { insert limits[disclose(holder)][disclose(receiver)] := disclose(allowed - amount) } else { }
     insert balances[disclose(holder)] := disclose(held - amount)
     insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
   end
