@@ -441,18 +441,21 @@ private def process (install : Option Installation) (opts : Options) (compiling 
 
 private def newUsage := "Usage: noctium new <project>\nCreate a SharedPrice project in a new directory. Use an uppercase initial and ASCII letters or digits."
 
-private def newProject (install : Option Installation) (project : System.FilePath) : IO UInt32 := do
+private def newProject (install : Option Installation) (project : System.FilePath)
+    (checkout : IO System.FilePath) : IO UInt32 := do
   let some name := project.fileName | return ← error newUsage
   unless name.toList.head?.any Char.isUpper && name.toList.all Char.isAlphanum do
     return ← error newUsage
   try
     if ← project.pathExists then return ← error s!"project already exists: {project}"
-    let template : System.FilePath := match install with
-      | some i => i.root / "template"
-      | none => "examples/SharedPrice"
+    let (template, briefFile) ← match install with
+      | some i => pure (i.root / "template", i.root / "template/Brief.json")
+      | none => do
+        let root ← checkout
+        pure (root / "examples/SharedPrice", root / "scripts/Brief.json")
     let contract ← IO.FS.readFile (template / "Contract.lean")
     let tests ← IO.FS.readFile (template / "Tests.lean")
-    let brief ← IO.FS.readFile ((install.map (·.root / "template/Brief.json")).getD "scripts/Brief.json")
+    let brief ← IO.FS.readFile briefFile
     let pins := s!"noctium_require_source_api \"{sourceApiVersion}\"\nnoctium_require_target \"{TargetProfile.current.name}\"\n#guard Lean.versionString == \"{Lean.versionString}\""
     IO.FS.createDir project
     try
@@ -597,7 +600,7 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
   | ["new", "-h"] | ["new", "--help"] =>
     IO.println newUsage
     return 0
-  | ["new", project] => newProject install project
+  | ["new", project] => newProject install project checkoutRoot
   | "new" :: _ => error newUsage
   | "localnet" :: rest | "report" :: rest =>
     try
