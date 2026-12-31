@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {createHash} from "node:crypto"
 import {readFileSync} from "node:fs"
 import {join, resolve} from "node:path"
 import {test} from "node:test"
@@ -13,16 +14,11 @@ initSync({module: readFileSync(join(wasmDirectory, "noctium_witness_bg.wasm"))})
 
 const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
-const pins = {
-  replacement: "b2548b7e8ad9cc00c20545664c8bc70e856d5b8d3daa24365fba710065ce56ae",
-  sibling: "f9d6486423046be6dce6cdccd3716dc74ff0266f4163d9d0c786692eac5608f7",
-  prior: "bf05b9ca0369f9e04236138b3b1a892b94af83fb69f201333e5db027d8c77fc6"
-}
-const pin = name => ({trustedManifestSha256: pins[name]})
-const files = Object.fromEntries(Object.keys(pins).map(name => {
+const files = Object.fromEntries(["replacement", "sibling", "prior"].map(name => {
   const manifest = readFileSync(join(bundles, name, "manifest.json"))
   return [name, {manifest, payloads: JSON.parse(manifest).entries.map(({path}) => readFileSync(join(bundles, name, path)))}]
 }))
+const pin = name => ({trustedManifestSha256: createHash("sha256").update(files[name].manifest).digest("hex")})
 // The public x coordinate of the secp256k1 generator, in the ledger's tagged encoding.
 const bootstrapKeyHex = Buffer.from("midnight:signature-verifying-key[v1]:").toString("hex") +
   "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
@@ -30,7 +26,7 @@ const stagedVerifier = {prior: pin("prior"), bootstrapKeyHex}
 const plain = {abiVersion: 1, profile, ttl: 2000000000, operations: [pin("replacement"), pin("sibling")]}
 const staged = {...plain, stagedVerifier}
 const all = ["replacement", "sibling", "prior"]
-const state = encode({state: {saved: "0"}})
+const state = encode({state: {}})
 const client = encode({
   abiVersion: 1,
   policy: {networkId: "undeployed", genesis: "1".repeat(64), specVersion: 3000000, transactionVersion: 4,
@@ -59,6 +55,21 @@ test("a staged restore needs the prior bundle, last and authenticated", async ()
   assert.deepEqual(await restore(plain, all), refused)
   const replaced = {...stagedVerifier, prior: pin("replacement")}
   assert.deepEqual(await restore({...staged, stagedVerifier: replaced}, all), refused)
+})
+
+test("a staged restore refuses a manifest with one byte changed after its pin was taken", async () => {
+  for (const name of all) {
+    const original = files[name].manifest
+    const changed = Buffer.from(original)
+    const digit = changed.indexOf('"sourceDigest":"') + '"sourceDigest":"'.length
+    changed[digit] = changed[digit] === 0x30 ? 0x31 : 0x30
+    files[name].manifest = changed
+    try {
+      assert.deepEqual(await restore(staged, all), refused, name)
+    } finally {
+      files[name].manifest = original
+    }
+  }
 })
 
 test("a staged restore needs the exact public bootstrap key and no other field", async () => {
