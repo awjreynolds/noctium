@@ -33,13 +33,6 @@
     "step": "R9d-Initializer",
     "reason": "The stored finality record cites an older deployment record."
   },
-  "tests/test_proof_profile_v1.py": {
-    "step": "R9d-Bounded",
-    "reason": "The funded receipt of BoundedScalars names the earlier source. It needs a new run on a ledger.",
-    "tests": [
-      "ProofProfileV1Tests.test_both_operation_reporters_build_the_shared_contract"
-    ]
-  },
   "tests/test_release_manifest.py": {
     "step": "R9d-Initializer",
     "reason": "The stored finality record cites an older deployment record."

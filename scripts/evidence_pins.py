@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 
+import evidence_hosted
 from evidence_overlap import CODE, Reads
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +89,11 @@ def renewal(step, node, holder=""):
         return HISTORICAL[holder]
     if step == READER:
         return "correct the digest in the file that holds it"
+    if step in evidence_hosted.STEPS:
+        suite = evidence_hosted.STEPS[step].suite
+        return (f"correct the digest, push it, run gh workflow run long-checks.yml --ref BRANCH -f commit=FULL_ID "
+                f"-f suite={suite} and record the run with python3 -B scripts/pending_evidence.py --renew {step} "
+                "--run NUMBER")
     if node.get("port") or node.get("not_run"):
         return "python3 -B scripts/refresh-evidence.py --base REV, because the step needs the whole refresh"
     return (f"correct the digest, commit it, run python3 -B scripts/refresh-evidence.py --touched HEAD --step {step} "
@@ -377,7 +383,7 @@ class Pins:
             self.steps = Steps(root, self.graph, names)
             self.history = history.result()
         self.known = set(self.files).union(*self.history.values())
-        self.wrong, self.bound, self.other, self.texts = {}, {}, 0, {}
+        self.wrong, self.bound, self.other, self.texts, self.hosted = {}, {}, 0, {}, {}
         self.compare(Reader(root, self.files, self.known, self.graph))
 
     def add(self, holder, path, pinned, *, step=None, state="stale", actual=None):
@@ -426,11 +432,20 @@ class Pins:
                 if self.steps.owner(holder, path) == step]
         return sha(json.dumps(sorted(rows)).encode())
 
+    def judged(self, step):
+        """Return what is wrong with the recorded hosted run of a step. A step without one has nothing wrong."""
+        if step not in self.hosted:
+            row = evidence_hosted.row_of(self.root, step)
+            self.hosted[step] = evidence_hosted.judge(self.root, step, row) if row else evidence_hosted.Judged()
+        return self.hosted[step]
+
     def verified(self, step):
         path = self.root / RUNS
         try:
             runs = parse(path.read_bytes())
             row = runs[step]
+            if "hosted" in row:
+                return row["pins"] == self.state(step) and self.judged(step) == evidence_hosted.Judged()
             if set(row) != {"pins", "commit", "log"} or row["pins"] != self.state(step):
                 return False
             passed = parse(pass_path(self.root, step).read_bytes())

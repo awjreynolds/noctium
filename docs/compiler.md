@@ -2,7 +2,7 @@
 
 Noctium compiles a contract written in Lean. For each ledger entrypoint it writes two files for Midnight: a circuit (ZKIR) and a ledger plan (Impact). No proof covers the whole lowering. Instead, a separate check compares the finished circuit with the contract. A theorem says what it means when that check passes.
 
-The compiler does not run this check today. A script runs it.
+noctium compile does not run this check. noctium test runs it. A script runs it on the examples of the repository.
 
 ![The compiler has eight stages. A contract is elaborated, validated and pruned. One path lowers it to a circuit file, the other to a ledger plan file. Each stage carries the word Proved, Checked after or Tested. A separate check compares the typed contract with the circuit file.](assets/compiler.svg)
 

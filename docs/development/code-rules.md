@@ -20,7 +20,7 @@ The ban covers Lean, Rust, TypeScript, JavaScript, Python, shell, Swift, Kotlin,
 
 The check stops when it meets a file that it cannot read. A code file must be UTF-8 text with one of the endings in `scripts/code_rules/sources.py`. The same file lists what no rule reads:
 
-- `.bin`, `.compact`, `.hex`, `.license`, `.lock`, `.md`, `.modulemap`, `.params`, `.patch`, `.pbxproj`, `.png`, `.sha256`, `.state`, `.svg`, `.txt`, `.verifier`, `.xcscheme` and `.zkir`
+- `.bin`, `.compact`, `.hex`, `.license`, `.lock`, `.md`, `.modulemap`, `.params`, `.patch`, `.pbxproj`, `.png`, `.sha256`, `.state`, `.svg`, `.txt`, `.verifier`, `.xcscheme`, `.zip` and `.zkir`
 - `.gitattributes`, `.gitignore`, `CODEOWNERS`, `LICENSE` and `lean-toolchain`
 
 `.json` and `.toml` files count as data. Only the rules for records and for Cargo features read them. For another ending, write rules first. If it holds no code, add it to both lists.

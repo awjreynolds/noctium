@@ -129,6 +129,10 @@ BLOCK = re.compile(r"^```lean\n(.*?)\n```$", re.MULTILINE | re.DOTALL)
 LEAN_FILE = re.compile(r"\]\(([^)#\s]+\.lean)\)")
 KIND = r"^(theorem|def|structure|inductive|abbrev) {}(?![\w.])"
 SVG = "{http://www.w3.org/2000/svg}"
+CHECK_USERS = {
+    (): "The compiler does not run this check today.",
+    ("Noctium/Cli.lean",): "noctium compile does not run this check. noctium test runs it.",
+}
 
 
 @cache
@@ -274,7 +278,7 @@ def check_status_errors(root, page):
     ]:
         errors.append(f"{page}: give the statement of iff_source once")
     users = compiler_users((root / "Noctium").resolve())
-    if users or "The compiler does not run this check today." not in text:
+    if CHECK_USERS.get(tuple(users), "\0") not in text:
         errors.append(f"{page}: say whether the compiler runs the check {users}")
     return errors
 

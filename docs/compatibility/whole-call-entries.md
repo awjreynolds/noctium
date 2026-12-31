@@ -1,16 +1,17 @@
 # Whole-call checks for example entrypoints
 
 On 31 December 2026, [the whole-call check](../../scripts/proofs/entry-verdicts.sh)
-ran on macOS arm64 at commit `7605d44eb9bec8bdac2feceaf217aaf5b9df4c3b`.
-It accepted 24 of 58 entries. All 34 refusals have a recorded reason.
+ran on macOS arm64 at commit `4931054221ab02adc02f6073ab80adcb245c2abb`.
+It accepted 22 of 56 entries. Each of the 34 refusals names the line, the statement and what the check does not know.
 The SHA-256 of the retained table, including the final newline, is
-`6e4e395d60b529e023bb5654985a14c57a49b38ff61cc4462059531d3fc098e6`.
+`ac43bf70b92f2098a59d2faaf229ebe394f55d4a741b039b0ccc8f110ed0f53f`.
 
 ## What a pass means
 
 Here `true` means the compiled Lean program
 [`judge`](../../tests/EntryVerdicts.lean) accepted a particular emitted
-circuit using `Noctium.EffectCall.checkAt`. The
+circuit using `Noctium.EffectCall.checkAt`, and the ledger plan file is
+the plan that the compiler writes for that entry. The
 [`iff_source_at`](../../proofs/EffectCallTime.lean) theorem relates
 accepted circuits to successful calls of the **typed** source, with the
 same outcome, under its stated modulus, coordinate and encoding premises.
@@ -22,7 +23,7 @@ the deadline and `Escrow.refund` from the deadline onward.
 This is not a proof that the source text means what its author intended,
 nor is it an independent audit, a deployment or a proof about every contract.
 
-Lean's kernel confirms five of the 24 accepted entries with the original [`check`](../../proofs/EffectCallExact.lean#L81-L83):
+Lean's kernel confirms five of the 22 accepted entries with the original [`check`](../../proofs/EffectCallExact.lean#L81-L83):
 
 | Entry | Theorem | Local command |
 | --- | --- | --- |
@@ -35,15 +36,20 @@ Lean's kernel confirms five of the 24 accepted entries with the original [`check
 Pull requests run the kernel check for `Lamp.inspect`. The hosted
 [long checks](../development/long-checks.md) run `EitherKey.stop` in
 `stop-proof` and the two Mine operations and `TwoCodeRelease.approve` in
-`call-replays`. For the other 19 accepted entries, the verdict comes from
+`call-replays`. For the other 17 accepted entries, the verdict comes from
 the compiled Lean program.
 
 Contract-address reads still need [`checkIn`](../../proofs/EffectCallExact.lean#L67-L83)
 and the extra premise `Surrounds ctx below` of
 [`iff_source_in`](../../proofs/EffectCallExact.lean#L519-L527).
-The table records only `checkAt`, which requires a later use of each time comparison.
-The first detected reason is a diagnostic, not necessarily the first stage
-where the check stops.
+The table records `checkAt` and the comparison of the plan file. `checkAt` requires a later use of each time comparison.
+The first reason comes from [`reasons`](../../proofs/EffectCallReason.lean). It names a limit
+of the check or a difference in the files. A refusal does not say that the circuit is wrong.
+[Fixtures](../../tests/EntryReasons.lean) change the named thing for each kind of cause and then get a match.
+To see the same reasons for your own contract, write `import proofs.EffectCallLine` above it and
+`#compare_circuits "folder"` below it, with the folder that `noctium compile` wrote.
+[`noctium test`](../guide/testing.md#was-the-circuit-compared-with-the-contract) prints them too.
+The [test script](../../tests/compare-circuits.sh) shows this.
 
 ## Limits not counted as rows
 
@@ -66,82 +72,80 @@ independently proved false verdict.
 
 ## Retained table
 
-| Source | Contract | Entry | Check | First detected reason | Reasons | Check stops at |
-| --- | --- | --- | --- | --- | --- | --- |
-| examples/AggregateSerialization.lean | AggregateSerialization.Codec | transcode | false | input has type Bytes 10 | 10 | rows: row outside the constraint model |
-| examples/AggregateSerialization.lean | AggregateSerialization.Codec | readPayment | false | input has type Bytes 10 | 5 | rows: row outside the constraint model |
-| examples/AggregateSerialization.lean | AggregateSerialization.Codec | inspectPayment | false | input has type Bytes 10 | 8 | rows: row outside the constraint model |
-| examples/AggregateSerialization.lean | AggregateSerialization.Codec | authorize | false | input has type Bytes 10 | 6 | rows: row outside the constraint model |
-| examples/AggregateSerialization.lean | AggregateSerialization.Codec | reviewPayment | false | header declares call arguments | 3 | rows: native root input declarations are unsupported |
-| examples/AggregateSerialization.lean | AggregateSerialization.Codec | choose | false | input has type Bytes 6 | 5 | rows: row outside the constraint model |
-| examples/AggregateSerialization.lean | AggregateSerialization.PaymentCaller | claim | false | input has type UInt up to 300, no full bit range | 7 | inputs |
-| examples/AggregateSerialization.lean | AggregateSerialization.HostedCodec | decode | false | input has type Bytes 36 | 8 | rows: row outside the constraint model |
-| examples/Ballot/Contract.lean | Ballot | vote | false | expression concatBytes | 3 | effects |
-| examples/Ballot/Contract.lean | Ballot | tally | false | expression concatBytes | 3 | effects |
-| examples/BoundedScalars.lean | BoundedScalars | apply | false | input has type UInt up to 510, no full bit range | 2 | inputs |
-| examples/CellProof/Contract.lean | Lamp | inspect | true |  | 0 |  |
-| examples/CheckIn/Contract.lean | CheckIn | arrive | true |  | 0 |  |
-| examples/DirectedDisclosure.lean | DirectedDisclosure.Inbox | publish | false | state holds JubjubPoint | 4 | inputs |
-| examples/DoubleBooking/Contract.lean | DoubleBooking | bookAlice | true |  | 0 |  |
-| examples/DoubleBooking/Contract.lean | DoubleBooking | bookBob | true |  | 0 |  |
-| examples/EitherKey/Contract.lean | EitherKey | stop | true |  | 0 |  |
-| examples/EligibilityEscrow.lean | EligibilityEscrow | release | true |  | 0 |  |
-| examples/EligibilityEscrowComposition.lean | EligibilityRegistry | authorize | false | header declares call arguments | 1 | rows: native root input declarations are unsupported |
-| examples/EligibilityEscrowComposition.lean | EscrowVault | release | false | effect claimContractCall | 2 | effects |
-| examples/Escrow/Contract.lean | Escrow | release | true |  | 0 |  |
-| examples/Escrow/Contract.lean | Escrow | refund | true |  | 0 |  |
-| examples/NoctiumPrivateClaim.lean | NoctiumExamples.PrivateClaim | claim | true |  | 0 |  |
-| examples/Owned/Contract.lean | Mine | mint | true |  | 0 |  |
-| examples/Owned/Contract.lean | Mine | transfer | true |  | 0 |  |
-| examples/PrivateClaim.lean | PrivateClaim | claim | true |  | 0 |  |
-| examples/PrivateStateCounter.lean | NoctiumExamples.PrivateStateCounter | advance | true |  | 0 |  |
-| examples/ScalarCellTranscript.lean | ScalarCellTranscript | apply | true |  | 0 |  |
-| examples/ScalarSerialization.lean | ScalarSerialization.Codec | transcode | false | input has type Bytes 5 | 19 | rows: row outside the constraint model |
-| examples/SharedPrice/Contract.lean | SharedPrice | reprice | true |  | 0 |  |
-| examples/StandardEvents.lean | StandardEvents.Token | logSpend | true |  | 0 |  |
-| examples/StandardEvents.lean | StandardEvents.Token | logCatalog | false | input has type Bytes 512 | 13 | rows: row outside the constraint model |
-| examples/StandardEvents.lean | StandardEvents.Token | logHelperSpend | true |  | 0 |  |
-| examples/Token/Contract.lean | Token | debit | true |  | 0 |  |
-| examples/TwoPersonBlind/Contract.lean | TwoCodeRelease | approve | true |  | 0 |  |
-| examples/Vault/Contract.lean | Vault | deposit | true |  | 0 |  |
-| examples/Vault/Contract.lean | Vault | withdraw | true |  | 0 |  |
-| examples/midnight/Counter.lean | Counter | increment | true |  | 0 |  |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | registerWithKey | false | state is an opaque string | 2 | inputs |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | mint | false | header declares call arguments | 3 | rows: native root input declarations are unsupported |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | sweep | false | state is an opaque string | 1 | state or input encoding |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | transfer | false | state is an opaque string | 2 | inputs |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | _move | false | state is an opaque string | 2 | inputs |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | burn | false | state is an opaque string | 1 | state or input encoding |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | clearMemos | false | state is an opaque string | 1 | state or input encoding |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | totalSupply | false | state is an opaque string | 1 | state or input encoding |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | isRegistered | false | state is an opaque string | 1 | state or input encoding |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | balanceOf | false | state is an opaque string | 2 | unaccounted rows |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | pendingOf | false | state is an opaque string | 2 | unaccounted rows |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | computeAccountId | false | state is an opaque string | 1 | state or input encoding |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | approve | false | state is an opaque string | 2 | inputs |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | allowance | false | state is an opaque string | 2 | unaccounted rows |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | transferFrom | false | state is an opaque string | 2 | inputs |
-| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | burnFrom | false | state is an opaque string | 2 | inputs |
-| examples/openzeppelin/ConfidentialTokenComposition.lean | OpenZeppelinPort.TokenMinter | claimMint | false | effect claimContractCall | 2 | effects |
-| examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | addSupply | true |  | 0 |  |
-| examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | subSupply | true |  | 0 |  |
-| examples/openzeppelin/ShieldedRoleGate.lean | OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate | protectedAction | false | state is a Merkle tree | 9 | rows: expected a 32-byte hash atom |
+| Source | Contract | Entry | Check | First reason | Reasons |
+| --- | --- | --- | --- | --- | --- |
+| examples/AggregateSerialization.lean | AggregateSerialization.Codec | transcode | false | line 22, `frame`: the comparison does not know values of type Bytes 10 | 10 |
+| examples/AggregateSerialization.lean | AggregateSerialization.Codec | readPayment | false | line 29, `frame`: the comparison does not know values of type Bytes 10 | 5 |
+| examples/AggregateSerialization.lean | AggregateSerialization.Codec | inspectPayment | false | line 34, `frame`: the comparison does not know values of type Bytes 10 | 8 |
+| examples/AggregateSerialization.lean | AggregateSerialization.Codec | authorize | false | line 43, `frame`: the comparison does not know values of type Bytes 10 | 6 |
+| examples/AggregateSerialization.lean | AggregateSerialization.Codec | reviewPayment | false | line 89, `entry reviewPayment`: the comparison does not know calls with arguments from another contract | 3 |
+| examples/AggregateSerialization.lean | AggregateSerialization.Codec | choose | false | line 66, `frame`: the comparison does not know values of type Bytes 6 | 5 |
+| examples/AggregateSerialization.lean | AggregateSerialization.PaymentCaller | claim | false | line 116, `amount`: the comparison does not know values of type UIntRange 301, which is no full bit range | 7 |
+| examples/AggregateSerialization.lean | AggregateSerialization.HostedCodec | decode | false | line 135, `frame`: the comparison does not know values of type Bytes 36 | 8 |
+| examples/Ballot/Contract.lean | Ballot | vote | false | line 75, `assert select(persistentHashVector32(voter, salt, concatByt…`: the comparison does not know concatBytes, as in `concatBytes(sliceBytes(toBytes32(choice)), bytes())` | 3 |
+| examples/Ballot/Contract.lean | Ballot | tally | false | line 94, `assert select(persistentHashVector32(left, saltA, concatByt…`: the comparison does not know concatBytes, as in `concatBytes(sliceBytes(toBytes32(choiceA)), bytes())` | 3 |
+| examples/BoundedScalars.lean | BoundedScalars | apply | false | line 5, `expected`: the comparison does not know values of type UIntRange 511, which is no full bit range | 2 |
+| examples/CellProof/Contract.lean | Lamp | inspect | true |  | 0 |
+| examples/CheckIn/Contract.lean | CheckIn | arrive | true |  | 0 |
+| examples/DirectedDisclosure.lean | DirectedDisclosure.Inbox | publish | false | line 21, `receiver`: the comparison does not know state of type JubjubPoint | 4 |
+| examples/DoubleBooking/Contract.lean | DoubleBooking | bookAlice | true |  | 0 |
+| examples/DoubleBooking/Contract.lean | DoubleBooking | bookBob | true |  | 0 |
+| examples/EitherKey/Contract.lean | EitherKey | stop | true |  | 0 |
+| examples/EligibilityEscrow.lean | EligibilityEscrow | release | true |  | 0 |
+| examples/EligibilityEscrowComposition.lean | EligibilityRegistry | authorize | false | line 23, `entry authorize`: the comparison does not know calls with arguments from another contract | 1 |
+| examples/EligibilityEscrowComposition.lean | EscrowVault | release | false | line 51, `claimContractCall`: the comparison does not know this statement | 2 |
+| examples/Escrow/Contract.lean | Escrow | release | true |  | 0 |
+| examples/Escrow/Contract.lean | Escrow | refund | true |  | 0 |
+| examples/NoctiumPrivateClaim.lean | NoctiumExamples.PrivateClaim | claim | true |  | 0 |
+| examples/Owned/Contract.lean | Mine | mint | true |  | 0 |
+| examples/Owned/Contract.lean | Mine | transfer | true |  | 0 |
+| examples/PrivateClaim.lean | PrivateClaim | claim | true |  | 0 |
+| examples/PrivateStateCounter.lean | NoctiumExamples.PrivateStateCounter | advance | true |  | 0 |
+| examples/ScalarCellTranscript.lean | ScalarCellTranscript | apply | true |  | 0 |
+| examples/ScalarSerialization.lean | ScalarSerialization.Codec | transcode | false | line 8, `flagFrame`: the comparison does not know values of type Bytes 5 | 19 |
+| examples/SharedPrice/Contract.lean | SharedPrice | reprice | true |  | 0 |
+| examples/StandardEvents.lean | StandardEvents.Token | logSpend | true |  | 0 |
+| examples/StandardEvents.lean | StandardEvents.Token | logCatalog | false | line 35, `ciphertext`: the comparison does not know values of type Bytes 512 | 13 |
+| examples/StandardEvents.lean | StandardEvents.Token | logHelperSpend | true |  | 0 |
+| examples/Token/Contract.lean | Token | debit | true |  | 0 |
+| examples/TwoPersonBlind/Contract.lean | TwoCodeRelease | approve | true |  | 0 |
+| examples/midnight/Counter.lean | Counter | increment | true |  | 0 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | registerWithKey | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | mint | false | line 579, `entry mint`: the comparison does not know calls with arguments from another contract | 3 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | sweep | false | line 557, `name`: the comparison does not know an opaque string as state | 1 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | transfer | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | _move | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | burn | false | line 557, `name`: the comparison does not know an opaque string as state | 1 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | clearMemos | false | line 557, `name`: the comparison does not know an opaque string as state | 1 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | totalSupply | false | line 557, `name`: the comparison does not know an opaque string as state | 1 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | isRegistered | false | line 557, `name`: the comparison does not know an opaque string as state | 1 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | balanceOf | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | pendingOf | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | computeAccountId | false | line 557, `name`: the comparison does not know an opaque string as state | 1 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | approve | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | allowance | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | transferFrom | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | burnFrom | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
+| examples/openzeppelin/ConfidentialTokenComposition.lean | OpenZeppelinPort.TokenMinter | claimMint | false | line 21, `claimContractCall`: the comparison does not know this statement | 2 |
+| examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | addSupply | true |  | 0 |
+| examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | subSupply | true |  | 0 |
+| examples/openzeppelin/ShieldedRoleGate.lean | OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate | protectedAction | false | line 75, `operatorRoles`: the comparison does not know a Merkle tree as state | 9 |
 
-58 entries: 24 true, 34 false, 0 of them unexplained.
+56 entries: 22 true, 34 false.
 
-| Reason | Entries that have it | First detected reason | Sole detected reason |
+| Kind of reason | Entries that have it | First reason | Only reason |
 | --- | --- | --- | --- |
 | state is an opaque string | 16 | 15 | 6 |
 | expression sliceBytes | 11 | 0 | 0 |
-| expression bytesAt | 8 | 0 | 0 |
+| expression byteAt | 8 | 0 | 0 |
 | expression concatBytes | 8 | 2 | 0 |
 | input has type JubjubPoint | 8 | 0 | 0 |
 | expression cast from Bool to Native | 7 | 0 | 0 |
-| expression bytesLiteral | 7 | 0 | 0 |
+| expression bytes | 7 | 0 | 0 |
 | expression fromBytes | 6 | 0 | 0 |
 | expression cast from Native to Bool | 6 | 0 | 0 |
 | input has type Bytes 10 | 4 | 4 | 0 |
-| expression transientHash | 4 | 0 | 0 |
+| expression transientHashNativeVector | 4 | 0 | 0 |
 | expression select of Bytes 1 | 3 | 0 | 0 |
 | header declares call arguments | 3 | 3 | 1 |
 | effect claimContractCall | 3 | 2 | 0 |
@@ -153,16 +157,16 @@ independently proved false verdict.
 | return has type Bytes 10 | 1 | 0 | 0 |
 | return has type Bytes 2 | 1 | 0 | 0 |
 | input has type Bytes 6 | 1 | 1 | 0 |
-| input has type UInt up to 300, no full bit range | 1 | 1 | 0 |
+| input has type UIntRange 301 | 1 | 1 | 0 |
 | input has type Bytes 2 | 1 | 0 | 0 |
-| input has type UInt up to 510, no full bit range | 1 | 1 | 0 |
-| read has type UInt up to 510, no full bit range | 1 | 0 | 0 |
+| input has type UIntRange 511 | 1 | 1 | 0 |
+| read has type UIntRange 511 | 1 | 0 | 0 |
 | state holds JubjubPoint | 1 | 1 | 0 |
 | input has type JubjubScalar | 1 | 0 | 0 |
 | read has type JubjubPoint | 1 | 0 | 0 |
 | input has type Bytes 5 | 1 | 1 | 0 |
 | input has type Bytes 34 | 1 | 0 | 0 |
-| expression eq of foreign Noctium.Foreign.Kind.scalar (Noctium.Foreign.Curve.secp256k1) | 1 | 0 | 0 |
+| expression == of secp256k1 scalar | 1 | 0 | 0 |
 | expression foreignFromBytes | 1 | 0 | 0 |
 | expression foreignToBytes | 1 | 0 | 0 |
 | return has type Bytes 5 | 1 | 0 | 0 |
@@ -171,19 +175,13 @@ independently proved false verdict.
 | return has type Bytes 7 | 1 | 0 | 0 |
 | input has type Bytes 512 | 1 | 1 | 0 |
 | input has type Bytes 256 | 1 | 0 | 0 |
-| effect with 578 payload bytes: emitEvent | 1 | 0 | 0 |
-| effect with 81 payload bytes: emitEvent | 1 | 0 | 0 |
-| effect with 49 payload bytes: emitEvent | 1 | 0 | 0 |
-| effect with 145 payload bytes: emitEvent | 1 | 0 | 0 |
-| effect with 80 payload bytes: emitEvent | 1 | 0 | 0 |
-| effect with 113 payload bytes: emitEvent | 1 | 0 | 0 |
-| effect with 288 payload bytes: emitEvent | 1 | 0 | 0 |
+| effect emitEvent with 578 payload bytes | 1 | 0 | 0 |
+| effect emitEvent with 81 payload bytes | 1 | 0 | 0 |
+| effect emitEvent with 49 payload bytes | 1 | 0 | 0 |
+| effect emitEvent with 145 payload bytes | 1 | 0 | 0 |
+| effect emitEvent with 80 payload bytes | 1 | 0 | 0 |
+| effect emitEvent with 113 payload bytes | 1 | 0 | 0 |
+| effect emitEvent with 288 payload bytes | 1 | 0 | 0 |
 | state is a Merkle tree | 1 | 1 | 0 |
 | expression sha256 | 1 | 0 | 0 |
 | effect merkleTreeCheckRoot | 1 | 0 | 0 |
-
-| Kind of form | Entries with detected reasons of this kind only |
-| --- | --- |
-| state | 6 |
-| expression | 2 |
-| header | 1 |

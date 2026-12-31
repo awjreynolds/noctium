@@ -71,9 +71,9 @@ class Record(unittest.TestCase):
             self.assertIsNotNone(refusal(check, other, COMPILER))
 
     def test_every_single_change_is_refused_or_named(self):
-        numbers = {("changed", place) for place in leaves(record()) if place[-1] in (
-            "extrinsicIndex", "contractStateBytes")
-            or place == ("scalars", "inclusionHeight")}
+        numbers = {("changed", place) for place in leaves(record()) if place[-1] == "extrinsicIndex"
+            or place in (("scalars", "inclusionHeight"),
+                         ("guarded", "calls", 0, "receipt", "contractStateBytes"))}
         refuse_every_change(self, record(), lambda live: check(live, COMPILER), numbers)
 
     def test_every_value_that_is_changed_everywhere_is_refused_or_named(self):
@@ -90,8 +90,14 @@ class Record(unittest.TestCase):
         chosen = [place for place in leaves(good) if re.fullmatch("[0-9a-f]{64}", str(at(good, place)))]
         accepted = {place for place, _, changed in copied_over(good, chosen)
                     if refusal(check, changed, COMPILER) is None}
-        self.assertEqual({".".join(map(str, place)) for place in accepted}, {
-            "scalars.compilerDigest"})
+        self.assertEqual(accepted, set())
+
+    def test_the_compiler_digests_are_no_pins(self):
+        for value in (TRACE["PINS"]["sourceSha256"], COMPILER):
+            self.refuses("stands for two things", ("scalars.compilerDigest", value))
+
+    def test_one_state_has_one_length(self):
+        self.refuses("stands for two things", ("guarded.deployment.contractStateBytes", 1))
 
     def test_the_calls_stand_in_order_on_one_contract(self):
         self.refuses("not in order", ("guarded.calls.0.receipt.height", "5"))
@@ -157,13 +163,20 @@ class Files(unittest.TestCase):
         compiler = TRACE["compiler_digest"]()
         with TemporaryDirectory() as name:
             file = Path(name) / "live.json"
-            for given, status in ((compiler, 0), (COMPILER, 1)):
-                file.write_text(json.dumps(record(compiler=given)))
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+            for given, commit, options, reason in (
+                    (compiler, head, [], ""), (COMPILER, head, [], "compilerDigest"),
+                    (compiler, COMMIT, [], f"{COMMIT} is not in the history"),
+                    (compiler, head, ["-O"], "Unset PYTHONOPTIMIZE")):
+                status = int(bool(reason))
+                file.write_text(json.dumps(record(commit, given)))
                 result = subprocess.run(
-                    [sys.executable, "-B", "scripts/proofs/bounded-trace.py", "try", str(file)],
+                    [sys.executable, "-B", *options, "scripts/proofs/bounded-trace.py", "try", str(file)],
                     cwd=ROOT, capture_output=True, text=True, check=False)
                 self.assertEqual(result.returncode, status, result.stderr)
+                self.assertIn(reason, result.stderr)
                 self.assertEqual(TRACE["LATER"] in result.stdout, status == 0)
+                self.assertNotRegex(result.stdout.partition("Not checked")[0], "final|happened")
 
 
 class Script(unittest.TestCase):
