@@ -89,6 +89,7 @@
     "guarded-nested-record-set-member.mjs",
     "guarded-two-checkpoints.mjs",
     "guarded-zero-width-set.mjs",
+    "guide-vault.mjs",
     "hash-domain-conversions.mjs",
     "helper-early-return.mjs",
     "helper-shadow.mjs",

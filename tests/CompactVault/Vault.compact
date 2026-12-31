@@ -1,0 +1,30 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export sealed ledger limit: Uint<64>;
+export ledger latest: Uint<64>;
+export ledger balances: Map<Bytes<32>, Uint<64>>;
+
+witness ownerSecret(): Bytes<32>;
+
+constructor(maxBalance: Uint<64>) {
+  limit = disclose(maxBalance);
+}
+
+export circuit deposit(account: Bytes<32>, amount: Uint<64>): [] {
+  const id = disclose(account);
+  const added = disclose(amount);
+  const max = limit;
+  const old = balances.member(id) ? balances.lookup(id) : 0;
+  assert(old + added <= max, "account limit exceeded");
+  balances.insert(id, (old + added) as Uint<64>);
+  latest = added;
+}
+
+export circuit withdraw(amount: Uint<64>): [] {
+  const id = disclose(persistentHash<Bytes<32>>(ownerSecret()));
+  const taken = disclose(amount);
+  const held = balances.lookup(id);
+  assert(taken <= held, "insufficient balance");
+  balances.insert(id, held - taken);
+}

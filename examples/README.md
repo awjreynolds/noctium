@@ -1,6 +1,7 @@
 # Noctium examples
 
-If you know Compact, start with [SharedPrice](SharedPrice/Contract.lean).
+If you know Compact, read [From Compact](../docs/guide/from-compact.md) first.
+Then start with [SharedPrice](SharedPrice/Contract.lean).
 A contract declares public ledger cells. An entry reads and writes those cells
 and uses a circuit to check inputs. The constructor sets the price to 5.
 The entry accepts a new price only if the caller names the current price.
