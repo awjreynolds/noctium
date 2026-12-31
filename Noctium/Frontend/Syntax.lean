@@ -77,6 +77,8 @@ scoped syntax "ite(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "select(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "poseidon2(" num "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "persistentHash32(" nlexpr ")" : nlexpr
+scoped syntax "persistentHash(" nlexpr ")" : nlexpr
+scoped syntax "persistentCommit(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "sha256(" nlexpr ")" : nlexpr
 scoped syntax "sha512(" nlexpr ")" : nlexpr
 scoped syntax "keccak256(" nlexpr ")" : nlexpr

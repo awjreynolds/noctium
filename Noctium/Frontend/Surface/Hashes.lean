@@ -28,6 +28,8 @@ inductive Commitment
 inductive Hash (α : Type)
   | poseidon2 (domain : TSyntax `num) (left right : α)
   | digest (algorithm : Digest) (value : α)
+  | persistentValue (value : α)
+  | persistentValueCommit (value opening : α)
   | vector (algorithm : VectorHash) (values : List α)
   | persistentNative (value : α)
   | persistentPoint (value : α)
@@ -43,9 +45,10 @@ inductive Hash (α : Type)
 
 def Hash.children : Hash α → List α
   | .nativeToken | .burnKey => []
-  | .digest _ value | .persistentNative value | .persistentPoint value | .transientValue value
-  | .valueToCurve value | .outputNonce value => [value]
+  | .digest _ value | .persistentValue value | .persistentNative value | .persistentPoint value
+  | .transientValue value | .valueToCurve value | .outputNonce value => [value]
   | .poseidon2 _ left right | .tokenType left right | .indexedNonce left right => [left, right]
+  | .persistentValueCommit value opening => [value, opening]
   | .vector _ values | .typed _ _ _ values => values
   | .commit _ _ _ opening values => opening :: values
 
@@ -54,6 +57,9 @@ def readHashes (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Opti
   | `(nlexpr| poseidon2($domain:num, $left, $right)) =>
     some (.poseidon2 domain (read left) (read right))
   | `(nlexpr| persistentHash32($value)) => some (.digest .persistent (read value))
+  | `(nlexpr| persistentHash($value)) => some (.persistentValue (read value))
+  | `(nlexpr| persistentCommit($value, $opening)) =>
+    some (.persistentValueCommit (read value) (read opening))
   | `(nlexpr| sha256($value)) => some (.digest .sha256 (read value))
   | `(nlexpr| sha512($value)) => some (.digest .sha512 (read value))
   | `(nlexpr| keccak256($value)) => some (.digest .keccak256 (read value))
@@ -88,6 +94,9 @@ def readHashes (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Opti
     some (.indexedNonce (read index) (read nonce))
   | `(nlexpr| shieldedBurnKey()) => some .burnKey
   | _ => none
+
+def opaqueHashMessage (operation : String) : String :=
+  s!"{operation} does not accept OpaqueBytes or OpaqueString.\nhelp: Declare the value as 'Bytes n' with a fixed length."
 
 def nativeTokenSource : CommandElabM (TSyntax `nlexpr) := `(nlexpr| bytes32(""))
 

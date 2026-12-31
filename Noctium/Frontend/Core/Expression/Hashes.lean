@@ -26,11 +26,14 @@ private def nativeOperand (lower : Lower) (source : Source) : CommandElabM Opera
   if let some numeral ← numeralAs? source .native then return (.native, numeral)
   lower source
 
-private def typedLeaf (lower : Lower) (source : Source) : CommandElabM (TSyntax `term) := do
+private def leafOperand (lower : Lower) (source : Source) : CommandElabM Operand := do
   if let some number := source.numeral? then
     throwErrorAt source
       s!"a literal here needs its leaf type, for example cast(Native, {number.getNat})"
-  let (type, value) ← lower source
+  lower source
+
+private def typedLeaf (lower : Lower) (source : Source) : CommandElabM (TSyntax `term) := do
+  let (type, value) ← leafOperand lower source
   `(Sigma.mk $(← tyTerm type) $value)
 
 private def lowerKeccak (lower : Lower) (site value : Source) : CommandElabM Operand := do
@@ -132,14 +135,14 @@ private def lowerTyped (lower : Lower) (site : Source) (algorithm : TypedHash)
     filled "keccak256Fab"
     pure (.bytes 32, ← `(Noctium.Expr.keccak256Fab $environment $type $(← values)))
 
-private def lowerCommit (lower : Lower) (site : Source) (commitment : Commitment)
+private def lowerCommit (strict lower : Lower) (site : Source) (commitment : Commitment)
     (layout : Ident × Ident) (opening : Source) (sources : List Source) :
     CommandElabM Operand := do
   let (environment, type) ← layoutTerms layout.1 layout.2
   let (name, openingType) := match commitment with
     | .persistent => ("persistentCommitFab", Ty.bytes 32)
     | .transient => ("transientCommitFab", .native)
-  let opening ← lowerAs lower opening openingType
+  let opening ← lowerAs strict opening openingType
   let limit := Types.defaultLimits.maxExpandedNodes
   unless sources.length ≤ limit do
     throwErrorAt site s!"{name} accepts at most {limit} values"
@@ -149,6 +152,32 @@ private def lowerCommit (lower : Lower) (site : Source) (commitment : Commitment
     pure (.bytes 32, ← `(Noctium.Expr.persistentCommitFab $environment $type $opening $values))
   | .transient =>
     pure (.native, ← `(Noctium.Expr.transientCommitFab $environment $type $opening $values))
+
+private def leafLayout (operation : String) (site : Source) (type : Ty) :
+    CommandElabM (TSyntax `term) := do
+  match type with
+  | .bytes length => `(Noctium.Types.CompositeType.bytes $(natTerm length))
+  | .opaqueBytes | .opaqueString => throwErrorAt site (Surface.opaqueHashMessage operation)
+  | _ => `(Noctium.Types.CompositeType.scalar $(← tyTerm type))
+
+private def lowerPersistentValue (lower : Lower) (source : Source) : CommandElabM Operand := do
+  let (type, value) ← leafOperand lower source
+  match type with
+  | .bytes 32 => pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $value))
+  | .native => pure (.bytes 32, ← `(Noctium.Expr.persistentHashNative $value))
+  | _ => do
+    let layout ← leafLayout "persistentHash" source type
+    let values ← typedListTerm [← `(Sigma.mk $(← tyTerm type) $value)]
+    pure (.bytes 32, ← `(Noctium.Expr.persistentHashFab {}
+      (Noctium.Types.CompositeType.tuple [$layout]) $values))
+
+private def lowerPersistentValueCommit (strict lower : Lower) (source opening : Source) :
+    CommandElabM Operand := do
+  let (type, value) ← leafOperand lower source
+  let opening ← lowerAs strict opening (.bytes 32)
+  let layout ← leafLayout "persistentCommit" source type
+  let values ← typedListTerm [← `(Sigma.mk $(← tyTerm type) $value)]
+  pure (.bytes 32, ← `(Noctium.Expr.persistentCommitFab {} $layout $opening $values))
 
 private def lowerPersistentPoint (lower : Lower) (value : Source) : CommandElabM Operand := do
   let point ← lowerAs lower value .jubjubPoint
@@ -167,7 +196,19 @@ private def lowerTransientValue (lower : Lower) (source : Source) : CommandElabM
 
 def lowerHash (walk : Walk) (scope : NameScope) (site : Source) (form : Hash Source) :
     CommandElabM (Reading Checked) :=
-  withoutNominals walk scope site fun _ lower => do
+  match form with
+  | .persistentValue value =>
+    withEnumLeaves walk scope site fun _ lower => raw <$> lowerPersistentValue lower value
+  | .persistentValueCommit value opening =>
+    withEnumLeaves walk scope site fun strict lower =>
+      raw <$> lowerPersistentValueCommit strict lower value opening
+  | .typed algorithm environment type values =>
+    withEnumLeaves walk scope site fun _ lower =>
+      raw <$> lowerTyped lower site algorithm environment type values
+  | .commit commitment environment type opening values =>
+    withEnumLeaves walk scope site fun strict lower =>
+      raw <$> lowerCommit strict lower site commitment (environment, type) opening values
+  | _ => withoutNominals walk scope site fun _ lower => do
     match form with
     | .poseidon2 domain left right => do
       let left ← lowerAs lower left .native
@@ -183,10 +224,8 @@ def lowerHash (walk : Walk) (scope : NameScope) (site : Source) (form : Hash Sou
     | .persistentPoint value => raw <$> lowerPersistentPoint lower value
     | .transientValue value => raw <$> lowerTransientValue lower value
     | .valueToCurve _ => throwErrorAt site "unsupported Noctium expression"
-    | .typed algorithm environment type values =>
-      raw <$> lowerTyped lower site algorithm environment type values
-    | .commit commitment environment type opening values =>
-      raw <$> lowerCommit lower site commitment (environment, type) opening values
+    | .typed .. | .commit .. | .persistentValue _ | .persistentValueCommit .. =>
+      throwErrorAt site "unsupported Noctium expression"
     | .nativeToken => do raw <$> lower (readTree (← nativeTokenSource))
     | .tokenType domain address => do raw <$> lower (readTree (← tokenTypeSource domain.source address.source))
     | .outputNonce value => do

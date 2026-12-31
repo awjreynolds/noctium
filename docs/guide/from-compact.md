@@ -17,6 +17,7 @@ Compare the [first faucet](first.md) with its Compact body. Read each column dow
 | `reserve = left - disclose(amount);` | `    write reserve := left - amount` |
 | `}` | `  end` |
 | | `end` |
+| `persistentHash<T>(v)`, `persistentCommit<T>(v, r)` | `persistentHash(v)`, `persistentCommit(v, r)` |
 
 Start the Noctium file with the [two setup lines](first.md). The circuit declares the input. The entry handles ledger state. Here the caller makes the amount public up front. For a private input, choose the expression to release with `disclose` as you would in Compact.
 

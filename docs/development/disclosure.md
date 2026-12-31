@@ -55,6 +55,9 @@ noctium_circuit privateCommitment where
 end
 ```
 
+`persistentCommit(value, opening)` follows the same rules, also at an output of
+a readable witness circuit. A whole `Payload` input counts as a direct payload.
+
 The annotation accepts only a direct FAB commitment with a dedicated private
 opening of the exact type. Within the circuit, the opening name occurs only
 in its declaration and this commitment. Each payload leaf must directly name

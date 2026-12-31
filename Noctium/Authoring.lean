@@ -1391,7 +1391,11 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         let valueName := id.getId.toString
         if sourceBody.env.any (·.1 == valueName) || authoredOutputs.any (·.name == valueName) then
           throwErrorAt id s!"duplicate readable witness output '{valueName}'"
-        let sourceExpr := value
+        let scalars := fun (inputs : List Input) => inputs.map fun input => (input.name, input.ty)
+        let publicInputs := scalars (inputs.filter (·.visibility == .public))
+        let sourceExpr ← authorizeCommitmentOutput value
+          (scalars inputs ++ aggregateInputs.map fun input => (input.name, .native))
+          publicInputs (Frontend.Core.Internal.syntaxIdentifiers stx)
         let annotation ← type.mapM (readSourceScalarType ·)
         let expected := match (Surface.readTree sourceExpr).numeral? with
           | some _ => annotation.map (ResultType.scalar ·.type)

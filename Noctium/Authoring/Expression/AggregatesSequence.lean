@@ -41,7 +41,7 @@ private def sequenceItems (site : Syntax) (type : ResultType) (source : Helpers.
       {type := .scalar (.uint 255), term := .bytesAt source (start + index)})
   | _ => throwErrorAt site "expected a tuple, vector, fixed Bytes or Unit"
 
-private def checkedSequenceTerm (site : Syntax) (payload : Types.CompositeType)
+def checkedSequenceTerm (site : Syntax) (payload : Types.CompositeType)
     (fields : List Lowered) : ExprM Helpers.Term := do
   let compiled ← checkedPayloadLayout site payload
   let layouts ← match compiled.checked.value with

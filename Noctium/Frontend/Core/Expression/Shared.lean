@@ -159,6 +159,9 @@ def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalU
       throwErrorAt site s!"Unknown type '{name}'.\nhelp: Write UInt {width}."
     throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
 
+def wholeValueHelp : String :=
+  "For a whole value, declare its type in a codec and write 'private value : Payload codecName' in a noctium_witness_circuit."
+
 def readTy (stx : TSyntax `nltype) : CommandElabM Ty :=
   match stx with
   | `(nltype| Native) => pure .native
@@ -193,6 +196,9 @@ def readTy (stx : TSyntax `nltype) : CommandElabM Ty :=
   | `(nltype| Curve25519Point) => pure (.foreign (.point .curve25519))
   | `(nltype| $name:ident) => do
     throwErrorAt name s!"unsupported Noctium type '{name.getId}'{← typeHint name.getId.toString}"
+  | `(nltype| [$_,*]) | `(nltype| Vector($_, $_)) | `(nltype| Maybe($_))
+  | `(nltype| Either($_, $_)) =>
+    throwErrorAt stx s!"A tuple, Vector, Maybe or Either type is not supported here.\nhelp: {wholeValueHelp}"
   | _ => throwErrorAt stx "unsupported Noctium type"
 
 structure CircuitSourceType where
@@ -621,6 +627,22 @@ def withoutNominals (walk : Walk) (scope : NameScope) (site : Surface.Tree)
       let value ← visit source
       pure (value.type, value.term)
     return .same (← rule visit lower)
+
+/-- Gives the rule a reading that refuses any mention of a named UInt and one that accepts a declared enum. -/
+def withEnumLeaves (walk : Walk) (scope : NameScope) (site : Surface.Tree)
+    (rule : (strict leaf : Lower) → CommandElabM Checked) : CommandElabM (Reading Checked) :=
+  withoutFields scope site fun scope => do
+    let refuse {α : Type} : CommandElabM α :=
+      throwErrorAt site "nominal UInt values require an explicit cast before this operation"
+    let leaf := fun source => do
+      let value := (← walk scope source).top
+      if let some (.uint ordinal) := value.nominal then
+        unless (← enumForOrdinal (some ordinal)).isSome do refuse
+      pure (value.type, value.term)
+    let strict := fun source => do
+      if scope.mentionsUInt source then refuse
+      leaf source
+    return .same (← rule strict leaf)
 
 def visitAs (visit : Visit) (source : Surface.Tree) (type : Ty) : CommandElabM Checked := do
   if let some numeral ← numeralAs? source type then return raw (type, numeral)

@@ -134,12 +134,15 @@ end Frontend.Core.Internal
 The caller supplies fresh, independent randomness. Require a dedicated
 private input and direct payload inputs so aliases and control expressions
 cannot hide another use of the opening or gain release through the wrapper. -/
-private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
+def authorizeCommitmentOutput (value : TSyntax `nlexpr)
     (inputs publicInputs : List (String × Ty)) (sourceNames : List String) :
     CommandElabM (TSyntax `nlexpr) := do
   let .control (.assumeFreshOpening commitment) := (readTree value).form | return value
-  let .hash (.commit kind _ _ opening payloads) := commitment.form
-    | throwErrorAt commitment.source "assumeFreshOpening requires a persistent or transient FAB commitment"
+  let (kind, opening, payloads) ← match commitment.form with
+    | .hash (.commit kind _ _ opening payloads) => pure (kind, opening, payloads)
+    | .hash (.persistentValueCommit payload opening) =>
+      pure (Commitment.persistent, opening, [payload])
+    | _ => throwErrorAt commitment.source "assumeFreshOpening requires a persistent or transient FAB commitment"
   let requiredType := match kind with
     | .persistent => Ty.bytes 32
     | .transient => Ty.native
