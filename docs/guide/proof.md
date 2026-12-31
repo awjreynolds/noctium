@@ -164,6 +164,10 @@ Then your proof uses these names. Lean shows every fact that is left when a proo
 
 A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. A `when` condition may also follow from a fact, such as `known` above. It covers cells, maps, asserts, guarded steps, comparisons, casts and arithmetic without `inv`, and names the fact or the rule that is missing.
 
+### Use a rule in a second project
+
+Importing a package runs its Lean code on your machine. The [Token package guide](../../examples/Token/README.md) shows how to pin a Git commit in `Dependency.json`, import `Proof` in `Rules.lean` and prove `neverMoreThanHeld` with `debitMoves`. Run `noctium test` to check both proofs and the new project’s tests.
+
 ## State what the constructor stores
 
 A rule about the calls says nothing about the start. If a constructor stores another owner than the one it was given, every rule about later calls can still hold. So state the first state too. Here the constructor takes an owner hash and stores it. The whole theorem with its proof is `kept` in [the tested file](../../tests/FirstState.lean).

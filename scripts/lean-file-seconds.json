@@ -1,7 +1,9 @@
 {
+  "examples/Ballot/Proof.lean": 3,
   "examples/DirectedDisclosureProof.lean": 3,
   "examples/Owned/Proof.lean": 6,
   "examples/Token/Proof.lean": 2,
+  "examples/Vault/Proof.lean": 4,
   "examples/openzeppelin/ConfidentialToken.lean": 6,
   "examples/openzeppelin/ShieldedRoleGate.lean": 3,
   "proofs/BoundedScalarsRawABI.lean": 2,

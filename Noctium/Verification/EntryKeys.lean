@@ -15,8 +15,21 @@ variable {ctx : EvalContext} {env : EvalEnv}
   cases evaluated
   exact ⟨hashed, first, second⟩
 
+@[entry_rule] theorem value_persistentHashFab {environment : Types.CompositeEnv}
+    {type : Types.CompositeType} {values : List (Sigma Expr)} {value : List Nat}
+    (evaluated : (Expr.persistentHashFab environment type values).eval ctx env = .ok value) :
+    ∃ preimage, persistentHashPreimage ctx env environment type values = .ok preimage ∧
+      ctx.persistentHash32 preimage = .ok value := by
+  rw [Expr.eval_persistentHashFab] at evaluated
+  obtain ⟨preimage, encoded, evaluated⟩ := bind_ok.mp evaluated
+  unfold evaluatePersistentHash at evaluated
+  obtain ⟨digest, hashed, evaluated⟩ := bind_ok.mp evaluated
+  split at evaluated <;> first | contradiction | skip
+  cases evaluated
+  exact ⟨preimage, encoded, hashed⟩
+
 def isKey : Expr ty → Bool
-  | .ref _ | .persistentHash32 _ | .bytes32Literal _ => true
+  | .ref _ | .persistentHash32 _ | .persistentHashVector32 _ | .bytes32Literal _ => true
   | .disclose _ value | .copyValue value => isKey value
   | _ => false
 
@@ -27,8 +40,9 @@ theorem key_fits {length : Nat} {source : Expr (.bytes length)} {value : List Na
   | .ref _ =>
     have fits := fits_bytes.mp (ref_ok evaluated).2
     exact ⟨fits.1, fun byte inside => Nat.lt_succ_of_le (fits.2 byte inside)⟩
-  | .persistentHash32 _ =>
+  | .persistentHash32 _ | .persistentHashVector32 _ =>
     rw [Expr.eval] at evaluated
+    try split at evaluated <;> first | contradiction | skip
     obtain ⟨_, _, evaluated⟩ := bind_ok.mp evaluated
     obtain ⟨_, _, evaluated⟩ := bind_ok.mp evaluated
     split at evaluated <;> first | contradiction | skip

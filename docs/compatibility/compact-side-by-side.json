@@ -3,7 +3,7 @@
  "compact": "0.38.0",
  "seed": 42,
  "inputs": {
-  "examples/Ballot/Contract.lean": "9ef574251ea9079b334cd45717f673108fb6470c2eccd653dc502786f5ab044a",
+  "examples/Ballot/Contract.lean": "b31d903c4492d8fea0eb0b234864cf3b335935b51e495467f7c9897ad9191c32",
   "examples/Escrow/Contract.lean": "3953d771af15a8f5938eb3ada2980a98860cd72dff39c4fb94136fb1e7ec1218",
   "examples/Owned/Contract.lean": "83a6120b4bf0fc81e0bce632a7a916c38a7b1c6d979f246539589bd3aaabe77f",
   "examples/Token/Contract.lean": "5bf2a47e0fb0fb856149c06a91c5b4b46dac60e1c4e09c7337956c95c5911f2b",
@@ -34,6 +34,7 @@
   "tests/compact/usual/Owned.compact": "44bbe64d41bf4b8763dacb964ae05b07a0eb2626a0b72e3edd59cd5912c67646",
   "tests/compact/usual/Pausable.compact": "250b707f3b4c2533da2bc46c467703567414d6cbe5169b1f24045edd37fca5e7",
   "tests/compact/usual/Pausable/Contract.lean": "d8eda6c20f3ae3779075dcd47b355bf8057e3919b4d24de456f3ca26fb71f7b7",
+  "tests/compact/usual/Pausable/Proof.lean": "e0fbf569c93ede6c55313c26eb167915997e0b479e4eafe1fa6d27597c4cf7a0",
   "tests/compact/usual/Token.compact": "a2fcc1064d2c086492c47279551e3ceac0fc417dfdbc8a26da3b326a2305afd9",
   "tests/compact/usual/Vault.compact": "02a089711e6983b916e4acb10a6f3ec14376121da1de46a66d81cef57903a32d",
   "tests/compact/usual/calls.mjs": "a96a3badfd12047eb207baf1518b79d8ea58930963b63b2cda9fb8fbfd859c05",
@@ -111,7 +112,7 @@
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.8
+    "noctium": 1.7
    },
    "lines": {
     "compact": 14,
@@ -167,8 +168,8 @@
    "source": "examples/Owned/Contract.lean",
    "twin": "tests/compact/usual/Owned.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1.8
+    "compact": 0.3,
+    "noctium": 2.4
    },
    "lines": {
     "compact": 32,
@@ -248,8 +249,8 @@
    "source": "examples/Vault/Contract.lean",
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1.8
+    "compact": 0.3,
+    "noctium": 2.2
    },
    "lines": {
     "compact": 29,
@@ -343,8 +344,8 @@
    "source": "examples/Escrow/Contract.lean",
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1.9
+    "compact": 0.5,
+    "noctium": 3.4
    },
    "lines": {
     "compact": 43,
@@ -447,7 +448,7 @@
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 1.9
+    "noctium": 2.8
    },
    "lines": {
     "compact": 52,
@@ -564,7 +565,7 @@
    "source": "tests/compact/usual/Pausable/Contract.lean",
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
-    "compact": 0.2,
+    "compact": 0.5,
     "noctium": 1.8
    },
    "lines": {

@@ -69,10 +69,10 @@ noctium_contract Ballot where
     assert live, "expired"
     read root as expectedRoot
     assert persistentHash32(secret) == voter, "identity"
-    assert boolOr(persistentHashVector32([voter, sibling]) == expectedRoot, persistentHashVector32([sibling, voter]) == expectedRoot), "bad path"
+    assert boolOr(persistentHash(tuple(voter, sibling)) == expectedRoot, persistentHash(tuple(sibling, voter)) == expectedRoot), "bad path"
     assert missing(votes[voter]), "voted"
     assert choice <= 1, "choice"
-    assert persistentHashVector32([voter, salt, toBytes(choice, 32)]) == commitment, "commitment"
+    assert persistentHash(tuple(voter, salt, toBytes(choice, 32))) == commitment, "commitment"
     insert votes[voter] := commitment
   end
   /-- Anyone with both openings may publish the number of yes votes, once, from the deadline.
@@ -84,15 +84,15 @@ noctium_contract Ballot where
     assert due, "too early"
     read root as expectedRoot
     assert boolNot(left == right), "same voter"
-    assert persistentHashVector32([left, right]) == expectedRoot, "roster"
+    assert persistentHash(tuple(left, right)) == expectedRoot, "roster"
     read counted as alreadyCounted
     assert boolNot(alreadyCounted), "counted"
     assert choiceA <= 1, "choice A"
     assert choiceB <= 1, "choice B"
     read votes[left] as commitmentA
     read votes[right] as commitmentB
-    assert persistentHashVector32([left, saltA, toBytes(choiceA, 32)]) == commitmentA, "opening A"
-    assert persistentHashVector32([right, saltB, toBytes(choiceB, 32)]) == commitmentB, "opening B"
+    assert persistentHash(tuple(left, saltA, toBytes(choiceA, 32))) == commitmentA, "opening A"
+    assert persistentHash(tuple(right, saltB, toBytes(choiceB, 32))) == commitmentB, "opening B"
     assert add(choiceA, choiceB) == total, "wrong total"
     write yesCount := total
     write counted := true

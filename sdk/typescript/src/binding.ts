@@ -21,8 +21,16 @@ type Layout = {token: string, scalar: Codec<unknown>, nested: boolean} |
   {id: string, fields: readonly (readonly [string, Layout])[]}
 const layouts = new WeakMap<Codec<unknown>, Layout>()
 
+const atoms = new WeakMap<Codec<unknown>, {
+  width: number | undefined, decode(raw: Uint8Array): unknown
+}>()
+
 function bool(value: unknown) { return typeof value === "boolean" ? value : invalid() }
 export const boolean: Codec<boolean> = { encode: bool, decode: bool }
+atoms.set(boolean, {width: 1, decode(raw) {
+  if (raw.length && raw[0] !== 1) invalid()
+  return raw.length === 1
+}})
 layouts.set(boolean, {token: "Bool", scalar: boolean, nested: false})
 export const noResult: Codec<void> = {
   encode: () => null,
@@ -37,12 +45,17 @@ export function integer(bound: bigint): Codec<bigint> {
       return uint(BigInt(raw), bound)
     }
   }
+  atoms.set(codec, {
+    width: Math.ceil((bound - 1n).toString(2).length / 8),
+    decode: raw => uint(raw.reduceRight((n, b) => n * 256n + BigInt(b), 0n), bound)
+  })
   layouts.set(codec, {token: `UIntRange<${bound}>`, scalar: codec, nested: false})
   return codec
 }
 
 export const nativeField = integer(52435875175126190479447740508185965837690552500527637822603658699938581184513n)
 
+atoms.set(nativeField, {...atoms.get(nativeField)!, width: undefined})
 layouts.set(nativeField, {token: "Native", scalar: nativeField, nested: false})
 
 export function fixedBytes(length: number): Codec<Uint8Array> {
@@ -55,6 +68,11 @@ export function fixedBytes(length: number): Codec<Uint8Array> {
       return new Uint8Array(values)
     }
   }
+  atoms.set(codec, {width: length, decode(raw) {
+    const result = new Uint8Array(length)
+    result.set(raw)
+    return result
+  }})
   layouts.set(codec, {token: `Bytes<${length}>`, scalar: codec, nested: false})
   return codec
 }
@@ -65,13 +83,240 @@ export interface RecordCodec<T> extends Codec<T> {
   field<K extends keyof T & string>(name: K): Codec<T[K]>
 }
 
+type Alignment = {tag: string, value: {tag?: string, length?: number} | unknown[]}
+type Aligned = {alignment: Alignment[], value: Uint8Array[]}
+interface Slot {
+  type(): string
+  asArray(): Slot[] | undefined
+  asCell(): Aligned
+  asMap(): {keys(): Aligned[], get(key: Aligned): Slot | undefined} | undefined
+}
+
+export interface LedgerRuntime {
+  ContractState: {deserialize(raw: Uint8Array): {data: {state: Slot}, serialize(): Uint8Array}}
+}
+
+interface Membership<K> {
+  isEmpty(): boolean
+  size(): bigint
+  member(key: K): boolean
+}
+
+export interface LedgerSet<K> extends Membership<K>, Iterable<K> {}
+
+export interface LedgerIndex<K, V> extends Membership<K> {
+  get(key: K): V | undefined
+  lookup(key: K): V
+}
+
+export interface LedgerMap<K, V> extends LedgerIndex<K, V>, Iterable<[K, V]> {}
+
+export interface LedgerList<T> extends Iterable<T> {
+  isEmpty(): boolean
+  length(): bigint
+  head(): {is_some: boolean, value: T}
+}
+
+export type LedgerState<S> = {
+  readonly [K in keyof S]: S[K] extends NativeBoolMap
+    ? NativeBoolMap extends S[K] ? LedgerMap<bigint, boolean> : S[K]
+    : S[K]
+}
+
+const collections = new WeakMap<Codec<unknown>, (slot: Slot) => unknown>()
+
+function collection<T>(read: (slot: Slot) => T): Codec<T> {
+  const codec = {encode: invalid, decode: invalid}
+  collections.set(codec, read)
+  return codec
+}
+
+function arity(given: number, expected = 0) {
+  if (given !== expected) invalid()
+}
+
+function readAligned<T>(codec: Codec<T>, cell?: Aligned): T {
+  let offset = 0
+  function next(field: Codec<unknown> | Layout): unknown {
+    if ("names" in field) {
+      const fields = field as RecordCodec<Record<string, unknown>>
+      return Object.fromEntries(fields.names.map(name => [name, next(fields.field(name))]))
+    }
+    const layout = "decode" in field ? layouts.get(field) : field
+    if (!layout) invalid()
+    if ("fields" in layout)
+      return Object.fromEntries(layout.fields.map(([name, child]) => [name, next(child)]))
+    const scalar = atoms.get(layout.scalar)
+    if (!scalar) invalid()
+    if (!cell) return scalar.decode(new Uint8Array())
+    const segment = cell.alignment[offset]
+    const raw = cell.value[offset++]
+    if (segment?.tag !== "atom" || Array.isArray(segment.value) || !raw ||
+        (scalar.width === undefined ? segment.value.tag !== "field" :
+          segment.value.tag !== "bytes" || segment.value.length !== scalar.width) ||
+        raw.length > (scalar.width ?? 32) || raw.at(-1) === 0) invalid()
+    return scalar.decode(raw)
+  }
+  const result = next(codec)
+  if (cell && (offset !== cell.alignment.length || offset !== cell.value.length)) invalid()
+  return result as T
+}
+
+function cellOf(slot: Slot) {
+  if (slot.type() !== "cell") invalid()
+  return slot.asCell()
+}
+
+function readSlot<T>(codec: Codec<T>, slot: Slot): T {
+  const collection = collections.get(codec)
+  if (collection) return collection(slot) as T
+  return readAligned(codec, cellOf(slot))
+}
+
+function keyed<K, V>(slot: Slot, key: Codec<K>, read: (value: Slot) => V) {
+  const map = slot.asMap()
+  if (!map) invalid()
+  const encode = (k: K) => JSON.stringify(key.encode(k))
+  const index = new Map<string, V>()
+  const keys = map.keys()
+  for (const raw of keys) {
+    const k = encode(readAligned(key, raw))
+    const item = map.get(raw)
+    if (!item || index.has(k)) invalid()
+    index.set(k, read(item))
+  }
+  const queries = {
+    isEmpty() { arity(arguments.length); return index.size === 0 },
+    size() { arity(arguments.length); return BigInt(index.size) },
+    member(k: K) { arity(arguments.length, 1); return index.has(encode(k)) }
+  }
+  const get = (k: K) => index.get(encode(k))
+  return {queries, get, keys: () => keys.map(raw => readAligned(key, raw))}
+}
+
+export function ledgerSet<K>(key: Codec<K>): Codec<LedgerSet<K>> {
+  return collection(slot => {
+    const {queries, keys} = keyed(slot, key, item => {
+      if (item.type() !== "null") invalid()
+      return true
+    })
+    return Object.freeze({...queries, [Symbol.iterator]() {
+      arity(arguments.length)
+      return keys()[Symbol.iterator]()
+    }})
+  })
+}
+
+function mapView<K, V>(slot: Slot, key: Codec<K>, value: Codec<V>) {
+  const {queries, keys, get} = keyed(slot, key, item => {
+    if (collections.has(value)) {
+      const view = readSlot(value, item)
+      return () => view
+    }
+    const raw = cellOf(item)
+    readAligned(value, raw)
+    return () => readAligned(value, raw)
+  })
+  const methods = {
+    ...queries,
+    get(k: K) { arity(arguments.length, 1); return get(k)?.() },
+    lookup(k: K) {
+      arity(arguments.length, 1)
+      const read = get(k)
+      if (!read) throw Error(collections.has(value) ?
+        `Map value undefined for ${k}` : "Error: expected a cell, received null")
+      return read()
+    }
+  }
+  return {methods, keys}
+}
+
+export function ledgerIndex<K, V>(key: Codec<K>, value: Codec<V>): Codec<LedgerIndex<K, V>> {
+  return collection(slot => Object.freeze(mapView(slot, key, value).methods))
+}
+
+function readMap<K, V>(slot: Slot, key: Codec<K>, value: Codec<V>): LedgerMap<K, V> {
+  const {methods, keys} = mapView(slot, key, value)
+  return Object.freeze({...methods, [Symbol.iterator]() {
+    arity(arguments.length)
+    return keys().map((k): [K, V] => [k, methods.lookup(k)])[Symbol.iterator]()
+  }})
+}
+
+export function ledgerMap<K, V>(key: Codec<K>, value: Codec<V>): Codec<LedgerMap<K, V>> {
+  return collection(slot => readMap(slot, key, value))
+}
+
+const countCodec = integer(1n << 64n)
+export const ledgerCounter = collection(slot => {
+  const value = readSlot(countCodec, slot)
+  return Object.freeze({read() { arity(arguments.length); return value }})
+})
+
+export function ledgerList<T>(value: Codec<T>): Codec<LedgerList<T>> {
+  return collection(slot => {
+    const items: Aligned[] = []
+    let remaining: bigint | undefined
+    for (;;) {
+      const node = slot.asArray()
+      if (node?.length !== 3) invalid()
+      const count = readSlot(countCodec, node[2]!)
+      if (remaining !== undefined && remaining !== count) invalid()
+      const head = node[0]!
+      slot = node[1]!
+      if (!count) {
+        if (head.type() !== "null" || slot.type() !== "null") invalid()
+        break
+      }
+      const cell = cellOf(head)
+      readAligned(value, cell)
+      items.push(cell)
+      remaining = count - 1n
+    }
+    return Object.freeze({
+      isEmpty() { arity(arguments.length); return !items.length },
+      length() { arity(arguments.length); return BigInt(items.length) },
+      head() {
+        arity(arguments.length)
+        return {is_some: !!items.length, value: readAligned(value, items[0])}
+      },
+      [Symbol.iterator]() {
+        arity(arguments.length)
+        return items.map(item => readAligned(value, item))[Symbol.iterator]()
+      }
+    })
+  })
+}
+
+function slots(root: Slot, count: number): Slot[] {
+  if (count > 15) {
+    const groups = slots(root, Math.ceil(count / 15))
+    return groups.flatMap((group, i) => slots(group, i === 0 ? count % 15 || 15 : 15))
+  }
+  const fields = root.asArray()
+  if (fields?.length !== count) invalid()
+  return fields
+}
+
+function ledger<S>(runtime: LedgerRuntime, raw: Uint8Array, state: Codec<unknown>): LedgerState<S> {
+  try {
+    const snapshot = runtime.ContractState.deserialize(bytes(raw, raw.length))
+    const encoded = snapshot.serialize()
+    if (encoded.length !== raw.length || !encoded.every((b, i) => b === raw[i])) invalid()
+    const schema = state as RecordCodec<Record<string, unknown>>
+    const fields = slots(snapshot.data.state, schema.names.length)
+    return Object.fromEntries(schema.names.map((name, i) =>
+      [name, readSlot(schema.field(name), fields[i]!)])) as LedgerState<S>
+  } catch { throw new SdkError("invalid_reply") }
+}
+
 /** A point lookup on a single authenticated snapshot. Missing keys return undefined. */
 export interface NativeBoolMap {
   get(key: bigint): boolean | undefined
 }
 
 const mapViews = new WeakSet<NativeBoolMap>()
-const mapFields = new WeakMap<RecordCodec<unknown>, ReadonlySet<string>>()
+const collectionFields = new WeakMap<RecordCodec<unknown>, ReadonlyMap<string, Codec<unknown>>>()
 
 export const nativeBoolMap: Codec<NativeBoolMap> = {
   encode: invalid,
@@ -80,6 +325,8 @@ export const nativeBoolMap: Codec<NativeBoolMap> = {
     return raw as NativeBoolMap
   }
 }
+
+collections.set(nativeBoolMap, slot => readMap(slot, nativeField, boolean))
 
 export function record<F extends Fields>(fields: F): RecordCodec<Values<F>> {
   const entries = Object.entries(fields)
@@ -100,8 +347,8 @@ export function record<F extends Fields>(fields: F): RecordCodec<Values<F>> {
     encode: input => project(input, "encode"),
     decode: raw => project(raw, "decode") as Values<F>
   }
-  const maps = entries.filter(([, field]) => field === nativeBoolMap).map(([name]) => name)
-  if (maps.length) mapFields.set(codec, new Set(maps))
+  const stored = entries.filter(([, field]) => collections.has(field))
+  if (stored.length) collectionFields.set(codec, new Map(stored))
   return codec
 }
 
@@ -234,8 +481,8 @@ export type ProjectRequest = { binding: Binding, source: string } & (
 export type ProjectHost = (request: ProjectRequest) => Promise<ProjectView>
 
 function projectClient<S extends Schema>(binding: Binding, schema: S, host: ProjectHost, source: string) {
-  if (mapFields.has(schema.state as RecordCodec<unknown>))
-    throw Error("Choose a project without map fields.")
+  if (collectionFields.has(schema.state as RecordCodec<unknown>))
+    throw Error("Choose a project without maps, sets, lists or counters.")
   if (Object.keys(schema.witnesses).length || !("names" in schema.private) ||
       !Array.isArray(schema.private.names) || schema.private.names.length || schema.result !== noResult)
     throw Error("Choose a public project operation without witnesses or return values.")
@@ -352,7 +599,10 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
     }
     return connect<I, R, State, D, C>(host, binding, capabilities, operations)
   }
-  return Object.assign(client, { project: (host: ProjectHost, source: string) => projectClient(binding, schema, host, source) })
+  return Object.assign(client, {
+    ledger: (runtime: LedgerRuntime, raw: Uint8Array) => ledger<State>(runtime, raw, schema.state),
+    project: (host: ProjectHost, source: string) => projectClient(binding, schema, host, source)
+  })
 }
 
 export interface RecoverySource {
@@ -423,7 +673,9 @@ export function recoveryTransport(state: RecordCodec<unknown>, source: RecoveryS
       }
       requireActive()
       const result = Object.fromEntries(state.names.map(name => {
-        if (mapFields.get(state)?.has(name)) {
+        const collection = collectionFields.get(state)?.get(name)
+        if (collection) {
+          if (collection !== nativeBoolMap) throw new SdkError("unavailable_capability")
           const readMap = provider(() => source.readMap)
           if (typeof readMap !== "function") throw new SdkError("unavailable_capability")
           const view: NativeBoolMap = Object.freeze({

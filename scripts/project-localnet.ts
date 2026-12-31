@@ -1,9 +1,10 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { delimiter, dirname, join, resolve } from "node:path"
 import { lean, library, runnerPath, scratch } from "./project-host.ts"
 import { assemble, client, compile, profile, write } from "./project-build.ts"
 import { disposable, preflight } from "./project-node.mjs"
+import { answerWitnesses } from "./project-witnesses.mjs"
 import { parseReplay, sequenceConfig, summary } from "./project-receipts.mjs"
 
 export function recordSequence(project: string, snapshot: string, work: string, testName?: string) {
@@ -25,22 +26,28 @@ export function recordSequence(project: string, snapshot: string, work: string, 
   return parseReplay(readFileSync(path, "utf8"))
 }
 
-async function deploy(project: string, work: string, save: boolean, testName?: string) {
+async function deploy(project: string, work: string, save: boolean, testName?: string, witnesses?: string) {
   let selected: ReturnType<typeof recordSequence> | undefined
   const compiled = await compile(project, work, source => {
     if (testName !== undefined) selected = recordSequence(project, dirname(source), work, testName)
-  })
+  }, witnesses !== undefined)
   const { pins, artifacts, name, operations, sizes, params } = compiled
   if (save && ![name, ...operations.map(op => op.entry.name)].every(part => /^[A-Za-z_][A-Za-z0-9_]*$/.test(part)))
     throw Error("expected a simple project contract name")
-  const port = await preflight(work, pins)
+  const checkedPort = witnesses ? undefined : await preflight(work, pins)
   execFileSync(runnerPath, ["check-replay", artifacts], { stdio: "inherit" })
   const rows = selected ?? recordSequence(project, dirname(compiled.source), work)
   const calls = rows.filter(row => !("deployed" in row))
-  const config = sequenceConfig(calls, name)
+  const names = witnesses ? answerWitnesses(calls, operations, witnesses) : []
+  const sequence = sequenceConfig(calls, name)
   const inputRows = JSON.stringify(rows.map(({ message, ...row }) => row))
-  execFileSync(runnerPath, ["replay", artifacts], { input: inputRows, stdio: ["pipe", "inherit", "inherit"] })
-  const privateConfig = write(join(work, "call.json"), config)
+  if (names.length) {
+    const replay = spawnSync(runnerPath, ["replay", artifacts], { input: inputRows, stdio: ["pipe", "ignore", "ignore"] })
+    if (replay.status !== 0)
+      throw Error("Wallet answers for " + names.join(", ") + " do not match the compiled test sequence.")
+  } else execFileSync(runnerPath, ["replay", artifacts], { input: inputRows, stdio: ["pipe", "inherit", "inherit"] })
+  const port = checkedPort ?? await preflight(work, pins)
+  const privateConfig = names.length ? "-" : write(join(work, "call.json"), sequence)
   const bundles = assemble(work, compiled)
   const [first, ...additionalBundles] = bundles
   const text = await disposable(pins, port, endpoint => {
@@ -49,9 +56,14 @@ async function deploy(project: string, work: string, save: boolean, testName?: s
       ...first, additionalBundles, sequence: true, privateConfig, parameterCache: params,
       parameterSource: "http://127.0.0.1:1/", journalDirectory: join(work, "journal"),
       seed: { kind: "publicDevelopmentGenesis" }, approve: true, waitSeconds: 120 })
-    const lines = execFileSync(client, [config],
-      { encoding: "utf8", timeout: 600000 }).trim()
-    return summary(lines.split("\n").map(line => JSON.parse(line)), calls, sizes)
+    const options = { encoding: "utf8" as const, timeout: 600000 }
+    let lines: string
+    if (names.length) {
+      const result = spawnSync(client, [config], { ...options, input: JSON.stringify(sequence), stdio: ["pipe", "pipe", "ignore"] })
+      if (result.status !== 0) throw Error("Localnet failed during the wallet sequence.")
+      lines = result.stdout
+    } else lines = execFileSync(client, [config], options)
+    return summary(lines.trim().split("\n").map(line => JSON.parse(line)), calls, sizes)
   })
   process.stdout.write(text)
   if (save) {
@@ -64,16 +76,25 @@ async function deploy(project: string, work: string, save: boolean, testName?: s
 }
 
 export async function localnet(path: string, args: string[]) {
-  const usage = "Usage: noctium localnet <project> [--test NAME | --save-evidence]\nDeploy a named typed test or the last test by default on a disposable Docker node. Disposable deployments always use locked authority."
+  const usage = "Usage: noctium localnet <project> [--witnesses FILE] [--test NAME | --save-evidence]\nDeploy a named typed test or the last test by default on a disposable Docker node. Use a trusted JavaScript module with named wallet callbacks. Disposable deployments always use locked authority."
   if (["--help", "-h"].includes(path)) return console.log(usage)
-  const save = args.length === 1 && args[0] === "--save-evidence"
-  const testName = args.length === 2 && args[0] === "--test" ? args[1] : undefined
-  if (!path || (args.length && !save && testName === undefined)) throw Error(usage)
+  let witnesses: string | undefined
+  let testName: string | undefined
+  let save = false
+  if (!path) throw Error(usage)
+  for (let i = 0; i < args.length; i++) {
+    const option = args[i]
+    if (option === "--save-evidence" && !save && testName === undefined) save = true
+    else if (option === "--test" && !save && testName === undefined && i + 1 < args.length) testName = args[++i]
+    else if (option === "--witnesses" && !witnesses && args[i + 1] && !args[i + 1].startsWith("--"))
+      witnesses = resolve(args[++i])
+    else throw Error(usage)
+  }
   const project = resolve(path)
   if (save && ["keys", "localnet.txt"].some(name => existsSync(join(project, name))))
     throw Error("saving evidence requires a fresh keys directory and localnet.txt")
   mkdirSync(scratch, { recursive: true })
   const work = mkdtempSync(join(scratch, "localnet-"))
-  try { await deploy(project, work, save, testName) }
+  try { await deploy(project, work, save, testName, witnesses) }
   finally { rmSync(work, { recursive: true, force: true }) }
 }

@@ -40,6 +40,8 @@ RELEASE_RECORD = "release-live.json"
 STOP_RECORD = "either-key-live.json"
 HOST_RECORD = "host-run.json"
 BOUNDED_RECORD = "bounded-live.json"
+USUAL_RECORD = "usual-live.json"
+CLIENT_RECORD = "client-live.json"
 RESULT_FILES = ("result.json", "details.json")
 EVIDENCE = {
     "planted-faults": "faults.json",
@@ -48,8 +50,11 @@ EVIDENCE = {
     "stop-network": STOP_RECORD,
     "host-recovery": HOST_RECORD,
     "bounded-network": BOUNDED_RECORD,
+    "usual-network": USUAL_RECORD,
+    "client-network": CLIENT_RECORD,
 }
-NAMES_COMMIT = {"release-network", "stop-network", "host-recovery", "bounded-network"}
+NAMES_COMMIT = {"release-network", "stop-network", "host-recovery", "bounded-network", "usual-network",
+                "client-network"}
 IMAGES = (
     "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
@@ -72,6 +77,8 @@ RECORDS = {
     "stop-network": STOP_CHECK,
     "host-recovery": HOST_CHECK,
     "bounded-network": BOUNDED_CHECK,
+    "usual-network": "python3 -B scripts/proofs/usual-trace.py try",
+    "client-network": "python3 -B scripts/proofs/usual-trace.py client",
 }
 LIVE_RUN = "bash scripts/proofs/replay-either-key-localnet.sh"
 
@@ -125,6 +132,14 @@ SUITES = {
         "node scripts/zkir/bootstrap-native.mjs build/zkir",
         "python3 -B scripts/zkir/published_tool.py build/published",
     ),
+    "usual-network": network_run(
+        "python3 -B scripts/proofs/replay-usual-localnet.py", USUAL_RECORD,
+    ),
+    "client-network": network_run(
+        "python3 -B scripts/proofs/replay-usual-localnet.py --client", CLIENT_RECORD,
+        "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
+        "npm ci --prefix scripts/compact-reference --ignore-scripts --no-audit --no-fund",
+    ),
     "host-recovery": [
         PULL_IMAGES,
         FETCH_PARAMETERS,
@@ -146,6 +161,17 @@ SUITES = {
     ],
     "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],
     "lean-files": ["lake build noctium", WHOLE_LIBRARY],
+    "wallet-network": [
+        PULL_IMAGES,
+        FETCH_PARAMETERS,
+        "node scripts/zkir/bootstrap-native.mjs build/zkir",
+        "lake build noctium Noctium.Testing",
+        "env CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked"
+        " --manifest-path runtime/Cargo.toml --features localnet --bin noctium-bundle"
+        " --bin noctium-replay --example native_client",
+        "node tests/project-receipts.mjs",
+        "node scripts/localnet/check-wallet.mjs",
+    ],
 }
 COMMIT = re.compile(r"[0-9a-f]{40}")
 RESULT_FIELDS = {"commit", "suite", "part", "parts", "commands", "minutes", "peakMemoryMiB"}

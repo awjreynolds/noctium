@@ -15,7 +15,8 @@ Start each command in the root of the checkout. Source `scripts/noctium-dev-env.
 | The compiler in `Noctium/` | `lake build noctium`, then `check-unrun-lean.py` with the tests of that stage | Minutes, by what depends on the file | `Build completed successfully`, then `0 wrong` |
 | A published theorem or a definition below it | `python3 -B scripts/proofs/published-statements.py` | 4 minutes | `theorems and their table checked` |
 | Rust in `runtime/` | `bash scripts/check-clippy.sh`, then the suite with `cargo test --manifest-path runtime/Cargo.toml --locked --test structured_cells`, with your suite | 1 minute, then 4 for the first suite | Exit code 0, then `test result: ok` |
-| `noctium-replay`, `examples/EitherKey` or `examples/DoubleBooking` | `bash tests/example-tests.sh` | 10 seconds after the Rust build, that build 3 minutes | Exit code 0. The text `2 passed, 1 failed` is expected, one example must fail |
+| `noctium-replay`, `examples/EitherKey` or `examples/DoubleBooking` | `bash tests/example-tests.sh` | Includes the package check below after the Rust build | Exit code 0. The text `2 passed, 1 failed` is expected, one example must fail |
+| `examples/Token` or package imports in `Noctium/Cli.lean` | `bash tests/package-reuse.sh` | About a minute after the example builds | `PASS package reuse and refusals` and `PASS missing import help` |
 | A Python program | `python3 -B scripts/run-python-tests.py tests/test_workflow_files.py`, with its test files | By file | A count of passed tests for each file |
 | Any code | `uv run --project scripts/code_rules scripts/check-code-rules.py --base origin/next` | Half a minute | Exit code 0 |
 | JavaScript or TypeScript | `node scripts/check-unbound-names.mjs` | 3 seconds | `is defined` |
@@ -26,7 +27,7 @@ Start each command in the root of the checkout. Source `scripts/noctium-dev-env.
 ## Where the checks run
 
 - Here: every command on this page.
-- On each pull request: `links.yml`, `evidence-pins.yml`, `midnight-versions.yml` and `rust-function-length.yml`. `ci.yml` and `planted-faults.yml` too, except when only Markdown, SVG files in `docs/` or agent configuration changed. `pages.yml` and `example-tests.yml` start only for the paths that they name. Only `example-tests.yml` builds the compiler, and `planted-faults.yml` compiles the library when a change touches a planted fault. None repeats a proof.
+- On each pull request: `links.yml`, `evidence-pins.yml`, `midnight-versions.yml` and `rust-function-length.yml`. `ci.yml` and `planted-faults.yml` too, except when only Markdown, SVG files in `docs/` or agent configuration changed. `pages.yml` and `example-tests.yml` start only for the paths they name. Only `example-tests.yml` builds the compiler and checks the Token package proof. `planted-faults.yml` compiles the library when a change touches a planted fault.
 - By hand on GitHub: `long-checks.yml`, the jobs `review-workflow`, `assurance`, `literals` and `lean` of `ci.yml`, and the other workflows. No green pull request says anything about them.
 
 A pull request also runs the test files in Python and Node. A new one needs no list: `run-other-tests.py` finds it. A new entry in `tests/known-red-tests.json` names its `tests`, and a commit has the line `Known-red: FILE CLASS.TEST STEP` for each of them. Without that line it is refused. With the line `EVERY_PULL_REQUEST = True` it runs in `links` on every pull request, also when only text changed.

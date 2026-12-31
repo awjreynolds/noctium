@@ -87,10 +87,11 @@ fn balances(mut state: &[u8]) -> Result<BTreeMap<String, String>> {
     Ok(named)
 }
 fn read(path: &Path, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
+    read_bounded(std::fs::File::open(path)?, limit)
+}
+fn read_bounded(input: impl Read, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
     let mut bytes = Zeroizing::new(Vec::new());
-    std::fs::File::open(path)?
-        .take(limit as u64 + 1)
-        .read_to_end(&mut bytes)?;
+    input.take(limit as u64 + 1).read_to_end(&mut bytes)?;
     ensure!(bytes.len() <= limit, "host file exceeds configured bound");
     Ok(bytes)
 }
@@ -317,8 +318,9 @@ fn register_private_types(control: &Json, types: &mut BTreeMap<String, String>) 
         .as_array()
         .ok_or_else(|| anyhow!("missing witnesses"))?
     {
-        ensure!(witness["operation"] == host::READ, "unsupported provider");
-        insert(&witness["privateKey"], &witness["resultType"])?;
+        if witness["operation"] == host::READ {
+            insert(&witness["privateKey"], &witness["resultType"])?;
+        }
     }
     for function in control["functions"]
         .as_array()
@@ -474,7 +476,11 @@ async fn run(configuration: Configuration) -> Result<()> {
         .as_ref()
         .map(|expected| either_key::Audit::new(expected, &bundle))
         .transpose()?;
-    let private = read(&configuration.private_config, 1_048_576)?;
+    let private = if configuration.sequence && configuration.private_config == Path::new("-") {
+        read_bounded(std::io::stdin().lock(), 1_048_576)?
+    } else {
+        read(&configuration.private_config, 1_048_576)?
+    };
     let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
         rng: StdRng::from_entropy(),
         resolver: &material,
@@ -914,6 +920,21 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wallet_replies_are_inputs_and_never_private_cells() -> Result<()> {
+        let control = json!({"witnesses":[{"name":"findSecret","operation":"secret.v1",
+            "resultType":"Native","privateKey":null}], "functions":[]});
+        let mut types = BTreeMap::new();
+        register_private_types(&control, &mut types)?;
+        assert!(types.is_empty());
+        assert_eq!(&**read_bounded(&b"123"[..], 3)?, b"123");
+        assert_eq!(
+            read_bounded(&b"1234"[..], 3).unwrap_err().to_string(),
+            "host file exceeds configured bound"
+        );
+        Ok(())
+    }
 
     #[test]
     fn private_read_and_stage_types_must_agree() -> Result<()> {

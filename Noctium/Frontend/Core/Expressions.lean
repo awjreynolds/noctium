@@ -66,12 +66,32 @@ def circuitTupleInputFields? (stx : TSyntax `nltype) :
   let `(nltype| [$fields:nltype,*]) := stx | none
   pure fields.getElems.toList
 
+private def tupleHashInput? (visible : List CircuitTupleInput) (form : Surface.Form Tree) :
+    Option (CircuitTupleInput × Option Tree) := do
+  let (value, opening) ← match form with
+    | .hash (.persistentValue value) => some (value, none)
+    | .hash (.persistentValueCommit value opening) => some (value, some opening)
+    | _ => none
+  let .control (.name name) := value.form | none
+  return (← visible.find? (·.name == name.getId.toString), opening)
+
 partial def resolveCircuitTupleProjections
     (tupleInputs : List CircuitTupleInput) (stx : TSyntax `nlexpr) :
     CommandElabM (TSyntax `nlexpr) := do
   let rec go (visible : List CircuitTupleInput) (raw : Syntax) : CommandElabM Syntax := do
     let expression : TSyntax `nlexpr := ⟨raw⟩
-    match (readTree expression).form with
+    let form := (readTree expression).form
+    if let some (input, opening) := tupleHashInput? visible form then
+      let fields ← input.aliases.toArray.mapM fun alias => do
+        let id := mkIdent (Name.mkSimple alias)
+        let itemExpr ← `(nlexpr| $id:ident)
+        `(noctium_tuple_item| $itemExpr:nlexpr)
+      let tuple ← `(nlexpr| tuple($fields,*))
+      if let some opening := opening then
+        let opening : TSyntax `nlexpr := ⟨← go visible opening.source.raw⟩
+        return (← `(nlexpr| persistentCommit($tuple, $opening))).raw
+      return (← `(nlexpr| persistentHash($tuple))).raw
+    match form with
     | .control (.tupleAt name index) => do
       let some input := visible.find? (·.name == name.getId.toString)
         | throwErrorAt name s!"unknown Noctium tuple input '{name.getId}'"

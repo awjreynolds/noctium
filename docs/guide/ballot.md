@@ -20,13 +20,13 @@ Each leaf is the SHA-256 hash of a voter’s 32-byte secret. In the [test helper
 
 | Outside the contract | Inside the tally |
 | --- | --- |
-| `digest (acct 1 ++ acct 2)` | `persistentHashVector32([left, right])` |
+| `digest (acct 1 ++ acct 2)` | `persistentHash(tuple(left, right))` |
 
 A voter supplies their own leaf and the other leaf, called the sibling. The vote checks both orders against the root. The number after `firstVote` selects the sibling. `firstVote 3` fails with “bad path”. `firstVote 2` succeeds. This public path hides nothing about membership. One vote reveals both leaves.
 
 ## Seal and count
 
-Voter 1 votes yes. Voter 2 votes no. Each publishes a commitment, the SHA-256 hash of three 32-byte blocks in order. Use the voter leaf, a fresh salt and the choice (1 for yes or 0 for no, followed by 31 zero bytes). The vote checks the opening before recording the commitment. A bad commitment leaves room to retry.
+Voter 1 votes yes. Voter 2 votes no. Each publishes a commitment, the SHA-256 hash of three 32-byte blocks in order. Use the voter leaf, a fresh salt and the choice (1 for yes or 0 for no, followed by 31 zero bytes). The vote uses `persistentHash(tuple(voter, salt, toBytes(choice, 32)))`. The last conversion keeps the choice at 32 bytes. A plain `UInt 8` would contribute one byte. A bad commitment leaves room to retry.
 
 Use a new random 32-byte secret and an independent random 32-byte salt for every ballot. A guessed secret lets someone vote first in your place. With a weak salt, an observer needs only two hashes per guess to learn the choice before the count. Reusing a secret links ballots. Reusing a salt reveals the next vote to anyone who learned the salt. The vote prover sees the secret, salt and choice. A remote prover has everything needed to vote in your place.
 
@@ -34,12 +34,11 @@ An opening is the choice and salt. The tally prover learns both votes. A guessed
 
 One voter can prevent a result forever. A missing vote stops the tally with `missingKey`. A lost salt or withheld opening also stops the count. Whoever gets the other opening first learns the vote and might then stay silent. The other voter learns nothing in return. There is no reset or second deadline. Avoid this design if anyone gains from no result.
 
-## What nobody has shown
+## What the comparison covers
 
-- No proof covers a vote or the count. Only tests check them. One [theorem](../../proofs/CellFirstStates.lean), `ballot`, says what the constructor accepts and stores.
-- It never ran on a real ledger. No zero-knowledge proof was made, and no real block arrived at the deadline.
-- The [check that compares a circuit with its contract](../compatibility/whole-call-entries.md) refuses `vote` and `tally`. The check covers the deadline but still refuses the byte operations `concatBytes`, `sliceBytes` and `bytesLiteral`.
-- One voter can stop the count for ever, as described above. No rule in the contract repairs this.
+The [comparison tests](../../tests/EffectCallTime.lean) match both `vote` and `tally` to their circuits and ledger plans. They check which choice enters each hash, the order of the bytes and the eight-bit range check. The [whole-call theorem](../../proofs/EffectCallTime.lean) relates each accepted circuit to the typed source under the [model assumptions](../compatibility/whole-call-entries.md#what-a-pass-means), including where the ledger supplies the block time.
+
+The [constructor theorem](../../proofs/CellFirstStates.lean), `ballot`, says what the constructor accepts and stores. Neither theorem guarantees a tally. One voter still has the power to stop the count. These checks use no real ledger, zero-knowledge proof or live block at the deadline.
 
 ## More voters
 
