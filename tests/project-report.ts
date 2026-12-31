@@ -5,7 +5,7 @@ import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { refused } from "./refused.mjs"
 
-import { namedRefusal, ruleList, findings, describeRules, difference, keptText, packListing, pairRefusals, replayCounts, main, savedCheck, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
+import { namedRefusal, ruleList, findings, describeRules, difference, keptText, packListing, pairRefusals, refusedTogether, replayCounts, main, savedCheck, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -659,7 +659,8 @@ def tests : List Test := [
   assert.match(report[missed].join("\n"), /Limits.lookup.*"missing map key in 'stock'"/)
   for (const message of ["second limit", "inline limit"])
     assert.ok(report[unavailable].some((line: string) => line.includes(JSON.stringify(message))), message)
-  assert.doesNotMatch(JSON.stringify([report[missed], report[unavailable]]), /first limit/)
+  assert.doesNotMatch(report[missed].join("\n"), /first limit/)
+  assert.match(report[unavailable].join("\n"), /"first limit": it refused a test call, but the report cannot tell/)
   assert.equal(report[missed].length, 4)
   assert.match(report[missed].join("\n"), /Limits.capped .*too much/)
   assert.match(report[missed].join("\n"), /hard cap/)
@@ -775,6 +776,25 @@ function refusalCoverage() {
     { expected: "unmatched claim: arguments", left: { ...step, refused: false } }, { left: { ...step, contract: "D" }, expected: "C.pay: empty" },
     { expected: "C.pay: no such point", left: { ...step, invalidPoint: true } }, { expected: "C.pay: twice", right: { ...step, preparationRefusal: "duplicateKey" } }]
   assert.deepEqual(pairRefusals([{ test: "pair", trace }]).filter(namedRefusal).map(row => row.message), ["expired", "twice"])
+  const refusal = { operation: "pay", message: "expired" }
+  const other = { ...refusal, message: "empty" }
+  assert.deepEqual([...refusedTogether([refusal, other], [{ empty: "judged" }])], [["expired", "rule"]])
+  assert.deepEqual([...refusedTogether([refusal, other], [{ empty: "judged", expired: "castFailed" }])], [["expired", "cast"]])
+  assert.deepEqual([...refusedTogether([refusal], [{ expired: "castFailed" }, { expired: "judged" }])], [])
+  assert.deepEqual([...refusedTogether([refusal, { ...refusal, wallet: true }])], [])
+  assert.deepEqual([...refusedTogether([{ ...refusal, preparation: "duplicateKey" }])], [])
+  const hidden = findings()
+  describeRules(hidden, project, "C.pay", rules, new Set(["expired", "empty"]), "", new Map([["expired", "rule"]]))
+  assert.equal(Object.values(hidden).flat().length, 1)
+  assert.match(hidden[missed][0], /"expired": it refused a test call, but .* the only false rule/)
+  const cast = findings()
+  describeRules(cast, project, "C.pay", rules, new Set(["expired", "empty"]), "", new Map([["expired", "cast"]]))
+  assert.equal(Object.values(cast).flat().length, 1)
+  assert.match(cast[unavailable][0], /"expired": it refused a test call, but a cast failed in that call too.* every cast fits/)
+  const untold = findings()
+  describeRules(untold, project, "C.pay", rules, new Set(["expired", "empty"]), "", new Map([["expired", "rule"]]), false)
+  assert.equal(Object.values(untold).flat().length, 1)
+  assert.match(untold[unavailable][0], /"expired": it refused a test call, but the report cannot tell/)
   const repeated = findings()
   describeRules(repeated, project, "C.pay", [a, a, b, b], new Set(["expired"]))
   assert.equal(repeated[missed].length, 1)

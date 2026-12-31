@@ -250,7 +250,9 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
             "right":{"tag":"constant", "value":right}
         }))
         .unwrap();
-        let Value::Native(value) = evaluate(&expression, &BTreeMap::new()).unwrap() else {
+        let Value::Native(value) =
+            evaluate(&expression, &noctium_runtime::Environment::new()).unwrap()
+        else {
             panic!("expected a Native hash");
         };
         field_decimal(value)

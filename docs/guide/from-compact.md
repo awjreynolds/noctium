@@ -31,13 +31,13 @@ noctium_contract Vault where
     member balances[account] as known
     when known read balances[account] as old
     assert add(old, amount) <= max, "account limit exceeded"
-    when add(old, amount) <= max insert balances[account] := cast(UInt 64, add(old, amount))
+    insert balances[account] := cast(UInt 64, add(old, amount))
     write latest := amount
   end
   entry withdraw uses withdrawInputs where
     read balances[account] as held
     assert amount <= held, "insufficient balance"
-    when amount <= held insert balances[account] := held - amount
+    insert balances[account] := held - amount
   end
 end
 ```
@@ -60,7 +60,7 @@ An exported Compact circuit becomes two blocks. The `noctium_circuit` declares t
 | `const max = limit;` | `read limit as max` |
 | `const old = balances.member(id) ? balances.lookup(id) : 0;` | `member balances[account] as known`<br>`when known read balances[account] as old` |
 | `assert(old + added <= max, "account limit exceeded");` | `assert add(old, amount) <= max, "account limit exceeded"` |
-| `balances.insert(id, (old + added) as Uint<64>);` | `when add(old, amount) <= max insert balances[account] := cast(UInt 64, add(old, amount))` |
+| `balances.insert(id, (old + added) as Uint<64>);` | `insert balances[account] := cast(UInt 64, add(old, amount))` |
 | `latest = added;` | `write latest := amount` |
 | `export circuit withdraw(amount: Uint<64>): [] {` | `noctium_circuit withdrawInputs where`<br>`public amount : UInt 64`<br>`entry withdraw uses withdrawInputs where` |
 | `const taken = disclose(amount);` | `public amount : UInt 64` |
@@ -68,7 +68,7 @@ An exported Compact circuit becomes two blocks. The `noctium_circuit` declares t
 | `const id = disclose(persistentHash<Bytes<32>>(ownerSecret()));` | `output account : Bytes32 := disclose(persistentHash32(secret))` |
 | `const held = balances.lookup(id);` | `read balances[account] as held` |
 | `assert(taken <= held, "insufficient balance");` | `assert amount <= held, "insufficient balance"` |
-| `balances.insert(id, held - taken);` | `when amount <= held insert balances[account] := held - amount` |
+| `balances.insert(id, held - taken);` | `insert balances[account] := held - amount` |
 
 - **Constructor.** Its parameters are public, so they need no `disclose`. Later calls can write a `cell`, but not a `sealed cell`.
 - **Private input.** For a witness that only returns a secret, declare a `private` input and use its name. The test or the application supplies the value with the call. For a value that the application calculates during the call, see [witnesses](../language/witnesses.md).
@@ -76,7 +76,7 @@ An exported Compact circuit becomes two blocks. The `noctium_circuit` declares t
 - **Sum.** `add` gives a wider number, so the sum does not wrap. The `cast` back to `UInt 64` refuses a number that is too large.
 - **Account from a hash.** Both hashes give the same 32 bytes. The key of a map is public, so the hash needs `disclose`. To name the account in the call instead, [compare it with the hash](owner.md#who-gets-to-spend).
 - **Hash of a declared value.** `persistentHash<T>(v)` becomes `persistentHash(v)`, and `persistentCommit<T>(v, r)` becomes `persistentCommit(v, r)`. The type comes from the declaration of `v`.
-- **`when` after `assert`.** The assertion refuses the call. The guard skips the calculation for a refused call. Without the guard, the test of a refused withdrawal stops with `unsigned subtraction underflow`.
+- **`assert` before a calculation.** One `assert` is enough, as in Compact. If it is false, it refuses the call and gives the text, even when `held - amount` below it is impossible. See [checks](checks.md).
 
 ## Compact forms that we refuse
 

@@ -20,6 +20,10 @@ noctium_contract EffectCallOrder where
     when enabled assert boolOr(left < right, boolXor(overrideFlag, flip)), "out of order"
     when enabled write result := boolXor(true, flip)
   end
+  entry repeated uses orderInputs where
+    assert left <= right, "out of order"
+    when left <= right write result := flip
+  end
   entry boundLeft uses xorInputs where
     return resultLeft : Bool := let t := true in boolXor(t, x)
   end

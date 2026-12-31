@@ -5,19 +5,20 @@
  "inputs": {
   "examples/Ballot/Contract.lean": "9ef574251ea9079b334cd45717f673108fb6470c2eccd653dc502786f5ab044a",
   "examples/Escrow/Contract.lean": "3953d771af15a8f5938eb3ada2980a98860cd72dff39c4fb94136fb1e7ec1218",
-  "examples/Owned/Contract.lean": "93fcc682aff7de7b2b62f1bab4dbe77bf890e9bbc7117c0a335601e1b2d8abcf",
-  "examples/Token/Contract.lean": "68c37d55c5ba3f19870f644ed5d45889e71d480ac169a13769ff166cff074315",
-  "runtime/src/bin/noctium-replay.rs": "242ce6c28e092bbf808686626b827d02013c85c10a8cc713c725ba2d418b4ae9",
-  "runtime/src/bin/noctium-replay/circuit.rs": "484dadc7436de10928484ac2f6ddc97597f1f5a700d1faf4ef1e7bdce9a3be46",
+  "examples/Owned/Contract.lean": "83a6120b4bf0fc81e0bce632a7a916c38a7b1c6d979f246539589bd3aaabe77f",
+  "examples/Token/Contract.lean": "5bf2a47e0fb0fb856149c06a91c5b4b46dac60e1c4e09c7337956c95c5911f2b",
+  "examples/Vault/Contract.lean": "bf580b4efcf2ec705d2c202a9631ecdbf92e4c01c9b35f5ef17216dfa05657f0",
+  "runtime/src/bin/noctium-replay.rs": "0c82ef9e23c34b21ba98dcd6c07efe72395d68aaa0eaca878f9a103a382b9608",
+  "runtime/src/bin/noctium-replay/circuit.rs": "9955befd0068436c23c662e20133bfbf7c11d4bd77af6a51c02805464b304906",
   "runtime/src/bin/noctium-replay/deployment.rs": "21a288f3859327932144e1e0ef7d07b832a1a8ca0f35d0793dbabf4d570f09c5",
   "runtime/src/bin/noctium-replay/dishonest.rs": "675c0a3cbeba51a63704a2e9b6993b2be42d123ad20f462566ae49b65a5944e0",
-  "runtime/src/bin/noctium-replay/failure.rs": "98c9145e91a773b30290b13afe6266306e596da60d74b369c48897c91049f457",
+  "runtime/src/bin/noctium-replay/failure.rs": "8525c972daa51b613959271016a3c90dd7116a0bb1130d0d80fa03aa9c7fc39b",
   "runtime/src/bin/noctium-replay/hash.rs": "d6a050ca52f091ee4a47ba244bb3dca71460878c50a0471128988f66af941faa",
   "runtime/src/bin/noctium-replay/hosted.rs": "4714e4b761245080cb47dd8da0231c3b77afdf0a183dd35ffc95f4b032a6365c",
   "runtime/src/bin/noctium-replay/hosted/values.rs": "bda381cc4582dc5ac7623d8e2832386ed83ffd2dbb76a221cbd54cdb4eabff91",
   "runtime/src/bin/noctium-replay/metadata_tests.rs": "ba6775c804bcc18aae01b95f2c07d977d5cede4cfcb7d9a369243b386deb108c",
-  "runtime/src/bin/noctium-replay/pair.rs": "b76da02c3f31063a261dbba547920d71bf32513d2478b1a7d6d616592010b530",
-  "runtime/src/bin/noctium-replay/pair_changes.rs": "cd46744033f45d2982829006d05a33ac7b1eeaeecc1653d5e7b22e318ed924dc",
+  "runtime/src/bin/noctium-replay/pair.rs": "b32b8a156a52639549f9dbf6163b38eba82f2d946b60e9534412397718719013",
+  "runtime/src/bin/noctium-replay/pair_changes.rs": "bd6077e427165de4b844d810cbbedd553f002a7b5c9b80dbb40d266f7709ebc1",
   "runtime/src/bin/noctium-replay/pair_claims.rs": "5722ec5e9e47cb39bf40a62bed3351d44a0c47bfff42941e15b233e60d1a6056",
   "runtime/src/bin/noctium-replay/point.rs": "b52e850e874049c8451447bc7e6ceb8594c96127aa22340edbd0819544c3cd6f",
   "runtime/src/bin/noctium-replay/state_layout_limits_tests.rs": "cba73e1b00df7717159ba491c48edfb61e2c5351d5d3f421c0610609b6a7ac2c",
@@ -32,23 +33,22 @@
   "tests/compact/usual/Escrow.compact": "28dc79958b95afc89e0fc646e39b6b6d784d13c798448b04c1469c6376dfd96c",
   "tests/compact/usual/Owned.compact": "44bbe64d41bf4b8763dacb964ae05b07a0eb2626a0b72e3edd59cd5912c67646",
   "tests/compact/usual/Pausable.compact": "250b707f3b4c2533da2bc46c467703567414d6cbe5169b1f24045edd37fca5e7",
-  "tests/compact/usual/Pausable/Contract.lean": "0857a02ba027937d275fe608db9822a66e47f9e96315e40523fc8e64a38808c4",
+  "tests/compact/usual/Pausable/Contract.lean": "d8eda6c20f3ae3779075dcd47b355bf8057e3919b4d24de456f3ca26fb71f7b7",
   "tests/compact/usual/Token.compact": "a2fcc1064d2c086492c47279551e3ceac0fc417dfdbc8a26da3b326a2305afd9",
   "tests/compact/usual/Vault.compact": "02a089711e6983b916e4acb10a6f3ec14376121da1de46a66d81cef57903a32d",
-  "tests/compact/usual/Vault/Contract.lean": "5e5ca33f5572d3f5ecf8f4c2624729343a93a01485f20cbfcbf3b44ded9aaf32",
   "tests/compact/usual/calls.mjs": "a96a3badfd12047eb207baf1518b79d8ea58930963b63b2cda9fb8fbfd859c05",
   "tests/compact/usual/compact-side.mjs": "7b8293a13deaaf03556323d1c92a32f6e774d0ae830b9f83e8f0d3aee3a354e1",
   "tests/compact/usual/compare.mjs": "7457d81a20f71cd76f67317b9b08904fbda9451ed5b48d98936cae871e89ca5b",
-  "tests/compact/usual/contracts.mjs": "df56dec1d5ced9da76bf81aad3320bfce2993e8fd65c9b2164f1db6ae51558be",
-  "tests/compact/usual/differences.json": "d0c408cef16b0edb0b0db24f4afa8eb4977451e72b746058a22a2a68d82d8be3",
+  "tests/compact/usual/contracts.mjs": "90a55741b3d87b07e6994f5fc92ac2215f11da41371769efef585ef40105615f",
+  "tests/compact/usual/differences.json": "32eb3f419596f56f354995a0a3105ba1e84277c87a959447c4fd2b11a0a15984",
   "tests/compact/usual/inventory.mjs": "606405245bdb4a5cdf2b58ece1a633e29992ae519afe4f5b54ec279fb215fa20",
-  "tests/compact/usual/noctium-side.mjs": "38b486e8443edc413894cc41cc0ca7b6f58d142ea96d0f9989c3cf75eb64b58f",
+  "tests/compact/usual/noctium-side.mjs": "929e39c9ebc0fcbc0cc5dc63547d4f369cf3081ed6db0ddc75e6dc5f9bfdb06e",
   "tests/compact/usual/not-copied.json": "67e912e64772beae1598fd422972ce17f56504e9675f0f4450b3be76d38049eb",
   "tests/compact/usual/plants.mjs": "723feae1fcb0b0b5f8aebf328fac05681dd7b66c290fbfbbefeddf91aafeec22",
   "tests/compact/usual/public-actions.mjs": "21993f628681f4123a92c057f12ba37878408575f801b142fff0ece3357d482f",
   "tests/compact/usual/public.json": "4634edb5509b31f29c9224ec82c3095c072d33655d24f04dc809fdbe27da6416",
   "tests/compact/usual/source-text.mjs": "f0e59c313969fe98056361a7a576f56acb001c8f1364280779a67df36199cbfa",
-  "tests/compact/usual/table.mjs": "3182cdd32a815cf3ae9f5718f3164fc65db792e1025476776917639ada47e601",
+  "tests/compact/usual/table.mjs": "0a3303859658f728a9600101b2f72a773fbbed8411b1e564bcd92bae11d3d92e",
   "tests/compact/usual/value-plants.mjs": "dcfce0ce966f17ec9017e2cfbb2e979ccae9e0fff1ba0a5b6cd43eb42460f467"
  },
  "differences": [
@@ -110,8 +110,8 @@
    "source": "examples/Token/Contract.lean",
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 2.9
+    "compact": 0.2,
+    "noctium": 1.8
    },
    "lines": {
     "compact": 14,
@@ -144,14 +144,14 @@
       "argument outside its type": 2
      },
      "unlisted": 0,
-     "form": "condition repeated",
+     "form": "stated once",
      "k": {
       "compact": 9,
       "noctium": 9
      },
      "rows": {
       "compact": 67,
-      "noctium": 149
+      "noctium": 68
      }
     }
    },
@@ -168,7 +168,7 @@
    "twin": "tests/compact/usual/Owned.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.9
+    "noctium": 1.8
    },
    "lines": {
     "compact": 32,
@@ -201,23 +201,23 @@
       "argument outside its type": 5
      },
      "unlisted": 0,
-     "form": "condition repeated",
+     "form": "stated once",
      "k": {
       "compact": 13,
       "noctium": 13
      },
      "rows": {
       "compact": 2137,
-      "noctium": 2472
+      "noctium": 2283
      }
     },
     "transfer": {
      "calls": 168,
      "accepted": 58,
      "refused": {
-      "circuit": 47,
+      "circuit": 76,
       "host": 27,
-      "source": 36
+      "source": 7
      },
      "listed": {
       "published arguments": 58,
@@ -225,14 +225,14 @@
       "read of a missing entry": 27
      },
      "unlisted": 0,
-     "form": "condition repeated",
+     "form": "stated once",
      "k": {
       "compact": 13,
       "noctium": 13
      },
      "rows": {
       "compact": 2226,
-      "noctium": 2351
+      "noctium": 2271
      }
     }
    },
@@ -245,7 +245,7 @@
   },
   {
    "name": "Vault",
-   "source": "tests/compact/usual/Vault/Contract.lean",
+   "source": "examples/Vault/Contract.lean",
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
     "compact": 0.2,
@@ -273,9 +273,9 @@
      "calls": 214,
      "accepted": 175,
      "refused": {
-      "circuit": 34,
+      "circuit": 35,
       "host": 0,
-      "source": 5
+      "source": 4
      },
      "listed": {
       "published arguments": 175,
@@ -307,14 +307,14 @@
       "argument outside its type": 2
      },
      "unlisted": 0,
-     "form": "condition repeated",
+     "form": "stated once",
      "k": {
       "compact": 9,
       "noctium": 9
      },
      "rows": {
       "compact": 75,
-      "noctium": 183
+      "noctium": 72
      }
     }
    },
@@ -343,8 +343,8 @@
    "source": "examples/Escrow/Contract.lean",
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 2.1
+    "compact": 0.2,
+    "noctium": 1.9
    },
    "lines": {
     "compact": 43,
@@ -447,7 +447,7 @@
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 2.6
+    "noctium": 1.9
    },
    "lines": {
     "compact": 52,
@@ -494,9 +494,9 @@
      "calls": 243,
      "accepted": 63,
      "refused": {
-      "circuit": 64,
+      "circuit": 125,
       "host": 44,
-      "source": 72
+      "source": 11
      },
      "listed": {
       "published arguments": 63,
@@ -564,8 +564,8 @@
    "source": "tests/compact/usual/Pausable/Contract.lean",
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
-    "compact": 0.4,
-    "noctium": 1.7
+    "compact": 0.2,
+    "noctium": 1.8
    },
    "lines": {
     "compact": 22,
@@ -598,14 +598,14 @@
       "argument outside its type": 1
      },
      "unlisted": 0,
-     "form": "condition repeated",
+     "form": "stated once",
      "k": {
       "compact": 6,
       "noctium": 9
      },
      "rows": {
       "compact": 48,
-      "noctium": 57
+      "noctium": 41
      }
     },
     "pause": {

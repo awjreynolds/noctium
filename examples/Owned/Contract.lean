@@ -29,8 +29,8 @@ noctium_contract Mine where
     assert add(before, amount) <= 4294967295, "supply overflow"
     member balances[to] as known
     when known read balances[to] as old
-    when add(before, amount) <= 4294967295 insert balances[to] := cast(UInt 32, add(old, amount))
-    when add(before, amount) <= 4294967295 write supply := cast(UInt 32, add(before, amount))
+    insert balances[to] := cast(UInt 32, add(old, amount))
+    write supply := cast(UInt 32, add(before, amount))
   end
   entry transfer uses transferInputs where
     assert persistentHash32(secret) == sender, "wrong spender"
@@ -39,7 +39,7 @@ noctium_contract Mine where
     assert amount <= held, "insufficient balance"
     member balances[receiver] as listed
     when listed read balances[receiver] as into
-    when amount <= held insert balances[sender] := held - amount
+    insert balances[sender] := held - amount
     insert balances[receiver] := cast(UInt 32, add(into, amount))
   end
 end

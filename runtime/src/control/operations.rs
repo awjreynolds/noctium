@@ -10,7 +10,6 @@ pub(super) use fab::{
     FabArgumentKind, aggregate_bytes_value, fab_digest_operation, fab_hash_to_curve_operation,
     fab_scalar_type,
 };
-use std::collections::BTreeMap;
 
 pub(super) fn boolean_operation(
     operation: BooleanOperation,
@@ -67,7 +66,7 @@ pub(super) fn evaluate_operation(
         .zip(parameters)
         .enumerate()
         .map(|(index, (value, ty))| Ok((index.to_string(), value.cast(&ty)?)))
-        .collect::<Result<BTreeMap<_, _>>>()?;
+        .collect::<Result<crate::Environment>>()?;
     let value = crate::evaluate(&expression, &env)?;
     ensure!(
         value.scalar_type() == result,

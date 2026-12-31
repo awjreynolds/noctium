@@ -8,9 +8,10 @@ use crate::plan::{ImmediateAmount, PathPart};
 use crate::preparation::ops::{native_index, push_native_state};
 use crate::preparation::reads::bind_context_scalar;
 use crate::root_layout::LogicalDepth;
-use crate::value::Value;
 use crate::value::encoding::aligned;
+use crate::value::{Value, inactive_read_value};
 use anyhow::{Result, anyhow, bail, ensure};
+use base_crypto::fab::AlignedValue;
 use onchain_runtime::ops::Op;
 use onchain_runtime::state::StateValue;
 use storage::arena::Sp;
@@ -45,14 +46,7 @@ impl Operation<'_> {
         let levels = LogicalDepth(keys.len() + 1).physical(self.root_depth)?;
         let (index, values) = native_index(self.plan, *slot, keys, true, self.env)?;
         let bound = aligned(&evaluate(threshold, self.env)?, "u64")?;
-        read_state_cell(
-            self.plan,
-            self.read_context(),
-            *slot,
-            &values,
-            "UIntRange<18446744073709551616>",
-            "u64",
-        )?;
+        self.stored_count(*slot, &values)?;
         self.program.extend([
             index,
             push_native_state(StateValue::Cell(Sp::new(bound)), true)?,
@@ -94,18 +88,10 @@ impl Operation<'_> {
             .map_err(|_| anyhow!("counter comparison threshold exceeds u64"))?;
 
         self.materialize()?;
-        let read_context = self.read_context();
         let Value::UInt {
             number: counter_number,
             ..
-        } = read_state_cell(
-            self.plan,
-            read_context,
-            *slot,
-            &values,
-            "UIntRange<18446744073709551616>",
-            "u64",
-        )?
+        } = self.stored_count(*slot, &values)?
         else {
             bail!("counter comparison requires a UInt64 Counter")
         };
@@ -145,19 +131,17 @@ impl Operation<'_> {
         })
     }
 
+    fn stored_count(&mut self, slot: u32, keys: &[AlignedValue]) -> Result<Value> {
+        let ty = "UIntRange<18446744073709551616>";
+        let stored = read_state_cell(self.plan, self.read_context(), slot, keys, ty, "u64");
+        self.present_or(stored, || inactive_read_value(ty))
+    }
+
     fn adjustment(&mut self, amount: &ImmediateAmount, subtract: bool) -> Result<u32> {
         let (slot, keys) = validate_counter_adjustment_path(self.plan, self.previous_index)?;
         let amount = evaluate_immediate_amount(amount, self.env)?;
         self.materialize()?;
-        let read_context = self.read_context();
-        let current = read_state_cell(
-            self.plan,
-            read_context,
-            *slot,
-            keys,
-            "UIntRange<18446744073709551616>",
-            "u64",
-        )?;
+        let current = self.stored_count(*slot, keys)?;
         if self.replay
             && subtract
             && matches!(current, Value::UInt { number, .. } if number < amount.into())

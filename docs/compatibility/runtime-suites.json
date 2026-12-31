@@ -4312,6 +4312,9 @@
         }
       }
     },
+    "refused_calls": {
+      "group": "plain"
+    },
     "release_proofs": {
       "reason": "It reads the artifacts of a release manifest. The manual conformance job checks out the commit of the manifest and runs that older copy of the test, not this one.",
       "issue": 101

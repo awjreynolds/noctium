@@ -55,8 +55,8 @@ COUNTS = {
     "no amount": ((53, 40, 5, 0), {ADDRESS: (2, 2), ARGUMENTS: (21, 21), DIRECT: (1, 1)}),
     "no clock": ((58, 44, 0, 1), {ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
     "clock": ((58, 48, 0, 0), {TIME: (4, 3), ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
-    "other stop": ((42, 33, 0, 1), {ARGUMENTS: (15, 15), DIRECT: (1, 1)}),
-    "other entry": ((43, 32, 0, 1), {ARGUMENTS: (15, 15), DIRECT: (1, 1)}),
+    "other stop": ((47, 38, 0, 1), {ARGUMENTS: (15, 15), DIRECT: (1, 1)}),
+    "other entry": ((48, 37, 0, 0), {ARGUMENTS: (16, 15), DIRECT: (1, 1)}),
     "late clock": ((97, 69, 0, 0), {TIME: (4, 4), ARGUMENTS: (35, 35), DIRECT: (2, 2)})}
 OTHER_STOP = ("parent.lot and child.lot (not judged: the source and the compiled call stop for different "
               "reasons or at different places)")
@@ -292,17 +292,13 @@ VARIANTS = {
         "pair 2: credits without a call: parent.amount"),
     "no allowance check": (
         {'    assert amount <= allowed, "allowance"\n': ""}, {},
-        "expected refusal: Token.transferFrom: allowance, actual: accepted"),
+        "Subtraction below zero. Write 'assert b <= a' above a - b."),
     "anyone moves the tokens of the vault": (
         {"    requireContractCaller(disclose(holder))\n": ""}, {},
         "expected refusal: Token.transfer: wrongCaller, actual: accepted"),
     "anyone withdraws": (
         {'assert persistentHash32(secret) == user, "wrong user"': 'assert amount > 0, "zero"'}, {},
         "expected refusal: Vault.withdraw: wrong user, actual: accepted"),
-    "subtraction without a guard": (
-        {"when disclose(amount <= held) insert balances[disclose(holder)]": "insert balances[disclose(holder)]"},
-        {"(deposit 11 ": "(deposit 95 ", "(pull 11)": "(pull 95)"},
-        "pair 5: Token.transferFrom: preparation failed: ...Guard the write with `when amount <= held`"),
     "withdraw without a debit": (
         {"insert credits[user] := old - amount": "insert credits[user] := old"}, {},
         "wrong credit"),

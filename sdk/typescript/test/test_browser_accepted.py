@@ -287,6 +287,8 @@ class AcceptedEvidenceTests(unittest.TestCase):
                 pass
 
     def test_writer_handoff_is_unique(self):
+        source = audit.worker.ROOT / "sdk/web/tests/transaction-replay.mjs"
+        self.assertEqual(source.read_text().count(audit.TAIL), 1)
         for text in ("", audit.TAIL * 2):
             with self.assertRaisesRegex(ValueError, schedule("writer tail count")):
                 audit.writer(text.encode(), b"fragment")

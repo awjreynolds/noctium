@@ -249,42 +249,51 @@ enum Outcome<'a> {
     Refused(String, &'static str),
 }
 
-fn make<'a>(ops: &'a Operations, call: &'a Call, expected: &str) -> Result<Outcome<'a>> {
+fn make<'a>(
+    ops: &'a Operations,
+    call: &'a Call,
+    expected: &str,
+    refused_alone: &mut RefusedAlone,
+) -> Result<Outcome<'a>> {
     let (name, operation) = find_operation(ops, call)?;
     let address = hex::encode(call.scope.address);
     check_wallet(call, operation, &address, 1)
         .map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
-    let execution = replay(call, &operation.plan, &operation.circuit)
+    let replayed = replay(call, &operation.plan, &operation.circuit)
         .map_err(|error| anyhow::anyhow!("{name}: {}", refusal_reason(&error)))?;
-    if let Some(execution) = execution {
-        return Ok(Outcome::Made(Box::new(Made {
+    replayed.note_alone(name, refused_alone);
+    Ok(match replayed {
+        Replayed::Accepted(execution) => Outcome::Made(Box::new(Made {
             name: name.clone(),
             call,
             operation,
-            execution,
-        })));
-    }
-    let before = replay_state(&operation.plan, &call.before)?;
-    let refused = call.execution(&operation.plan, &call.inputs, &before);
-    let Ok(refused) = refused else {
-        let named = expected.starts_with(&format!("{name}: "));
-        let message = if named { expected } else { name.as_str() };
-        return Ok(Outcome::Refused(message.into(), BEFORE_CIRCUIT));
-    };
-    let message = refused
-        .assertion_message()
-        .with_context(|| format!("{name}: refused without a named rule"))?;
-    Ok(Outcome::Refused(format!("{name}: {message}"), BY_CIRCUIT))
+            execution: *execution,
+        })),
+        Replayed::RefusedByCircuit { message, .. } => {
+            let message =
+                message.with_context(|| format!("{name}: refused without a named rule"))?;
+            Outcome::Refused(format!("{name}: {message}"), BY_CIRCUIT)
+        }
+        Replayed::RefusedEarly => {
+            let named = expected.starts_with(&format!("{name}: "));
+            let message = if named { expected } else { name.as_str() };
+            Outcome::Refused(message.into(), BEFORE_CIRCUIT)
+        }
+    })
 }
 
 impl Step {
-    fn judge<'a>(&'a self, ops: &'a Operations) -> Result<Judged<'a>> {
+    fn judge<'a>(
+        &'a self,
+        ops: &'a Operations,
+        refused_alone: &mut RefusedAlone,
+    ) -> Result<Judged<'a>> {
         let opening = self.opening.as_deref().map(field).transpose()?;
         if self.alone {
             let (left, right) = (self.left.as_ref(), self.right.as_ref());
             let call = left.xor(right).context("expected one call")?;
             ensure!(opening.is_none(), "opening without a pair");
-            let made = match make(ops, call, &self.expected)? {
+            let made = match make(ops, call, &self.expected, refused_alone)? {
                 Outcome::Refused(message, label) => return Ok(Judged::refused(message, label)),
                 Outcome::Made(made) => made,
             };
@@ -305,7 +314,7 @@ impl Step {
             "invalid child opening"
         );
         let first = self.left.as_ref().context("missing parent")?;
-        let parent = match make(ops, first, &self.expected)? {
+        let parent = match make(ops, first, &self.expected, refused_alone)? {
             Outcome::Refused(message, label) => {
                 ensure!(self.right.is_none(), "visit after failed parent");
                 return Ok(Judged::refused(message, label));
@@ -327,7 +336,7 @@ impl Step {
                 label,
             ));
         };
-        let child = match make(ops, second, &self.expected)? {
+        let child = match make(ops, second, &self.expected, refused_alone)? {
             Outcome::Refused(message, label) => {
                 let (leaf, operation) = find_operation(ops, second)?;
                 let child = Child::new(&operation.plan, second, opening, None)?;
@@ -436,7 +445,7 @@ fn advance(
     counts: &mut Counts,
 ) -> Result<&'static str> {
     world.enter(step, ops)?;
-    let judged = step.judge(ops)?;
+    let judged = step.judge(ops, &mut counts.refused_alone)?;
     ensure!(
         step.expected == judged.expected,
         "pair refusal mismatch: expected {}, actual {}",

@@ -36,6 +36,7 @@ impl PreparationCursor {
             has_written: self.has_written,
             has_block_time: self.has_block_time,
             writes: false,
+            absent: false,
         };
         let active = step.guarded(instruction, &mut self.activity_schedule)?;
         if active {
@@ -51,6 +52,10 @@ impl PreparationCursor {
             if step.writes {
                 self.mutation_boundary = step.program.len();
                 self.has_written = true;
+            }
+            if step.absent {
+                self.mutation_boundary = step.program.len();
+                step.materialized_prefix = self.mutation_boundary;
             }
         }
         self.next_operation += 1;

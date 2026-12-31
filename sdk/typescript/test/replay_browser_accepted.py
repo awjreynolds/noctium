@@ -16,7 +16,8 @@ HERE = Path(__file__).resolve().parent
 FILES = ("accepted-process.html", "park-accepted.mjs", "accepted_process_server.py",
          "refused-calls.json")
 HEAD = ("finalizedHeight", "finalizedHash")
-TAIL = """  const {observed, refusals} = await checkFollowupWorker(resumed.followup)
+TAIL = """  const {observed, refusals, secondPrivateRevision} = await checkFollowupWorker(resumed.followup)
+  if (collectRecovery) resumed.report.privateRevisions.second = secondPrivateRevision
   return {...resumed.report, ...refusals, followupCommitted: true, followupPrivateCommitInterrupted: dropAck,
     followupReceipt: dropAck ? observed : resumed.followup.receipt}"""
 

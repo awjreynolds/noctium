@@ -1,10 +1,14 @@
 pub(crate) mod evaluate;
 pub(crate) mod infer;
 
+use crate::preparation_refusal::{has_harmless_value, is_range_failure, refuses_like_an_assertion};
 use crate::value::Value;
+use anyhow::Result;
 use serde::Deserialize;
 use serde_json::Value as Json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "tag", rename_all = "lowercase", deny_unknown_fields)]
@@ -347,7 +351,126 @@ pub enum FabHashInput {
     },
 }
 
-pub type Environment = BTreeMap<String, Value>;
+#[derive(Clone, Debug, Default)]
+pub struct Environment {
+    values: BTreeMap<String, Value>,
+    refused_call: bool,
+    replaced: BTreeSet<String>,
+    replacements: Arc<Replacements>,
+}
+
+#[derive(Debug, Default)]
+struct Replacements {
+    current: AtomicBool,
+    like_an_assertion: AtomicBool,
+}
+
+impl Environment {
+    /// Returns an empty environment in which every operation keeps its own check.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the same values for a call that the source already refused.
+    pub(crate) fn of_refused_call(mut self) -> Self {
+        self.refused_call = true;
+        self.replacements = Arc::default();
+        self
+    }
+
+    /// Replaces a failed subtraction, narrowing cast or state read, only for a refused call.
+    pub(crate) fn or_harmless<T>(
+        &self,
+        result: Result<T>,
+        harmless: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        match result {
+            Err(error) if self.refused_call && has_harmless_value(&error) => {
+                if is_range_failure(&error) {
+                    self.replacements.current.store(true, Relaxed);
+                }
+                if refuses_like_an_assertion(&error) {
+                    self.replacements.like_an_assertion.store(true, Relaxed);
+                }
+                harmless()
+            }
+            result => result,
+        }
+    }
+
+    /// Returns the result, and whether it rests on a replaced subtraction or cast.
+    pub(crate) fn traced<T>(&self, work: impl FnOnce() -> T) -> (T, bool) {
+        let before = self.replacements.current.swap(false, Relaxed);
+        let result = work();
+        (result, self.replacements.current.swap(before, Relaxed))
+    }
+
+    /// Returns the value and its trace, which the current step keeps after an error.
+    pub(crate) fn traced_value<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<(T, bool)> {
+        let (result, replaced) = self.traced(work);
+        match result {
+            Ok(value) => Ok((value, replaced)),
+            Err(error) => {
+                if replaced {
+                    self.replacements.current.store(true, Relaxed);
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Returns whether a cast was replaced that the circuit refuses like a false assertion.
+    pub(crate) fn replaced_like_an_assertion(&self) -> bool {
+        self.replacements.like_an_assertion.load(Relaxed)
+    }
+
+    /// Sets a value and notes whether it rests on a replaced subtraction or cast.
+    pub(crate) fn bind(&mut self, name: String, value: Value, replaced: bool) -> Option<Value> {
+        if replaced {
+            self.replaced.insert(name.clone());
+        } else {
+            self.replaced.remove(&name);
+        }
+        self.values.insert(name, value)
+    }
+
+    /// Sets a value, which rests on whatever the current step replaced.
+    pub fn insert(&mut self, name: String, value: Value) -> Option<Value> {
+        let replaced = self.replacements.current.load(Relaxed);
+        self.bind(name, value, replaced)
+    }
+
+    /// Returns a value and notes that the current step rests on what it rests on.
+    pub(crate) fn read(&self, name: &str) -> Option<&Value> {
+        if self.replaced.contains(name) {
+            self.replacements.current.store(true, Relaxed);
+        }
+        self.values.get(name)
+    }
+}
+
+impl std::ops::Deref for Environment {
+    type Target = BTreeMap<String, Value>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.values
+    }
+}
+
+impl std::ops::DerefMut for Environment {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.values
+    }
+}
+
+impl FromIterator<(String, Value)> for Environment {
+    fn from_iter<I: IntoIterator<Item = (String, Value)>>(values: I) -> Self {
+        Self {
+            values: values.into_iter().collect(),
+            ..Self::default()
+        }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]

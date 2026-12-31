@@ -17,14 +17,18 @@ noctium_contract Lots where
     insert names[8] := 1
     insert names[70] := 1
     insert names[255] := 1
+    insert taken[254] := 1
   end
   entry sell uses lotInputs arguments [lot] where
     assert boolNot(lot == 254), "closed"
     read names[disclose(lot)] as name
+    assert missing(taken[disclose(lot)]), "sold"
     insert taken[disclose(lot)] := name
   end
   entry rent uses lotInputs arguments [lot] where
-    insert taken[disclose(lot)] := 1
+    assert boolNot(lot == 254), "closed"
+    read names[disclose(lot)] as name
+    insert names[disclose(lot)] := name
   end
 end
 
@@ -45,8 +49,8 @@ noctium_contract Office where
   end
   entry choose uses officeInputs where
     read lots as target
-    when boolNot(rented) claimContractCall(target, disclose(callCommitment(Lots, "sell", opening, [lot], [])))
-    when rented claimContractCall(target, disclose(callCommitment(Lots, "rent", opening, [lot], [])))
+    when boolNot(rented) claimContractCall(target, disclose(callCommitment(Lots, "rent", opening, [lot], [])))
+    when rented claimContractCall(target, disclose(callCommitment(Lots, "sell", opening, [lot], [])))
   end
 end
 

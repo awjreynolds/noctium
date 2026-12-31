@@ -13,7 +13,10 @@ use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
 fn eval(tree: Json) -> anyhow::Result<Value> {
-    evaluate(&serde_json::from_value::<Expr>(tree)?, &BTreeMap::new())
+    evaluate(
+        &serde_json::from_value::<Expr>(tree)?,
+        &noctium_runtime::Environment::new(),
+    )
 }
 fn uint(maximum: &str, value: &str) -> Json {
     json!({"tag":"uint","maximum":maximum,"value":value})
