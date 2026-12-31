@@ -3,7 +3,7 @@
     "name": "owner by `ownPublicKey()`",
     "pattern": "ownPublicKey",
     "compact": "An `assert` on `ownPublicKey()` compiles.",
-    "instead": "Both owner contracts store the hash of a secret, and each call proves that the caller knows the secret.",
+    "instead": "Both owner contracts store the hash of a secret. `Mine.mint` and `Pausable.pause` check the secret of the caller against it, and `Mine.transfer` checks it against the sender. Anyone may call `Pausable.balanceOf`.",
     "reason": "The caller chooses the value that `ownPublicKey()` returns, so it does not show who calls.",
     "source": {
       "text": "Midnight, smart contract security",
