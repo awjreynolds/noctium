@@ -1,4 +1,5 @@
 import Noctium.Installation
+import Noctium.ContractPackage
 import Noctium.Verification
 import Noctium.Target
 import Noctium.Semantics
@@ -294,6 +295,8 @@ private def operatorHelp (message line : String) (column : Nat) : Option (Nat ×
 
 private def authorHelp (message line : String) : Option String := do
   let code := line.trimAscii.toString
+  if message.startsWith "unknown module prefix '" then
+    return "For a local helper, put its noctium_function above the circuit in this file. For a package rule, write 'import Proof' in Rules.lean and run noctium test."
   if message.startsWith "unexpected token 'set'" && code.startsWith "entry " then
     return "'set' is reserved. Rename the entry, for example to 'update'."
   if message == "unexpected identifier; expected command" && code.startsWith "noctium_" then
@@ -467,7 +470,7 @@ private def newProject (install : Option Installation) (project : System.FilePat
     return 0
   catch e => error e.toString
 
-private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. For Name.lean, use Name/Tests.lean. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could. Say for each entry whether its circuit was compared with the contract."
+private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. With Dependency.json, check the pinned package and Rules.lean first. For Name.lean, use Name/Tests.lean. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could. Say for each entry whether its circuit was compared with the contract."
 
 private def comparisonModule := "proofs.EffectCallLine"
 
@@ -535,6 +538,12 @@ private def testProject (install : Option Installation) (path : System.FilePath)
       if standalone then IO.FS.writeFile input (← IO.FS.readFile path)
       let tests := project / "Tests.lean"
       let source ← IO.FS.readFile tests
+      let library ← match install with
+        | some i => pure i.library.toString
+        | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}
+      let lean := (install.map (·.lean.toString)).getD "lean"
+      let library := library.trimAscii.toString
+      unless standalone do ContractPackage.check project version lean library
       let opts := { input, output := (dir / "artifacts").toString : Options }
       let start ← IO.monoMsNow
       let display := if standalone then path.toString else input
@@ -542,10 +551,7 @@ private def testProject (install : Option Installation) (path : System.FilePath)
       if status != 0 then return ← error s!"build failed for {display}"
       IO.println s!"PASS build {display} ({(← IO.monoMsNow) - start} ms)"
       IO.println "Lean source tests and compiled circuit checks. Pairs are also checked against the offline ledger rules. No proof, key or node."
-      let path ← match install with
-        | some i => pure i.library.toString
-        | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}
-      let search := System.SearchPath.toString (dir :: System.SearchPath.parse path.trimAscii.toString)
+      let search := System.SearchPath.toString (dir :: System.SearchPath.parse library)
       let doneFile := dir / "passed"
       let native ← match install with
         | some i => pure i.runner
@@ -553,7 +559,7 @@ private def testProject (install : Option Installation) (path : System.FilePath)
       let runner := s!"#eval do\n  Noctium.Testing.run tests {(Lean.toJson opts.output).compress} {(Lean.toJson native.toString).compress} (matchText := {repr matchText})\n  IO.FS.writeFile {(Lean.toJson doneFile.toString).compress} \"ok\""
       let compared ← IO.asTask (comparison install search opts.output (← comparedEntries opts.output))
       let result ← IO.Process.output {
-        cmd := (install.map (·.lean.toString)).getD "lean", args := #["-D", "Elab.async=false", "--stdin", tests.toString]
+        cmd := lean, args := #["-D", "Elab.async=false", "--stdin", tests.toString]
         env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
       } (some s!"{source}\n{runner}\n")
       let answers ← IO.wait compared

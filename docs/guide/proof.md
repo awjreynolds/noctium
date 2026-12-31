@@ -58,6 +58,8 @@ Use `payoutCap` as a pattern for your own rule. Here the faucet pays at most 100
 
 `payout_rule` knows one contract. For your own rule about one entry, use `open_entry`. This [token](../../examples/Token/Contract.lean) has one entry that takes an amount from an account. The rule stands in `debitMoves`. Save the block as [`Proof.lean`](../../examples/Token/Proof.lean) beside the contract, in a folder of its own.
 
+To use `debitMoves` in another project, [import the proof at a fixed Git commit](package.md).
+
 Both files stand in `examples/Token/`. After `lake build noctium`, run `python3 scripts/check-unrun-lean.py --jobs 1 examples/Token/Proof.lean` from the root of a source checkout. A good run shows `ok` beside `Contract.lean` and `Proof.lean` and ends with `1 Lean files checked, 0 expected to fail, 0 wrong`.
 
 ```lean token

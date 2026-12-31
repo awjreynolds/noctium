@@ -38,7 +38,7 @@ def withoutDocumentation (source : Syntax) : Syntax :=
 namespace Frontend.Core.Internal
 
 private def misplacedDocumentation {α : Type} (comment : Syntax) : CommandElabM α :=
-  throwErrorAt comment "Put one /-- ... -/ directly before a contract, circuit, cell or other state, constructor, constructor parameter, entry, input, output or assert. Move or remove this comment."
+  throwErrorAt comment "Put one /-- ... -/ directly before a contract, circuit, shared function, cell or other state, constructor, constructor parameter, entry, input, output or assert. Move or remove this comment."
 
 @[command_elab orphanDocumentation] def elabOrphanDocumentation : CommandElab := fun stx =>
   misplacedDocumentation (stx[0].getArgs[1]?.getD stx[0][0])
