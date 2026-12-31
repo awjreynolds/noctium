@@ -67,7 +67,7 @@ ITEM = [0x1234, b"\x00\xab\x00", True]
 FAB = "persistentHashFab(layouts, {name}Type, [{leaves}])"
 WRAPPED = "persistentHashFab(layouts, {name}Tuple, [{leaves}])"
 TYPED_VALUES = [
-    ("boolean", '.scalar .bool', ["Bool"], WRAPPED, [
+    ("boolean", ".scalar .bool", ["Bool"], WRAPPED, [
         ([True],
          "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a",
          "2d9b6f755b33d88e11a066758b3873d142cc74568c6b4fe9c1110a618aad4637"),
@@ -75,17 +75,17 @@ TYPED_VALUES = [
          "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
          "76565bb6bdacb47aed352b1507fcbc31a22f530d4c98e42c2c70d3e8c4d86381"),
     ]),
-    ("byte", '.scalar (.uint 255)', ["UInt 8"], WRAPPED, [
+    ("byte", ".scalar (.uint 255)", ["UInt 8"], WRAPPED, [
         ([255],
          "a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89",
          "4f60b1e21f019abff94ad54c0631f9d157dafd3dd196c56a5e166d69f89c203a"),
     ]),
-    ("long", '.scalar (.uint (2 ^ 64 - 1))', ["UInt 64"], WRAPPED, [
+    ("long", ".scalar (.uint (2 ^ 64 - 1))", ["UInt 64"], WRAPPED, [
         ([2**64 - 1],
          "12a3ae445661ce5dee78d0650d33362dec29c4f82af05e7e57fb595bbbacf0ca",
          "de5b7f14da90a2a48e91991f48c84b7bfccdd98bd6edd728aeb1b0b3c4137f68"),
     ]),
-    ("word", '.bytes 32', ["Bytes32"], "persistentHash32(a)", [
+    ("word", ".bytes 32", ["Bytes32"], "persistentHash32(a)", [
         ([WORD],
          "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
          "4140fc7273b4975f84d3dfce8edee288fa821c670e8b50ea3294ba0df07e8b99"),
@@ -93,27 +93,27 @@ TYPED_VALUES = [
          "0401d918e1a6a7a396a7377635829e0c449804aa6d428d2cb68a20fef7e0683b",
          "dc51f67ba4ba2b9e29511c2d6b957d24b64a390f5f12087034df32956deddd86"),
     ]),
-    ("octet", '.bytes 1', ["Bytes 1"], "sha256(a)", [
+    ("octet", ".bytes 1", ["Bytes 1"], "sha256(a)", [
         ([b"\xab"],
          "087d80f7f182dd44f184aa86ca34488853ebcc04f0c60d5294919a466b463831",
          "4dfd33725ccadc9523920f802b4825d361dd4c9ab8b502915298d3efa25c083b"),
     ]),
-    ("wide", '.bytes 33', ["Bytes 33"], "sha256(a)", [
+    ("wide", ".bytes 33", ["Bytes 33"], "sha256(a)", [
         ([b"\x80" + SHIFTED],
          "b43b8dc50bb9cff1c002945a8b600272f16cda89c3dd2ca9364f6ad41124c911",
          "68ab269197d2359b0d9dd684d4d9c56f345145e68d535b5bc5e128aad877fbd2"),
     ]),
-    ("field", '.scalar .native', ["Native"], "persistentHashNative(a)", [
+    ("field", ".scalar .native", ["Native"], "persistentHashNative(a)", [
         ([int(MODULUS) - 1],
          "703fd1716e0fa27868750bba8bcf17dfabf46a2e0f7dfa7496d0a52ac3d9520c",
          "f8838ede5f1f2fabd20be362ff3dbb4e7cf71fbb90b769085572b3a4c0cd1d42"),
     ]),
-    ("words", '.vector 3 (.bytes 32)', ["Bytes32"] * 3, "persistentHashVector32([a, b, c])", [
+    ("words", ".vector 3 (.bytes 32)", ["Bytes32"] * 3, "persistentHashVector32([a, b, c])", [
         ([WORD, SHIFTED, bytes(32)],
          "353b1e1a9e7dc93546ce620f40490998c5044186563e48f3a87e101608f41aa6",
          "dc4060aa45b1a2a109a9306f5f2aa275d6b0b715528fffc0817b6872b8a63145"),
     ]),
-    ("pair", '.tuple [.scalar .bool, .scalar (.uint 65535)]', ["Bool", "UInt 16"], FAB, [
+    ("pair", ".tuple [.scalar .bool, .scalar (.uint 65535)]", ["Bool", "UInt 16"], FAB, [
         ([True, 0x1234],
          "1f81c6b66e94e38dc183b7464887a42a054ec90b256c063b5cb243e64db78699",
          "94d7991e02154fb10ac9720433fae84b3761de87bb9f91b66e3728ba46a24654"),
