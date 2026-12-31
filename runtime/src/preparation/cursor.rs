@@ -111,7 +111,7 @@ impl Execution {
 }
 
 pub struct RefusedCall {
-    ledger_refusal: Option<usize>,
+    ledger_refusal: bool,
     preimage: ProofPreimage,
     failed_assertions: Vec<crate::plan::diagnostics::AssertionDiagnostic>,
     fails_unnamed: bool,
@@ -119,8 +119,8 @@ pub struct RefusedCall {
 }
 
 impl RefusedCall {
-    /// Returns the plan step where the VM refused an overflowing addition or an absent map parent.
-    pub fn ledger_refusal(&self) -> Option<usize> {
+    /// Returns whether the VM refused the expected operation at its exact instruction.
+    pub fn ledger_refusal(&self) -> bool {
         self.ledger_refusal
     }
 

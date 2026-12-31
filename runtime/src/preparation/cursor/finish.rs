@@ -18,14 +18,15 @@ use ledger::construct::PreTranscript;
 use onchain_runtime::ops::Op;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::ops::Range;
 use transient_crypto::curve::Fr;
 use transient_crypto::fab::{AlignedValueExt, ValueReprAlignedValue};
 use transient_crypto::proofs::{KeyLocation, ProofPreimage};
 use transient_crypto::repr::FieldRepr;
 
 impl PreparationCursor {
-    /// Returns the failing plan step only if the pinned VM fails at its exact instruction.
-    fn ledger_refusal(&self, ends: &[usize]) -> Option<usize> {
+    /// Confirms the VM error at the exact instruction within the recorded step.
+    fn ledger_refusal(&self, target: Option<Range<usize>>) -> Option<()> {
         use onchain_runtime::error::TranscriptRejected;
         use onchain_runtime::state::StateValue;
         use onchain_runtime::vm::run_program;
@@ -39,30 +40,25 @@ impl PreparationCursor {
         };
         let stack = self.context.to_vm_stack();
         let prefix = |end| run_program(&stack, &self.program[..end], None, cost);
-        let step = ends.partition_point(|end| prefix(*end).is_ok());
-        let start = if step == 0 { 0 } else { ends[step - 1] };
-        let end = *ends.get(step)?;
-        let offset = self.program[start..end]
-            .iter()
-            .position(|op| matches!(op, Op::Addi { .. } | Op::Size | Op::Rem { .. }))?;
-        let index = start + offset;
+        let index = target?
+            .find(|&i| matches!(self.program[i], Op::Addi { .. } | Op::Size | Op::Rem { .. }))?;
         let before = prefix(index).ok()?.stack;
         if prefix(index + 1).err()? != error {
             return None;
         }
         let mut top = before.iter().rev().map(|item| &item.value);
         match (&self.program[index], error) {
-            (Op::Addi { .. }, ArithmeticOverflow) => Some(step),
-            (Op::Size, TypeError(_)) if matches!(top.next(), Some(StateValue::Null)) => Some(step),
+            (Op::Addi { .. }, ArithmeticOverflow) => Some(()),
+            (Op::Size, TypeError(_)) if matches!(top.next(), Some(StateValue::Null)) => Some(()),
             (Op::Rem { .. }, TypeError(_)) if matches!(top.nth(1), Some(StateValue::Null)) => {
-                Some(step)
+                Some(())
             }
             _ => None,
         }
     }
 
     /// Judges the ledger program and prepares the refused call for the circuit.
-    pub(super) fn finish_refused(self, ends: &[usize]) -> Result<RefusedCall> {
+    pub(super) fn finish_refused(self, target: Option<Range<usize>>) -> Result<RefusedCall> {
         ensure!(!self.poisoned, "preparation cursor is poisoned");
         ensure!(self.completed, "preparation cursor is not complete");
         let (plan, env) = (&self.plan, &self.env);
@@ -70,7 +66,7 @@ impl PreparationCursor {
         let call_input = aligned_call_inputs(plan, env)?;
         let commitment = communication(&call_input, &return_values)?;
         Ok(RefusedCall {
-            ledger_refusal: self.ledger_refusal(ends),
+            ledger_refusal: self.ledger_refusal(target).is_some(),
             preimage: preimage(plan, env, &call_input, commitment, self.program.iter())?,
             failed_assertions: failed_assertions(plan, env),
             fails_unnamed: fails_unnamed(plan, env),

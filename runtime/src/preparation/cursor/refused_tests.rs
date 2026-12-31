@@ -49,7 +49,7 @@ fn refused_debit(plan: &Plan, account: &str, amount: &str) -> RefusedCall {
         ("amount".into(), json!(amount)),
     ]);
     let context = QueryContext::new(state, Default::default());
-    prepare_refused(plan, &inputs, context, &INITIAL_PARAMETERS, true).unwrap()
+    prepare_refused(plan, &inputs, context, &INITIAL_PARAMETERS, true, None).unwrap()
 }
 
 #[test]

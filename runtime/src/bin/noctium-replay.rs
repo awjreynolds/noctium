@@ -513,18 +513,11 @@ impl LedgerRefusal {
         }
     }
 
-    fn matches(&self, plan: &Plan, step: usize) -> bool {
-        let Some(slot) = self.slot(&plan.operations[..=step]) else {
-            return false;
-        };
-        let number = (0..=step)
-            .filter(|i| self.slot(&plan.operations[..=*i]).is_some())
-            .count();
-        self.site.number == number
-            && plan
-                .state
-                .get(slot as usize)
-                .is_some_and(|s| s.name == self.site.field)
+    fn step(&self, plan: &Plan) -> Option<usize> {
+        let mut sites = (0..plan.operations.len())
+            .filter_map(|i| self.slot(&plan.operations[..=i]).map(|slot| (i, slot)));
+        let (index, slot) = sites.nth(self.site.number.checked_sub(1)?)?;
+        (plan.state.get(slot as usize)?.name == self.site.field).then_some(index)
     }
 }
 
@@ -627,6 +620,9 @@ impl Call {
             self.context(state.clone()),
             offline_parameters(),
             self.block_time_seconds.is_some(),
+            self.ledger_refusal
+                .as_ref()
+                .and_then(|expected| expected.step(plan)),
         )
     }
 
@@ -885,11 +881,9 @@ fn judge_refused(
     };
     let judged = || refused.judge(circuit);
     let rejected = circuit::refuses(circuit, refused.values(), judged, call.any_constraint)?;
-    if let Some(expected) = &call.ledger_refusal {
+    if call.ledger_refusal.is_some() {
         ensure!(
-            refused
-                .ledger_refusal()
-                .is_some_and(|step| expected.matches(plan, step)),
+            refused.ledger_refusal(),
             "ledger did not refuse at the recorded source operation"
         );
         call.check_refusal()?;
@@ -1204,8 +1198,7 @@ fn replay_calls(
     let mut deployments = 0;
     let mut early = BTreeSet::new();
     let mut accepted = BTreeSet::new();
-    let mut before_circuit = 0;
-    let mut refused_by_ledger = 0;
+    let (mut before_circuit, mut refused_by_ledger) = (0, 0);
     for (index, record) in calls.iter().enumerate() {
         PHASE.set(("replay", index + 1));
         let call = match record {

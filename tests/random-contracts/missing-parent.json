@@ -8,7 +8,8 @@
       "0",
       []
      ]
-    ]
+    ],
+    "total": "1"
    },
    "expected": {
     "outputs": {},
@@ -23,6 +24,11 @@
         }
        ]
       ]
+     },
+     "total": {
+      "leaves": [
+       "0"
+      ]
      }
     }
    },
@@ -33,7 +39,8 @@
   },
   {
    "before": {
-    "nested": []
+    "nested": [],
+    "total": "0"
    },
    "expected": {
     "outputs": {},
@@ -57,7 +64,8 @@
        ]
       ]
      ]
-    ]
+    ],
+    "total": "1"
    },
    "expected": {
     "outputs": {},
@@ -72,6 +80,11 @@
         }
        ]
       ]
+     },
+     "total": {
+      "leaves": [
+       "1"
+      ]
      }
     }
    },
@@ -82,7 +95,8 @@
   },
   {
    "before": {
-    "nested": []
+    "nested": [],
+    "total": "0"
    },
    "expected": {
     "outputs": {},

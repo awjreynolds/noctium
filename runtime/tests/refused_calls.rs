@@ -41,7 +41,7 @@ fn debit(account: u64, amount: u64) -> BTreeMap<String, Json> {
 }
 
 fn harmless(plan: &Plan, inputs: &BTreeMap<String, Json>) -> RefusedCall {
-    prepare_refused(plan, inputs, context(plan), &INITIAL_PARAMETERS, true).unwrap()
+    prepare_refused(plan, inputs, context(plan), &INITIAL_PARAMETERS, true, None).unwrap()
 }
 
 fn strict(plan: &Plan, inputs: &BTreeMap<String, Json>) -> [anyhow::Result<Execution>; 3] {
