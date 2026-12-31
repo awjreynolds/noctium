@@ -276,10 +276,18 @@ fn a_refused_subtraction_and_cast_give_zero() {
     }
 }
 
-fn project_message(plan: &Plan, account: &str, amount: &str, strict_fails: bool) -> Option<String> {
+fn project_message(
+    plan: &Plan,
+    account: &str,
+    amount: &str,
+    reason: Option<&str>,
+) -> Option<String> {
     let (inputs, context) = debit_case(plan, account, amount);
     let strict = crate::prepare_with_context(plan, &inputs, context.clone(), &INITIAL_PARAMETERS);
-    assert_eq!(strict.is_err(), strict_fails);
+    match reason {
+        Some(reason) => refused_in("strict preparation", strict, reason),
+        None => drop(strict.unwrap()),
+    }
     let bytes = include_bytes!("../../../tests/fixtures/refused-calls/321/Token.debit.zkir");
     let circuit = crate::load_circuit(&bytes[..]).unwrap();
     crate::preparation::refused_assertion(plan, &inputs, context, &INITIAL_PARAMETERS, &circuit)
@@ -289,13 +297,16 @@ fn project_message(plan: &Plan, account: &str, amount: &str, strict_fails: bool)
 fn project_debit_names_only_the_failed_balance_guard() {
     let mut plan: Plan = serde_json::from_str(PLAN).unwrap();
     plan.circuit.diagnostics = named();
-    assert_eq!(project_message(&plan, "7", "20", false), None);
+    assert_eq!(project_message(&plan, "7", "20", None), None);
     assert_eq!(
-        project_message(&plan, "7", "21", true).as_deref(),
+        project_message(&plan, "7", "21", Some("unsigned subtraction underflow")).as_deref(),
         Some("insufficient balance")
     );
     plan.circuit.diagnostics.pop();
-    assert_eq!(project_message(&plan, "7", "21", true), None);
+    assert_eq!(
+        project_message(&plan, "7", "21", Some("unsigned subtraction underflow")),
+        None
+    );
 }
 
 #[test]
@@ -306,11 +317,16 @@ fn project_missing_read_returns_only_contract_text() {
         input.visibility = "private".into();
     }
     assert_eq!(
-        project_message(&plan, "834521", "invalid-witness", true),
+        project_message(
+            &plan,
+            "834521",
+            "invalid-witness",
+            Some("invalid input 'amount'")
+        ),
         None
     );
     assert_eq!(
-        project_message(&plan, "834521", "37091", true).as_deref(),
+        project_message(&plan, "834521", "37091", Some("missing map path key")).as_deref(),
         Some("unknown account")
     );
 }
@@ -321,9 +337,23 @@ fn project_cast_names_a_false_guard_only() {
     source["operations"][14]["expression"]["value"] = small_cast();
     let mut plan: Plan = serde_json::from_value(source).unwrap();
     plan.circuit.diagnostics = named();
-    assert_eq!(project_message(&plan, "7", "12", true), None);
     assert_eq!(
-        project_message(&plan, "7", "21", true).as_deref(),
+        project_message(
+            &plan,
+            "7",
+            "12",
+            Some("unsigned value outside declared type")
+        ),
+        None
+    );
+    assert_eq!(
+        project_message(
+            &plan,
+            "7",
+            "21",
+            Some("unsigned value outside declared type")
+        )
+        .as_deref(),
         Some("insufficient balance")
     );
 }
