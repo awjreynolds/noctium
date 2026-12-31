@@ -19,10 +19,21 @@ run_cmd do
   unless text.contains
     "state: sdk.record({\"acceptedRoot\": sdk.nativeField, \"spent\": sdk.nativeBoolMap})," do
     throwError "expected the Native cell and Native-to-Bool map state codecs"
+  for key in ["Native", "Bool", "UIntRange<256>", "Bytes<32>"] do
+    for value in ["Native", "Bool", "UIntRange<65536>", "Bytes<32>"] do
+      let .ok _ := bindingFor (Json.mkObj [("map", mapKind key value)])
+        | throwError "expected a binding for {key} to {value}"
+  let cases := [
+    (json% {"map": ["Bool", "Bytes<4>"]}, "sdk.ledgerMap(sdk.boolean, sdk.fixedBytes(4))"),
+    (json% {"tree": {"set": "Native"}}, "sdk.ledgerSet(sdk.nativeField)"),
+    (json% {"tree": {"list": {"scalar": "UIntRange<256>"}}}, "sdk.ledgerList(sdk.integer(256n))"),
+    (json% {"tree": {"map": ["Native", {"counter": true}]}}, "sdk.ledgerIndex(sdk.nativeField, sdk.ledgerCounter)")]
+  for (kind, expected) in cases do
+    let .ok source := bindingFor kind | throwError "missing binding for {kind.compress}"
+    unless source.contains expected do throwError "missing collection codec {expected}"
   let invalid := [
-    Json.mkObj [("map", mapKind "Bool" "Native")],
-    Json.mkObj [("map", mapKind "Native" "Native")],
-    Json.mkObj [("map", mapKind "Bool" "Bool")],
+    Json.mkObj [("tree", Json.mkObj [("set", .str "Bool"), ("other", .str "Bool")])],
+    Json.mkObj [("tree", Json.mkObj [("list", .str "Bool")])],
     Json.mkObj [("map", .arr #[.str "Native"])],
     Json.mkObj [("map", .arr #[.str "Native", .str "Bool", .str "Native"])],
     Json.mkObj [("map", .str "Native")],
