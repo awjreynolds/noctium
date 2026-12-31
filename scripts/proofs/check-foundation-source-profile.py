@@ -45,7 +45,7 @@ BOUNDED_REJECTIONS = {
     "substitutedProofRole": "wrong_obligation: functional",
 }
 # Pin the admitted observer, exclusions, open requirements and both operation identities.
-PROFILE_SHA256 = "60a47ae55bcde21ddddcc9d906c18928e3841a9b22ac2fffaea6e7ea2ed5dce9"
+PROFILE_SHA256 = "4e2d2f486336c86272cf3f8f5fa0154f9e20167efb3a8ad96633cbd0b5d26f56"
 ASSURANCE_ROLE_NAMES = [
     "source-policy", "elaboration", "native-soundness", "native-completeness",
     "privacy", "abi-witness", "artifact-bytes", "deployed-identity",
@@ -53,17 +53,17 @@ ASSURANCE_ROLE_NAMES = [
 # Fresh source replays matched the reviewed Foundation reports from the
 # evaluator pin update. These identities cover only the two source roles.
 PROOF_EXPORT_PINS = {
-    "PrivateClaim.claim": "86201e8405cd1dc53f4e90e214fdb52523e234acee14a7faa48505de916db47b",
-    "BoundedScalars.apply": "83932a1dcaf7bfad02e14cf2c3e13d87bc10b7213385b03c6285c1d57ed8800d",
+    "PrivateClaim.claim": "67f36f25edd1eca2fff5b2c04ac320b43a74fb874e7df054cbd60e86c2baa5f3",
+    "BoundedScalars.apply": "d387cee6c893e2b810cdbbbd25a87c3ab44b2b0c7d369f2a77d6aaa6a748e799",
 }
 SOURCE_PINS = {
     "PrivateClaim.claim": {
-        "examples/PrivateClaim.lean": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2",
+        "examples/PrivateClaim.lean": "8be79770641d48f11e32300efc0e34438bb548fb9461524b551313ef26897637",
         "proofs/PrivateClaim.lean": "84a9d4bf8db89481a6eaae9610badd8df0d111c5821634972c593bc87596e337",
         "proofs/PrivateClaimVerification.lean": "1b85f743ecc93a47dbca727006b49a5ad46767d3162c2783eb857fb19a1eacc8",
     },
     "BoundedScalars.apply": {
-        "examples/BoundedScalars.lean": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
+        "examples/BoundedScalars.lean": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144",
         "proofs/BoundedScalarsVerification.lean": "e6b27ea65ce134c5da42f553dffa05365f6ea87526cfa3cd7edbb68be6d76054",
     },
 }

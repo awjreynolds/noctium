@@ -1,5 +1,5 @@
 {
-  "commit": "492e82da92486b15f90282cab7e672bf15c9096a",
+  "commit": "63a1c7998e8095fc4c994ee937713d06f05e799b",
   "operation": "PrivateClaim.claim",
   "proofDeclarations": [
     "Noctium.PrivateClaimElaboration.exact_declaration",
@@ -7,8 +7,8 @@
     "Noctium.PrivateClaimElaboration.rejects_bypassed_absence",
     "Noctium.PrivateClaimElaboration.rejects_public_direction"
   ],
-  "proofExportSha256": "30c989613d79dbf1a998f775f7ffac773b8496ef91666b27b6b217ce4b6d8e94",
-  "sourceModelSha256": "611695b843b790e27c2384a580d14e4f865ddd99a42a93367f1679e7688c4001",
+  "proofExportSha256": "b47589b153d74dbf8aedc28af4250f53534209bfa2017e20e06abd33a45c710a",
+  "sourceModelSha256": "c9b904339a211c90726002e74171dfcd80626821e33e6949d057ba6173cfcb6c",
   "status": "fresh-kernel-elaboration-checked",
   "theorems": {
     "Noctium.PrivateClaimElaboration.decision": {

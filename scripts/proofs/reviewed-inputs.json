@@ -1,7 +1,7 @@
 [
-  ["R6-a1", "examples/BoundedScalars.lean", "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27", "scripts/proofs/check-foundation-source-profile.py"],
-  ["R6-a1", "examples/BoundedScalars.lean", "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27", "scripts/proofs/report-bounded-scalars.py"],
-  ["R6-a1", "examples/PrivateClaim.lean", "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2", "scripts/proofs/check-foundation-source-profile.py"],
+  ["R6-a1", "examples/BoundedScalars.lean", "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144", "scripts/proofs/check-foundation-source-profile.py"],
+  ["R6-a1", "examples/BoundedScalars.lean", "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144", "scripts/proofs/report-bounded-scalars.py"],
+  ["R6-a1", "examples/PrivateClaim.lean", "8be79770641d48f11e32300efc0e34438bb548fb9461524b551313ef26897637", "scripts/proofs/check-foundation-source-profile.py"],
   ["R6-a1", "proofs/BoundedScalarsElaboration.lean", "28f048318149298d92737877c7cb973ef36cc6b141b295ab6dfa9afe4ac35b8b", "scripts/proofs/check-foundation-source-profile.py"],
   ["R6-a1", "proofs/BoundedScalarsVerification.lean", "e6b27ea65ce134c5da42f553dffa05365f6ea87526cfa3cd7edbb68be6d76054", "scripts/proofs/check-foundation-source-profile.py"],
   ["R6-a1", "proofs/BoundedScalarsVerification.lean", "e6b27ea65ce134c5da42f553dffa05365f6ea87526cfa3cd7edbb68be6d76054", "scripts/proofs/report-bounded-scalars.py"],
