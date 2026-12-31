@@ -14,8 +14,8 @@ TOOL_PROGRAM = Path(__file__).with_name("evidence_tool.py")
 SHARED = {"cargo": str(use_checkout_target(".", {})), "native-220": "build/native-220"}
 CODE = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 WORDS = re.compile(r"[\w.-]+")
-SCHEDULER = {"evidence-steps.sh", "refresh-evidence.py", "evidence_overlap.py", "evidence_pins.py", "evidence_start.py",
-             "evidence_touch.py"}
+SCHEDULER = {"evidence-steps.sh", "refresh-evidence.py", "evidence_hosted.py", "evidence_overlap.py",
+             "evidence_pins.py", "evidence_start.py", "evidence_touch.py"}
 CALLED = re.compile(r"[\w.-]+\.(?:py|sh|mjs|js|mts|ts|rs|lean)\b")
 IMPORTED = re.compile(r"^\s*(?:from|import) ([\w., ]+)", re.M)
 MODULE = re.compile(r"\b(?:proofs|contracts|tests|examples|Noctium)(?:\.\w+)*\.(\w+)")
@@ -211,6 +211,7 @@ class Board:
         self.running, self.crossed, self.faults = {}, {}, {}
         self.proof_steps = {}
         self.writer_passes = {}
+        self.hosted = {}
         self.native_review = None
         self.head = None
 

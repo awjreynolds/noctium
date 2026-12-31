@@ -225,7 +225,7 @@ class ReaderPages(unittest.TestCase):
         for page in (README, COMPILER):
             self.refuse_each(
                 page,
-                r"(The compiler does not run this check today\.)",
+                r"(noctium compile does not run this check\. noctium test runs it\.)",
                 "",
                 "whether the compiler runs",
             )
@@ -248,7 +248,17 @@ class ReaderPages(unittest.TestCase):
         found = self.with_changed_folder(
             "Noctium", "Noctium/Compiler.lean", source + "\nopen EffectCall\n"
         )
-        self.assertIn("whether the compiler runs the check ['Noctium/Compiler.lean']", found)
+        self.assertIn(
+            "whether the compiler runs the check ['Noctium/Cli.lean', 'Noctium/Compiler.lean']", found
+        )
+
+    def test_a_test_command_that_does_not_run_the_check(self):
+        source = (ROOT / "Noctium/Cli.lean").read_text()
+        found = self.with_changed_folder(
+            "Noctium", "Noctium/Cli.lean", source.replace("EffectCall", "Other")
+        )
+        for page in (README, COMPILER):
+            self.assertIn(f"{page}: say whether the compiler runs the check []", found)
 
     def test_a_check_that_loses_a_rule(self):
         source = (ROOT / CHECK["RULES"]).read_text()
