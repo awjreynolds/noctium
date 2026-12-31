@@ -1,4 +1,4 @@
-import Lean
+import Lean.Parser
 
 namespace Noctium
 open Lean

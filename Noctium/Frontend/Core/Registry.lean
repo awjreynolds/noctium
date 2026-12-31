@@ -31,7 +31,7 @@ import Noctium.Wire
 import Noctium.Migration
 import Noctium.ShieldedBurn
 import Noctium.Midnight.ShieldedSendResult
-import Lean
+import Lean.Elab.DeclarationRange
 import Lean.Data.EditDistance
 
 namespace Noctium

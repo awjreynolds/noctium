@@ -13,6 +13,7 @@ pub(super) enum Failure {
     WrongOutput,
     DecodeState,
     WrongState,
+    WrongEvents,
     Usage,
 }
 
@@ -41,6 +42,7 @@ impl Display for Failure {
             }
             DecodeState => "Invalid state after call. Match the declared storage types.",
             WrongState => "Recorded state after call differs. Check the entry writes.",
+            WrongEvents => "Recorded events differ from the ordered ledger log.",
             Usage => {
                 "Use check-replay DIR, replay DIR [--summary | --transcripts], prove-one DIR or cost DIR [--save FILE | --baseline FILE]."
             }

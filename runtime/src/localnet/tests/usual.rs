@@ -310,10 +310,15 @@ fn check_calls() -> Result<()> {
         let mut states = BTreeMap::new();
         let mut rows: Vec<Json> = Vec::new();
         let deadline = 1_900_000_000;
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
+        let parameters: &LedgerParameters = &native_decode(include_bytes!(
+            "../../../tests/fixtures/ledger-parameters/development.params"
+        ))?;
+        let mut differences = Vec::new();
         let mut block = BlockContext {
             tblock: Timestamp::from_secs(deadline - 100),
-            ..Default::default()
+            tblock_err: crate::client::BLOCK_TIME_ERROR,
+            last_block_time: Timestamp::from_secs(deadline - 106),
+            parent_block_hash: HashOutput([1; 32]),
         };
         for mut step in steps(deadline)? {
             if step.id == "R.replay" {
@@ -327,7 +332,21 @@ fn check_calls() -> Result<()> {
             let proved = prove(&prepared, operation, parameters).await?;
             let address = match proved.actions.get(0).context("missing action")? {
                 ContractAction::Deploy(deploy) => deploy.address(),
-                ContractAction::Call(call) => call.address,
+                ContractAction::Call(call) => {
+                    let row = json!({
+                        "proof": {"time": block.tblock.to_secs()},
+                        "parameters": hex::encode(encode(parameters)?),
+                        "host": prepared.host,
+                        "event": prepared.event
+                    });
+                    let decoded = native_decode(&encode(&**call)?)?;
+                    if let Err(error) =
+                        verify::rebuild(&all, &step, &row, deadline, prior, Some(&decoded))
+                    {
+                        differences.push(format!("{}: {error:#}", step.id));
+                    }
+                    call.address
+                }
                 _ => anyhow::bail!("unexpected action"),
             };
             if step.id == "R.delay" {
@@ -339,7 +358,10 @@ fn check_calls() -> Result<()> {
                     deadline,
                 )?;
             } else {
-                states.insert(step.lane.clone(), (address, prepared.after));
+                states.insert(
+                    step.lane.clone(),
+                    (address, native_decode(&encode(&prepared.after)?)?),
+                );
             }
             let state = &states[&step.lane].1;
             let mut row = json!({"id":step.id,"host":prepared.host,"event":prepared.event,
@@ -360,6 +382,7 @@ fn check_calls() -> Result<()> {
             }
             rows.push(row);
         }
+        ensure!(differences.is_empty(), "{}", differences.join("\n"));
         fs::write(root()?.join("calls.json"), serde_json::to_vec(&rows)?)?;
         Ok(())
     })

@@ -31,17 +31,32 @@ pub fn prepare_replay(
     finish_preparation(cursor)
 }
 
-/// Returns a call that the source refused, prepared with harmless values for its circuit alone.
+/// Prepares a refused call for the circuit and checks any expected ledger step against the VM.
 pub fn prepare_refused(
     plan: &Plan,
     inputs: &BTreeMap<String, Json>,
     context: QueryContext<Db>,
     params: &LedgerParameters,
     has_block_time: bool,
+    ledger_step: Option<usize>,
 ) -> Result<RefusedCall> {
     let cursor = PreparationCursor::of_refused_call(plan, inputs, context, params, has_block_time)
         .context(crate::PreparationOperation::Setup)?;
-    finish_refused(cursor)
+    finish_refused(cursor, ledger_step)
+}
+
+#[cfg(any(test, feature = "localnet"))]
+/// Returns only the first false guard’s text after a project call failed.
+pub(crate) fn refused_assertion(
+    plan: &Plan,
+    inputs: &BTreeMap<String, Json>,
+    context: QueryContext<Db>,
+    params: &LedgerParameters,
+    circuit: &CheckedCircuit,
+) -> Option<String> {
+    let refused = prepare_refused(plan, inputs, context, params, true, None).ok()?;
+    refused.judge(circuit).err()?;
+    refused.assertion_message().map(str::to_owned)
 }
 
 pub fn prepare(

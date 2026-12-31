@@ -59,7 +59,7 @@ impl Execution {
         self.failed_assertion.as_ref().map(|d| d.message.as_str())
     }
 
-    #[cfg(any(test, feature = "localnet"))]
+    #[cfg(test)]
     pub(crate) fn failed_assertion_message(self) -> Option<String> {
         self.failed_assertion.map(|diagnostic| diagnostic.message)
     }
@@ -111,6 +111,7 @@ impl Execution {
 }
 
 pub struct RefusedCall {
+    ledger_refusal: bool,
     preimage: ProofPreimage,
     failed_assertions: Vec<crate::plan::diagnostics::AssertionDiagnostic>,
     fails_unnamed: bool,
@@ -118,6 +119,11 @@ pub struct RefusedCall {
 }
 
 impl RefusedCall {
+    /// Returns whether the VM refused the expected operation at its exact instruction.
+    pub fn ledger_refusal(&self) -> bool {
+        self.ledger_refusal
+    }
+
     /// Returns an error if a constraint of the circuit refuses the call.
     pub fn judge(&self, circuit: &CheckedCircuit) -> Result<()> {
         self.preimage.check(circuit.as_ir()).map(|_| ())

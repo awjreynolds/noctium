@@ -43,6 +43,8 @@ enum Alone {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Summary<'a> {
+    refused_by_host: usize,
+    refused_by_ledger: usize,
     changed_values: &'a BTreeMap<String, dishonest::Tally>,
     refused_alone: &'a RefusedAlone,
 }
@@ -477,10 +479,77 @@ fn refusal_site(
     })
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum LedgerFailure {
+    CounterOverflow,
+    MissingSizeParent,
+    MissingRemoveParent,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LedgerRefusal {
+    kind: LedgerFailure,
+    site: RefusalSite,
+}
+
+impl LedgerRefusal {
+    fn slot(&self, steps: &[Instruction]) -> Option<u32> {
+        use Instruction::*;
+        let (last, prior) = steps.split_last()?;
+        match (&self.kind, bare(last)) {
+            (LedgerFailure::CounterOverflow, AddImmediate { .. }) => match bare(prior.last()?) {
+                IndexPath { slot, .. } => Some(*slot),
+                _ => None,
+            },
+            (LedgerFailure::MissingSizeParent, MapSize { slot, keys, .. }) if !keys.is_empty() => {
+                Some(*slot)
+            }
+            (LedgerFailure::MissingRemoveParent, MapRemove { slot, keys }) if keys.len() > 1 => {
+                Some(*slot)
+            }
+            _ => None,
+        }
+    }
+
+    fn step(&self, plan: &Plan) -> Option<usize> {
+        let mut sites = (0..plan.operations.len())
+            .filter_map(|i| self.slot(&plan.operations[..=i]).map(|slot| (i, slot)));
+        let (index, slot) = sites.nth(self.site.number.checked_sub(1)?)?;
+        (plan.state.get(slot as usize)?.name == self.site.field).then_some(index)
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 struct Scope {
     address: [u8; 32],
     caller: Option<ContractAddress>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordedEvent {
+    tag: u8,
+    payload: Vec<u8>,
+}
+
+impl RecordedEvent {
+    fn matches(&self, log: &onchain_runtime::ops::VersionedLogItem<noctium_runtime::Db>) -> bool {
+        use base_crypto::fab::{Alignment, AlignmentAtom, ValueAtom};
+        use onchain_runtime::state::StateValue;
+
+        let StateValue::Cell(data) = &log.data else {
+            return false;
+        };
+        log.version == 1
+            && log.event_type as u8 == self.tag
+            && data.alignment
+                == Alignment::singleton(AlignmentAtom::Bytes {
+                    length: self.payload.len() as u32,
+                })
+            && data.value.0 == [ValueAtom::from(self.payload.as_slice())]
+    }
 }
 
 #[derive(Deserialize)]
@@ -507,6 +576,7 @@ struct Call {
     before: Fields,
     after: Fields,
     outputs: Fields,
+    events: Option<Vec<RecordedEvent>>,
     #[serde(default, rename = "invalidPoint")]
     invalid_point: bool,
     refused: bool,
@@ -514,6 +584,8 @@ struct Call {
     any_constraint: bool,
     #[serde(rename = "preparationRefusal")]
     preparation_refusal: Option<PreparationRefusal>,
+    #[serde(rename = "ledgerRefusal")]
+    ledger_refusal: Option<LedgerRefusal>,
     #[serde(rename = "refusalSite")]
     refusal_site: Option<RefusalSite>,
     changes: Option<Vec<dishonest::Change>>,
@@ -557,7 +629,7 @@ impl Call {
         )
     }
 
-    /// Returns whether a condition of the source refused the call, so that the circuit must too.
+    /// Returns whether the source refused a call without a named preparation failure.
     fn refused_by_condition(&self) -> bool {
         self.refused && self.preparation_refusal.is_none() && !self.invalid_point
     }
@@ -574,6 +646,9 @@ impl Call {
             self.context(state.clone()),
             offline_parameters(),
             self.block_time_seconds.is_some(),
+            self.ledger_refusal
+                .as_ref()
+                .and_then(|expected| expected.step(plan)),
         )
     }
 
@@ -775,6 +850,7 @@ enum Replayed {
         alone: Option<Alone>,
     },
     RefusedEarly,
+    RefusedByLedger,
 }
 
 impl Replayed {
@@ -796,7 +872,7 @@ impl Replayed {
     fn accepted(self) -> Option<noctium_runtime::Execution> {
         match self {
             Self::Accepted(execution) => Some(*execution),
-            Self::RefusedByCircuit { .. } | Self::RefusedEarly => None,
+            Self::RefusedByCircuit { .. } | Self::RefusedEarly | Self::RefusedByLedger => None,
         }
     }
 }
@@ -808,7 +884,7 @@ fn at_site(error: anyhow::Error, site: Option<(&str, u64, u64)>) -> anyhow::Erro
     }
 }
 
-/// Lets the unchanged circuit judge a call that a condition of the source refused.
+/// Checks the circuit and any recorded ledger refusal against the source call.
 fn judge_refused(
     call: &Call,
     plan: &Plan,
@@ -818,6 +894,10 @@ fn judge_refused(
     let refused = match call.refused_call(plan, before) {
         Ok(refused) => refused,
         Err(error) => {
+            ensure!(
+                call.ledger_refusal.is_none(),
+                "ledger refusal did not reach the VM"
+            );
             let inputs = environment(plan, &call.inputs)
                 .err()
                 .filter(|error| !error.is::<noctium_runtime::OutputEvaluation>());
@@ -826,10 +906,16 @@ fn judge_refused(
         }
     };
     let judged = || refused.judge(circuit);
-    ensure!(
-        circuit::refuses(circuit, refused.values(), judged, call.any_constraint)?,
-        Failure::CircuitAccepted
-    );
+    let rejected = circuit::refuses(circuit, refused.values(), judged, call.any_constraint)?;
+    if call.ledger_refusal.is_some() {
+        ensure!(
+            refused.ledger_refusal(),
+            "ledger did not refuse at the recorded source operation"
+        );
+        call.check_refusal()?;
+        return Ok(Replayed::RefusedByLedger);
+    }
+    ensure!(rejected, Failure::CircuitAccepted);
     ensure!(
         call.any_constraint || refused.fails_an_assertion(),
         "{} The circuit stopped at a check that the compiler adds, such as the range of a cast, not at an assertion.",
@@ -856,6 +942,11 @@ fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<Replayed
         let deployed = construct_state(plan, args).context("constructor arguments")?;
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
+    ensure!(
+        call.ledger_refusal.is_none()
+            || (call.refused_by_condition() && call.refusal_site.is_none()),
+        "conflicting ledger refusal"
+    );
     if call.refused_by_condition() {
         return judge_refused(call, plan, circuit, &before);
     }
@@ -903,6 +994,16 @@ fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<Replayed
         execution.after.state.get_ref() == after.get_ref(),
         Failure::WrongState
     );
+    if let Some(events) = &call.events {
+        ensure!(
+            events.len() == execution.logs.len()
+                && events
+                    .iter()
+                    .zip(&execution.logs)
+                    .all(|(event, log)| event.matches(log)),
+            Failure::WrongEvents
+        );
+    }
     Ok(Replayed::Accepted(Box::new(execution)))
 }
 
@@ -1133,7 +1234,7 @@ fn replay_calls(
     let mut deployments = 0;
     let mut early = BTreeSet::new();
     let mut accepted = BTreeSet::new();
-    let mut before_circuit = 0;
+    let (mut before_circuit, mut refused_by_host, mut refused_by_ledger) = (0, 0, 0);
     for (index, record) in calls.iter().enumerate() {
         PHASE.set(("replay", index + 1));
         let call = match record {
@@ -1181,6 +1282,8 @@ fn replay_calls(
             return Ok(());
         }
         replayed.note_alone(name, &mut refused_alone);
+        refused_by_host += usize::from(matches!(replayed, Replayed::RefusedEarly));
+        refused_by_ledger += usize::from(matches!(replayed, Replayed::RefusedByLedger));
         if call.preparation_refusal.is_some() {
             early.insert(name);
             before_circuit += 1;
@@ -1212,6 +1315,8 @@ fn replay_calls(
         dishonest::report(alone, &tallies)?;
         if summary {
             let summary = Summary {
+                refused_by_host,
+                refused_by_ledger,
                 changed_values: &tallies,
                 refused_alone: &refused_alone,
             };

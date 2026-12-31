@@ -1,7 +1,7 @@
 import Noctium.Helpers.ProgramAnalysis
 import Noctium.ComponentDisclosure
 import Noctium.Types.ValueSchema
-import Lean
+import Lean.Data.Json
 
 namespace Noctium.Control
 open Helpers Lean

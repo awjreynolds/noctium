@@ -21,7 +21,7 @@ WRONG_OUTPUT = "call 1 Subject.e0: [WrongOutput] Recorded outputs differ."
 
 
 def contract(name="r1", **changed):
-    entry = {"name": "e0", "accepted": 3, "refused": [], "recording": []}
+    entry = {"name": "e0", "accepted": 3, "sealedReads": 0, "refused": [], "recording": []}
     plain = {
         "name": name,
         "stage": "judge",
@@ -161,10 +161,39 @@ class Verdict(unittest.TestCase):
 
 def summary_of(**tally):
     plain = {"calls": 1, "tried": 0, "trials": 0, "refused": 0, "outcomes": {}, "untried": {}}
-    return json.dumps({"Subject.e0": plain | tally}).encode()
+    return json.dumps({
+        "refusedByLedger": 0,
+        "refusedByHost": 0,
+        "changedValues": {"Subject.e0": plain | tally},
+        "refusedAlone": {"Subject.e0": {"rule": "judged"}},
+    }).encode()
 
 
 class Judge(unittest.TestCase):
+    def test_refusal_summary_has_no_changed_values(self):
+        summary = {"changedValues": {}, "refusedByHost": 1, "refusedByLedger": 2}
+        self.assertEqual(random.read_summary(json.dumps(summary)), {"host": 1, "ledger": 2, "changes": {}})
+
+    def test_missing_direct_counts_stop_the_run(self):
+        for bad in (None, -1, True):
+            summary = json.loads(summary_of()) | {"refusedByLedger": bad}
+            with self.assertRaisesRegex(random.Broken, "direct refusal counts"):
+                random.read_summary(json.dumps(summary))
+
+    def test_missing_change_counts_stop_the_run(self):
+        for summary in (b"", b"{}", b'{"refusedAlone":{}}', b'{"changedValues":[]}'):
+            with self.subTest(summary=summary), self.assertRaisesRegex(random.Broken, "changedValues"):
+                random.read_summary(summary)
+
+    def test_counts_every_entry_in_the_replay_summary(self):
+        summary = json.loads(summary_of(tried=2, refused=2))
+        counts = summary["changedValues"]
+        counts["Subject.e1"] = dict(counts["Subject.e0"], tried=3, outcomes={"other call": 1})
+        self.assertEqual(
+            random.read_summary(json.dumps(summary))["changes"],
+            {"tried": 5, "refused by the circuit": 4, "other call": 1},
+        )
+
     def test_a_joint_change_counts_once_and_an_untried_one_apart(self):
         kept = {
             "another call": {
@@ -180,19 +209,19 @@ class Judge(unittest.TestCase):
             notRefused=kept,
         )
         self.assertEqual(
-            random.changes(summary),
+            random.read_summary(summary)["changes"],
             {"tried": 3, "refused by the circuit": 2, "another call": 1, "not tried: no reads": 1},
         )
 
     def test_a_change_without_an_outcome_stops_the_run(self):
         with self.assertRaisesRegex(random.Broken, "counts 3 changes"):
-            random.changes(summary_of(tried=3, refused=2))
+            random.read_summary(summary_of(tried=3, refused=2))
 
     def answers(self, *complaints, stopped=()):
-        return {"complaints": list(complaints), "stopped": list(stopped), "changes": {}}
+        return {"complaints": list(complaints), "stopped": list(stopped), "changes": {}, "host": 0, "ledger": 0}
 
-    def judged(self, answers, accepted, refused):
-        calls = [[{"operation": "e0"}] * accepted, [{"operation": "e0"}] * refused]
+    def judged(self, answers, accepted, refused, **record):
+        calls = [[{"operation": "e0"}] * accepted, [{"operation": "e0", **record}] * refused]
         with (
             patch.object(random, "products", return_value=({}, {})),
             patch.object(random, "replay", side_effect=answers),
@@ -209,8 +238,26 @@ class Judge(unittest.TestCase):
         result = self.judged([good, self.answers("call 1 Subject.e0: refusal")], 1, 1)
         self.assertEqual(len(result["replay"]), 1)
         result = self.judged([good, good], 1, 1)
-        self.assertEqual(result["direct"], {"circuit": 1, "host": 0})
+        self.assertEqual(result["direct"], {"circuit": 1, "host": 0, "ledger": 0})
         self.assertEqual(result["atCircuit"], {"e0": 2})
+
+    def test_ledger_refusals_need_a_matching_replay_and_reach_the_circuit(self):
+        ledger = self.answers() | {"ledger": 1}
+        result = self.judged([ledger], 0, 1, ledgerRefusal={})
+        self.assertEqual(result["atCircuit"], {"e0": 1})
+        host = self.judged([self.answers() | {"host": 1}], 0, 1)
+        self.assertEqual(host["atCircuit"], {})
+        circuit = self.judged([self.answers()], 0, 1)
+        with redirect_stdout(io.StringIO()):
+            report = command.summary([result, host, circuit], [])
+        self.assertEqual([report["refusedBy" + kind] for kind in ("Ledger", "Host", "Circuit")], [1, 1, 1])
+        with self.assertRaisesRegex(random.Broken, "ledger count"):
+            self.judged([self.answers()], 0, 1, ledgerRefusal={})
+        for message in ("preparation failed", "[CircuitAccepted]"):
+            answer = self.answers(f"call 1 Subject.e0: {message}")
+            mismatch = self.judged([answer], 0, 1, ledgerRefusal={})
+            self.assertTrue(mismatch["replay"])
+            self.assertEqual(sum(mismatch["direct"].values()), 0)
 
     def test_a_host_stop_of_an_accepted_call_differs(self):
         result = self.judged([self.answers("call 1 Subject.e0: [Inputs] Invalid arguments.")], 1, 0)
@@ -239,7 +286,7 @@ class Judge(unittest.TestCase):
         self.assertEqual((stopped["complaints"], len(stopped["stopped"])), ([], 1))
         self.assertEqual(len(self.run_replay(1, b"")["stopped"]), 1)
 
-    def found(self, **answer):
+    def found(self, fault="fault", **answer):
         with tempfile.TemporaryDirectory(dir=ROOT / "tests") as folder:
             result = {"folder": folder}
             with (
@@ -247,7 +294,13 @@ class Judge(unittest.TestCase):
                 patch.object(random.random_faults, "plant", return_value=True),
                 patch.object(random, "judge", return_value=contract(**answer)),
             ):
-                return random.found_after("fault", [result])[0]
+                return random.found_after(fault, [result])[0]
+
+    def test_event_faults_need_a_log_disagreement(self):
+        for fault in ("event-field-changed", "events-swapped", "event-dropped"):
+            with self.subTest(fault=fault):
+                self.assertIsNone(self.found(fault, replay=[WRONG_OUTPUT]))
+                self.assertEqual(self.found(fault, replay=["call 1 S.e0: [WrongEvents]"]), 1)
 
     def test_only_a_disagreement_finds_a_fault(self):
         self.assertEqual(self.found(replay=[WRONG_OUTPUT]), 1)

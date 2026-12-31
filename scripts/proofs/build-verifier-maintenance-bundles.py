@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Rebuild the recorded maintenance bundles in a new local directory."""
+"""Rebuild the maintenance bundles in a new local directory.
+
+The bundles must equal the recorded ones, unless --current comes before the directory.
+"""
 import hashlib
 import json
 import os
@@ -33,7 +36,12 @@ def run(*args, env=None):
 
 
 def main():
-    destination = Path(sys.argv[1])
+    current = sys.argv[1] == "--current"
+    destination = Path(sys.argv[-1])
+
+    def compare(condition, message):
+        require(current or condition, message)
+
     require(destination.is_absolute() and not destination.exists() and not destination.is_symlink(),
             "destination must be a new absolute path")
     require(destination.parent.is_dir(), "destination parent does not exist")
@@ -54,13 +62,13 @@ def main():
     common = {"profile": profile,
               "toolchain": Path("tests/fixtures/caller-artifact/native-zkir.json")}
     for role, path in common.items():
-        require(digest(path) == record["bundles"]["prior"]["roleHashes"][role], f"changed {role}")
+        compare(digest(path) == record["bundles"]["prior"]["roleHashes"][role], f"changed {role}")
     srs = cache / "build/verified-params/bls_midnight_2p9"
     require(digest(srs) == SRS[9], "changed proof parameters")
     require(noctium.is_file() and assembler.is_file(), "build noctium and noctium-bundle first")
     compiler = committed_compiler(Path.cwd(), "tests/verifier-maintenance", *common.values())
     common["abi"] = compiler.header
-    require(digest(compiler.header) == record["bundles"]["prior"]["roleHashes"]["abi"], "changed abi")
+    compare(digest(compiler.header) == record["bundles"]["prior"]["roleHashes"]["abi"], "changed abi")
     scratch_root = Path("build/experiments/bb11/maintenance-bundles")
     scratch_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="run-", dir=scratch_root) as temp:
@@ -76,7 +84,7 @@ def main():
                                                ("sibling", "replacement", "readValue")):
             expected = record["bundles"][name]
             source = Path("tests/verifier-maintenance") / source_side / "VerifierMaintenance.lean"
-            require(digest(source) == expected["roleHashes"]["source"], f"changed {name} source")
+            compare(digest(source) == expected["roleHashes"]["source"], f"changed {name} source")
             emitted = scratch / (name + "-emitted")
             result = run("lake", "env", str(noctium), "compile", str(source), "--target", str(profile),
                          "--emit", "ledger", "--output", str(emitted))
@@ -87,13 +95,13 @@ def main():
             plan = emitted / (base + ".impact.json")
             metadata = emitted / "noctium.json"
             for role, path in (("circuit", circuit), ("plan", plan), ("metadata", metadata)):
-                require(digest(path) == expected["roleHashes"][role], f"changed {name} {role}")
+                compare(digest(path) == expected["roleHashes"][role], f"changed {name} {role}")
             prover = scratch / (name + ".prover")
             verifier = scratch / (name + ".verifier")
             environment = {**os.environ, "MIDNIGHT_PP": str(params)}
             run(str(zkir), "compile", str(circuit), str(prover), str(verifier), env=environment)
-            require(digest(prover) == expected["roleHashes"]["proverKey"], f"changed {name} prover")
-            require(digest(verifier) == expected["roleHashes"]["verifierKey"], f"changed {name} verifier")
+            compare(digest(prover) == expected["roleHashes"]["proverKey"], f"changed {name} prover")
+            compare(digest(verifier) == expected["roleHashes"]["verifierKey"], f"changed {name} verifier")
             parts = {**common, "source": source, "metadata": metadata, "circuit": circuit,
                      "plan": plan}
             names = {"source": str(source), "profile": "target.json",
@@ -105,7 +113,7 @@ def main():
             bundle = staged / name
             pin = json.loads(run(str(assembler), "assemble", str(recipe), str(bundle),
                                  env=environment).stdout)["manifestSha256"]
-            require(pin == expected["currentManifest"], f"changed {name} manifest: {pin}")
+            compare(pin == expected["currentManifest"], f"changed {name} manifest: {pin}")
             run(str(assembler), "verify", str(bundle), pin, env=environment)
             pins[name] = pin
         staged.rename(destination)

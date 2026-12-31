@@ -3,7 +3,12 @@ import tests.RandomContracts.Statement
 namespace RandomContracts
 open Noctium (Ty)
 
+structure FixedCell where
+  name : String
+  constant : Option Nat
+
 structure Promise where
+  fixed : List FixedCell := []
   entry : String := ""
   steps : List Known := []
   required : List Known := []
@@ -117,8 +122,46 @@ private def arguments (name : String) (functions : List Function) (kinds : List 
           scope := {variables := results ++ values, kinds}
           promise := {promise with start}}
 
+private def eventValue (scope : Scope) (field : Noctium.EventFieldType) : Gen String := do
+  if let .bytes 256 := field then
+    let half := exact scope (.bytes 128) 0
+    return ((← half).concat (← half)).published.tree.text
+  let type := match field with
+    | .bytes length => Ty.bytes length
+    | .flag => .bool
+    | .amount => .uint (2 ^ 128 - 1)
+  return (← exact scope type 0).published.tree.text
+
+private def emission (scope : Scope) : Gen String := do
+  let (name, kind) : String × Noctium.EventKind ← match ← below 4 with
+    | 0 | 1 => pure ("ShieldedSpend", .shieldedSpend)
+    | 2 => pure ("Misc", .misc)
+    | _ => pure ("ShieldedBurn", .shieldedBurn)
+  let fields ← kind.fields.mapM fun (key, field) =>
+    return s!"{key} := {← eventValue scope field}"
+  let guardText ← if ← oneIn 3 then do
+      pure s!"when {← eventValue scope .flag} "
+    else pure ""
+  return s!"{guardText}emitEvent({name}, {String.intercalate ", " fields})"
+
+private def fixedCells : Gen (List FixedCell) := do
+  if !(← oneIn 2) then return []
+  (List.range (1 + (← below 2))).mapM fun index => do
+    let constant ← if ← oneIn 2 then pure (some (1 + (← below 255))) else pure none
+    return {name := s!"fixed{index}", constant}
+
+private def fixedState (cells : List FixedCell) : Lines :=
+  if cells.isEmpty then [] else
+    let parameters := cells.filterMap fun cell =>
+      if cell.constant.isSome then none else some s!"init_{cell.name} : Native"
+    let lines := cells.map fun cell =>
+      let value := (cell.constant.map toString).getD s!"init_{cell.name}"
+      s!"  initialize {cell.name} := {value}"
+    cells.map (fun cell => s!"sealed cell {cell.name} : Native") ++
+      [s!"constructor({String.intercalate ", " parameters}) where"] ++ lines ++ ["end"]
+
 private def entryText (name circuit : String) (item : Arguments) (fields : List Field)
-    (procedures : List Procedure) : Gen (Lines × Promise) := do
+    (procedures : List Procedure) : Gen (List FixedCell → Gen (Lines × Promise)) := do
   let (lines, body) ← statements {scope := item.scope, fields, procedures} 2 (1 + (← below 5))
   let mut returns := []
   let mut results := []
@@ -127,8 +170,31 @@ private def entryText (name circuit : String) (item : Arguments) (fields : List 
     let value ← assignable body.scope type 1
     results := results ++ [s!"return out{index} : {typeText type} := {value.published.tree.text}"]
     returns := (s!"out{index}", value.meaning) :: returns
-  return ([s!"entry {name} uses {circuit} where"] ++ indent 1 (lines ++ results) ++ ["end"],
-    {item.promise with entry := name, act := body.act, returns})
+  let events ← variation do
+    if ← oneIn 2 then several (1 + (← below 2)) (emission body.scope) else pure []
+  return fun fixed => do
+    let mut reads := []
+    let mut extra := []
+    let mut act := body.act
+    let mut outputs := returns
+    for cell in fixed do
+      let localName := s!"seen_{cell.name}"
+      let result := s!"out_{cell.name}"
+      let check ← oneIn 2
+      let bump ← oneIn 2
+      reads := reads ++ [s!"read {cell.name} as {localName}"]
+      if check then
+        reads := reads ++ [s!"assert {localName} != 0, \"zero cell\""]
+      act := act.after (.fetch cell.name fun held =>
+        if check && held.number == 0 then .refuse else .bind localName (.number held.number))
+      let value := if bump then s!"add({localName}, 1)" else localName
+      extra := extra ++ [s!"return {result} : Native := {value}"]
+      outputs := (result, fun names =>
+        let seen := (names.lookup localName).getD .unknown
+        if bump then seen.onNumber fun n => .inField (n + 1) else seen) :: outputs
+    let steps := lines ++ events ++ reads ++ results ++ extra
+    return ([s!"entry {name} uses {circuit} where"] ++ indent 1 steps ++ ["end"],
+      {item.promise with entry := name, act, returns := outputs, fixed})
 
 private def procedureText (fields : List Field) : Gen (Procedure × Lines) := do
   let types ← several (1 + (← below 2)) scalarType
@@ -170,10 +236,12 @@ def contract : Gen (String × List Promise) := do
     entryText s!"e{index}" s!"Inputs{index}" item fields (procedures.map (·.1))
   let records := fields.any fun item => item.shape matches .record ..
   let constructed ← if !records && (← oneIn 3) then constructorText fields else pure []
+  let fixed ← if !records && constructed.isEmpty then variation fixedCells else pure []
+  let bodies ← variation (bodies.mapM (· fixed))
   let lines := kinds.map (·.text) ++ functions.flatMap (·.2) ++ argumentSets.flatMap (·.lines) ++
     ["noctium_contract Subject where"] ++
-    indent 1 (fields.map Field.text ++ constructed ++ procedures.flatMap (·.2) ++ bodies.flatMap
-        (·.1)) ++
+    indent 1 (fields.map Field.text ++ constructed ++ fixedState fixed ++
+      procedures.flatMap (·.2) ++ bodies.flatMap (·.1)) ++
     ["end"]
   return (String.intercalate "\n" lines ++ "\n", bodies.map (·.2))
 

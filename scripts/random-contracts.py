@@ -93,10 +93,12 @@ def summary(results, forms):
         "entriesAtCircuit": sum(count > 0 for count in at_circuit),
         "entriesWithAcceptedCall": sum(entry["accepted"] > 0 for _, entry in entries),
         "recordingErrors": sum(len(entry["recording"]) for _, entry in entries),
+        "sealedReads": sum(entry["sealedReads"] for _, entry in entries if entry["accepted"]),
         "acceptedCalls": sum(entry["accepted"] for _, entry in entries),
         "refusedCalls": sum(len(entry["refused"]) for _, entry in entries),
         "refusedByHost": direct["host"],
         "refusedByCircuit": direct["circuit"],
+        "refusedByLedger": direct["ledger"],
         "callsAtCircuitPerEntry": {str(n): c for n, c in sorted(Counter(at_circuit).items())},
         "callsInLean": sum(result["attempts"] for result in judged),
         "decidedByText": sum(result["decided"] for result in judged),
@@ -199,7 +201,7 @@ def verdict(report, expected):
                 wrong.append(f"{name} {kind}")
     measured = {
         name: report[name]
-        for name in ("compiled", "acceptedCalls", "refusedCalls", "decidedByText")
+        for name in ("compiled", "acceptedCalls", "refusedCalls", "decidedByText", "sealedReads")
     }
     measured |= {
         "changesRefused": report["changes"].get("refused by the circuit", 0),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { sequences, swaps } from './calls.mjs';
 import { compare, missedChecks, statedChecks } from './compare.mjs';
@@ -34,7 +34,10 @@ const found = (compact, noctium) =>
   compare(contract, list, [[deployed, compact]], [[deployed, noctium]], differences);
 
 test('the page follows from the record and the files of this checkout', () => {
-  assert.equal(readFileSync(PAGE, 'utf8'), page(record, changedInputs(record)), COMMAND);
+  const changed = changedInputs(record);
+  const reason = changed.length ? ` after changes to ${changed.join(', ')}` : '';
+  assert.ok(readFileSync(PAGE, 'utf8') === page(record, changed),
+    `${relative(ROOT, RECORD)}: ${relative(ROOT, PAGE)} is stale${reason}, ${COMMAND}`);
 });
 
 test('a changed contract takes the level from its own entries only', () => {

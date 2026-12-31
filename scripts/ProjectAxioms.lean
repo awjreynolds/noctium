@@ -97,12 +97,29 @@ private def registrations (env : Environment) : Except String (Array (Name × Au
 private def inModule (env : Environment) (act : CoreM α) : IO α :=
   Prod.fst <$> act.toIO {fileName := "", fileMap := default, maxHeartbeats := 0} {env}
 
+private def escapeTokenLines : Format → Format
+  | .text s => .text (s.replace "\n" "\\u{a}")
+  | .nest i f => .nest i (escapeTokenLines f)
+  | .append a b => .append (escapeTokenLines a) (escapeTokenLines b)
+  | .group f mode => .group (escapeTokenLines f) mode
+  | .tag t f => .tag t (escapeTokenLines f)
+  | f => f
+
+private def statement (info : ConstantInfo) : CoreM String := Meta.MetaM.run' do
+  withOptions (fun opts => pp.maxSteps.set (pp.all.set opts Bool.true) 1000000) do
+    let term ← PrettyPrinter.delab info.type
+    for node in term.raw.topDown do
+      if node.isOfKind ``Lean.Parser.Term.omission then
+        throwError "incomplete statement for {info.name}"
+    return (escapeTokenLines (← PrettyPrinter.ppTerm term)).pretty 100
+
 private def theorems (env : Environment) (module : Name) : CoreM Json := do
   let some index := env.getModuleIdx? module | throwError "missing module {module}"
   let mut rows := #[]
   for name in env.header.moduleData[index]!.constNames do
-    if ((env.find? name).map (·.isTheorem)).getD Bool.false then
-      rows := rows.push (Json.mkObj [("theorem", toJson name.toString),
+    let some info := env.find? name | throwError "missing declaration {name}"
+    if info.isTheorem then
+      rows := rows.push (Json.mkObj [("theorem", toJson name.toString), ("statement", toJson (← statement info)),
         ("axioms", toJson ((← collectAxioms name).map Name.toString))])
   return .arr rows
 
@@ -128,7 +145,9 @@ private unsafe def values (facts : Facts) : CoreM Json := do
         let policy ← Evaluation.evalComplete AuditPolicy ``AuditPolicy r.policy
         let some ep := contract.entrypoints[policy.subject.entrypoint.val]?
           | throwError "invalid registered operation"
+        let some index := facts.env.getModuleIdxFor? r.proof | throwError "missing module for {r.proof}"
         policies := policies.push (Json.mkObj [
+          ("proofModule", toJson facts.env.header.moduleNames[index.toNat]!.toString),
           ("operation", toJson s!"{name}.{ep.name}"),
           ("functional", toJson (r.role == .functional)),
           ("description", toJson (if r.role == .functional then policy.functionalGuarantee else policy.privacyGuarantee)),
@@ -143,7 +162,7 @@ unsafe def main (args : List String) : IO Unit := do
   let artifacts : NameMap ImportArtifacts := modules.foldl (init := {}) fun found name =>
     found.insert name.toName ⟨#[#[System.FilePath.mk directory / (name.replace "." "/" ++ ".olean")]]⟩
   let module := name.toName
-  let env ← importModules #[`Noctium.Compiler, `Noctium.Verification, module] {} (arts := artifacts)
+  let env ← importModules #[`Noctium.Compiler, `Noctium.Verification, module] {} (loadExts := Bool.false) (arts := artifacts)
   let facts : Facts := ⟨module, env, ← IO.ofExcept (registrations env)⟩
   IO.println (Json.mkObj [("axioms", ← inModule env (theorems env module)),
     ("imports", toJson (env.header.moduleNames.map Name.toString))]).compress

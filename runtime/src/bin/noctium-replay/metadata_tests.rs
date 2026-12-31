@@ -19,3 +19,33 @@ fn opaque_storage_requires_the_exact_marker() {
     kind["unexpected"] = json!(true);
     assert!(!accepted(kind));
 }
+
+#[test]
+fn ledger_refusal_requires_the_recorded_operation_field_and_occurrence() {
+    use super::{Instruction, LedgerFailure, LedgerRefusal, Plan, RefusalSite, bare};
+    let plan: Plan = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/native-counter/321/NativeCounter.bump.impact.json"
+    ))
+    .unwrap();
+    let additions: Vec<_> = plan
+        .operations
+        .iter()
+        .enumerate()
+        .filter(|(_, step)| matches!(bare(step), Instruction::AddImmediate { .. }))
+        .map(|(i, _)| i)
+        .collect();
+    let [_, second] = additions[..] else {
+        panic!("expected two increments")
+    };
+    let matches = |kind, field: &str, number| {
+        let site = RefusalSite {
+            field: field.into(),
+            number,
+        };
+        LedgerRefusal { kind, site }.step(&plan) == Some(second)
+    };
+    assert!(matches(LedgerFailure::CounterOverflow, "epochs", 2));
+    assert!(!matches(LedgerFailure::CounterOverflow, "total", 2));
+    assert!(!matches(LedgerFailure::CounterOverflow, "epochs", 1));
+    assert!(!matches(LedgerFailure::MissingSizeParent, "epochs", 2));
+}

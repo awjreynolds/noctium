@@ -1,5 +1,5 @@
 import Noctium.IR
-import Lean
+import Lean.Elab.Deriving.ToExpr
 
 namespace Noctium.Authoring.QuoteCircuit
 
