@@ -251,6 +251,9 @@ def check_clients(capture, reports, *, offline=False):
         maps = {k: v for k, v in row["state"].items() if isinstance(v, list)}
         expected = dict(contract=contract, entry=step["entry"], maps=maps,
                         stateSha256=row["stateSha256"], clientSha256=CLIENTS[f"{contract}.{operation}"])
+        if name == "M.mint":
+            expected["owner"] = dict(balance=maps["balances"][0][1], missing=True, invalid="invalid_value",
+                                     refusal=dict(code="contract_refused", message="not the owner"))
         if offline:
             expected["address"] = row["address"]
         else:

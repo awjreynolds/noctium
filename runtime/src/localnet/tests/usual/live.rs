@@ -245,7 +245,13 @@ async fn run(wallet: &FundedLedgerTest, all: &Relations) -> Result<Json> {
         row["state"] = serde_json::to_value(crate::ledger_fields(&relation.plan, &state.data)?)?;
         row["stateSha256"] = json!(hex::encode(sha2::Sha256::digest(&bytes)));
         if let Some(client) = client {
-            row["client"] = client.finish(&row["receipt"])?;
+            row["client"] = client.finish(
+                &row["receipt"],
+                &step,
+                relation,
+                &states[&step.lane],
+                &snapshot.state.parameters,
+            )?;
         }
         if step.id == "M.mint" {
             mint = Some((bound, host, expected));

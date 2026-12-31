@@ -17,6 +17,10 @@ on:
       - runtime/src/bin/noctium-replay.rs
       - runtime/src/bin/noctium-replay/**
       - runtime/src/assembly/replay.rs
+      - examples/Owned/Contract.lean
+      - sdk/typescript/examples/owner.mts
+      - sdk/typescript/README.md
+      - tests/test_guide_client.py
       - examples/CheckIn/Contract.lean
       - examples/CheckIn/app.ts
       - examples/CheckIn/build.sh
@@ -57,3 +61,5 @@ jobs:
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
           sh examples/CheckIn/build.sh
           node --test tests/check-in-documented.test.mjs tests/constructor-message.test.mjs
+      - name: Generate, type-check and run the owner example offline
+        run: python3 -B tests/test_guide_client.py

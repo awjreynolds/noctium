@@ -37,10 +37,13 @@ def prepare_clients(work, env):
     files = list(work.glob("*/bindings/typescript/*.ts"))
     TRACE["require"]({f.stem: TRACE["sha"](f.read_bytes()) for f in files} == TRACE["CLIENTS"],
                      "unexpected compiler output for generated clients")
+    example = work / "Mine/bindings/typescript/owner.mts"
+    example.write_bytes((sdk / "examples/owner.mts").read_bytes())
     tsc = sdk / "node_modules/.bin/tsc"
     subprocess.run([tsc, "-p", sdk], check=True)
     subprocess.run([tsc, "--module", "NodeNext", "--target", "ES2022", "--noEmit",
-                    "--strict", "--skipLibCheck", *files], cwd=work, check=True)
+                    "--strict", "--skipLibCheck", "--allowImportingTsExtensions",
+                    "--typeRoots", sdk / "node_modules/@types", example, *files], cwd=work, check=True)
     env["NOCTIUM_USUAL_CLIENT"] = "1"
 
 

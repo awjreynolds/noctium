@@ -65,8 +65,19 @@ impl Client {
         serde_json::from_str(&line).context("expected generated client reply")
     }
 
-    pub(super) fn finish(mut self, state: &Json) -> Result<Json> {
-        let report = self.exchange(state)?;
+    pub(super) fn finish(
+        mut self,
+        receipt: &Json,
+        step: &Step,
+        relation: &Relation,
+        state: &(ContractAddress, ContractState<Db>),
+        parameters: &LedgerParameters,
+    ) -> Result<Json> {
+        let mut report = self.exchange(receipt)?;
+        if step.id == "M.mint" {
+            let refusal = refuse_mint(&report, step, relation, state, parameters)?;
+            report = self.exchange(&refusal)?;
+        }
         self.child.stdin.take();
         ensure!(self.child.wait()?.success(), "generated client failed");
         Ok(report)
@@ -81,4 +92,38 @@ impl Drop for Client {
             eprintln!("failed to reap generated client: {error}");
         }
     }
+}
+
+fn refuse_mint(
+    request: &Json,
+    step: &Step,
+    relation: &Relation,
+    (address, state): &(ContractAddress, ContractState<Db>),
+    parameters: &LedgerParameters,
+) -> Result<Json> {
+    let mut expected = step.inputs.clone();
+    expected.insert(
+        "secret".into(),
+        json!({"kind":"bytes","values":vec![0u8; 32]}),
+    );
+    let inputs = serde_json::from_value(request["inputs"].clone())?;
+    ensure!(
+        request["action"] == "submit"
+            && request["address"] == hex::encode(address.0.0)
+            && request["binding"]
+                == json!({"contract":step.contract,
+                "entrypoint":step.entry,"profile":crate::profile::NAME})
+            && inputs == expected
+            && inputs != step.inputs,
+        "wrong non-owner mint request"
+    );
+    let execution = crate::prepare(&relation.plan, &inputs, &state.data, parameters, *address)?;
+    ensure!(
+        execution.circuit_refused(&relation.circuit)?,
+        "circuit accepted non-owner mint"
+    );
+    let message = execution
+        .assertion_message()
+        .context("missing mint assertion")?;
+    Ok(json!({"code":"contract_refused", "message":message}))
 }

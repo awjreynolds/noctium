@@ -7,6 +7,41 @@ loads browser declarations. The consumer models a binding for
 [ScalarWitness.claim](../../contracts/WitnessSource.lean). Compiler generation and
 host execution have separate acceptance tests. The [replay record](../../docs/development/typescript-sdk-replay.md) lists their results and gaps.
 
+## Try the generated TypeScript client
+
+After [building Noctium](../../examples/README.md#build-and-test-a-project), use Node 24 in the checkout root to build the local SDK and generate bindings for [the owner example](../../docs/guide/owner.md). Start with a fresh output directory.
+
+```sh
+(cd sdk/typescript && npm ci --ignore-scripts && ./node_modules/.bin/tsc -p tsconfig.json)
+.lake/build/bin/noctium compile examples/Owned/Contract.lean --bindings typescript --emit ledger --emit witness --output build/experiments/owned-client
+mkdir -p build/experiments/owned-client/node_modules/@noctium
+ln -s "$PWD/sdk/typescript" build/experiments/owned-client/node_modules/@noctium/sdk
+cp sdk/typescript/examples/owner.mts build/experiments/owned-client/bindings/typescript/
+node build/experiments/owned-client/bindings/typescript/owner.mts
+```
+
+Expect `{"code":"invalid_value"}`. Node runs [owner.mts](examples/owner.mts) beside
+the generated `Mine.mint.ts`. The public codec rejects a negative amount before
+the host sees a request. This step needs no Docker.
+
+To run the same file with real proofs, follow [the client-network setup](../../docs/development/long-checks.md#the-record-of-client-network).
+Use `--client --offline` for local state. For a funded disposable node, start
+Docker with the [local network prerequisites](../../docs/guide/localnet.md) and run
+`python3 -B scripts/proofs/replay-usual-localnet.py --client` from the checkout root.
+This runs the whole suite and writes `build/experiments/client-live.json`.
+
+The [Node host](../../scripts/proofs/usual-client.mjs) calls `runOwner` on a fresh
+deployment. The example passes the secret privately and mints 521 units to
+a 32-byte address. On the node, the host supplies the finalized receipt's
+[serialized state](#read-a-serialized-ledger-snapshot). The recipient has
+`521n`. A different key returns `undefined`, distinct from a stored `0n`.
+
+The second mint uses a different secret. Rust checks the compiled assertion
+before broadcast. The example returns `contract_refused` with the message
+`not the owner`. This typed refusal comes from the suite's host. An SDK
+`uncertain` result carries the attempt ID instead. Save the ID and check
+the outcome before trying another mint.
+
 ## Call a pure contract function
 
 Run `noctium compile Contract.lean --bindings typescript`. For files with
