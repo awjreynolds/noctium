@@ -85,6 +85,8 @@ checks the comparison before changing the Counter. Keep the checker independent 
 | [EffectCallEffects.lean](../proofs/EffectCallEffects.lean) | `less_run`, `loadLess_agrees` | Prove the comparison and Boolean binding. The next proof requires agreement. |
 | [EffectCallAgree.lean](../proofs/EffectCallAgree.lean) | `counterLessThan_agrees`, `effect_agrees` | Connect source evaluation to the compiled piece. Lean checks the case split. |
 | [EffectCallWalk.lean](../proofs/EffectCallWalk.lean) | `supported`, `compiled_supported`, `compiled_read`, `act_typed` | Account for support, read binding and result type. Lean checks the proofs. |
+| [EffectCallWords.lean](../proofs/EffectCallWords.lean) | `statement` | Return the statement as a contract writes it. Lean checks the case split. |
+| [EffectCallReason.lean](../proofs/EffectCallReason.lean) | `refusedEffect` | List it as known, or say what is missing. An unlisted effect gets the general reason. |
 | [EffectCallPlanRead.lean](../proofs/EffectCallPlanRead.lean) | `readBare` | Decode the printed plan independently. Plan replay rejects an unknown tag. |
 
 Run [replay-effect-calls.sh](../scripts/proofs/replay-effect-calls.sh) with Bash for circuit and plan replay.

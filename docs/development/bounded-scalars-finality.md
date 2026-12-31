@@ -1,10 +1,7 @@
 # BoundedScalars.apply finalized operation audit
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
-
 Run `python3 scripts/proofs/replay-bounded-scalars-finality.py` from the repository
-root. The retained source pin differs from `examples/BoundedScalars.lean`.
-A current run needs a renewed source review. The replay targets
+root. The replay targets
 the `midnight-ledger-10-zkir-4.0.0-rc.2` target. It checks exact source, profile,
 compiler manifest, ZKIR, Impact, K9 SRS, and regenerated verifier-key digests
 before assembling and verifying the bundle.
@@ -38,6 +35,8 @@ development node. The 509 control establishes pre-submission rejection, not a
 finalized rejection receipt. The run does not establish independent build
 reproduction or public-network consensus.
 
-The committed [receipt](bounded-scalars-funded-receipt.json) records a Ledger 10 run with
-ZKIR 4.0.0-rc.2, inclusion at height 8 and a final total of 510. A fresh
-run against the current compiler still needs evidence.
+The committed [receipt](bounded-scalars-funded-receipt.json) comes from a hosted run
+of the suite [`bounded-network`](long-checks.md#the-record-of-bounded-network) at commit
+`56c92f7f06a7d808c5c3b56c86c90ca338ee4446`, with ZKIR 4.0.0-rc.2, inclusion at
+height 9 and a final total of 510. The node had ledger 10.1.0.0-rc.0. Our target is
+ledger 10.1.0.0-rc.2, so the run shows nothing about the target ledger.

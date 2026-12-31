@@ -24,6 +24,7 @@ from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Qui
 from live_inputs import LIVE_PIN, check_order
 from evidence_resources import inspect_graph, inventory
 from evidence_start import report, start, writer_of
+from evidence_hosted import problem as hosted_problem, row_of as hosted_row
 from evidence_pins import pass_receipt
 from evidence_touch import touched
 from paused_hosts import paused
@@ -229,6 +230,15 @@ def require_deployment(board):
         raise ValueError("rerun R9d-deployment before the claim replay")
 
 
+def bounded_result(board):
+    """Return the run of R9d-Bounded that stands for this round, made here or hosted."""
+    if row := board.hosted.get("R9d-Bounded"):
+        return {"hosted": row}
+    if "R9d-Bounded" not in board.writer_passes:
+        raise ValueError("Foundation requires a passed R9d-Bounded from this round, or its hosted run")
+    return board.writer_passes["R9d-Bounded"]
+
+
 def step_command(name, node, helpers, work, board):
     if name == "R9d-Private-claim":
         require_deployment(board)
@@ -240,9 +250,7 @@ def step_command(name, node, helpers, work, board):
         save(work / "passes.json", proof_passes(board))
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
     if name == "R6-a":
-        if "R9d-Bounded" not in board.writer_passes:
-            raise ValueError("Foundation requires a passed R9d-Bounded from this round")
-        env["NOCTIUM_BOUNDED_PASS"] = json.dumps(board.writer_passes["R9d-Bounded"], sort_keys=True)
+        env["NOCTIUM_BOUNDED_PASS"] = json.dumps(bounded_result(board), sort_keys=True)
     if name == "R16-pending":
         raw = (json.dumps(board.writer_passes, indent=2) + "\n").encode()
         (work / "writers.json").write_bytes(raw)
@@ -291,7 +299,7 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         verify_claim(work, start_head, allowed)
     if name == "R6-a":
         from review_foundation_profiles import verify_result as verify_profiles
-        verify_profiles(work, start_head, allowed, board.writer_passes["R9d-Bounded"])
+        verify_profiles(work, start_head, allowed, bounded_result(board))
     if name in ("R8-rebuild", "R8-write"):
         scalar = runpy.run_path(str(ROOT / "scripts/review_scalar_records.py"))
         scalar["verify_result"](name, work, start_head, allowed)
@@ -446,6 +454,10 @@ class Refresh:
                 self.still_open[step] = sorted(set(self.still_open[step]) | {"R12", "R15"})
         elif failed:
             return "BLOCKED", ", ".join(failed), "-"
+        if (row := hosted_row(ROOT, name)) and not hosted_problem(ROOT, name, row):
+            self.board.hosted[name] = row
+            self.upstream[name] = paths_digest(node["outputs"])
+            return "SKIP", f"hosted run {row['hosted']['run']} at {row['commit']}, no input changed since", "-"
         key = fingerprint(node, self.source, self.upstream)
         current = paths_digest(node["outputs"])
         why = reason(STATE / (name + ".json"), key, current, node.get("products", ()), node.get("tools", ()))

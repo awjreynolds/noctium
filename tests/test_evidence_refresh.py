@@ -129,7 +129,7 @@ class EvidenceRefresh(unittest.TestCase):
         replay = (ROOT / "scripts/proofs/replay-foundation-source-profile.sh").read_text()
         self.assertLess(replay.index("scripts/review_foundation_profiles.py"), replay.index("tests/check-retained-proof-profiles.py"))
         accept = (ROOT / "scripts/refresh-evidence.py").read_text().split("def accept(")[1].split("def execute(")[0]
-        self.assertLess(accept.index("verify_profiles(work, start_head, allowed, board.writer_passes["), accept.index('git("commit"'))
+        self.assertLess(accept.index("verify_profiles(work, start_head, allowed, bounded_result(board))"), accept.index('git("commit"'))
         self.assertEqual(set(json.loads((ROOT / profiles.HOLDER).read_bytes())), {
             f"{operation}.{extension}" for operation in ("PrivateClaim.claim", "BoundedScalars.apply")
             for extension in ("json", "md")})

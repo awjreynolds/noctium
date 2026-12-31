@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import evidence_hosted
 import evidence_pins
 from evidence_overlap import commands
 
@@ -112,13 +113,37 @@ def opened(entries):
     return [item["record"] for item in entries if item["record"].startswith("pin:")]
 
 
-def check_pins(pins, waiting):
+def into_main(base):
+    """Tell whether the check is for main. There a stale hosted run is a fault."""
+    return "main" in (os.environ.get("GITHUB_BASE_REF"), (base or "").removeprefix("refs/remotes/").removeprefix("origin/"))
+
+
+def reopened(pins):
+    """Return an open entry for each step whose hosted run is in order, but older than one of its inputs."""
+    found, faults = {}, []
+    for step in evidence_hosted.STEPS:
+        judged = pins.judged(step)
+        if judged.fault:
+            faults.append(f"{judged.fault}. Repair it, or remove its row from {evidence_pins.RUNS} and list the step as open")
+        elif row := evidence_hosted.row_of(pins.root, step):
+            changed = judged.changed or changes(pins, step, row["commit"])
+            if changed:
+                reason = evidence_hosted.opened_again(pins.root, row["commit"], changed)
+                found[step] = {"record": f"run:{step}", "step": step,
+                               "reason": f"hosted run {row['hosted']['run']} of {step}: {reason}"}
+    if faults:
+        raise ValueError("\n".join(faults))
+    return found
+
+
+def check_pins(pins, waiting, again=()):
     """Each pin that needs work is open under its own name, step and digest. A broken pin can never be open."""
     if broken := [str(pin) for pin in pins.wrong.values() if pin.state == "broken"]:
         raise ValueError("\n".join([*sorted(broken), f"{len(broken)} pins are broken. Repair them, they cannot be open"]))
     found = {pin.record: pin for pin in pins.wrong.values()}
     listed = {name: item for name, item in waiting.items() if name.startswith("pin:")}
-    if missing := [pin for name, pin in sorted(found.items()) if name not in listed]:
+    if missing := [pin for name, pin in sorted(found.items())
+                   if name not in listed and (pin.state == "stale" or pin.step not in again)]:
         raise ValueError("\n".join([*map(str, missing), f"{len(missing)} pins need a run and are not open in {LIST}. "
                                     "Renew each one after its step passed, or list them as open with "
                                     "python3 -B scripts/pending_evidence.py --base REV --hold 'REASON'"]))
@@ -136,17 +161,24 @@ def check_pins(pins, waiting):
             raise ValueError(f"wrong renewal step: {name}, expected {step}")
 
 
-def unchanged(pins, step, revision):
-    """Tell whether a step has the compiler, the runtime, the commands and the programs that it had at a revision."""
+def changes(pins, step, revision):
+    """Return what changed since a revision in the compiler, the runtime, the commands and the programs of a step."""
     reads = pins.steps.reads
     driver = evidence_pins.git(pins.root, "show", f"{revision}:{evidence_pins.DRIVER}").decode()
     text = reads.command_text(step)
     names = reads.names(text) | {f"{name}.rs" for name in EXAMPLE.findall(text)}
     folders = tuple(f"runtime/examples/{name}/" for name in EXAMPLE.findall(text))
     changed = evidence_pins.git(pins.root, "diff", "--name-only", "--no-renames", "-z", revision).decode().split("\0")
-    return commands(driver).get(step) == reads.commands.get(step) and not any(
-        name in BUILD or name.startswith((*(f"{part}/" for part in BUILD), *folders)) or Path(name).name in names
-        for name in changed if name)
+    found = {name for name in changed if name and (
+        name in BUILD or name.startswith((*(f"{part}/" for part in BUILD), *folders)) or Path(name).name in names)}
+    if commands(driver).get(step) != reads.commands.get(step):
+        found.add(evidence_pins.DRIVER)
+    return sorted(found)
+
+
+def unchanged(pins, step, revision):
+    """Tell whether a step has the compiler, the runtime, the commands and the programs that it had at a revision."""
+    return not changes(pins, step, revision)
 
 
 def behind(reviewed, owners):
@@ -162,6 +194,11 @@ def uncertain(reviewed, owners, waiting):
     """Return the open records together with each reviewed record of an open step. None of them can be credited."""
     return waiting | {name: waiting[f"run:{step}"] for step, rows in behind(reviewed, owners).items()
                       if f"run:{step}" in waiting for name in rows}
+
+
+def with_reopened(waiting, again):
+    """Return the open records with each step whose hosted run is older than its inputs."""
+    return {item["record"]: item for item in again.values()} | waiting
 
 
 def renewed_before(pins, step, names):
@@ -181,19 +218,28 @@ def recorded_run(root, step):
     return runs.get(step, {}).get("commit")
 
 
+def hosted_before(root, revision):
+    """Return the steps that had a hosted run at a revision."""
+    if not evidence_pins.git(root, "ls-tree", revision, "--", evidence_pins.RUNS):
+        return set()
+    runs = parse(evidence_pins.git(root, "show", f"{revision}:{evidence_pins.RUNS}"))
+    return {step for step, row in runs.items() if "hosted" in row}
+
+
 def open_steps(pins, doc, owners, base=None):
     """Return each step that changed since its reviewed records were made and has no run since, with their number."""
     revision = base or "HEAD"
     previous = listing(pins.root, revision)
     listed = {item["record"] for item in [*previous["pending"], *doc["pending"]]}
     before = previous.get("reviewed", {})
+    hosted = hosted_before(pins.root, revision)
     found = {}
     for step, rows in sorted(behind(doc["reviewed"], owners).items()):
         run = recorded_run(pins.root, step)
-        ran = run and pins.matches(step, run) and unchanged(pins, step, run)
+        ran = run and pins.matches(step, run) and unchanged(pins, step, run) and pins.judged(step) == evidence_hosted.Judged()
         fresh = [name for name, pin in rows.items() if before.get(name) != pin]
         if ran and pins.verified(step) or not (
-                f"run:{step}" in listed or run and not ran or not unchanged(pins, step, revision)
+                f"run:{step}" in listed or run and not ran or not run and step in hosted or not unchanged(pins, step, revision)
                 or fresh and renewed_before(pins, step, fresh)):
             continue
         found[f"run:{step}"] = len(rows)
@@ -205,11 +251,13 @@ def not_shown(name, count):
             "present compiler, runtime and programs")
 
 
-def check_steps(steps, waiting):
-    """Each step that needs a run is open once."""
+def check_steps(steps, waiting, again=None, strict=False):
+    """Each step that needs a run is open once. Outside main a step in again counts as open without an entry."""
     listed = {name: item for name, item in waiting.items() if name.startswith("run:")}
-    if missing := [not_shown(name, count) for name, count in steps.items() if name not in listed]:
-        raise ValueError("\n".join([*missing, f"{len(missing)} steps need a run and are not open in {LIST}. "
+    if missing := [not_shown(name, count) for name, count in steps.items()
+                   if name not in listed and (strict or name.removeprefix("run:") not in (again or {}))]:
+        missing += [item["reason"] for item in (again or {}).values() if item["record"] in steps.keys() - listed]
+        raise ValueError("\n".join([*missing, f"{len(steps.keys() - listed)} steps need a run and are not open in {LIST}. "
                                     "Run each one with python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP "
                                     "and record it with python3 -B scripts/pending_evidence.py --renew STEP, or list "
                                     "them as open with "
@@ -250,8 +298,12 @@ def hold(root, reason, base=None):
     path = root / LIST
     doc = read(path)
     pins = scan(root, base, doc["pending"])
-    wrong = {pin.record: pin for pin in pins.wrong.values() if pin.state != "broken"}
-    steps = open_steps(pins, doc, records(root)[1], base)
+    again = {} if into_main(base) else reopened(pins)
+    listed = {item["record"] for item in doc["pending"]}
+    wrong = {pin.record: pin for pin in pins.wrong.values() if pin.state != "broken"
+             and (pin.record in listed or pin.state == "stale" or pin.step not in again)}
+    steps = {name: count for name, count in open_steps(pins, doc, records(root)[1], base).items()
+             if name in listed or name.removeprefix("run:") not in again}
     kept = [item for item in doc["pending"]
             if not item["record"].startswith(SINGLE) or item["record"] in wrong or item["record"] in steps]
     known = {item["record"] for item in kept}
@@ -310,6 +362,25 @@ def renew(root, step):
     runs[step] = {"commit": saved["proofHead"], "log": saved["sha256"], "pins": pins.state(step)}
     path.write_text(json.dumps(dict(sorted(runs.items())), indent=2) + "\n")
     print(f"{step} passed at {saved['proofHead']} with these pins, recorded in {evidence_pins.RUNS}")
+
+
+def renew_hosted(root, step, run):
+    """Record a hosted run of a step. Its artifact comes from GitHub and its receipts are read against it."""
+    row = evidence_hosted.take(root, step, run)
+    pins = evidence_pins.Pins(root)
+    if stale := [str(pin) for pin in pins.wrong.values() if pin.step == step]:
+        raise ValueError("\n".join([*stale, f"{step} still has pins that do not fit"]))
+    path = root / evidence_pins.RUNS
+    runs = read(path) if path.is_file() else {}
+    runs[step] = row | {"pins": pins.state(step)}
+    path.write_text(json.dumps(dict(sorted(runs.items())), indent=2) + "\n")
+    evidence_pins.pass_path(root, step).unlink(missing_ok=True)
+    outputs = pins.graph[step]["outputs"]
+    doc = read(root / LIST)
+    doc["reviewed"] = dict(sorted({**doc["reviewed"], **{name: digest((root / name).read_bytes()) for name in outputs}}.items()))
+    doc["pending"] = [item for item in doc["pending"] if item["record"] not in outputs]
+    (root / LIST).write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+    print(f"{step} passed in hosted run {run} at {row['commit']}, recorded in {evidence_pins.RUNS}")
 
 
 def growth(previous, waiting, unchanged_sources):
@@ -389,6 +460,17 @@ def check_pages(root, pages, waiting, proposed=None):
                                 "Remove the notice and renew the digest of the page"))
 
 
+def check_commits(root, pages, graph, proposed=None):
+    """A page without a notice names the tested commit of each hosted receipt that it links."""
+    for step in evidence_hosted.STEPS:
+        if row := evidence_hosted.row_of(root, step):
+            receipts = dict.fromkeys(graph[step]["outputs"])
+            for page in pages:
+                text = proposed[page].decode() if proposed and page in proposed else (root / page).read_text()
+                if NOTICE not in text and row["commit"][:8] not in text and references(root, page, receipts, text):
+                    raise ValueError(f"{page} links a receipt of {step}, but does not name its commit {row['commit']}")
+
+
 def check_credit(reviewed, waiting, rows, gates):
     for row in rows:
         if row["status"] == "accepted":
@@ -404,12 +486,15 @@ def check(root, base=None):
 
 def check_table(root, doc, base=None, *, proposed=None):
     waiting = pending(doc.get("pending", ()))
+    if base:
+        evidence_hosted.check_new(root, base)
     problems = []
     pins = scan(root, base, doc["pending"])
+    again, strict = reopened(pins), into_main(base)
     try:
-        check_pins(pins, waiting)
+        check_pins(pins, waiting, () if strict else again)
     except ValueError as error:
-        problems.append(str(error))
+        problems += [str(error), *(item["reason"] for item in again.values() if strict)]
     if set(doc) != {"reviewed", "pending"}:
         problems.append(f"{LIST} has only the parts reviewed and pending, remove {sorted(set(doc) - {'reviewed', 'pending'})}")
     if problems:
@@ -424,8 +509,10 @@ def check_table(root, doc, base=None, *, proposed=None):
         raise ValueError(f"unchecked theorem marked current: {sorted(credited)}")
     partition(owners, graph, hashes, doc["reviewed"],
               [item for item in doc["pending"] if not item["record"].startswith(SINGLE)])
-    check_steps(open_steps(pins, doc, owners, base), waiting)
-    unsure = uncertain(doc["reviewed"], owners, waiting)
+    check_steps(open_steps(pins, doc, owners, base), waiting, again, strict)
+    known = uncertain(doc["reviewed"], owners, waiting)
+    current = with_reopened(waiting, again)
+    unsure = uncertain(doc["reviewed"], owners, current)
     check_reviewed_records(root, doc["reviewed"], {name: waiting[name] for name in missing})
     if base:
         previous = listing(root, base)
@@ -433,8 +520,9 @@ def check_table(root, doc, base=None, *, proposed=None):
         growth(pending(previous["pending"]), waiting, same_sources(root, base))
     check_credit(doc["reviewed"], unsure, read(root / "docs/compatibility/native-220.json")["rows"],
                  read(root / "docs/development/sdk-gate-records.json")["records"])
-    check_pages(root, read(root / KEEP)["page"], unsure, proposed)
-    return waiting
+    check_pages(root, read(root / KEEP)["page"], known, proposed)
+    check_commits(root, read(root / KEEP)["page"], graph, proposed)
+    return uncertain(doc["reviewed"], owners, with_reopened({}, again)) | current
 
 
 def main():
@@ -442,8 +530,14 @@ def main():
     parser.add_argument("--base")
     parser.add_argument("--hold", metavar="REASON", help="list each pin and step that needs a run as open")
     parser.add_argument("--renew", metavar="STEP", help="record the last passed run of a step for its renewed pins")
+    parser.add_argument("--run", metavar="NUMBER", type=int, help="with --renew, take this run of long-checks.yml on GitHub")
     args = parser.parse_args()
+    if args.run and not args.renew:
+        parser.error("--run needs --renew STEP")
     try:
+        if args.renew and args.run:
+            renew_hosted(ROOT, args.renew, args.run)
+            return
         if args.renew:
             renew(ROOT, args.renew)
             return
@@ -454,7 +548,13 @@ def main():
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(str(error))
     for path, item in sorted(waiting.items()):
-        print(not_shown(path, counts[item["step"]]) if path.startswith("run:") else f"{path}: {OPEN} ({item['step']})")
+        if not path.startswith("run:"):
+            if not item["record"].startswith("run:"):
+                print(f"{path}: {OPEN} ({item['step']})")
+        elif item["reason"].startswith("hosted run "):
+            print(item["reason"])
+        else:
+            print(not_shown(path, counts[item["step"]]))
 
 
 if __name__ == "__main__":

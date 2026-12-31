@@ -19,7 +19,7 @@ Each example links to the full Lean source. Follow the link for the types, names
 
 ## Whole-call check
 
-The check reads one typed entry and its emitted circuit. [The theorem](../proofs/EffectCallExact.lean) relates successful source calls to acceptance in the Lean model, under [these assumptions](compatibility/compositions.md#state-effects). The compiler does not run this check on every build.
+The check reads one typed entry and its emitted circuit. [The theorem](../proofs/EffectCallExact.lean) relates successful source calls to acceptance in the Lean model, under [these assumptions](compatibility/compositions.md#state-effects). noctium compile does not run this check. noctium test runs it.
 
 | Label | Scope |
 | --- | --- |
