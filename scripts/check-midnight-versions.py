@@ -7,6 +7,7 @@ but we may not depend on them ourselves.
 
 Without an option, compare the tracked files with the list. This needs no network.
 With `--upstream`, compare the list with GitHub, crates.io, npm and Docker Hub.
+A refused lookup ends the run with `not checked`. It says nothing about the list.
 
 The check has no exceptions. To move to a new release, change the list and run `--upstream`.
 An own build or change of a Midnight package must not get a number that looks like a Midnight
@@ -373,14 +374,18 @@ def fetch(url: str) -> str:
             failure: Exception = error
         except (URLError, TimeoutError) as error:
             failure = error
-    raise SystemExit(f"cannot read {url}: {failure}")
+    raise SystemExit(f"not checked: cannot read {url}: {failure}")
 
 
 def tag_commit(url: str, tag: str) -> str | None:
     """Read the commit of a tag. An annotated tag has a second line for its commit."""
     names = [f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"]
-    lines = subprocess.check_output(["git", "ls-remote", url, *names], text=True).splitlines()
-    commits = dict(reversed(line.split("\t")) for line in lines)
+    answer = subprocess.run(
+        ["git", "ls-remote", url, *names], capture_output=True, text=True, check=False
+    )
+    if answer.returncode:
+        raise SystemExit(f"not checked: cannot read the tags of {url}: {answer.stderr.strip()}")
+    commits = dict(reversed(line.split("\t")) for line in answer.stdout.splitlines())
     return commits.get(names[1]) or commits.get(names[0])
 
 
