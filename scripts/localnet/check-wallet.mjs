@@ -34,6 +34,8 @@ function ownerProject(dir) {
   const authorize = `  public signer : Bytes32
   private sequence : UInt 8
   read private Wallet.secret as secret
+  read private Wallet.count as previous
+  assert sequence == cast(UInt 8, add(previous, uint(1))), "counter must advance"
   stage Wallet.count := sequence
   assert signer == persistentHash32(secret), "wrong signer"
 end`

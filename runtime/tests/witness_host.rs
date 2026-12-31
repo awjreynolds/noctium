@@ -300,6 +300,39 @@ fn source_context(signatures: &[WitnessSignature]) -> Context {
 }
 
 #[test]
+fn private_read_schemas_follow_the_source_cells() {
+    for (types, expected) in [
+        (&["Bool"][..], "Bool"),
+        (&["Native", "Native"], "Native"),
+        (&["Native", "Bool"], host::SOURCE_CELL_TYPE),
+        (&["Bool", "Native"], host::SOURCE_CELL_TYPE),
+        (&["Native", "Bool", "Bool"], host::SOURCE_CELL_TYPE),
+    ] {
+        let mut witnesses = vec![json!({"name":"lookup","operation":"lookup.v1",
+            "capability":"lookup","parameters":[],"resultType":"Native"})];
+        for (index, ty) in types.iter().enumerate() {
+            witnesses.push(
+                json!({"name":format!("read{index}"), "operation":host::READ,
+                "capability":"wallet", "privateKey":format!("noctium/Wallet/cell{index}"),
+                "parameters":[], "resultType":ty}),
+            );
+        }
+        let plan = json!({"witnesses":witnesses,"functions":[]});
+        let context = Context::for_control_plan(&plan, "test", "r0", &"a".repeat(64)).unwrap();
+        let schemas = context
+            .operations
+            .iter()
+            .map(|op| (op.operation.as_str(), op.result_schema.as_str()))
+            .collect::<BTreeMap<_, _>>();
+        assert_eq!(
+            schemas,
+            BTreeMap::from([("lookup.v1", "Native"), (host::READ, expected)]),
+            "{types:?}"
+        );
+    }
+}
+
+#[test]
 fn aggregate_registry_keeps_nominal_identity_and_roundtrips_typed_leaves() {
     let registry = registry();
     let input = value("Test.A", "123");

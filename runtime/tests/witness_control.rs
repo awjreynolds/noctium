@@ -1912,13 +1912,7 @@ fn typed_private_cells_bind_distinct_read_types() {
         .unwrap()
         .result_type;
     assert!(receipt_schema.starts_with("Aggregate:"));
-    let mut context = source_context(&witness_signatures, &attempt);
-    context
-        .capabilities
-        .iter_mut()
-        .find(|c| c.id == "commit")
-        .unwrap()
-        .key_prefix = "noctium/PrivateStateMixed.Wallet/".into();
+    let context = Context::for_control_plan(&control, "noctium", "preview-r0", &attempt).unwrap();
     let pin = hex::encode(Sha256::digest(
         control["binding"].as_str().unwrap().as_bytes(),
     ));
