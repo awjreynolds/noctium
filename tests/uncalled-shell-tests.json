@@ -5,7 +5,6 @@
   "sdk/typescript/test/check-qualification-package.sh": "Needs the prepared SDK archive and ScalarWitness proof fixture. It starts tests/typescript-bindings.sh, which is red. Only sdk-linux-qualification.yml, started by hand, prepares them.",
   "sdk/typescript/test/describe-replay-build.sh": "Prepares a build description for sdk/typescript/test/pair_builds.py. It needs the ScalarWitness proof fixture.",
   "sdk/typescript/test/installed.sh": "Needs the prepared SDK archive and ScalarWitness proof fixture. Only sdk-linux-qualification.yml, started by hand, prepares them.",
-  "sdk/typescript/test/journal.sh": "Green without a browser. It takes 7 minutes, more than the time left in all-tests. It belongs in the build suite.",
   "sdk/typescript/test/localnet.sh": "Needs the local node in Docker. Belongs in client-network of scripts/long-checks.py. It also needs the ScalarWitness proof fixture and Chrome.",
   "sdk/typescript/test/prepare-localnet.sh": "Prepares the input of localnet.sh. It needs the ScalarWitness proof fixture.",
   "sdk/typescript/test/prepare-replay-build.sh": "Prepares the SDK build of evidence step R14 and of prepare-localnet.sh. It needs the ScalarWitness proof fixture.",
