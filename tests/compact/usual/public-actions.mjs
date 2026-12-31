@@ -1,10 +1,21 @@
 const child = (place, key) => ({ path: [...place.path, key] });
 
+const typesOf = alignment => alignment.map(({ value: atom }) =>
+  atom.tag === 'bytes' ? `Bytes ${atom.length}` : atom.tag);
+
+const hex = bytes => `0x${Buffer.from(bytes).toString('hex')}`;
+
+function words({ value, alignment }) {
+  if (alignment.some(({ value: atom }) => atom.tag === 'bytes' && atom.length > 31)) {
+    throw new Error('a result of more than 31 bytes takes several field elements');
+  }
+  return value.map(hex);
+}
+
 function encoded({ value, alignment }) {
-  const widths = alignment.map(({ value: atom }) =>
-    atom.tag === 'bytes' ? `Bytes ${atom.length}` : atom.tag);
+  const widths = typesOf(alignment);
   return value.map((bytes, index) =>
-    `${widths[index]} 0x${Buffer.from(bytes).toString('hex')}`).join(', ');
+    `${widths[index]} ${hex(bytes)}`).join(', ');
 }
 
 function pushed(value) {
@@ -48,6 +59,12 @@ function computed(stack, name) {
     throw new Error(`cannot name the operation ${name}`);
   }
 }
+
+/** Returns the types of a result, the words that its call commits to, and the decoded events. */
+export const ledgerValues = ({ output, types = typesOf(output.alignment), events }) => ({
+  types, output: words(output),
+  events: events.map(({ version, eventType, data }) => [version, eventType, pushed(data).value]),
+});
 
 /** Returns the public reads and writes of a call in their order, by path and value. */
 export function publicActions(program) {
