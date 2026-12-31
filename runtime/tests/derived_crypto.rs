@@ -122,7 +122,7 @@ fn derived_keys_elgamal_and_ecdh_memo_match_raw_sha256_preimages() {
     }))
     .unwrap();
     assert_eq!(
-        evaluate(&identity_preimage, &BTreeMap::new()).unwrap(),
+        evaluate(&identity_preimage, &noctium_runtime::Environment::new()).unwrap(),
         Value::Bytes(
             hex::decode("cb592844121d926f1ca3ad4e1d6fb9d8e260ed6e3216361f7732e975a0e8bbf6")
                 .unwrap()
@@ -134,7 +134,7 @@ fn derived_keys_elgamal_and_ecdh_memo_match_raw_sha256_preimages() {
         };
         refused_in(
             length,
-            evaluate(&invalid, &BTreeMap::new()),
+            evaluate(&invalid, &noctium_runtime::Environment::new()),
             "Native persistent hash vector must contain 1 to 32 fields",
         );
     }

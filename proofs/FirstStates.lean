@@ -2,6 +2,7 @@ import examples.EligibilityEscrow
 import examples.EligibilityEscrowComposition
 import examples.PrivateClaim
 import examples.Token.Contract
+import examples.Vault.Contract
 import examples.openzeppelin.ConfidentialTokenComposition
 import Noctium.Verification.EntryAcceptTactic
 import Noctium.Verification.FirstState
@@ -37,6 +38,22 @@ theorem copies {ctx : EvalContext} {env : EvalEnv} {place parameter : String} {t
     exact ⟨same ▸ fits, same ▸ others⟩
   · rintro ⟨fits, others⟩
     exact bind_ok.mpr ⟨_, bind_ok.mpr ⟨value, known_lookup given fits, rfl⟩, others⟩
+
+theorem sets {ctx : EvalContext} {env : EvalEnv} {place : String} {type : Ty} {source : Expr type}
+    {value : type.Denote} {rest : List ConstructorInitializer} {state after : LedgerState}
+    (evaluated : source.eval ctx env = .ok value) :
+    ({state := place, type := .scalar type, value := .scalar source} :: rest).foldlM
+        (Constructor.initialize ctx env) state = .ok after ↔
+      rest.foldlM (Constructor.initialize ctx env)
+        (setCell state place (Value.pack type value)) = .ok after := by
+  constructor
+  · intro ran
+    obtain ⟨_, first, others⟩ := bind_ok.mp ran
+    obtain ⟨held, read_, first⟩ := bind_ok.mp first
+    cases first
+    cases Except.ok.inj (evaluated.symm.trans read_)
+    exact others
+  · exact fun others => bind_ok.mpr ⟨_, bind_ok.mpr ⟨value, evaluated, rfl⟩, others⟩
 
 theorem runs {ctor : Constructor} {ctx : EvalContext} {env : EvalEnv} {fields : List StateDecl}
     {start after : LedgerState} (alone : ctor.witness = none)
@@ -178,6 +195,12 @@ theorem uint32 {ctx : EvalContext} {value : Nat} (field : ctx.modulus = Field.mo
   refine ⟨fun fits => fits.2.1, fun small => ⟨by decide, small, Nat.lt_of_le_of_lt small ?_⟩⟩
   decide +kernel
 
+theorem uint16 {ctx : EvalContext} {value : Nat} (field : ctx.modulus = Field.modulus) :
+    canonical ctx (.uint 65535) value = _root_.Bool.true ↔ value ≤ 65535 := by
+  rw [fits_uint, field]
+  refine ⟨fun fits => fits.2.1, fun small => ⟨by decide, small, Nat.lt_of_le_of_lt small ?_⟩⟩
+  decide +kernel
+
 theorem token : FirstState Token fun ((owner, supply) : Nat × Nat) => {
     allowed := owner < Field.modulus ∧ supply ≤ 4294967295
     ledger := {maps := [("balances", [(.native owner, .uint 4294967295 supply)])]} } := by
@@ -209,5 +232,24 @@ theorem token : FirstState Token fun ((owner, supply) : Nat × Nat) => {
       cases Option.some.inj foundOwner
       cases Option.some.inj foundSupply
       exact ⟨field ▸ fits_native.mp ownerFits, (uint32 field).mp supplyFits⟩
+
+theorem vault : FirstState Vault fun (cap : Nat) => {
+    allowed := cap ≤ 65535
+    ledger := {
+      cells := [("total", .uint 4294967295 0), ("limit", .uint 65535 cap)]
+      maps := [("balances", [])] } } := by
+  have zero {ctx : EvalContext} {env : EvalEnv} (field : ctx.modulus = Field.modulus) :
+      (Expr.uint 4294967295 0).eval ctx env = .ok 0 := by
+    have fits : canonical ctx (.uint 4294967295) 0 = _root_.Bool.true := (uint32 field).mpr (by decide)
+    simp only [Expr.eval, fits]
+    rfl
+  have ran {ctx : EvalContext} (field : ctx.modulus = Field.modulus) (cap : Nat) (after) :
+      deploy Vault ctx cap = .ok after ↔ _ :=
+    (runs rfl rfl fun _ => rfl).trans <|
+      (copies (type := .uint 65535) (value := cap) rfl fun _ same => by cases same; rfl).trans <|
+        and_congr (uint16 field) <| (sets (type := .uint 4294967295) (zero field)).trans copies_nothing
+  exact .of_success ⟨(0 : Nat), by decide⟩
+    (fun ctx field (cap : Nat) allowed => (ran field cap _).mpr ⟨allowed, rfl⟩)
+    (fun ctx field (cap : Nat) after done => ((ran field cap after).mp done).1)
 
 end FirstStates

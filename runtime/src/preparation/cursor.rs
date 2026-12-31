@@ -10,6 +10,8 @@ mod merkle;
 mod reads;
 #[cfg(test)]
 mod records;
+#[cfg(test)]
+mod refused_tests;
 mod stack;
 mod tokens;
 
@@ -20,7 +22,7 @@ use crate::preparation::reads::PreparationRead;
 use crate::primitives::{Db, Program};
 use crate::value::Value;
 use crate::value::encoding::aligned_call_returns;
-use crate::{CallCoins, ShieldedAction, transaction_shape};
+use crate::{CallCoins, CheckedCircuit, ShieldedAction, transaction_shape};
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use ledger::structure::LedgerParameters;
@@ -108,6 +110,55 @@ impl Execution {
     }
 }
 
+pub struct RefusedCall {
+    preimage: ProofPreimage,
+    failed_assertions: Vec<crate::plan::diagnostics::AssertionDiagnostic>,
+    fails_unnamed: bool,
+    replaced_like_an_assertion: bool,
+}
+
+impl RefusedCall {
+    /// Returns an error if a constraint of the circuit refuses the call.
+    pub fn judge(&self, circuit: &CheckedCircuit) -> Result<()> {
+        self.preimage.check(circuit.as_ir()).map(|_| ())
+    }
+
+    /// Returns how many ledger and private field values the circuit can read.
+    pub fn values(&self) -> (usize, usize) {
+        (
+            self.preimage.public_transcript_outputs.len(),
+            self.preimage.private_transcript.len(),
+        )
+    }
+
+    /// Returns the text of the first false assertion.
+    pub fn assertion_message(&self) -> Option<&str> {
+        self.failed_assertions.first().map(|d| d.message.as_str())
+    }
+
+    /// Returns whether an assertion of the compiled plan is false.
+    pub fn fails_an_assertion(&self) -> bool {
+        self.fails_unnamed || !self.failed_assertions.is_empty()
+    }
+
+    /// Returns whether all false assertions come from one place in the source.
+    pub fn fails_one_assertion(&self) -> bool {
+        let mut sites = self.failed_assertions.iter().map(|d| d.site());
+        let first = sites.next();
+        first.is_some() && sites.all(|site| Some(site) == first)
+    }
+
+    /// Returns whether a cast failed that the circuit refuses like a false assertion.
+    pub fn replaced_like_an_assertion(&self) -> bool {
+        self.replaced_like_an_assertion
+    }
+
+    /// Returns the source position of the first false assertion.
+    pub fn assertion_site(&self) -> Option<(&str, u64, u64)> {
+        self.failed_assertions.first().map(|d| d.site())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum PreparationStep {
     PendingInputs(Vec<Input>),
@@ -172,6 +223,7 @@ struct Operation<'a> {
     has_written: bool,
     has_block_time: bool,
     writes: bool,
+    absent: bool,
 }
 
 impl Operation<'_> {
@@ -185,14 +237,28 @@ impl Operation<'_> {
 
     fn materialize(&mut self) -> Result<()> {
         if self.has_written {
-            advance_native_state_prefix(
+            let advanced = advance_native_state_prefix(
                 self.prefix_context,
                 self.program,
                 &mut self.materialized_prefix,
                 self.mutation_boundary,
                 self.cost,
-            )?;
+            );
+            self.env.or_harmless(advanced, || Ok(()))?;
+            self.materialized_prefix = self.mutation_boundary;
         }
         Ok(())
+    }
+
+    /// Returns the value read, or the harmless value at an absent key of a refused call.
+    fn present_or<T>(
+        &mut self,
+        read: Result<T>,
+        harmless: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        self.env.or_harmless(read, || {
+            self.absent = true;
+            harmless()
+        })
     }
 }

@@ -169,7 +169,7 @@ impl ConstructorStep {
         &self,
         plan: &Plan,
         slots: &mut [StateValue<Db>],
-        env: &mut BTreeMap<String, Value>,
+        env: &mut crate::Environment,
         active: bool,
     ) -> Result<()> {
         if let Self::Require { condition } = self {
@@ -197,7 +197,7 @@ impl ConstructorStep {
 }
 
 fn bind_constructor_step_read(
-    env: &mut BTreeMap<String, Value>,
+    env: &mut crate::Environment,
     name: &str,
     value: Value,
 ) -> Result<()> {
@@ -226,7 +226,7 @@ fn constructor_step_read(
     decl: &StateDecl,
     slot: usize,
     slots: &[StateValue<Db>],
-    env: &BTreeMap<String, Value>,
+    env: &crate::Environment,
     active: bool,
 ) -> Result<Option<(String, Value)>> {
     match step {
@@ -273,7 +273,7 @@ fn constructor_collection_entry<'a>(
     decl: &StateDecl,
     slot: usize,
     slots: &'a [StateValue<Db>],
-    env: &BTreeMap<String, Value>,
+    env: &crate::Environment,
     expression: &Expr,
 ) -> Result<(&'a ConstructorMap, AlignedValue)> {
     let key_type = match root_scalar_set_type(decl)? {
@@ -293,7 +293,7 @@ fn read_constructor_collection_step(
     decl: &StateDecl,
     slot: usize,
     slots: &[StateValue<Db>],
-    env: &BTreeMap<String, Value>,
+    env: &crate::Environment,
     key: &Expr,
 ) -> Result<Option<Value>> {
     let (map, key) = constructor_collection_entry(plan, decl, slot, slots, env, key)?;
@@ -318,7 +318,7 @@ fn apply_constructor_step_mutation(
     decl: &StateDecl,
     slot: usize,
     slots: &mut [StateValue<Db>],
-    env: &BTreeMap<String, Value>,
+    env: &crate::Environment,
 ) -> Result<()> {
     match step {
         ConstructorStep::PushFront { value, .. } => {
@@ -346,7 +346,7 @@ fn apply_constructor_list_push(
     decl: &StateDecl,
     slot: usize,
     slots: &mut [StateValue<Db>],
-    env: &BTreeMap<String, Value>,
+    env: &crate::Environment,
     expression: &Expr,
 ) -> Result<()> {
     let element_type = flat_scalar_list_type(decl)?
@@ -367,7 +367,7 @@ fn apply_constructor_list_push(
 fn apply_constructor_counter_decrement(
     slot: usize,
     slots: &mut [StateValue<Db>],
-    env: &BTreeMap<String, Value>,
+    env: &crate::Environment,
     amount: &Expr,
 ) -> Result<()> {
     let value = constructor_counter_value(&slots[slot])?
@@ -383,7 +383,7 @@ fn apply_constructor_collection_mutation(
     decl: &StateDecl,
     slot: usize,
     slots: &mut [StateValue<Db>],
-    env: &BTreeMap<String, Value>,
+    env: &crate::Environment,
     expression: &Expr,
 ) -> Result<()> {
     let (map, key) = constructor_collection_entry(plan, decl, slot, slots, env, expression)?;
@@ -398,7 +398,7 @@ fn apply_constructor_collection_mutation(
 pub(super) fn apply_ordered_actions(
     plan: &Plan,
     actions: &[ConstructorAction],
-    environment: &BTreeMap<String, Value>,
+    environment: &crate::Environment,
     state: ChargedState<Db>,
 ) -> Result<ChargedState<Db>> {
     if actions.is_empty() {
@@ -419,7 +419,7 @@ fn apply_ordered_action(
     plan: &Plan,
     action: &ConstructorAction,
     slots: &mut [StateValue<Db>],
-    bindings: &mut BTreeMap<String, Value>,
+    bindings: &mut crate::Environment,
 ) -> Result<()> {
     match action {
         ConstructorAction::Step { effect, guard } => {
@@ -496,7 +496,7 @@ fn apply_constructor_step_action(
     effect: &ConstructorStep,
     guard: &Option<Expr>,
     slots: &mut [StateValue<Db>],
-    bindings: &mut BTreeMap<String, Value>,
+    bindings: &mut crate::Environment,
 ) -> Result<()> {
     let context = match effect {
         ConstructorStep::PushFront { .. } => "constructor List push",
@@ -512,7 +512,7 @@ fn apply_constructor_merkle_insert(
     hash: &Expr,
     index: Option<&Expr>,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     let (slot, depth, historic) = merkle_slot(plan, state)?;
     let (tree, count, history) =
@@ -569,7 +569,7 @@ fn apply_constructor_map_insert(
     value: &Expr,
     guard: &Option<Expr>,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     if !constructor_guard_enabled(guard.as_ref(), bindings, "constructor Map insert")? {
         return Ok(());
@@ -587,7 +587,7 @@ fn initialize_constructor_nested_map(
     state: &str,
     owner: &Expr,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     let slot = nested_scalar_map_slot(plan, state)?;
     let owner = constructor_nested_key(owner, bindings, ScalarType::Bytes32)?;
@@ -611,7 +611,7 @@ fn insert_constructor_nested_scalar_map(
     value_type: &str,
     expression: &Expr,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     let slot = nested_scalar_map_slot(plan, state)?;
     ensure!(
@@ -647,7 +647,7 @@ fn increment_constructor_counter(
     amount: &Expr,
     guard: &Option<Expr>,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     if !constructor_guard_enabled(guard.as_ref(), bindings, "constructor Counter increment")? {
         return Ok(());
@@ -691,7 +691,7 @@ fn initialize_constructor_record_cell(
     state: &str,
     fields: &[Expr],
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     let (slot, schema) = record_cell_slot(plan, state)?;
     let values = crate::ledger_schema::record_values::record_values_from_expressions(
@@ -709,7 +709,7 @@ fn insert_constructor_record_key_map(
     value: &RecordKeyMapValue,
     guard: &Option<Expr>,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     if !constructor_guard_enabled(
         guard.as_ref(),
@@ -766,7 +766,7 @@ fn push_constructor_record_list(
     fields: &[Expr],
     guard: &Option<Expr>,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     if !constructor_guard_enabled(guard.as_ref(), bindings, "constructor List push")? {
         return Ok(());
@@ -785,7 +785,7 @@ fn insert_constructor_record_set(
     fields: &[Expr],
     guard: &Option<Expr>,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     if !constructor_guard_enabled(guard.as_ref(), bindings, "constructor record Set insert")? {
         return Ok(());
@@ -809,7 +809,7 @@ fn insert_constructor_record_map(
     fields: &[Expr],
     guard: &Option<Expr>,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     if !constructor_guard_enabled(guard.as_ref(), bindings, "constructor record Map insert")? {
         return Ok(());
@@ -839,7 +839,7 @@ fn initialize_constructor_map_member_cell(
     map: &str,
     key: &Expr,
     slots: &mut [StateValue<Db>],
-    bindings: &BTreeMap<String, Value>,
+    bindings: &crate::Environment,
 ) -> Result<()> {
     let (map_slot, key_type, _) = flat_map_slot(plan, map)?;
     let key_value = evaluate(key, bindings)?;

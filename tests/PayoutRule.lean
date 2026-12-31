@@ -27,7 +27,7 @@ local macro "payout_contract " name:ident " where " other:nlstatement* " done" :
       assert amount <= left, "reserve too low"
       assert missing(balances[account]), "already claimed"
       insert balances[account] := amount
-      when amount <= left write reserve := left - amount
+      write reserve := left - amount
     end
     entry other uses request where
       $other*

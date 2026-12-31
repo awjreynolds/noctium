@@ -605,12 +605,12 @@ fn writes_that_use_no_prior_cell(step: &Plan) -> Result<Vec<(usize, StateValue<D
         else {
             continue;
         };
-        let Ok(value) = crate::evaluate(expression, &BTreeMap::new()) else {
+        let Ok(value) = crate::evaluate(expression, &crate::Environment::new()) else {
             continue;
         };
         let written = crate::value::encoding::aligned(&value, alignment)
             .map_err(|_| Error::InvalidArtifacts)?;
-        let key = crate::evaluate(key, &BTreeMap::new())
+        let key = crate::evaluate(key, &crate::Environment::new())
             .and_then(|key| key.field_encoding())
             .map_err(|_| Error::InvalidArtifacts)?;
         let slot = (0..step.state.len())

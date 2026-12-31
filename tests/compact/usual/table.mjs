@@ -110,7 +110,7 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 - By circuit: the source refused, and then the compiled circuit refused in the checker.
 - Before it: the host refused while it prepared the call, so no circuit ran. An example is a read of a missing entry.
-- By source only: the source refused, but the replay could not prepare the call for the circuit. Examples are an argument outside its type, and a sum below the failed \`assert\` that does not fit. These calls say nothing about the circuit.
+- By source only: the source refused, and there was no call for the circuit. Examples are an argument outside its type, a sum that does not fit where no \`assert\` refused, and a second vote that an \`assert\` refused before the check for a present entry. These calls say nothing about the circuit.
 
 "Rows" is the number of rows that the circuit uses, as Midnight's own tools count them. The circuit is proved in a table of 2 to the power k rows, so k grows by one when the size of that table doubles.
 
@@ -127,7 +127,7 @@ ${table(['Contract', 'Sources', 'Seconds to compile', 'Lines', 'Deployments', 'P
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
 
-The Noctium sources of \`Vault\` and \`Pausable\` exist only for this test. The other four are examples of this repository.
+The Noctium source of \`Pausable\` exists only for this test. The other five are examples of this repository.
 
 ## What is compared
 

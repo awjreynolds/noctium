@@ -149,7 +149,7 @@ pub(crate) fn parse_input_environment(
         inputs.keys().all(|name| names.contains(name.as_str())),
         "input schema mismatch (missing or unknown input)"
     );
-    let mut env = BTreeMap::new();
+    let mut env = Environment::new();
     for input in &plan.circuit.inputs {
         ensure!(
             matches!(input.visibility.as_str(), "public" | "private"),
@@ -280,15 +280,17 @@ pub(crate) fn refresh_circuit_outputs(
         if env.contains_key(&output.name) {
             continue;
         }
-        match evaluate(&output.expression, local.as_ref().unwrap_or(env)) {
+        let values = local.as_ref().unwrap_or(env);
+        let (value, replaced) = values.traced(|| evaluate(&output.expression, values));
+        match value {
             Ok(value) => {
                 ensure!(
                     value.scalar_type() == ScalarType::parse(&output.ty)?,
                     "output type mismatch"
                 );
-                env.insert(output.name.clone(), value.clone());
+                env.bind(output.name.clone(), value.clone(), replaced);
                 if let Some(local) = &mut local {
-                    local.insert(output.name.clone(), value);
+                    local.bind(output.name.clone(), value, replaced);
                 }
             }
             Err(error) => {
@@ -331,20 +333,22 @@ fn validate_shared_binding_environment(plan: &Plan, env: &Environment) -> Result
 
 fn circuit_output_environment(
     env: &Environment,
-    shared_bindings: &[(String, Value)],
+    shared_bindings: &[SharedValue],
 ) -> Result<Environment> {
     let mut local = env.clone();
-    for (name, value) in shared_bindings {
+    for (name, value, replaced) in shared_bindings {
         ensure!(
             !local.contains_key(name),
             "shared binding shadows an existing environment name"
         );
-        local.insert(name.clone(), value.clone());
+        local.bind(name.clone(), value.clone(), *replaced);
     }
     Ok(local)
 }
 
-fn evaluate_shared_bindings(plan: &Plan, env: &Environment) -> Result<Vec<(String, Value)>> {
+type SharedValue = (String, Value, bool);
+
+fn evaluate_shared_bindings(plan: &Plan, env: &Environment) -> Result<Vec<SharedValue>> {
     let input_names: BTreeSet<_> = plan
         .circuit
         .inputs
@@ -363,15 +367,13 @@ fn evaluate_shared_bindings(plan: &Plan, env: &Environment) -> Result<Vec<(Strin
         .iter()
         .map(|(name, _)| name.as_str())
         .collect();
-    let mut local: Environment = env
-        .iter()
-        .filter(|(name, _)| input_names.contains(name.as_str()))
-        .map(|(name, value)| (name.clone(), value.clone()))
-        .collect();
+    let mut local = env.clone();
+    local.retain(|name, _| input_names.contains(name.as_str()));
     let mut values = Vec::with_capacity(plan.circuit.shared_bindings.len());
 
     for (name, expression) in &plan.circuit.shared_bindings {
-        let value = match evaluate(expression, &local) {
+        let (value, replaced) = local.traced(|| evaluate(expression, &local));
+        let value = match value {
             Ok(value) => value,
             Err(error)
                 if unbound_reference(&error)
@@ -387,8 +389,8 @@ fn evaluate_shared_bindings(plan: &Plan, env: &Environment) -> Result<Vec<(Strin
             }
             Err(error) => return Err(error),
         };
-        local.insert(name.clone(), value.clone());
-        values.push((name.clone(), value));
+        local.bind(name.clone(), value.clone(), replaced);
+        values.push((name.clone(), value, replaced));
     }
     Ok(values)
 }

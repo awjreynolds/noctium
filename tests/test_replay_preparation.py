@@ -6,7 +6,6 @@ import unittest
 
 from test_guide_examples import CAPTURE, REFUSED, ROOT, check, linked_repository, shell
 
-
 CONTRACT = """import Noctium
 open scoped Noctium
 
@@ -242,7 +241,7 @@ def tests := [unit "wallet rules" do
             empty = subprocess.run(command, input="[]", capture_output=True, text=True)
             self.assertTrue(REFUSED(empty), empty.stdout)
 
-    def test_unguarded_cast(self):
+    def test_cast_below_a_false_assert(self):
         with linked_repository("cast-") as work:
             (work / "Contract.lean").write_text("""import Noctium
 open scoped Noctium
@@ -270,11 +269,9 @@ def tests : List Test := [
 """)
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
-            self.assertTrue(REFUSED(result), output)
+            self.assertEqual(result.returncode, 0, output)
             self.assertIn("PASS unit amounts", output)
-            self.assertIn("test amounts, step 2: call 2 Window.withdraw: preparation failed: operation", output)
-            self.assertIn("[CastRange] Cast to UInt 8 exceeds 255. Guard the write", output)
-            self.assertNotIn("PASS compiled circuit replay", output)
+            self.assertIn("Window.withdraw compiled replay: 1 accepted, 1 refused by the circuit", output)
 
     def test_reserved_messages(self):
         for message in ["missingKey", "emptyList", "counterUnderflow"]:
@@ -366,50 +363,35 @@ end
             self.assertEqual(result.returncode, 0, output)
             self.assertEqual(output.count("register: duplicate rule not judged for taken (check 1)"), 1, output)
 
-    def test_prior_assertion_does_not_match_missing_key(self):
+    def test_a_prior_assertion_covers_a_missing_key(self):
         contract = CONTRACT.replace("  public id : UInt 8", "  private id : UInt 8").replace(
             "taken[id]", "taken[disclose(id)]").replace(
             "    read taken", '    assert id < 100, "out of range"\n    read taken')
         tests = TESTS.split("def tests")[0] + """def tests : List Test := [
   unit "prior assertion" do
-    discard (refuse (← Registry.deploy) "out of range" (Registry.lookup 219))
+    let s ← call (← Registry.deploy) (Registry.register 7)
+    let s ← call s (Registry.lookup 7)
+    discard (refuse s "out of range" (Registry.lookup 219))
 ]
 """
         with linked_repository("earlier-") as work:
             (work / "Contract.lean").write_text(contract)
-            (work / "Tests.lean").write_text(tests)
-            result = shell("noctium test", work)
-            output = result.stdout + result.stderr
-            self.assertTrue(REFUSED(result), output)
-            self.assertIn("PASS unit prior assertion", output)
-            self.assertRegex(output, r"test prior assertion, step 1: call 1 Registry.lookup: preparation failed: operation \d+ popeq: missing map path key \(source mismatch\)")
-            self.assertIn("The source stopped at an earlier assertion. Guard the read with `when known`", output)
-            self.assertNotIn("219", output)
-            self.assertNotIn("PASS compiled circuit replay", output)
-
-            setup = tests.split("def tests")[0] + """def tests : List Test := [
-  sequences "setup" (do refuse (← Registry.deploy) "out of range" (Registry.lookup 219)) {
-    seed := 1
-    runs := 1
-    depth := 1
-    calls := [fun _ => Registry.register 7]
-    invariants := [("always", fun _ => true)]
-  }
-]
-"""
-            (work / "Tests.lean").write_text(setup)
-            result = shell("noctium test", work)
-            output = result.stdout + result.stderr
-            self.assertTrue(REFUSED(result), output)
-            self.assertIn("PASS sequences setup", output)
-            self.assertRegex(output, r"step 1: call 1 Registry.lookup: .*missing map path key \(source mismatch\)")
-
             evidence = '#eval Noctium.Testing.run tests "out" "runtime/target/debug/noctium-replay" (some "evidence.json")\n'
-            (work / "Tests.lean").write_text(tests.replace("219))\n", "219)),\n  unit \"after\" do\n    discard (call (← Registry.deploy) (Registry.register 7))\n") + evidence)
+            (work / "Tests.lean").write_text(tests + CAPTURE + evidence)
             result = shell("noctium compile Contract.lean --output out && noctium test", work)
-            self.assertTrue(REFUSED(result), result.stdout + result.stderr)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("Registry.lookup compiled replay: 1 accepted, 1 refused by the circuit", output)
             summary = json.loads((work / "evidence.json").read_text())
-            self.assertEqual((summary["replay"], summary["calls"]), ("fail", 0))
+            self.assertEqual((summary["replay"], summary["calls"], summary["refusedBeforeCircuit"]),
+                             ("pass", 3, 0))
+            rows = next(json.loads(line[6:]) for line in result.stdout.splitlines() if line.startswith("TRACE "))
+            accepted = {**rows[-1], "refused": False}
+            result = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out"],
+                                    input=json.dumps([accepted]), capture_output=True, text=True)
+            self.assertTrue(REFUSED(result), result.stdout)
+            self.assertIn("missing map path key", result.stdout)
+            self.assertNotIn("219", result.stdout + result.stderr)
 
 
 TWO = """import Noctium

@@ -288,7 +288,7 @@ fn flat_scalar_list_type(decl: &StateDecl) -> Result<Option<ScalarType>> {
 fn counter_totals(
     plan: &Plan,
     increments: &[CounterIncrement],
-    environment: &BTreeMap<String, Value>,
+    environment: &crate::Environment,
 ) -> Result<BTreeMap<String, u64>> {
     let mut totals = BTreeMap::<String, u64>::new();
     for increment in increments {
@@ -317,10 +317,7 @@ fn counter_totals(
     Ok(totals)
 }
 
-fn counter_increment_amount(
-    expression: &Expr,
-    environment: &BTreeMap<String, Value>,
-) -> Result<u64> {
+fn counter_increment_amount(expression: &Expr, environment: &crate::Environment) -> Result<u64> {
     let amount_type = ScalarType::parse("UIntRange<4294967296>")?;
     let amount = evaluate(expression, environment)?;
     ensure!(
@@ -337,7 +334,7 @@ fn counter_increment_amount(
 fn apply_map_inserts(
     plan: &Plan,
     inserts: &[MapInsert],
-    environment: &BTreeMap<String, Value>,
+    environment: &crate::Environment,
     state: ChargedState<Db>,
 ) -> Result<ChargedState<Db>> {
     if inserts.is_empty() {
@@ -407,7 +404,7 @@ fn nested_scalar_map_slot(plan: &Plan, name: &str) -> Result<usize> {
 
 fn constructor_nested_key(
     expression: &Expr,
-    environment: &BTreeMap<String, Value>,
+    environment: &crate::Environment,
     expected: ScalarType,
 ) -> Result<AlignedValue> {
     let value = evaluate(expression, environment)?;
@@ -625,7 +622,7 @@ fn evaluate_map_insert(
     state: &str,
     key: &Expr,
     value: &Expr,
-    environment: &BTreeMap<String, Value>,
+    environment: &crate::Environment,
 ) -> Result<(usize, AlignedValue, AlignedValue)> {
     let (slot, key_type, value_type) = flat_map_slot(plan, state)?;
     let key_value = evaluate(key, environment)?;
@@ -664,7 +661,7 @@ fn constructor_counter_value(value: &StateValue<Db>) -> Result<u64> {
 
 fn constructor_guard_enabled(
     guard: Option<&Expr>,
-    environment: &BTreeMap<String, Value>,
+    environment: &crate::Environment,
     action: &str,
 ) -> Result<bool> {
     let Some(guard) = guard else {
@@ -723,7 +720,7 @@ pub(crate) fn push_list_head(
 fn apply_set_inserts(
     plan: &Plan,
     inserts: &[SetInsert],
-    environment: &BTreeMap<String, Value>,
+    environment: &crate::Environment,
     state: ChargedState<Db>,
 ) -> Result<ChargedState<Db>> {
     if inserts.is_empty() {

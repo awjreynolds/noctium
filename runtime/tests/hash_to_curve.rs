@@ -112,7 +112,7 @@ fn hash_to_curve_checks_the_field_count_before_evaluation() {
         &Expr::HashToCurve {
             values: values.clone(),
         },
-        &BTreeMap::new(),
+        &noctium_runtime::Environment::new(),
     )
     .unwrap();
     let expected = hash_to_curve(&vec![Fr::from(7u64); 1024][..]);
@@ -125,7 +125,11 @@ fn hash_to_curve_checks_the_field_count_before_evaluation() {
     values.push(Expr::Constant {
         value: "invalid".into(),
     });
-    let error = evaluate(&Expr::HashToCurve { values }, &BTreeMap::new()).unwrap_err();
+    let error = evaluate(
+        &Expr::HashToCurve { values },
+        &noctium_runtime::Environment::new(),
+    )
+    .unwrap_err();
     assert!(
         error
             .to_string()

@@ -3,12 +3,12 @@ use crate::expression::{Environment, Expr, FabHashInput, OpaqueProjection, Trans
 use crate::primitives::{
     MAX_HASH_TO_CURVE_FIELDS, MAX_TRANSIENT_HASH_FIELDS, MODULUS, canonical_field, field_value,
 };
-use crate::value::Value;
 use crate::value::encoding::{
     aligned, aligned_bytes, aligned_curve, aligned_number, aligned_opaque_bytes,
     aligned_opaque_string,
 };
 use crate::value::unsigned;
+use crate::value::{Value, inactive_read_value};
 use crate::{ScalarType, aggregates, foreign, jubjub, scalars};
 use anyhow::{Result, anyhow, bail, ensure};
 use base_crypto::fab::AlignedValue;
@@ -59,6 +59,17 @@ fn evaluated_operation_bytes(value: &Expr, length: usize, env: &Environment) -> 
     );
     evaluated_bytes(value, length, env)
 }
+#[derive(Debug)]
+pub(crate) struct InlineAssertionFailed;
+
+impl std::fmt::Display for InlineAssertionFailed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("helper assertion failed")
+    }
+}
+
+impl std::error::Error for InlineAssertionFailed {}
+
 #[derive(Debug)]
 struct UnboundReference(String);
 
@@ -325,15 +336,6 @@ pub(crate) fn unsigned_less_than(left: &Value, right: &Value) -> Result<Value> {
     Ok(Value::Bool(a < b))
 }
 
-#[derive(Debug)]
-pub struct SubtractionGuard(pub String);
-
-impl std::fmt::Display for SubtractionGuard {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("unsigned subtraction underflow")
-    }
-}
-
 pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
     macro_rules! expressions {
         ($($variant:ident { $($field:ident),+ } => $value:expr,)+) => {
@@ -350,7 +352,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
         Let { name, value, body } => eval_let(name, value, body, env)?,
         Lets { bindings, body } => eval_lets(bindings, body, env)?,
         AssertThen { condition, body } => eval_assert_then(condition, body, env)?,
-        Cast { ty, value } => evaluate(value, env)?.cast(&ScalarType::parse(ty)?)?,
+        Cast { ty, value } => eval_cast(ty, value, env)?,
         Sub { left, right } => eval_sub(left, right, env)?,
         Constant { value } => Value::Native(canonical_field(value)?),
         ForeignConstant { ty, encoding } => eval_foreign_constant(ty, encoding)?,
@@ -423,20 +425,18 @@ fn eval_uadd(left: &Expr, right: &Expr, maximum: &str, env: &Environment) -> Res
 }
 
 fn eval_usub(left: &Expr, right: &Expr, maximum: &str, env: &Environment) -> Result<Value> {
-    unsigned::unsigned_arithmetic(
+    let difference = unsigned::unsigned_arithmetic(
         unsigned::UnsignedOp::Sub,
         evaluate(left, env)?,
         evaluate(right, env)?,
         maximum,
-    )
-    .map_err(|error| match (left, right) {
-        (Expr::Reference { name: a }, Expr::Reference { name: b })
-            if error.is::<crate::preparation_refusal::UnsignedUnderflow>() =>
-        {
-            error.context(SubtractionGuard(format!("when {b} <= {a}")))
-        }
-        _ => error,
-    })
+    );
+    env.or_harmless(difference, || unsigned::unsigned_literal(maximum, "0"))
+}
+
+fn eval_cast(ty: &str, value: &Expr, env: &Environment) -> Result<Value> {
+    let result = evaluate(value, env)?.cast(&ScalarType::parse(ty)?);
+    env.or_harmless(result, || inactive_read_value(ty))
 }
 
 fn eval_umul(left: &Expr, right: &Expr, maximum: &str, env: &Environment) -> Result<Value> {
@@ -449,26 +449,23 @@ fn eval_umul(left: &Expr, right: &Expr, maximum: &str, env: &Environment) -> Res
 }
 
 fn eval_let(name: &str, value: &Expr, body: &Expr, env: &Environment) -> Result<Value> {
-    let value = evaluate(value, env)?;
     let mut local = env.clone();
-    local.insert(name.to_owned(), value);
+    let (value, replaced) = env.traced_value(|| evaluate(value, env))?;
+    local.bind(name.to_owned(), value, replaced);
     evaluate(body, &local)
 }
 
 fn eval_lets(bindings: &[(String, Expr)], body: &Expr, env: &Environment) -> Result<Value> {
     let mut local = env.clone();
     for (name, value) in bindings {
-        let value = evaluate(value, &local)?;
-        local.insert(name.to_owned(), value);
+        let (value, replaced) = local.traced_value(|| evaluate(value, &local))?;
+        local.bind(name.to_owned(), value, replaced);
     }
     evaluate(body, &local)
 }
 
 fn eval_assert_then(condition: &Expr, body: &Expr, env: &Environment) -> Result<Value> {
-    ensure!(
-        evaluate(condition, env)?.boolean()?,
-        "helper assertion failed"
-    );
+    ensure!(evaluate(condition, env)?.boolean()?, InlineAssertionFailed);
     evaluate(body, env)
 }
 
@@ -561,7 +558,7 @@ fn eval_opaque_empty(ty: &str) -> Result<Value> {
 }
 
 fn eval_reference(name: &str, env: &Environment) -> Result<Value> {
-    env.get(name)
+    env.read(name)
         .cloned()
         .ok_or_else(|| anyhow::Error::new(UnboundReference(name.to_owned())))
 }
