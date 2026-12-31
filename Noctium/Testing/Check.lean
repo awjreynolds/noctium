@@ -13,6 +13,7 @@ structure Record where
   refusalMessage : Option String := none
   contractName : Option String := none
   refusalStart : Option LedgerState := none
+  skippedWrites : List String := []
 
 def Record.isDeployment (row : Record) : _root_.Bool :=
   (row.json.getObjVal? "deployed").isOk

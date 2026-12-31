@@ -111,6 +111,8 @@ The comparison covers [part of the language](../compatibility/whole-call-entries
 
 A “yes” belongs to one entry and to the files of that run. It also requires that the ledger plan file is the plan that the compiler writes for the contract. The digests, names and entries in `noctium.json` must match the files and the contracts of the source. The file of a standalone circuit has no digest there, so its content is not checked. The comparison does not relate that plan to the circuit, and it does not say that the contract does what you want. A “no” does not make the command fail. A comparison that gives no answer for an entry does.
 
+A false `when` skips a write. For example, a withdrawal of 7 from a balance of 6 still succeeds if only `when amount <= held` guards the writes. The test report names each skipped write by entry and line. To refuse the withdrawal, put `assert amount <= held, "insufficient balance"` above both writes and test the refusal with `refuse`.
+
 ## Add a second test and watch one failure
 
 Insert these lines immediately after `def tests : List Test := [`, before `unit "six claims"`. Keep the final comma to separate the tests. The expected reserve is deliberately wrong.

@@ -161,6 +161,8 @@ def FailureCode.advice : FailureCode → Option String
   | .emptyList => some "Cannot read the head of an empty list. Check the length before reading."
   | _ => none
 
+def missingKeyHelp := "Key absent. Use 'member ... as known' then 'assert known, \"unknown account\"' before a plain 'read'. To start at zero, use 'when known read'."
+
 def Call.privateFailure (call : Call) (span : SourceSpan) (code : FailureCode) : String := Id.run do
   match code with
   | .guardFailed => return EvaluationIssue.guardFailed.message
@@ -180,7 +182,7 @@ def Call.privateFailure (call : Call) (span : SourceSpan) (code : FailureCode) :
   match code, effect with
   | _, .readMap name .. =>
     let help := match code with
-      | .missingKey => "Key absent. Check membership with 'member' and guard the read with 'when'. A skipped read gives zero. If a missing entry must fail, assert membership before the read."
+      | .missingKey => missingKeyHelp
       | .missingMap => "Map absent. Initialize the map before this call."
       | .mapType => "Stored value has the wrong type. Match the declared map value type."
       | .mapValue => "Invalid stored value. Check the declared range and test setup."

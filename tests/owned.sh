@@ -44,7 +44,7 @@ sed 's/when known read balances/read balances/' examples/Owned/Contract.lean > "
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
 refused "$report" "$report" check_owned "$owned/Run.lean"
 grep -Fq "private call failed reading map 'balances'." "$report"
-grep -Fq "help: Key absent. Check membership with 'member' and guard the read with 'when'." "$report"
+grep -Fq "help: Key absent. Use 'member ... as known' then 'assert known, \"unknown account\"' before a plain 'read'. To start at zero, use 'when known read'." "$report"
 grep -Fq 'Contract.lean:31:5' "$report"
 echo 'PASS missing recipient points to the read'
 sed 's/    write supply :=/    when add(before, amount) <= 4294967295 write supply :=/' examples/Owned/Contract.lean > "$owned/Contract.lean"
