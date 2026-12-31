@@ -41,6 +41,7 @@ LOADS = {
     "runtime/src/localnet/live_contract.rs": (2, "test code, from a verified bundle"),
     "runtime/examples/claim_deployment/mod.rs": (2, "only its size; the assembler checks it"),
     "runtime/examples/effect_rows.rs": (2, "the import and call for generated rows in the Rust and Lean comparison"),
+    "runtime/examples/row_constraints/main.rs": (2, "the import and call for circuits that it builds itself"),
     "runtime/examples/confidential_token_localnet.rs": (2, "a verified bundle"),
     "runtime/examples/hostile_wires/planting.rs": (2, "only the type; load_files checks the circuit in report.rs"),
     "runtime/examples/native_client/race.rs": (1, "a verified bundle, after the check of its keys"),
