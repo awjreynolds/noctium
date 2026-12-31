@@ -465,7 +465,11 @@ fn eval_lets(bindings: &[(String, Expr)], body: &Expr, env: &Environment) -> Res
 }
 
 fn eval_assert_then(condition: &Expr, body: &Expr, env: &Environment) -> Result<Value> {
-    ensure!(evaluate(condition, env)?.boolean()?, InlineAssertionFailed);
+    ensure!(
+        evaluate(condition, env)?.boolean()?
+            || env.evaluation == super::Evaluation::AfterLedgerRefusal,
+        InlineAssertionFailed
+    );
     evaluate(body, env)
 }
 

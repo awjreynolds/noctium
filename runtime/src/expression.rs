@@ -351,10 +351,18 @@ pub enum FabHashInput {
     },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Evaluation {
+    #[default]
+    Strict,
+    Refused,
+    AfterLedgerRefusal,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Environment {
     values: BTreeMap<String, Value>,
-    refused_call: bool,
+    evaluation: Evaluation,
     replaced: BTreeSet<String>,
     replacements: Arc<Replacements>,
 }
@@ -373,9 +381,14 @@ impl Environment {
 
     /// Returns the same values for a call that the source already refused.
     pub(crate) fn of_refused_call(mut self) -> Self {
-        self.refused_call = true;
+        self.evaluation = Evaluation::Refused;
         self.replacements = Arc::default();
         self
+    }
+
+    /// Keeps evaluating the witness past inline assertions after a confirmed VM refusal.
+    pub(crate) fn after_ledger_refusal(&mut self) {
+        self.evaluation = Evaluation::AfterLedgerRefusal;
     }
 
     /// Replaces a failed subtraction, narrowing cast or state read, only for a refused call.
@@ -385,7 +398,7 @@ impl Environment {
         harmless: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
         match result {
-            Err(error) if self.refused_call && has_harmless_value(&error) => {
+            Err(error) if self.evaluation != Evaluation::Strict && has_harmless_value(&error) => {
                 if is_range_failure(&error) {
                     self.replacements.current.store(true, Relaxed);
                 }
