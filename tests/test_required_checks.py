@@ -89,6 +89,7 @@ class RequiredChecks(unittest.TestCase):
         self.test.write_text(CASE.format(mark=MARK, value=1))
         self.git("init", "-q", "-b", "next")
         self.commit()
+        self.git("update-ref", "refs/remotes/origin/next", "HEAD")
 
     def git(self, *arguments):
         subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *arguments],
@@ -180,7 +181,7 @@ class RequiredChecks(unittest.TestCase):
         self.expect(0, "PASS tests/test_other.py", base="HEAD~2")
 
     def test_what_did_not_run_is_named_and_not_green(self):
-        self.expect(2, "NOT RUN pins: the base origin/next is missing", base="origin/next")
+        self.expect(2, "NOT RUN pins: the base origin/missing is missing", base="origin/missing")
         self.git("branch", "ahead")
         self.git("checkout", "-q", "ahead")
         self.commit()
@@ -255,6 +256,36 @@ class RequiredChecks(unittest.TestCase):
             self.assertEqual(QUICK.choose(("uv", "run", "scripts/check-one.py")),
                              (None, "scripts/check-one.py: needs cargo"))
             self.assertEqual(QUICK.choose(("uv", "run", "tests/test_a.py"))[1], None)
+
+    def test_links_check_a_guide_change_since_the_branch_point(self):
+        page = self.root / "docs/guide/testing.md"
+        page.parent.mkdir(parents=True)
+        page.write_text("changed")
+        reason = "claim without reviewed row on testing/index.html"
+        (self.root / CHECKS["GUIDE"]).write_text(f"raise SystemExit({reason!r})")
+        self.commit()
+        self.commit()
+        with patch.object(QUICK.shutil, "which", return_value="pandoc"):
+            self.expect(1, reason, jobs=["links"])
+            self.expect(1, reason, jobs=["links"], base="HEAD~2")
+            self.assertNotIn(CHECKS["GUIDE"], self.outcome(["links"], base="HEAD^")[1])
+
+    def test_links_check_workflow_readers_only_for_changed_workflows(self):
+        workflow = self.flow.with_name("example-tests.yml")
+        workflow.write_text(FLOW)
+        self.commit()
+        self.commit()
+        reader = "tests/test_rehearse_quick.py"
+        step = "Reading.test_example_replay_follows_the_sources_and_script"
+        (self.root / reader).write_text(f"import sys\nif {step!r} in sys.argv: raise SystemExit('wrong steps Reading')")
+        self.commit()
+        self.expect(1, "wrong steps Reading", jobs=["links"])
+        self.expect(1, "wrong steps Reading", jobs=["links"], base="HEAD~3")
+        self.assertNotIn(reader, self.outcome(["links"], base="HEAD^")[1])
+        for name, *_ in CHECKS["WORKFLOW_TESTS"]:
+            (self.root / name).write_text("")
+        self.commit()
+        self.expect(0, f"PASS {reader}", jobs=["links"])
 
     def test_the_pages_of_the_guide_are_compared(self):
         page = self.root / CHECKS["GUIDE"]
