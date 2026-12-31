@@ -92,7 +92,8 @@ ACTIONS = {
             "${{ runner.temp }}/result/lean-files.json\n"
             "${{ runner.temp }}/result/release-live.json\n"
             "${{ runner.temp }}/result/either-key-live.json\n"
-            "${{ runner.temp }}/result/host-run.json\n",
+            "${{ runner.temp }}/result/host-run.json\n"
+            "${{ runner.temp }}/result/bounded-live.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
             "overwrite": True,
@@ -281,7 +282,7 @@ class Workflow(unittest.TestCase):
     def test_the_network_run_takes_the_pinned_images_first_and_keeps_its_record(self):
         pins = json.loads(subprocess.check_output(
             [sys.executable, "-B", ROOT / "scripts/project_pins.py"], text=True))
-        for suite in ("release-network", "stop-network", "host-recovery"):
+        for suite in ("release-network", "stop-network", "host-recovery", "bounded-network"):
             commands, record = checks.SUITES[suite], checks.EVIDENCE[suite]
             self.assertEqual(commands[:2], ["bash scripts/proofs/pull-localnet-images.sh "
                                             f"{pins['node']} {pins['relay']}", checks.FETCH_PARAMETERS])
@@ -564,7 +565,7 @@ class Join(unittest.TestCase):
                     self.assertEqual(self.problems(suite), [f"part {last}: no {own}"])
 
     def test_the_record_of_another_commit_is_refused(self):
-        for suite in ("release-network", "stop-network", "host-recovery"):
+        for suite in ("release-network", "stop-network", "host-recovery", "bounded-network"):
             with self.subTest(suite=suite), TemporaryDirectory() as name:
                 self.results = Path(name) / "results"
                 self.fill(suite)
@@ -576,8 +577,13 @@ class Join(unittest.TestCase):
     def test_a_live_record_is_read_by_the_check_of_the_tested_commit(self):
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         self.results.mkdir()
-        for suite, kept in (("release-network", "release-trace"), ("stop-network", "stop-trace")):
-            live = json.loads((ROOT / f"docs/development/{kept}.json").read_text())["live"]
+        bounded = runpy.run_path(str(ROOT / "tests/test_bounded_trace.py"))
+        records = {suite: json.loads((ROOT / f"docs/development/{kept}.json").read_text())["live"]
+                   for suite, kept in (("release-network", "release-trace"),
+                                       ("stop-network", "stop-trace"))}
+        records["bounded-network"] = bounded["record"](
+            head, bounded["TRACE"]["compiler_digest"]())
+        for suite, live in records.items():
             for changed, status in (
                     (live | {"commit": head}, 0), (live | {"commit": "b" * 40}, 1),
                     (live | {"commit": head, "circuitBytes": 1}, 1), ({}, 1)):

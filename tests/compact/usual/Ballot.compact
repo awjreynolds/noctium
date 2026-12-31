@@ -1,0 +1,58 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export sealed ledger root: Bytes<32>;
+export sealed ledger cutoff: Uint<64>;
+export ledger votes: Map<Bytes<32>, Bytes<32>>;
+export ledger counted: Boolean;
+export ledger yesCount: Uint<8>;
+
+constructor(rootHash: Bytes<32>, second: Uint<64>) {
+  assert(disclose(second) > 1700000000, "deadline too early");
+  assert(disclose(second) < 100000000000, "deadline too late");
+  root = disclose(rootHash);
+  cutoff = disclose(second);
+  counted = false;
+  yesCount = 0;
+}
+
+pure circuit pair(left: Bytes<32>, right: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([left, right]);
+}
+
+export pure circuit opening(voter: Bytes<32>, salt: Bytes<32>, choice: Uint<8>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([voter, salt, choice as Field as Bytes<32>]);
+}
+
+export circuit vote(secret: Bytes<32>, salt: Bytes<32>, choice: Uint<8>,
+                    voter: Bytes<32>, sibling: Bytes<32>, commitment: Bytes<32>): [] {
+  const who = disclose(voter);
+  assert(blockTimeLt(cutoff), "expired");
+  const expected = root;
+  assert(disclose(persistentHash<Bytes<32>>(secret) == who), "identity");
+  assert(disclose(pair(who, sibling) == expected || pair(sibling, who) == expected), "bad path");
+  assert(!votes.member(who), "voted");
+  assert(disclose(choice <= 1), "choice");
+  assert(disclose(opening(who, salt, choice) == commitment), "commitment");
+  votes.insert(who, disclose(commitment));
+}
+
+export circuit tally(left: Bytes<32>, right: Bytes<32>, saltA: Bytes<32>, saltB: Bytes<32>,
+                     choiceA: Uint<8>, choiceB: Uint<8>, total: Uint<8>): [] {
+  const first = disclose(left);
+  const second = disclose(right);
+  assert(blockTimeGte(cutoff), "too early");
+  const expected = root;
+  assert(first != second, "same voter");
+  assert(pair(first, second) == expected, "roster");
+  assert(!counted, "counted");
+  assert(disclose(choiceA <= 1), "choice A");
+  assert(disclose(choiceB <= 1), "choice B");
+  const commitmentA = votes.lookup(first);
+  const commitmentB = votes.lookup(second);
+  assert(disclose(opening(first, saltA, choiceA) == commitmentA), "opening A");
+  assert(disclose(opening(second, saltB, choiceB) == commitmentB), "opening B");
+  assert(disclose(choiceA + choiceB == total), "wrong total");
+  yesCount = disclose(total);
+  counted = true;
+}

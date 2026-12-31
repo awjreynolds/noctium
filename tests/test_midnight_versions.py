@@ -438,14 +438,21 @@ class ReleaseRequest(unittest.TestCase):
             self.assertEqual(script["fetch"](self.api), "release")
         self.assertEqual(seen, ["Bearer job-token"] + [None] * 8)
 
-    def test_rate_limits_fail_the_lookup(self):
+    def test_a_refused_lookup_is_not_checked(self):
         for code in (403, 429):
             with self.subTest(code=code), patch("time.sleep"), patch.dict(
                 script["fetch"].__globals__,
                 urlopen=Mock(side_effect=HTTPError(self.api, code, "rate limit exceeded", {}, None)),
             ):
-                with self.assertRaisesRegex(SystemExit, f"HTTP Error {code}: rate limit exceeded"):
-                    script["fetch"](self.api)
+                with self.assertRaisesRegex(
+                    SystemExit, f"^not checked: .*HTTP Error {code}: rate limit exceeded"
+                ):
+                    script["check_upstream"](MANIFEST, commit_of=Mock(return_value=None))
+
+    def test_a_refused_tag_lookup_is_not_checked(self):
+        missing = (ROOT / "build/no-repository").as_uri()
+        with self.assertRaisesRegex(SystemExit, f"^not checked: .*{missing}: .+"):
+            script["tag_commit"](missing, "v1")
 
 
 class UpstreamCheck(unittest.TestCase):
