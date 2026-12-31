@@ -68,12 +68,20 @@ private def valueJson : Value → Except String Lean.Json
   | .native n | .uint _ n => pure (Lean.toJson (toString n))
   | .bool b => pure (Lean.toJson b)
   | .bytes _ bs => pure (Lean.Json.mkObj [("kind", .str "bytes"), ("values", Lean.toJson bs)])
-  | .opaqueString text => pure (.str text)
+  | .opaqueString text =>
+    pure (Lean.Json.mkObj [("kind", .str "opaqueString"), ("value", .str text)])
   | value => Native.pointJson value
 
 def valuesJson (values : EvalEnv) : Except String Lean.Json := do
   unless uniqueNames (values.map Prod.fst) do throw "duplicate replay field"
   return Lean.Json.mkObj (← values.mapM fun (name, value) => do pure (name, ← valueJson value))
+
+/-- Returns the constructor arguments as the runner takes them, with every text as a plain string. -/
+def argumentsJson (values : EvalEnv) : Except String Lean.Json := do
+  let mut fields ← valuesJson values
+  for (name, value) in values do
+    if let .opaqueString text := value then fields := fields.setObjVal! name (.str text)
+  return fields
 
 mutual
 private def treeJson : LedgerValue → Except String Lean.Json

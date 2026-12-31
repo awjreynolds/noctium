@@ -184,6 +184,7 @@
     "opaque-lists.mjs",
     "opaque-maybe.mjs",
     "opaque-module-cells.mjs",
+    "opaque-text-storage.mjs",
     "opaque-witness-disclosure.mjs",
     "ordered-constructor-counter-read.mjs",
     "ordered-interface-calls.mjs",

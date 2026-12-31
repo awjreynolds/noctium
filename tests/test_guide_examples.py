@@ -173,7 +173,7 @@ class TokenGuide(unittest.TestCase):
         "privacy": ["lean", "sh"],
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh", "lean deadline", "lean deadline tests",
-                    "lean wallet"],
+                    "lean text", "lean wallet"],
         "pairs": ["lean pair", "lean pair tests"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "ballot": ["lean ballot"],
@@ -285,7 +285,8 @@ class TokenGuide(unittest.TestCase):
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
                     if kind in ("lean ballot", "lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests",
-                                "lean pair", "lean pair tests", "lean wallet"):
+                                "lean pair", "lean pair tests", "lean text",
+                                "lean wallet"):
                         continue
                     if name == "owner" and index >= 4:
                         continue

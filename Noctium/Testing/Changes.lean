@@ -13,6 +13,9 @@ private def otherValues : Value → List Value
     let raise := fun i => values.modify i fun b => (b + 1) % 256
     let chunkStarts := (List.range ((size + 30) / 31)).map (· * 31)
     (chunkStarts ++ [size - 1]).eraseDups.map fun i => .bytes size (raise i)
+  | .opaqueString text =>
+    let start := String.ofList text.toList.dropLast
+    (["", start ++ "a", start ++ "b"].filter (· != text)).map .opaqueString
   | _ => []
 
 private def raised (amount : Nat) : Value → Value
@@ -33,6 +36,7 @@ private def farStep (values : List Value) : Nat :=
 def least : Value → Value
   | .native _ => .native 0
   | .uint maximum _ => .uint maximum 0
+  | .opaqueString _ => .opaqueString ""
   | value => value
 
 def changedInputs (inputs : EvalEnv) : List (List String × EvalEnv) :=
