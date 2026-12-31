@@ -38,8 +38,13 @@ const { state } = await project.call("mint", {
 ```
 
 Only `true` from `approve` sends the transaction. `deploy` also takes `authority`, the `bundles` that
-`noctium-bundle assemble` wrote, and `archive: true` for a new deployment. When a call fails because its
-outcome is open, `read` settles the same transaction.
+`noctium-bundle assemble` wrote, and `archive: true` for a new deployment.
+Keep the transaction ID from the quote. If the child exits during approval,
+the client stops waiting for your answer. After a final reply the client
+closes input and allows one second for exit. A view requires a successful
+exit. If you lose a reply after approval, do not repeat the call. Use
+`read` to observe the original transaction. A later transaction in the
+view leaves the outcome of your call open.
 
 Run bash sdk/node/build.sh with Node 24 and a C++17 compiler. The script writes
 the addon to build/node-sdk/noctium_node.node. Build the Rust cdylib separately
@@ -79,9 +84,11 @@ the call when another native call has ended. Status 5 from `resolve` leaves the
 request pending too. Retry with the same bytes and approval once a slot opens.
 The native client retains the completed reply and reuses the same token without
 repeating a broadcast, journal write or private state change.
-`nativeAttempt` does not call `resolve` again. It
-throws `uncertain` once submission has started, and `provider_failed` before
-that. After `uncertain`, recover the attempt and observe it.
+For this failure, `nativeAttempt` reports `provider_failed` before submission
+and `uncertain` with the attempt ID once submission starts. Aborting a
+checkpoint cancels the prepared attempt. After durable cancellation you
+receive `cancelled`. After `uncertain`, another `submit` returns `uncertain`
+with the same attempt ID. Use the saved transaction ID to recover.
 
 The [shared refusal table](../bridge/refusals.json) lists which owner decision
 each host request accepts, and which step errors need their own response. The

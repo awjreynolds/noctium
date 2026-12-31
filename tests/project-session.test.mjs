@@ -367,3 +367,35 @@ test("the chain recheck refuses different assembly inputs for the same source", 
     assert.throws(() => checkAssemblyInputs(evidence,compiled), /Source changed/)
   } finally { rmSync(folder,{recursive:true,force:true}) }
 })
+
+test("messages of the child end only at a newline", async () => {
+  const text = "one\u2028two\u2029three\r\u0085" + "四".repeat(100000)
+  const { folder, open } = scriptedClient("await next();say({view:{text:'one\\u2028two\\u2029three\\r\\u0085'+'四'.repeat(100000)}})")
+  try { assert.equal((await open().read()).text, text) }
+  finally { rmSync(folder, { recursive: true }) }
+})
+
+test("child exit ends a pending approval", {timeout: 2000}, async () => {
+  const { folder, open } = scriptedClient("await next();say({quote:{}});setTimeout(()=>process.exit(1),100)")
+  let asked = false
+  try {
+    await assert.rejects(open().call("mint", { approve() {
+      asked = true
+      return new Promise(() => {})
+    } }), /stopped without a result.*Run read/)
+    assert.equal(asked, true)
+  } finally { rmSync(folder, { recursive: true }) }
+})
+
+test("a terminal view closes input before waiting for child exit", {timeout: 2000}, async () => {
+  const { folder, open } = scriptedClient("await next();say({view:{done:true}});" +
+    "const timer=setTimeout(()=>process.exit(1),3000);await next();clearTimeout(timer)")
+  try { assert.deepEqual(await open().read(), { done: true }) }
+  finally { rmSync(folder, { recursive: true }) }
+})
+
+test("a terminal view requires a timely successful child exit", {timeout: 2000}, async () => {
+  const { folder, open } = scriptedClient("await next();say({view:{}});setTimeout(()=>process.exit(0),3000)")
+  try { await assert.rejects(open().read(), /stopped without a result.*Run read/) }
+  finally { rmSync(folder, { recursive: true }) }
+})
