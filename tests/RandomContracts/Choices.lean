@@ -4,13 +4,15 @@ namespace RandomContracts
 
 structure Source where
   random : StdGen
+  extra : StdGen := mkStdGen 0
   planned : Option (List Nat) := none
   taken : List Nat := []
   names : Nat := 0
 
 abbrev Gen := StateM Source
 
-def Source.seeded (seed : Nat) : Source := {random := mkStdGen seed}
+def Source.seeded (seed : Nat) : Source :=
+  {random := mkStdGen seed, extra := mkStdGen (seed + 1)}
 
 def Source.fixed (choices : List Nat) : Source :=
   {random := mkStdGen 0, planned := some choices}
@@ -29,6 +31,13 @@ def below (bound : Nat) : Gen Nat := do
     let (value, random) := randNat source.random 0 (limit - 1)
     set {source with random, taken := value :: source.taken}
     return value
+
+/-- Records extra choices without shifting the original sequence of contract decisions. -/
+def variation (action : Gen α) : Gen α := do
+  let source ← get
+  let (value, next) := action.run {source with random := source.extra}
+  set {next with random := source.random, extra := next.random}
+  return value
 
 def pick [Inhabited α] (values : List α) : Gen α := do
   let index ← below values.length

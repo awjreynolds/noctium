@@ -165,7 +165,7 @@ partial def namedCondition (scope : Scope) (fuel : Nat) : Gen (Typed .bool) := d
   let left ← namedValue scope kind fuel
   let right ← namedValue scope kind fuel
   if ← oneIn 3 then return Typed.order (← pick orders) left right
-  return Typed.equal left right
+  return ← Typed.equal left right
 
 partial def difference (scope : Scope) (limit fuel : Nat) : Gen Unsigned := do
   let left ← unsigned scope limit fuel
@@ -280,8 +280,8 @@ partial def condition (scope : Scope) (fuel : Nat) : Gen (Typed .bool) := do
     return Typed.order (← pick orders) left.2 (← unsigned scope (← nearby left.1) fuel).2
   | 1 => do
     let left ← unsigned scope maxUint fuel
-    return Typed.equalUnsigned left.2 (← unsigned scope (← nearby left.1) fuel).2
-  | 2 => return Typed.equal (← fieldValue scope fuel) (← fieldValue scope fuel)
+    return ← Typed.equalUnsigned left.2 (← unsigned scope (← nearby left.1) fuel).2
+  | 2 => return ← Typed.equal (← fieldValue scope fuel) (← fieldValue scope fuel)
   | 3 => do
     let scope := scope.plain
     let kind ← below 3
@@ -295,9 +295,9 @@ partial def condition (scope : Scope) (fuel : Nat) : Gen (Typed .bool) := do
   | 5 => return (← exact scope.plain .bool fuel).negation
   | 6 => do
     let length ← pick lengths
-    return Typed.equal (← exact scope (.bytes length) fuel) (← exact scope (.bytes length) fuel)
+    return ← Typed.equal (← exact scope (.bytes length) fuel) (← exact scope (.bytes length) fuel)
   | 7 => return (← unsigned scope maxUint fuel).2.cast .bool
-  | 8 => return Typed.equal (← exact scope .bool fuel) (← exact scope .bool fuel)
+  | 8 => return ← Typed.equal (← exact scope .bool fuel) (← exact scope .bool fuel)
   | 10 => namedCondition scope fuel
   | _ => do
     let scope := scope.plain

@@ -45,6 +45,13 @@ end
 
 end
 
+#guard
+  let compare := Typed.equal (Typed.boolean true) (Typed.boolean false)
+  let different := (compare.run (Source.fixed [1])).1
+  let same := (compare.run (Source.fixed [0])).1
+  different.tree.text == "(true) != (false)" && different.meaning [] == .flag true &&
+    same.tree.text == "(true) == (false)" && same.meaning [] == .flag false
+
 private def input (name : String) : Known := fun names => (names.lookup name).getD .unknown
 
 private def promise : Promise := {
