@@ -55,6 +55,7 @@
  },
  "atLeast": {
   "compiled": 190,
+  "sealedReads": 20,
   "acceptedCalls": 500,
   "refusedCalls": 500,
   "decidedByText": 6000,

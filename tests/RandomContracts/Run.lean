@@ -114,8 +114,12 @@ private def record (job : Job) (text : String) (contract : Noctium.Contract)
       count := attempts.length
       tried := explored promise operation.name attempts recording
     let (accepted, refused) := chosen tried.attempts tried.attempts.length
+    let sealedReads := operation.effects.countP fun effect => match effect with
+      | .readCell name .. => contract.state.any fun field => field.sealed && field.name == name
+      | _ => false
     let entry := Json.mkObj [("name", toJson operation.name), ("accepted", toJson accepted.length),
-      ("refused", toJson (refused.filterMap (·.refusal))), ("recording", toJson tried.recording)]
+      ("sealedReads", toJson sealedReads), ("refused", toJson (refused.filterMap (·.refusal))),
+      ("recording", toJson tried.recording)]
     whole := {
       calls := whole.calls.join (judged accepted refused), cases := whole.cases ++ tried.cases
       entries := whole.entries ++ [entry], complaints := whole.complaints ++ tried.complaints
