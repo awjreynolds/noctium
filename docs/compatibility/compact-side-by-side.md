@@ -29,8 +29,8 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 | `Vault.withdraw` | same results, checker | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 75 / 183 | condition repeated |
 | `Escrow.release` | same results, checker | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 2015 / 2270 | stated once |
 | `Escrow.refund` | same results, checker | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 2008 / 2131 | stated once |
-| `Ballot.vote` | same results, checker | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 13771 / 13732 | stated once |
-| `Ballot.tally` | same results, checker | 243 | 63 | 64 | 44 | 72 | 14 / 14 | 12000 / 11958 | stated once |
+| `Ballot.vote` | none: a file changed after the run | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 13771 / 13732 | stated once |
+| `Ballot.tally` | none: a file changed after the run | 243 | 63 | 64 | 44 | 72 | 14 / 14 | 12000 / 11958 | stated once |
 | `Pausable.balanceOf` | same results, checker | 140 | 82 | 57 | 0 | 1 | 6 / 9 | 48 / 57 | condition repeated |
 | `Pausable.pause` | same results, checker | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 1999 / 2102 | stated once |
 
