@@ -62,7 +62,7 @@ impl Client {
         )?;
         let mut line = String::new();
         self.output.read_line(&mut line)?;
-        Ok(serde_json::from_str(&line).context("expected generated client reply")?)
+        serde_json::from_str(&line).context("expected generated client reply")
     }
 
     pub(super) fn finish(mut self, state: &Json) -> Result<Json> {
