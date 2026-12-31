@@ -8095,6 +8095,12 @@
       "digest": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966"
     },
     {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/node/transaction.mjs@bff3970f4172",
+      "step": "R6-i0",
+      "reason": "Node private read routing changed. R6-i0 host replay awaits a local network.",
+      "digest": "bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139"
+    },
+    {
       "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/web/tests/transaction-replay.mjs@5e186b8720a6",
       "step": "R6-i0",
       "reason": "Host recovery workers and the recorder await the reviewed ScalarWitness and R14 runs.",
