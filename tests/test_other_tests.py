@@ -64,24 +64,11 @@ class OtherTests(unittest.TestCase):
                     self.assertIn(f"{text} tests/", output)
                     self.assertEqual("two" in output or "second" in output, not passed, output)
 
-    def test_only_new_and_changed_files_are_taken(self):
-        self.write(".py", 1, 1)
-        self.write(".mjs", 1, 1)
-        names = ["tests/test_a.py", "tests/a.test.mjs", "tests/test_new.py"]
-        self.assertEqual(CHECK["changed"](self.root, names, "HEAD"), [])
-        (self.root / names[2]).write_text(CASE.format(one=1, two=1))
-        self.write(".py", 1, 2)
-        self.assertEqual(CHECK["changed"](self.root, names, "HEAD^"), [names[0], names[2]])
-        self.assertEqual(CHECK["changed"](self.root, names[1:2], "HEAD^"), [])
-        with self.assertRaisesRegex(ValueError, "git cannot compare with gone"):
-            CHECK["changed"](self.root, names, "gone")
-
     def test_a_file_name_with_an_accent_is_read_as_it_is(self):
         name = "tests/test_café.py"
         (self.root / name).write_text(CASE.format(one=1, two=1))
         self.write(".py", 1, 1)
         self.assertIn(name, CHECK["LISTER"]["tracked_files"](self.root))
-        self.assertEqual(CHECK["changed"](self.root, [name], "4b825dc642cb6eb9a060e54bf8d69288fbee4904"), [name])
 
     def test_a_file_without_a_passed_test_is_named(self):
         self.write(".mjs", 1, 1)
@@ -407,11 +394,65 @@ class OtherTests(unittest.TestCase):
         listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())
         for name, entry in listed.items():
             self.assertLessEqual({"reason"}, entry.keys(), name)
-            self.assertLessEqual(entry.keys(), {"reason", "step"}, name)
+            self.assertLessEqual(entry.keys(), {"reason", "step", "tests"}, name)
+            for test in entry.get("tests", []):
+                self.assertRegex((ROOT / name).read_text(), rf"(?m)^    def {re.escape(test.rpartition('.')[2])}\(", name)
         self.assertEqual(CHECK["excused"](ROOT)[1], set(), "the step of these files is closed: they must be green and leave the list")
         self.assertLessEqual(listed.keys(), {*CHECK["chosen"]()})
         self.assertEqual(runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]["all-tests"][-1],
                          "python3 -B scripts/run-other-tests.py --built")
+
+    def test_a_new_entry_needs_its_line_in_a_commit(self):
+        name, line = "tests/test_a.py", "Known-red: tests/test_a.py A.test_one R1"
+        entry = {"step": "R1", "reason": "x", "tests": ["A.test_one"]}
+        whole = {"step": "R1", "reason": "x"}
+        both = entry | {"tests": ["A.test_one", "A.test_two"]}
+        for before, after, message, added in (
+                ({}, entry, line, []), ({}, entry, "list", [name]), ({}, entry, f"list\n\n  {line}", [name]),
+                ({}, entry, line.replace("test_one", "test_two"), [name]), ({}, entry, line.replace("R1", "R2"), [name]),
+                ({}, entry, line.replace("test_a.py", "test_b.py"), [name]), ({}, both, line, [name]),
+                ({}, both, f"{line}\n{line.replace('one', 'two')}", []), ({}, whole, line, [name]),
+                ({}, entry | {"tests": []}, line, [name]), ({name: entry}, whole, line, [name]),
+                ({name: entry}, both, "list", [name]), ({name: whole}, entry, "list", []), ({name: entry}, entry, "list", [])):
+            with self.subTest(before=before, after=after, message=message):
+                (self.root / CHECK["KNOWN"]).write_text(json.dumps(before))
+                self.git("add", "-A")
+                self.git("commit", "-qm", "before", "--allow-empty")
+                (self.root / CHECK["KNOWN"]).write_text(json.dumps({name: after}))
+                self.git("add", "-A")
+                self.git("commit", "-qm", message, "--allow-empty")
+                self.assertEqual(CHECK["grown"](self.root, "HEAD^"), added)
+
+    def test_an_entry_with_named_tests_excuses_no_other_failure(self):
+        name, named = "tests/test_a.py", {"tests/test_a.py": ["A.test_one"]}
+        for one, two, passed, built, text in ((2, 1, True, True, f"KNOWN RED {name}: "), (2, 2, False, False, f"FAIL {name}\n  test_two"),
+                                              (1, 2, False, False, f"FAIL {name}\n  test_two"), (1, 1, True, False, f"PASS {name}")):
+            with self.subTest(one=one, two=two):
+                self.write(".py", 1, 1)
+                self.write(".py", one, two)
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    found = CHECK["run"](self.root, [name], "HEAD^", named)
+                self.assertEqual((found, text in output.getvalue()), (passed, True), output.getvalue())
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    found = CHECK["run_built"](self.root, [name], {name: "old"}, named=named)
+                self.assertEqual(found, built, output.getvalue())
+        self.write(".py", 2, 1)
+        both = {name: ["A.test_one", "A.test_two"]}
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertFalse(CHECK["run_built"](self.root, [name], {name: "old"}, named=both))
+        self.assertIn("A.test_two is green. Take it off", output.getvalue())
+
+    def test_a_named_test_of_one_class_excuses_no_other_class(self):
+        same, other = "test_one (tests.test_a.A.test_one)", "test_one (tests.test_a.BA.test_one)"
+        self.assertEqual(CHECK["beyond"]({same, other, "first"}, ["A.test_one", "first"]), {other})
+
+    def test_only_an_open_step_gives_named_tests(self):
+        (self.root / "docs/compatibility").mkdir(parents=True)
+        (self.root / CHECK["OPEN"]).write_text(json.dumps({"pending": [{"step": "R1"}]}))
+        (self.root / CHECK["KNOWN"]).write_text(json.dumps({
+            "a": {"step": "R1", "reason": "x", "tests": ["A.b"]}, "b": {"step": "R2", "reason": "x", "tests": ["A.b"]},
+            "c": {"step": "R1", "reason": "x"}}))
+        self.assertEqual(CHECK["named_tests"](self.root), {"a": ["A.b"]})
 
     def test_without_a_base_every_failure_is_red(self):
         self.write(".py", 2, 1)
