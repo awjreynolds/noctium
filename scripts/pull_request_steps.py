@@ -26,10 +26,11 @@ puts JSON.generate(ARGV.to_h { |file|
 HOSTED_ONLY = ("concurrency", "name", "permissions", "timeout-minutes")
 WORKFLOW_KEYS = {"name", "true", "permissions", "concurrency", "jobs"}
 EVENTS = {"pull_request", "push", "workflow_dispatch", "schedule"}
-JOB_KEYS = {"name", "if", "runs-on", "timeout-minutes", "steps"}
+JOB_KEYS = {"name", "if", "env", "runs-on", "timeout-minutes", "steps"}
 RUN_KEYS = {"name", "if", "run", "shell", "env", "working-directory"}
 USES_KEYS = {"uses", "with"}
-PERMISSIONS = {"contents": "read"}
+PERMISSIONS = ({"contents": "read"}, {"contents": "read", "actions": "read"})
+TOKEN = {"GH_TOKEN": "${{ github.token }}"}
 COMPUTER = "ubuntu-24.04"
 LAST_JOB = {
     "if": "${{ always() }}", "runs-on": COMPUTER,
@@ -209,7 +210,7 @@ class Reading:
 
     def workflow(self, name, document, events, changed):
         self.keys(name, document, WORKFLOW_KEYS, {"jobs"})
-        if document.get("permissions", PERMISSIONS) != PERMISSIONS:
+        if document.get("permissions", PERMISSIONS[0]) not in PERMISSIONS:
             self.note(name, f"the permissions {document['permissions']}")
         if "push" in events:
             push = events["push"] or {}
@@ -223,7 +224,7 @@ class Reading:
             if "needs" in job and CONDITIONS.get(job.get("if"), True):
                 self.last(f"{name}:{key}", job, [part for part in jobs if part != key and CONDITIONS.get(jobs[part].get("if"), True)])
             elif self.holds(f"{name}:{key}", job):
-                self.job(f"{name}:{key}", job)
+                self.job(f"{name}:{key}", job, TOKEN if "actions" in document.get("permissions", ()) else None)
 
     def starts(self, name, rule, changed):
         """Whether a pull request with these changed files starts a workflow with this filter."""
@@ -251,10 +252,12 @@ class Reading:
             self.note(where, "a job with needs that is not the last one of all parts")
         self.actions.append(f"{where} requires every part")
 
-    def job(self, where, job):
+    def job(self, where, job, token):
         self.keys(where, job, JOB_KEYS, {"runs-on", "steps"})
         if job.get("runs-on", COMPUTER) != COMPUTER:
             self.note(where, f"the computer {job['runs-on']!r}")
+        if job.get("env") != token:
+            self.note(where, f"the environment {job.get('env')}, not {token}")
         needs = ()
         for number, raw in enumerate(job.get("steps") or (), 1):
             place = f"{where}: step {number}"
