@@ -18,8 +18,8 @@ Write a type after a colon. UInt uses a bit width. UIntRange uses an exclusive b
 | [`ContractRef Desk`](../../tests/ContractRefAddress.lean#L9) | Address bound to a declared interface. Methods must match. | After | <!-- nltype nltypeContractRef_ -->
 | [`Bytes 32`](../../tests/SourceFormCoverage.lean#L16) | Fixed byte count. Maximum 16,777,216. Operations have smaller limits. | After | <!-- nltype nltypeBytes_ -->
 | [`OpaqueBytes`](../../tests/TypedSumControls.lean#L28) | Opaque byte sequence. Scalar casts fail. | No | <!-- nltype nltypeOpaqueBytes -->
-| [`OpaqueString`](../../tests/ConstructorMetadata.lean#L11) | Text for constructor metadata. Entries cannot read the text. | No | <!-- nltype nltypeOpaqueString -->
-| [`noctium_enum ImportedPhase where draft live end`](../../tests/modules/ImportedModuleTypes.lean#L380) | Declare ordered alternatives. Repeated names fail. | After | <!-- command noctiumEnumTypeCommand -->
+| [`OpaqueString`](../../tests/OpaqueCells.lean#L18) | Text. An entry can write, read and return a cell, also one that the constructor sets. An entry cannot read a sealed cell. | No | <!-- nltype nltypeOpaqueString -->
+| [`noctium_enum ImportedPhase where draft live end`](../../tests/modules/ImportedModuleTypes.lean#L380) | Declare ordered alternatives. Repeated names fail. A contract gets a value from an input, a parameter or a cell. It cannot write an alternative by name. | After | <!-- command noctiumEnumTypeCommand -->
 | [`noctium_uint_type Age := UInt 8`](../../tests/NumberedMembers.lean#L64) | Name an unsigned type. Widths above 248 fail. | After | <!-- command noctiumUIntTypeCommand -->
 | [`noctium_field_type Count := Field`](../../tests/modules/ImportedModuleTypes.lean#L9) | Name a field type. Duplicate names fail. | After | <!-- command noctiumFieldTypeCommand -->
 
