@@ -1,0 +1,36 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export sealed ledger owner: Bytes<32>;
+export ledger supply: Uint<32>;
+export ledger balances: Map<Bytes<32>, Uint<32>>;
+
+constructor(ownerHash: Bytes<32>) {
+  owner = disclose(ownerHash);
+  supply = 0;
+}
+
+export circuit mint(secret: Bytes<32>, to: Bytes<32>, amount: Uint<32>): [] {
+  const target = disclose(to);
+  const added = disclose(amount);
+  const expected = owner;
+  const before = supply;
+  assert(disclose(persistentHash<Bytes<32>>(secret) == expected), "not the owner");
+  assert(before + added <= 4294967295, "supply overflow");
+  const old = balances.member(target) ? balances.lookup(target) : 0;
+  balances.insert(target, (old + added) as Uint<32>);
+  supply = (before + added) as Uint<32>;
+}
+
+export circuit transfer(secret: Bytes<32>, sender: Bytes<32>, receiver: Bytes<32>, amount: Uint<32>): [] {
+  const payer = disclose(sender);
+  const payee = disclose(receiver);
+  const moved = disclose(amount);
+  assert(disclose(persistentHash<Bytes<32>>(secret) == payer), "wrong spender");
+  assert(payer != payee, "same account");
+  const held = balances.lookup(payer);
+  assert(moved <= held, "insufficient balance");
+  const into = balances.member(payee) ? balances.lookup(payee) : 0;
+  balances.insert(payer, held - moved);
+  balances.insert(payee, (into + moved) as Uint<32>);
+}

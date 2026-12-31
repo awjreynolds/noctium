@@ -1,7 +1,7 @@
 {
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "97c44b50a73331e6443728460c03b2839b97ae8059642101cf81a791f81f8253",
+    "docs/README.md": "fdfc84d0ba909dcb60ec7fbd288473df7f980d03a573df6107205089f504dc12",
     "docs/ROADMAP.md": "c8e90c2006d6aa4e2d41b4f70dde97e302e111f0b0349663de300953a6e58408",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
@@ -714,7 +714,7 @@
     "tests/compact/bounded-fab-hash-commit.mjs": "3380a2985a416c21a8fedadad43be624f743c6330668a838a3d5b29ccd61bd67",
     "tests/compact/caller-artifact.mjs": "f6936a6935d6cb8fa9cdebbb941fdf5ca505d95aa3b07f7a8391a4eacdd52e04",
     "tests/compact/checkpoint-artifact.mjs": "a81264f296fed8c9b591ad9dee58286a652da61f4d25f053297d42004f2c90a0",
-    "tests/compact/comparisons.json": "727e63fa6845560449b9ebba22cefa9fcba0b06794466f8bbe710f636538ac9d",
+    "tests/compact/comparisons.json": "3023daecd2bd28e3003636e2b4d504bac1ddc7397941932615b2594f6f7cbb0a",
     "tests/compact/composite-either-nested-maybe-cases.json": "580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12",
     "tests/compact/constructor-merkle.mjs": "5963670e4fa4dc58868da327e517ae015334dd9399367582308548a05564346a",
     "tests/compact/curve25519-non-generator.mjs": "9175b5b6f3eb81e772722560292363f5132ebdbb1e02bf268d476b9d879bea1c",

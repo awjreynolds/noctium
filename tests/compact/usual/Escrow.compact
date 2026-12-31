@@ -1,0 +1,47 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export sealed ledger buyer: Bytes<32>;
+export sealed ledger seller: Bytes<32>;
+export sealed ledger arbiter: Bytes<32>;
+export sealed ledger deadline: Uint<64>;
+export ledger locked: Uint<8>;
+export ledger credits: Map<Bytes<32>, Uint<8>>;
+
+constructor(b: Bytes<32>, s: Bytes<32>, a: Bytes<32>, d: Uint<64>) {
+  assert(disclose(b != s), "buyer is seller");
+  assert(disclose(b != a), "buyer is arbiter");
+  assert(disclose(s != a), "seller is arbiter");
+  assert(disclose(d) > 1700000000, "deadline too early");
+  assert(disclose(d) < 100000000000, "deadline too late");
+  deadline = disclose(d);
+  buyer = disclose(b);
+  seller = disclose(s);
+  arbiter = disclose(a);
+  locked = 100;
+}
+
+export circuit release(secret: Bytes<32>): [] {
+  const payer = buyer;
+  const payee = seller;
+  const judge = arbiter;
+  const amount = locked;
+  assert(!credits.member(payee), "already credited");
+  assert(amount > 0, "closed");
+  assert(blockTimeLt(deadline), "release expired");
+  const caller = persistentHash<Bytes<32>>(secret);
+  assert(disclose(caller == payer || caller == judge), "wrong releaser");
+  credits.insert(payee, amount);
+  locked = 0;
+}
+
+export circuit refund(secret: Bytes<32>): [] {
+  const payer = buyer;
+  const amount = locked;
+  assert(!credits.member(payer), "already credited");
+  assert(amount > 0, "closed");
+  assert(blockTimeGte(deadline), "refund too early");
+  assert(disclose(persistentHash<Bytes<32>>(secret) == payer), "wrong buyer");
+  credits.insert(payer, amount);
+  locked = 0;
+}
