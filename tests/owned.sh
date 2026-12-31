@@ -25,7 +25,7 @@ check_owned "$owned/Run.lean"
 python3 tests/owned-diagnostics.py
 sed 's/insert balances\[to\]/insert balances[secret]/' examples/Owned/Contract.lean > "$owned/Contract.lean"
 refused "$report" "$report" check_owned "$owned/Contract.lean"
-grep -Fq "public map write key 'balances'; the key becomes public. Use a public account key like balances[to]. For a debit, assert eq(persistentHash32(secret), sender) and use balances[sender]." "$report"
+grep -Fq "public map write key 'balances'; the key becomes public. Use a public account key like balances[to]. For a debit, assert persistentHash32(secret) == sender and use balances[sender]." "$report"
 echo 'PASS private map key suggests public account and spender check'
 sed 's/send 2 2 3 15/send 3 2 3 15/' "$owned/Run.lean" > "$owned/Caller.lean"
 refused "$report" "$report" check_owned "$owned/Caller.lean"
@@ -103,7 +103,7 @@ fault() {
 
 faults=()
 fault credit-without-debit \
-  's/insert balances\[sender\] := sub(held, amount)/insert balances[sender] := held/' \
+  's/insert balances\[sender\] := held - amount/insert balances[sender] := held/' \
   's/coin sender (.usub held amount)/coin sender held/' \
   'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: wrong Alice balance' &
 faults+=($!)
@@ -113,7 +113,7 @@ fault wrong-key \
   'transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
 faults+=($!)
 fault self-transfer \
-  's/boolNot(eq(sender, receiver))/eq(sender, sender)/' \
+  's/boolNot(sender == receiver)/sender == sender/' \
   's/\.require (\.boolXor (equalKey sender receiver) (\.bool _root_\.Bool\.true))/.require (equalKey sender sender)/' \
   'transferAllowed transferRun' 'self transfer: expected refusal' &
 faults+=($!)
@@ -126,22 +126,22 @@ for job in "${faults[@]}"; do wait "$job"; done
 
 faults=()
 fault open-mint \
-  's/assert eq(persistentHash32(secret), expected)/assert eq(expected, expected)/' \
+  's/assert persistentHash32(secret) == expected/assert expected == expected/' \
   's/equalKey (\.persistentHash32 (\.ref "secret")) (\.ref "expected")/equalKey (.ref "expected") (.ref "expected")/' \
   'mintAllowed mintAuthorized' 'stranger mint: expected refusal' &
 faults+=($!)
 fault recipient-mint \
-  's/assert eq(persistentHash32(secret), expected)/assert eq(persistentHash32(secret), to)/' \
+  's/assert persistentHash32(secret) == expected/assert persistentHash32(secret) == to/' \
   's/equalKey (\.persistentHash32 (\.ref "secret")) (\.ref "expected")/equalKey (.persistentHash32 (.ref "secret")) (.ref "to")/' \
   'mintAllowed mintAuthorized' 'mint and transfer: ' &
 faults+=($!)
 fault reversed-transfer \
-  's/:= sub(held, amount)/:= cast(UInt 32, add(held, amount))/; s/:= cast(UInt 32, add(into, amount))/:= sub(into, amount)/' \
+  's/:= held - amount/:= cast(UInt 32, add(held, amount))/; s/:= cast(UInt 32, add(into, amount))/:= into - amount/' \
   's/coin sender (.usub held amount)/coin sender (plus "held")/; s/coin receiver (plus "into")/coin receiver (.usub (.ref (ty := coin) "into") amount)/' \
   'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: ' &
 faults+=($!)
 fault whole-balance \
-  's/:= sub(held, amount)/:= sub(held, held)/; s/:= cast(UInt 32, add(into, amount))/:= cast(UInt 32, add(into, held))/' \
+  's/:= held - amount/:= held - held/; s/:= cast(UInt 32, add(into, amount))/:= cast(UInt 32, add(into, held))/' \
   's/coin sender (.usub held amount)/coin sender (.usub held held)/; s/coin receiver (plus "into")/coin receiver (.cast coin (.uadd (.ref (ty := coin) "into") held))/' \
   'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
 faults+=($!)
@@ -178,7 +178,7 @@ constructor_fault() {
 
 faults=()
 constructor_fault other-owner \
-  'select(eq(ownerHash, persistentHash32(bytes32("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))), persistentHash32(bytes32("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")), ownerHash)' &
+  'select(ownerHash == persistentHash32(bytes32("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")), persistentHash32(bytes32("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")), ownerHash)' &
 faults+=($!)
 constructor_fault closed-constructor 'assert(false, "never deploy", ownerHash)' &
 faults+=($!)

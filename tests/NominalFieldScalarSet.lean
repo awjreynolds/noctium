@@ -155,7 +155,7 @@ noctium_contract RejectNominalGuard where
   set members : Amount
 
   entry update uses inputs where
-    when eq(amount, amount) insert members[amount]
+    when amount == amount insert members[amount]
   end
 end
 

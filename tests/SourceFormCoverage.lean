@@ -86,13 +86,13 @@ noctium_contract WhenForms where
     when enabled read total as value
   end
   entry readRecordKey uses whenInputs where
-    when enabled read rootScores[fields(eq(owner, owner), 1)] as value
+    when enabled read rootScores[fields(owner == owner, 1)] as value
   end
   entry readGroupRecordKey uses whenInputs where
-    when enabled read groupScores[owner][fields(eq(owner, owner), 1)] as value
+    when enabled read groupScores[owner][fields(owner == owner, 1)] as value
   end
   entry readDeepRecordKey uses whenInputs where
-    when enabled read deepScores[owner][group][fields(eq(owner, owner), 1)] as value
+    when enabled read deepScores[owner][group][fields(owner == owner, 1)] as value
   end
   entry readOwnAddress uses whenInputs where
     when enabled readSelf as value
@@ -104,13 +104,13 @@ noctium_contract WhenForms where
     when enabled member scores[owner] as value
   end
   entry memberRecordKey uses whenInputs where
-    when enabled member rootKeys[fields(eq(owner, owner), 1)] as value
+    when enabled member rootKeys[fields(owner == owner, 1)] as value
   end
   entry memberGroupRecordKey uses whenInputs where
-    when enabled member groupKeys[owner][fields(eq(owner, owner), 1)] as value
+    when enabled member groupKeys[owner][fields(owner == owner, 1)] as value
   end
   entry memberDeepRecordKey uses whenInputs where
-    when enabled member deepScores[owner][group][fields(eq(owner, owner), 1)] as value
+    when enabled member deepScores[owner][group][fields(owner == owner, 1)] as value
   end
   entry checkTreeRoot uses whenInputs where
     when enabled checkRoot pastHashes against 0 as value
@@ -148,7 +148,7 @@ noctium_contract WhenForms where
     return reached : Bool := value
   end
   entry requirement uses whenInputs where
-    when enabled assert eq(owner, group), "owner does not match group"
+    when enabled assert owner == group, "owner does not match group"
   end
 
   entry writeCell uses whenInputs where
@@ -203,13 +203,13 @@ noctium_contract WhenForms where
     when enabled remove scores[owner]
   end
   entry removeRecordKey uses whenInputs where
-    when enabled remove rootKeys[fields(eq(owner, owner), 1)]
+    when enabled remove rootKeys[fields(owner == owner, 1)]
   end
   entry removeGroupRecordKey uses whenInputs where
-    when enabled remove groupKeys[owner][fields(eq(owner, owner), 1)]
+    when enabled remove groupKeys[owner][fields(owner == owner, 1)]
   end
   entry removeDeepRecordKey uses whenInputs where
-    when enabled remove deepScores[owner][group][fields(eq(owner, owner), 1)]
+    when enabled remove deepScores[owner][group][fields(owner == owner, 1)]
   end
   entry incrementCounter uses whenInputs where
     when enabled increment visits by narrow
@@ -267,16 +267,16 @@ noctium_contract WhenForms where
     insert tags[owner]
     increment visits by 5
     pushFront queue := item
-    insert rootKeys[fields(eq(owner, owner), 1)]
+    insert rootKeys[fields(owner == owner, 1)]
     insertDefault groupKeys[owner]
-    insert groupKeys[owner][fields(eq(owner, owner), 1)]
-    insert rootScores[fields(eq(owner, owner), 1)] := item
+    insert groupKeys[owner][fields(owner == owner, 1)]
+    insert rootScores[fields(owner == owner, 1)] := item
     insertDefault groupScores[owner]
-    insert groupScores[owner][fields(eq(owner, owner), 1)] := item
+    insert groupScores[owner][fields(owner == owner, 1)] := item
     insertDefault groupNotes[owner]
     insertDefault deepScores[owner]
     insertDefault deepScores[owner][group]
-    insert deepScores[owner][group][fields(eq(owner, owner), 1)] := item
+    insert deepScores[owner][group][fields(owner == owner, 1)] := item
     insertDefault deepNotes[owner]
     insertDefault deepNotes[owner][group]
     insertField hashes := item
@@ -505,7 +505,7 @@ noctium_contract SealedForms where
 
   constructor(item : Native, size : UInt 16) where
     initialize total := item
-    initialize note := fields(eq(item, item), size)
+    initialize note := fields(item == item, size)
   end
 
   entry inspect uses whenInputs where
@@ -546,7 +546,7 @@ macro "make_guarded_contract " name:ident : command => `(
     end
     entry update uses whenInputs where
       when enabled write total := item
-      when eq(owner, group) increment visits by 1
+      when owner == group increment visits by 1
     end
   end)
 
@@ -563,9 +563,9 @@ noctium_circuit nestedConditions where
   public a : Bool
   public b : Bool
   public n : UInt 8
-  output chosen : UInt 8 := ite(a, ite(b, 1, sub(n, 1)), 7)
-  output reached : Bool := andThen(a, orElse(b, eq(sub(n, 1), 3)))
-  output last : UInt 8 := ite(a, 7, ite(b, 1, ite(eq(n, 0), 2, sub(n, 1))))
+  output chosen : UInt 8 := ite(a, ite(b, 1, n - 1), 7)
+  output reached : Bool := andThen(a, orElse(b, n - 1 == 3))
+  output last : UInt 8 := ite(a, 7, ite(b, 1, ite(n == 0, 2, n - 1)))
 end
 
 set_option hygiene false in
@@ -575,9 +575,9 @@ macro "make_nested_conditions " name:ident : command => `(
     public a : Bool
     public b : Bool
     public n : UInt 8
-    output chosen : UInt 8 := ite(a, ite(b, 1, sub(n, 1)), 7)
-    output reached : Bool := andThen(a, orElse(b, eq(sub(n, 1), 3)))
-    output last : UInt 8 := ite(a, 7, ite(b, 1, ite(eq(n, 0), 2, sub(n, 1))))
+    output chosen : UInt 8 := ite(a, ite(b, 1, n - 1), 7)
+    output reached : Bool := andThen(a, orElse(b, n - 1 == 3))
+    output last : UInt 8 := ite(a, 7, ite(b, 1, ite(n == 0, 2, n - 1)))
   end)
 
 make_nested_conditions nestedByMacro

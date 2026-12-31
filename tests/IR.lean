@@ -35,7 +35,7 @@ private def contract : Contract := {
 -- Direct private witness access from a state write is forbidden.
 private def leakingEntry : Entrypoint := {entry with effects := [
   .writeMap "spent" .native .bool (.ref "secret") (.bool true)]}
-#guard match Disclosure.entrypoint leakingEntry with | .error message => message.message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public map write key 'spent'; the key becomes public. Use a public account key like balances[to]. For a debit, assert eq(persistentHash32(secret), sender) and use balances[sender]." | _ => false
+#guard match Disclosure.entrypoint leakingEntry with | .error message => message.message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public map write key 'spent'; the key becomes public. Use a public account key like balances[to]. For a debit, assert persistentHash32(secret) == sender and use balances[sender]." | _ => false
 -- Public output binding must not shadow an input.
 #guard match ({entry with circuit := {circuit with outputs := [
   ⟨"root", .native, .native 3, {}⟩]}} : Entrypoint).validate caps contract.state with
@@ -52,7 +52,7 @@ private def emptyState : LedgerState := {maps := [("spent", [])]}
   | .ok (_, state) => match entry.run ctx inputs state with | .error message => message == "state map key already present" | _ => false
   | _ => false
 -- Private-state leakage also fails when bypassing static validation.
-#guard match leakingEntry.run ctx inputs emptyState with | .error message => message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public map write key 'spent'; the key becomes public. Use a public account key like balances[to]. For a debit, assert eq(persistentHash32(secret), sender) and use balances[sender]." | _ => false
+#guard match leakingEntry.run ctx inputs emptyState with | .error message => message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public map write key 'spent'; the key becomes public. Use a public account key like balances[to]. For a debit, assert persistentHash32(secret) == sender and use balances[sender]." | _ => false
 -- Noncanonical field constants must not silently alias canonical values.
 #guard match (Expr.native 17).eval ctx [] with | .error message => message == "noncanonical native constant" | _ => false
 -- Missing hash implementation fails, preventing a fake cryptographic success.

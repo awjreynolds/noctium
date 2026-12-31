@@ -14,6 +14,11 @@ private def nameArguments (stx : Syntax) : Array Syntax :=
 
 def checkAsciiNames (stx : Syntax) : CommandElabM Unit := do
   for node in stx.topDown do
+    if node.isIdent || node.isNatLit?.isSome || node.isToken ")" || node.isToken "]" ||
+        node.isToken "true" || node.isToken "false" then
+      if let some (.original _ _ trailing _) := node.getTailInfo? then
+        if trailing.toString.startsWith "--" then
+          throwErrorAt node "'--' starts a comment. Write 'a - b' or put a space before the comment."
     if let .ident _ _ name _ := node then
       refuseNonAscii node (nonAsciiName? [name.eraseMacroScopes.toString (escape := false)])
     for argument in nameArguments node do

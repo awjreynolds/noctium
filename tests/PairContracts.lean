@@ -16,15 +16,15 @@ noctium_contract Token where
     insert balances[founder] := 100
   end
   entry transfer uses moveFunds arguments [sender, receiver, amount] where
-    assert eq(persistentHash32(secret), sender), "wrong sender"
+    assert persistentHash32(secret) == sender, "wrong sender"
     assert amount > 0, "zero"
-    assert boolNot(eq(sender, receiver)), "same"
+    assert boolNot(sender == receiver), "same"
     member balances[disclose(sender)] as funded
     when funded read balances[disclose(sender)] as held
     assert amount <= held, "balance"
     member balances[disclose(receiver)] as listed
     when listed read balances[disclose(receiver)] as into
-    when disclose(amount <= held) insert balances[disclose(sender)] := disclose(sub(held, amount))
+    when disclose(amount <= held) insert balances[disclose(sender)] := disclose(held - amount)
     insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
   end
 end
@@ -57,8 +57,8 @@ noctium_contract Vault where
   entry deposit uses request where
     read tokenAddress as target
     read custody as keeper
-    assert eq(persistentHash32(secret), user), "wrong user"
-    assert boolNot(eq(user, keeper)), "same"
+    assert persistentHash32(secret) == user, "wrong user"
+    assert boolNot(user == keeper), "same"
     assert amount > 0, "zero"
     member credits[user] as known
     when known read credits[user] as old
@@ -78,14 +78,14 @@ noctium_contract Vault where
   entry silent uses request where
     read tokenAddress as target
     read custody as keeper
-    assert eq(persistentHash32(secret), user), "wrong user"
+    assert persistentHash32(secret) == user, "wrong user"
     when amount <= 50 claimContractCall(target, disclose(callCommitment(Token, "transfer", opening, [user, keeper, amount], [])))
     insert credits[user] := amount
   end
   entry generous uses request where
     read tokenAddress as target
     read custody as keeper
-    assert eq(persistentHash32(secret), user), "wrong user"
+    assert persistentHash32(secret) == user, "wrong user"
     assert amount <= 1000, "limit"
     claimContractCall(target, disclose(callCommitment(Token, "transfer", opening, [user, keeper, amount], [])))
     insert credits[user] := cast(UInt 32, add(amount, uint(40)))
@@ -93,14 +93,14 @@ noctium_contract Vault where
   entry withdraw uses request where
     read tokenAddress as target
     read custody as keeper
-    assert eq(persistentHash32(secret), user), "wrong user"
-    assert boolNot(eq(user, keeper)), "same"
+    assert persistentHash32(secret) == user, "wrong user"
+    assert boolNot(user == keeper), "same"
     assert amount > 0, "zero"
     member credits[user] as known
     when known read credits[user] as old
     assert amount <= old, "excess"
     claimContractCall(target, disclose(callCommitment(Token, "transfer", opening, [keeper, user, amount], [])))
-    when amount <= old insert credits[user] := sub(old, amount)
+    when amount <= old insert credits[user] := old - amount
   end
 end
 

@@ -10,11 +10,11 @@ noctium_circuit nativeFieldArithmetic where
   private left : Native
   private right : Native
   output sum : Native := disclose(add(left, right))
-  output difference : Native := disclose(sub(left, right))
+  output difference : Native := disclose(left - right)
   output product : Native := disclose(mul(left, right))
-  output subtractFromZero : Native := disclose(sub(0, left))
-  output equal : Bool := disclose(eq(left, right))
-  output notEqual : Bool := disclose(boolNot(eq(left, right)))
+  output subtractFromZero : Native := disclose(0 - left)
+  output equal : Bool := disclose(left == right)
+  output notEqual : Bool := disclose(boolNot(left == right))
 end
 
 noctium_contract NativeFieldArithmetic where
@@ -74,15 +74,15 @@ noctium_circuit ordinaryMixed where
   private zero : UIntRange 1
   output sumFieldFirstOutput : Native := disclose(add(fieldValue, amount))
   output sumUIntFirstOutput : Native := disclose(add(amount, fieldValue))
-  output differenceFieldFirstOutput : Native := disclose(sub(fieldValue, amount))
-  output differenceUIntFirstOutput : Native := disclose(sub(amount, fieldValue))
+  output differenceFieldFirstOutput : Native := disclose(fieldValue - amount)
+  output differenceUIntFirstOutput : Native := disclose(amount - fieldValue)
   output productFieldFirstOutput : Native := disclose(mul(fieldValue, amount))
   output productUIntFirstOutput : Native := disclose(mul(amount, fieldValue))
   output withZeroOutput : Native := disclose(add(fieldValue, zero))
-  output equalFieldFirstOutput : Bool := disclose(eq(fieldValue, cast(Native, amount)))
-  output equalUIntFirstOutput : Bool := disclose(eq(cast(Native, amount), fieldValue))
-  output notEqualFieldFirstOutput : Bool := disclose(boolNot(eq(fieldValue, cast(Native, amount))))
-  output notEqualUIntFirstOutput : Bool := disclose(boolNot(eq(cast(Native, amount), fieldValue)))
+  output equalFieldFirstOutput : Bool := disclose(fieldValue == cast(Native, amount))
+  output equalUIntFirstOutput : Bool := disclose(cast(Native, amount) == fieldValue)
+  output notEqualFieldFirstOutput : Bool := disclose(boolNot(fieldValue == cast(Native, amount)))
+  output notEqualUIntFirstOutput : Bool := disclose(boolNot(cast(Native, amount) == fieldValue))
 end
 
 noctium_witness_circuit readableMixed where
@@ -91,15 +91,15 @@ noctium_witness_circuit readableMixed where
   private zero : UIntRange 1
   output sumFieldFirstOutput : Native := disclose(add(fieldValue, amount))
   output sumUIntFirstOutput : Native := disclose(add(amount, fieldValue))
-  output differenceFieldFirstOutput : Native := disclose(sub(fieldValue, amount))
-  output differenceUIntFirstOutput : Native := disclose(sub(amount, fieldValue))
+  output differenceFieldFirstOutput : Native := disclose(fieldValue - amount)
+  output differenceUIntFirstOutput : Native := disclose(amount - fieldValue)
   output productFieldFirstOutput : Native := disclose(mul(fieldValue, amount))
   output productUIntFirstOutput : Native := disclose(mul(amount, fieldValue))
   output withZeroOutput : Native := disclose(add(fieldValue, zero))
-  output equalFieldFirstOutput : Bool := disclose(eq(fieldValue, cast(Native, amount)))
-  output equalUIntFirstOutput : Bool := disclose(eq(cast(Native, amount), fieldValue))
-  output notEqualFieldFirstOutput : Bool := disclose(boolNot(eq(fieldValue, cast(Native, amount))))
-  output notEqualUIntFirstOutput : Bool := disclose(boolNot(eq(cast(Native, amount), fieldValue)))
+  output equalFieldFirstOutput : Bool := disclose(fieldValue == cast(Native, amount))
+  output equalUIntFirstOutput : Bool := disclose(cast(Native, amount) == fieldValue)
+  output notEqualFieldFirstOutput : Bool := disclose(boolNot(fieldValue == cast(Native, amount)))
+  output notEqualUIntFirstOutput : Bool := disclose(boolNot(cast(Native, amount) == fieldValue))
 end
 
 noctium_contract MixedFieldArithmetic where

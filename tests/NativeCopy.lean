@@ -9,8 +9,8 @@ noctium_circuit copyInput where
   public enabled : Bool
   public expected : Native
   let copied : Native := copyValue(amount)
-  assert eq(copied, expected), "copied does not match expected"
-  assert eq(copyValue(secp256k1Base(2)), secp256k1Base(2)), "check failed: eq(copyValue(secp256k1Base(2)), secp256k1Base(2))"
+  assert copied == expected, "copied does not match expected"
+  assert copyValue(secp256k1Base(2)) == secp256k1Base(2), "check failed: copyValue(secp256k1Base(2)) == secp256k1Base(2)"
   output released : Native := disclose(copied)
 end
 

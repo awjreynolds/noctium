@@ -30,20 +30,20 @@ private def boolTupleWire : Helpers.Wire.Codec := {
 noctium_witness_circuit vectorFirst using vectorWire, tupleWire where
   public left : Payload vectorWire
   private right : Payload tupleWire
-  output equalValue : Bool := disclose(eq(left, right))
+  output equalValue : Bool := disclose(left == right)
 end
 
 noctium_witness_circuit tupleFirst using tupleWire, vectorWire where
   public left : Payload tupleWire
   private right : Payload vectorWire
-  output equalValue : Bool := disclose(eq(left, right))
+  output equalValue : Bool := disclose(left == right)
 end
 
 noctium_witness_circuit assigned using vectorWire, tupleWire where
   private left : Payload vectorWire
   private right : Payload tupleWire
   let widened : Payload tupleWire := left
-  output equalValue : Bool := disclose(eq(widened, right))
+  output equalValue : Bool := disclose(widened == right)
 end
 
 #guard (Noctium.Witness.compile vectorFirst.__program
@@ -55,11 +55,11 @@ noctium_witness vectorOperand() : Payload vectorWire
 noctium_witness tupleOperand() : Payload tupleWire
 
 noctium_witness_circuit witnessVectorFirst using vectorWire, tupleWire where
-  output same : Bool := disclose(eq(witness vectorOperand(), witness tupleOperand()))
+  output same : Bool := disclose(witness vectorOperand() == witness tupleOperand())
 end
 
 noctium_witness_circuit witnessTupleFirst using tupleWire, vectorWire where
-  output same : Bool := disclose(eq(witness tupleOperand(), witness vectorOperand()))
+  output same : Bool := disclose(witness tupleOperand() == witness vectorOperand())
 end
 
 #guard
@@ -74,20 +74,20 @@ end
     (fun source => source.calls.map (·.name)) ==
       some ["VectorTupleEquality.tupleOperand", "VectorTupleEquality.vectorOperand"]
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsShortTuple using vectorWire, shortTupleWire where
   public left : Payload vectorWire
   public right : Payload shortTupleWire
-  output equalValue : Bool := disclose(eq(left, right))
+  output equalValue : Bool := disclose(left == right)
 end
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsBoolElement using vectorWire, boolTupleWire where
   public left : Payload vectorWire
   public right : Payload boolTupleWire
-  output equalValue : Bool := disclose(eq(left, right))
+  output equalValue : Bool := disclose(left == right)
 end
 
 end VectorTupleEquality

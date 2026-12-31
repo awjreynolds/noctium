@@ -39,7 +39,7 @@ end
 noctium_contract Underflow where
   cell f0 : UInt 8
   entry e0 uses compared where
-    write f0 := sub(1, 2)
+    write f0 := 1 - 2
   end
 end
 

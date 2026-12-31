@@ -1,10 +1,21 @@
 import Noctium.Installation
+import Noctium.Target
 
 private def source (body : String) : String :=
   "import Noctium.Frontend\nopen scoped Noctium\n" ++
   "noctium_circuit request where\n  public amount : UInt 16\nend\n" ++
   "noctium_contract Token where\n  cell reserve : UInt 16\n  entry claim uses request where\n" ++
   "    " ++ body ++ "\n  end\nend\n"
+
+private def witness (value : String) : String :=
+  "import Noctium.Frontend\nopen scoped Noctium\n" ++
+  "noctium_witness_circuit request where\n  public amount : UInt 8\n" ++
+  "  let v := " ++ value ++ "\n  output kept : UInt 8 := amount\nend\n" ++
+  "noctium_circuit other where\n  public amount : UInt 8\nend\n"
+
+private def otherChecked : String :=
+  let target := Noctium.TargetProfile.current
+  s!"\nchecked 1 circuit(s), 0 contract(s); target {target.name} ({target.qualification})"
 
 private def cases : List (String × String × String) := [
   ("state", source "read reserv as left",
@@ -19,8 +30,19 @@ private def cases : List (String × String × String) := [
     "9:20: error: 'from' is a reserved word. Choose another name."),
   ("type", (source "write reserve := amount").replace "amount : UInt 16" "amount : uint16",
     "4:18: error: Unknown type 'uint16'.\nhelp: Write UInt 16."),
-  ("hash", source "assert eq(hash(amount), amount), \"different\"",
-    "9:14: error: Unknown function 'hash'.\nhelp: For a hash of Bytes32 use persistentHash32(...)."),
+  ("hash", source "assert hash(amount) == amount, \"different\"",
+    "9:11: error: Unknown function 'hash'.\nhelp: For a hash of Bytes32 use persistentHash32(...)."),
+  ("equal", source "assert eq(amount, amount), \"different\"",
+    "9:11: error: Unknown function 'eq'.\nhelp: Write a == b."),
+  ("subtract", source "write reserve := sub(reserve, amount)",
+    "9:21: error: Unknown function 'sub'.\nhelp: Write a - b."),
+  ("equal in a witness", witness "eq(amount, 3)",
+    "5:11: error: no compatible helper overload 'eq'\nhelp: Write a == b." ++ otherChecked),
+  ("subtract in a witness", witness "sub(amount, 3)",
+    "5:11: error: no compatible helper overload 'sub'\nhelp: Write a - b." ++ otherChecked),
+  ("own function named sub", (witness "sub(amount, 3)").replace "noctium_witness_circuit request"
+      "noctium_function sub(x : UInt 8) : UInt 8 where\n  return x\nend\nnoctium_witness_circuit request with sub",
+    "8:11: error: no compatible helper overload 'sub'" ++ otherChecked),
   ("function", source "assert mystery(amount), \"different\"",
     "9:11: error: Unknown function 'mystery'.")
 ]

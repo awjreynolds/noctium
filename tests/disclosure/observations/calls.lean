@@ -15,7 +15,7 @@ private def receiptWire : Helpers.Wire.Codec := {
 noctium_witness_circuit paymentInput using receiptWire where
   private qty : UInt 8
   output receipt := disclose(record(Payload receiptWire, {
-    amount := qty, approved := eq(qty, cast(UInt 8, 7))}))
+    amount := qty, approved := qty == cast(UInt 8, 7)}))
 end
 
 noctium_interface Payment where

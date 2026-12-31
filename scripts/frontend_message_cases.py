@@ -162,7 +162,7 @@ AUTHORING = [
     ("ByteCastBoundary", "byte strings do not support scalar casts", None, "Authoring/Expression/Number"),
     ("UIntOrder", "order comparison requires UInt operands", None, "Authoring/Expression/Number"),
     ("UIntOrder", "order comparison requires matching nominal UInt operands", None, "Authoring/Expression/Number"),
-    ("MixedSequenceJoin", "eq aggregate operands must have compatible checked types", "unless left.nominalUIntFields == right.nominalUIntFields do\n      throwErrorAt site \"«HERE»\"", "Authoring/Expression/NumberJoin"),
+    ("MixedSequenceJoin", "== aggregate operands must have compatible checked types", "unless left.nominalUIntFields == right.nominalUIntFields do\n      throwErrorAt site \"«HERE»\"", "Authoring/Expression/NumberJoin"),
     ("ReadableLazyConditional", "short-circuit operands require Bool", None, "Authoring/Expression/Number"),
     ("NominalField", "conditional branches require the same nominal Field type", None, "Authoring/Expression/NumberJoin"),
     ("MixedSequenceJoin", "conditional branches require the same nominal UInt fields", None, "Authoring/Expression/NumberJoin"),

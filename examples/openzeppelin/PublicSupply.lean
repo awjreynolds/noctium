@@ -23,7 +23,7 @@ noctium_contract PublicSupply where
   end
   entry subSupply uses supplyDelta where
     read totalSupply as previous
-    write totalSupply := disclose(sub(previous, amount))
+    write totalSupply := disclose(previous - amount)
   end
 end
 

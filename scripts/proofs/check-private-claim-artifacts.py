@@ -675,7 +675,7 @@ def regress(authority_path: Path, authority_pin: str, bundle: Path) -> dict:
     cases = [
         ("whitespace-bytes", bundle / "artifacts/PrivateClaim.claim.zkir", lambda b: b + b"\n", "artifact_file_mismatch"),
         ("semantic-bytes", bundle / "artifacts/PrivateClaim.claim.zkir", missing_root_assertion, "artifact_file_mismatch"),
-        ("source-definition", bundle / "source/examples/PrivateClaim.lean", lambda b: b.replace(b'    assert eq(storedRoot, root), "claim root changed"\n', b"", 1), "source_file_mismatch"),
+        ("source-definition", bundle / "source/examples/PrivateClaim.lean", lambda b: b.replace(b'    assert storedRoot == root, "claim root changed"\n', b"", 1), "source_file_mismatch"),
         ("specification", bundle / "source/proofs/PrivateClaimVerification.lean", lambda b: b.replace(b'outputs = [("nullifier", .native input.nullifier)]', b'outputs = []', 1), "source_file_mismatch"),
         ("theorem-body", bundle / "source/proofs/PrivateClaimNativePrivacy.lean", lambda b: b.replace("⟨rfl, bound_native_privacy⟩".encode(), "by exact ⟨rfl, bound_native_privacy⟩".encode(), 1), "source_file_mismatch"),
         ("imported-product", bundle / "products" / authority["record"]["imports"][0][0], lambda b: b + b"\x00", "import_product_mismatch"),

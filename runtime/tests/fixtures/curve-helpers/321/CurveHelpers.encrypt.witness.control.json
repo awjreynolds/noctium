@@ -118,7 +118,7 @@
      "name": "plaintextScalar"},
     {"tag": "assert",
      "span": {"line": 9, "file": "tests/CurveHelpers.lean", "column": 1},
-     "message": "check failed: eq(jubjubMulGenerator(secretScalar), recipient)",
+     "message": "check failed: jubjubMulGenerator(secretScalar) == recipient",
      "condition":
      {"tag": "eq",
       "span": {"line": 17, "file": "tests/CurveHelpers.lean", "column": 3},
@@ -137,7 +137,7 @@
     {"tag": "assert",
      "span": {"line": 9, "file": "tests/CurveHelpers.lean", "column": 1},
      "message":
-     "check failed: eq(jubjubScalarToNative(secretScalar), secretField)",
+     "check failed: jubjubScalarToNative(secretScalar) == secretField",
      "condition":
      {"tag": "eq",
       "span": {"line": 18, "file": "tests/CurveHelpers.lean", "column": 3},

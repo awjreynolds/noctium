@@ -37,7 +37,7 @@ noctium_contract EffectCallCases where
 
   entry transferOwner uses ownerChange where
     read owner as current
-    assert eq(caller, current), "caller does not match current"
+    assert caller == current, "caller does not match current"
     write owner := disclose(next)
     emitEvent(ShieldedSpend, nullifier := current)
     return previous : Bytes32 := current
@@ -61,7 +61,7 @@ noctium_contract EffectCallCases where
   end
 
   entry moveLimit uses limitMove where
-    when charged insert limits[cast(Native, sub(amount, fee))] := cast(UInt 64, add(amount, fee))
+    when charged insert limits[cast(Native, amount - fee)] := cast(UInt 64, add(amount, fee))
     return moved : Bool := charged
   end
 end

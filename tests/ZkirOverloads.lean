@@ -40,15 +40,15 @@ noctium_circuit overloadCallInputs where
   private cPoint : Curve25519Point
   private jScalar : JubjubScalar
   private jPoint : JubjubPoint
-  assert eq(copyValue(kScalar), secp256k1Scalar(3)), "check failed: eq(copyValue(kScalar), secp256k1Scalar(3))"
-  assert eq(copyValue(kPoint), curveMulGenerator(kScalar)), "check failed: eq(copyValue(kPoint), curveMulGenerator(kScalar))"
-  assert eq(copyValue(rBase), secp256r1Base(5)), "check failed: eq(copyValue(rBase), secp256r1Base(5))"
-  assert eq(copyValue(rScalar), secp256r1Scalar(3)), "check failed: eq(copyValue(rScalar), secp256r1Scalar(3))"
-  assert eq(copyValue(rPoint), curveMulGenerator(rScalar)), "check failed: eq(copyValue(rPoint), curveMulGenerator(rScalar))"
-  assert eq(copyValue(cBase), curve25519Base(5)), "check failed: eq(copyValue(cBase), curve25519Base(5))"
-  assert eq(copyValue(cScalar), curve25519Scalar(3)), "check failed: eq(copyValue(cScalar), curve25519Scalar(3))"
-  assert eq(copyValue(cPoint), curveMulGenerator(cScalar)), "check failed: eq(copyValue(cPoint), curveMulGenerator(cScalar))"
-  assert eq(copyValue(jPoint), jubjubMulGenerator(copyValue(jScalar))), "check failed: eq(copyValue(jPoint), jubjubMulGenerator(copyValue(jScalar)))"
+  assert copyValue(kScalar) == secp256k1Scalar(3), "check failed: copyValue(kScalar) == secp256k1Scalar(3)"
+  assert copyValue(kPoint) == curveMulGenerator(kScalar), "check failed: copyValue(kPoint) == curveMulGenerator(kScalar)"
+  assert copyValue(rBase) == secp256r1Base(5), "check failed: copyValue(rBase) == secp256r1Base(5)"
+  assert copyValue(rScalar) == secp256r1Scalar(3), "check failed: copyValue(rScalar) == secp256r1Scalar(3)"
+  assert copyValue(rPoint) == curveMulGenerator(rScalar), "check failed: copyValue(rPoint) == curveMulGenerator(rScalar)"
+  assert copyValue(cBase) == curve25519Base(5), "check failed: copyValue(cBase) == curve25519Base(5)"
+  assert copyValue(cScalar) == curve25519Scalar(3), "check failed: copyValue(cScalar) == curve25519Scalar(3)"
+  assert copyValue(cPoint) == curveMulGenerator(cScalar), "check failed: copyValue(cPoint) == curveMulGenerator(cScalar)"
+  assert copyValue(jPoint) == jubjubMulGenerator(copyValue(jScalar)), "check failed: copyValue(jPoint) == jubjubMulGenerator(copyValue(jScalar))"
 end
 
 noctium_contract ZkirOverloads where
@@ -59,7 +59,7 @@ noctium_contract ZkirOverloads where
   end
   entry convert uses overloadInputs where
     member bases[7] as present
-    when eq(present, true) read bases[7] as previous
+    when present == true read bases[7] as previous
     insert bases[7] := cBaseNegativeValue
     return kScalarBytes : Bytes 32 := kScalarBytesValue
     return rScalarBytes : Bytes 32 := rScalarBytesValue

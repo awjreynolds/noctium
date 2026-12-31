@@ -51,7 +51,7 @@ noctium_contract GuardedDifference where
   cell difference : UInt 32
   constructor(difference : UInt 32) where initialize difference := difference end
   entry record uses pairInputs arguments [first, second] where
-    when disclose(second < first) write difference := disclose(sub(first, second))
+    when disclose(second < first) write difference := disclose(first - second)
   end
 end
 

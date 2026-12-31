@@ -33,15 +33,15 @@ noctium_witness_circuit readableContainerLoop where
   for item in witness containerBytes() do
     read private ContainerWallet.last as previous
     let next : Native := witness containerStep(item, previous)
-    assert eq(next, add(previous, item)), "check failed: eq(next, add(previous, item))"
+    assert next == add(previous, item), "check failed: next == add(previous, item)"
     stage ContainerWallet.last := next
   end
   for item in witness emptyContainer() do
     let next : Native := witness containerStep(item, 0)
-    assert eq(next, cast(Native, item)), "check failed: eq(next, cast(Native, item))"
+    assert next == cast(Native, item), "check failed: next == cast(Native, item)"
   end
   read private ContainerWallet.last as finalValue
-  assert eq(finalValue, expected), "finalValue does not match expected"
+  assert finalValue == expected, "finalValue does not match expected"
   output result : Native := expected
 end
 
@@ -51,7 +51,7 @@ noctium_witness_circuit readableContainerItemShadow where
   for item in witness containerBytesFromOuter(item) do
     let visited : Native := witness containerStep(item, previous)
   end
-  assert eq(item, 7), "item must be 7"
+  assert item == 7, "item must be 7"
   witness containerObserve(item)
 end
 
@@ -106,7 +106,7 @@ noctium_witness_circuit nestedOperatorReturn where
   public bytes : Bytes 1
   for item in bytes do
     let values := map([bytes], fun value => add(value, item))
-    assert eq(elementAt(values, 0), add(item, item)), "check failed: eq(elementAt(values, 0), add(item, item))"
+    assert elementAt(values, 0) == add(item, item), "check failed: elementAt(values, 0) == add(item, item)"
   end
 end
 
@@ -122,12 +122,12 @@ noctium_witness_circuit emptyTupleLoops using emptyTupleWire where
   end
   for item : UInt 8 in items do
     let next : Native := witness containerStep(item, 0)
-    assert eq(next, cast(Native, item)), "check failed: eq(next, cast(Native, item))"
+    assert next == cast(Native, item), "check failed: next == cast(Native, item)"
   end
   for inferred in items do
     let next := witness containerStep(inferred, 0)
     let widened : Native := inferred
-    assert eq(next, widened), "next does not match widened"
+    assert next == widened, "next does not match widened"
   end
   for inferred in items do
     let flag : Bool := inferred
@@ -170,11 +170,11 @@ noctium_witness_circuit mixedEmptyItemTypes using emptyTupleWire where
     let byte : UInt 8 := item
     for inner in bytes do
       let next := witness containerStep(item, inner)
-      assert eq(next, cast(Native, byte)), "check failed: eq(next, cast(Native, byte))"
+      assert next == cast(Native, byte), "check failed: next == cast(Native, byte)"
     end
     for index in 0 ..< 1 do
       let next := witness emptyTupleFlag(item)
-      assert eq(next, cast(Native, index)), "check failed: eq(next, cast(Native, index))"
+      assert next == cast(Native, index), "check failed: next == cast(Native, index)"
     end
     assert flag, "flag must hold"
   end
@@ -200,7 +200,7 @@ end
 noctium_witness_circuit escapedContainerItem where
   public bytes : Bytes 1
   for item in bytes do
-    assert eq(item, item), "item does not match item"
+    assert item == item, "item does not match item"
   end
   output escaped : UInt 8 := item
 end

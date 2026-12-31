@@ -288,7 +288,7 @@ noctium_control dataControl from dataOutside entry "go"
 noctium_witness_circuit dataWitness from dataOutside entry "go"
 noctium_circuit dataCircuit where
   public a : Native
-  assert eq(a, a), "é is legal here"
+  assert a == a, "é is legal here"
 end
 noctium_contract Data where
   sealed cell label : OpaqueString

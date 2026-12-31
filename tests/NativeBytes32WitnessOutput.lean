@@ -8,7 +8,7 @@ open Noctium
 noctium_witness_circuit accountHash where
   private accountSecret : Bytes32
   public expectedAccountId : Bytes32
-  assert eq(expectedAccountId, persistentHash32(accountSecret)), "check failed: eq(expectedAccountId, persistentHash32(accountSecret))"
+  assert expectedAccountId == persistentHash32(accountSecret), "check failed: expectedAccountId == persistentHash32(accountSecret)"
   output accountId : Bytes32 := disclose(persistentHash32(accountSecret))
 end
 
@@ -17,7 +17,7 @@ noctium_contract NativeBytes32WitnessOutput where
   entry register uses accountHash where
     insert registered[disclose(accountId)] := true
     member registered[disclose(accountId)] as found
-    assert eq(found, true), "found must be true"
+    assert found == true, "found must be true"
   end
 end
 

@@ -25,7 +25,7 @@ end
 `reverseBytes(value)` preserves the length. `sliceBytes(value, start, stop)` uses
 constant bounds, includes `start` and excludes `stop`. Bounds must satisfy
 `start <= stop <= length`. `concatBytes(left, right)` returns the sum of the two
-lengths, up to 1,024. `eq(left, right)` compares
+lengths, up to 1,024. `left == right` compares
 equal-length byte values through their checked chunks. `bytes(n, "text")` encodes UTF-8
 and pads on the right with zero bytes. Selection requires matching lengths.
 Private inputs keep their private origins through each operation. Publishing

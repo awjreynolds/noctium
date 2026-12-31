@@ -70,7 +70,6 @@ def lowerNumber (walk : Walk) (scope : NameScope) (site : Source) :
     lowerConditional visit scope.bindings site condition yes no
   | .conditional .words _ _ _ =>
     throwErrorAt site "use ite(condition, yes, no) here instead of if condition then yes else no"
-  | .foreignOperator .. => throwErrorAt site "unsupported Noctium expression"
 where
   plain := withoutNominals walk scope site
 

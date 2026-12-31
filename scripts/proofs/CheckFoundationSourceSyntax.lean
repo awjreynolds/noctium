@@ -22,7 +22,7 @@ private def readExpression : Nat → TSyntax `nlexpr → Except String Expressio
     | `(nlexpr| $n:num) => pure (.number n.getNat)
     | `(nlexpr| true) => pure .trueLiteral
     | `(nlexpr| add($a, $b)) => pure (.add (← readExpression depth a) (← readExpression depth b))
-    | `(nlexpr| eq($a, $b)) => pure (.equal (← readExpression depth a) (← readExpression depth b))
+    | `(nlexpr| $a == $b) => pure (.equal (← readExpression depth a) (← readExpression depth b))
     | `(nlexpr| select($c, $a, $b)) =>
       pure (.select (← readExpression depth c) (← readExpression depth a) (← readExpression depth b))
     | `(nlexpr| poseidon2($domain:num, $a, $b)) =>

@@ -16,7 +16,7 @@ noctium_contract NestedKeys where
   tree keys : Native => Bytes32 => Curve25519Point
   entry remember uses rememberKey where
     member keys[owner] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert keys[owner] := emptyMap
     } else {
     }

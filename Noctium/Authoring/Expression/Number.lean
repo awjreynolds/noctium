@@ -155,7 +155,6 @@ def lowerNumber (context : LowerContext) (expected : Option ResultType)
     pure (mergeLowered (.scalar .bool) (.boolXor value.term (.bool Bool.true)) [value])
   | .shortCircuit operation left right => lowerShortCircuit context site operation left right
   | .select condition yes no => lowerSelect context site condition yes no
-  | .foreignOperator .. => throwErrorAt site "unsupported readable witness expression"
   | .conditional _ condition yes no => lowerConditional context expected site condition yes no
 
 end Noctium.Authoring.Internal

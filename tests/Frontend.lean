@@ -5,7 +5,7 @@ noctium_circuit arithmeticRelation where
   public expected : Native
   private secret : Native
   let square : Native := mul(secret, secret)
-  assert eq(square, expected), "square does not match expected"
+  assert square == expected, "square does not match expected"
   output result : Native := expected
 end
 
@@ -14,7 +14,7 @@ noctium_contract ArithmeticContract where
   map seen : Native => Bool
   entry apply uses arithmeticRelation where
     read value as old
-    assert eq(old, expected), "old does not match expected"
+    assert old == expected, "old does not match expected"
     assert missing(seen[result]), "seen already contains this key"
     insert seen[result] := true
   end
@@ -71,7 +71,7 @@ noctium_circuit shadowInput where
 end
 
 /-- error: Noctium expression type mismatch. Expected Bool, found Native.
-help: Use a Bool condition, for example eq(value, 0) for a number. -/
+help: Use a Bool condition, for example value == 0 for a number. -/
 #guard_msgs in
 noctium_circuit wrongSelectCondition where
   public value : Native

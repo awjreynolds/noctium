@@ -12,13 +12,13 @@ noctium_witness_circuit curveCheck where
   private expectedPoint : JubjubPoint
   let returnedScalar : JubjubScalar := witness echoScalar(scalar)
   let returnedPoint : JubjubPoint := witness echoPoint(point)
-  assert eq(returnedScalar, expectedScalar), "returnedScalar does not match expectedScalar"
-  assert eq(returnedPoint, expectedPoint), "returnedPoint does not match expectedPoint"
-  output scalarMatches : Bool := disclose(eq(returnedScalar, expectedScalar))
+  assert returnedScalar == expectedScalar, "returnedScalar does not match expectedScalar"
+  assert returnedPoint == expectedPoint, "returnedPoint does not match expectedPoint"
+  output scalarMatches : Bool := disclose(returnedScalar == expectedScalar)
 end
 
 noctium_contract CurveWitness where
   entry claim uses curveCheck where
-    assert eq(scalarMatches, true), "scalarMatches must be true"
+    assert scalarMatches == true, "scalarMatches must be true"
   end
 end

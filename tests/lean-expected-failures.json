@@ -89,7 +89,7 @@
   },
   "tests/NominalUIntEqualityInvalid.lean": {
     "errors": [
-      "eq nominal UInt operands must have the same nominal type"
+      "== nominal UInt operands must have the same nominal type"
     ],
     "reason": "The compiler must reject this source."
   },

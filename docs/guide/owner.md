@@ -48,7 +48,7 @@ noctium_contract Mine where
   entry mint uses mintInputs where
     read owner as expected
     read supply as before
-    assert eq(persistentHash32(secret), expected), "not the owner"
+    assert persistentHash32(secret) == expected, "not the owner"
     assert add(before, amount) <= 4294967295, "supply overflow"
     member balances[to] as known
     when known read balances[to] as old
@@ -56,13 +56,13 @@ noctium_contract Mine where
     when add(before, amount) <= 4294967295 write supply := cast(UInt 32, add(before, amount))
   end
   entry transfer uses transferInputs where
-    assert eq(persistentHash32(secret), sender), "wrong spender"
-    assert boolNot(eq(sender, receiver)), "same account"
+    assert persistentHash32(secret) == sender, "wrong spender"
+    assert boolNot(sender == receiver), "same account"
     read balances[sender] as held
     assert amount <= held, "insufficient balance"
     member balances[receiver] as listed
     when listed read balances[receiver] as into
-    when amount <= held insert balances[sender] := sub(held, amount)
+    when amount <= held insert balances[sender] := held - amount
     insert balances[receiver] := cast(UInt 32, add(into, amount))
   end
 end

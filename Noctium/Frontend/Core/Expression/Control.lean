@@ -29,7 +29,7 @@ def lowerControl (walk : Walk) (scope : NameScope) (site : Source) :
     let name := function.getId.toString
     let hint := if name.toLower.contains "hash" then
         "\nhelp: For a hash of Bytes32 use persistentHash32(...)."
-      else ""
+      else operatorHint name
     throwErrorAt function s!"Unknown function '{name}'.{hint}"
   | .block .. | .map .. | .fold .. | .assertUnit .. | .assumeFreshOpening _ | .tupleAt ..
   | .witness .. | .publicAddress .. => throwErrorAt site "unsupported Noctium expression"

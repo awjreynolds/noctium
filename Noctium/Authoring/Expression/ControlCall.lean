@@ -78,10 +78,12 @@ def lowerCall (context : LowerContext) (site : Source) (function : Ident)
   let values ← arguments.mapM fun source => context.lower source none Bool.false
   let span ← liftM (spanValue site)
   let program ← iterationProgram site context.programName (values.flatMap (·.signatures))
-  let signature ← match Helpers.resolveWithPartialTypes {} program 0 function.getId.toString
+  let name := function.getId.toString
+  let hint := if program.declarations.any (·.name == name) then "" else operatorHint name
+  let signature ← match Helpers.resolveWithPartialTypes {} program 0 name
       (values.map fun value => some value.type) span (convertSequences := Bool.true) with
     | .ok signature => pure signature
-    | .error diagnostic => throwErrorAt function diagnostic.message
+    | .error diagnostic => throwErrorAt function (diagnostic.message ++ hint)
   refuseLostNominals site values
   let (before, references, staged) ← stageArguments context site values
     (signature.parameters.map signature.parameterType)

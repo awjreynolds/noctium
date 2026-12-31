@@ -88,7 +88,7 @@ Contract.lean:28:11: error: Bytes32 equality requires two Bytes32 expressions
 
 ## 11. Omit the spender assertion
 
-Yes / Yes / No. Contract.lean. Delete `    assert eq(persistentHash32(secret), sender), "wrong spender"\n`. The contract compiled, then the test failed.
+Yes / Yes / No. Contract.lean. Delete `    assert persistentHash32(secret) == sender, "wrong spender"\n`. The contract compiled, then the test failed.
 
 ```text
 Tests.lean:51:0: error: wrong spender: expected refusal: wrong spender, actual: accepted
@@ -206,7 +206,7 @@ Yes / Yes / Yes. Contract.lean. Replace `assert amount <= held` with `assert amo
 
 ```text
 Contract.lean:39:11: error: Noctium expression type mismatch. Expected Bool, found UInt 32.
-help: Use a Bool condition, for example eq(value, 0) for a number.
+help: Use a Bool condition, for example value == 0 for a number.
 ```
 
 ## 25. Misspell the input circuit

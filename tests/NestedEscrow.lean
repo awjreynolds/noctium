@@ -36,28 +36,28 @@ noctium_contract NestedEscrow where
   }
   entry update uses nestedEscrowUpdate where
     member escrow[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert escrow[disclose(owner)] := emptyMap
     } else {
     }
     member escrow[disclose(owner)][disclose(spender)] as recordPresent
-    when eq(recordPresent, true) read escrow[disclose(owner)][disclose(spender)] as before
+    when recordPresent == true read escrow[disclose(owner)][disclose(spender)] as before
     write escrow[disclose(owner)][disclose(spender)] := fields(
       disclose(ownerC1x), disclose(ownerC1y), disclose(ownerC2x), disclose(ownerC2y),
       disclose(spenderC1x), disclose(spenderC1y), disclose(spenderC2x), disclose(spenderC2y),
       disclose(memoX), disclose(memoY), disclose(memoAmount))
     read escrow[disclose(owner)][disclose(spender)] as observed
-    assert eq(observed_ownerC1x, ownerC1x), "observed_ownerC1x does not match ownerC1x"
-    assert eq(observed_ownerC1y, ownerC1y), "observed_ownerC1y does not match ownerC1y"
-    assert eq(observed_ownerC2x, ownerC2x), "observed_ownerC2x does not match ownerC2x"
-    assert eq(observed_ownerC2y, ownerC2y), "observed_ownerC2y does not match ownerC2y"
-    assert eq(observed_spenderC1x, spenderC1x), "observed_spenderC1x does not match spenderC1x"
-    assert eq(observed_spenderC1y, spenderC1y), "observed_spenderC1y does not match spenderC1y"
-    assert eq(observed_spenderC2x, spenderC2x), "observed_spenderC2x does not match spenderC2x"
-    assert eq(observed_spenderC2y, spenderC2y), "observed_spenderC2y does not match spenderC2y"
-    assert eq(observed_memoX, memoX), "observed_memoX does not match memoX"
-    assert eq(observed_memoY, memoY), "observed_memoY does not match memoY"
-    assert eq(observed_memoAmount, memoAmount), "observed_memoAmount does not match memoAmount"
+    assert observed_ownerC1x == ownerC1x, "observed_ownerC1x does not match ownerC1x"
+    assert observed_ownerC1y == ownerC1y, "observed_ownerC1y does not match ownerC1y"
+    assert observed_ownerC2x == ownerC2x, "observed_ownerC2x does not match ownerC2x"
+    assert observed_ownerC2y == ownerC2y, "observed_ownerC2y does not match ownerC2y"
+    assert observed_spenderC1x == spenderC1x, "observed_spenderC1x does not match spenderC1x"
+    assert observed_spenderC1y == spenderC1y, "observed_spenderC1y does not match spenderC1y"
+    assert observed_spenderC2x == spenderC2x, "observed_spenderC2x does not match spenderC2x"
+    assert observed_spenderC2y == spenderC2y, "observed_spenderC2y does not match spenderC2y"
+    assert observed_memoX == memoX, "observed_memoX does not match memoX"
+    assert observed_memoY == memoY, "observed_memoY does not match memoY"
+    assert observed_memoAmount == memoAmount, "observed_memoAmount does not match memoAmount"
   end
 end
 

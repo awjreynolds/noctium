@@ -11,11 +11,11 @@ noctium_circuit lazyBooleanInputs where
   private nestedInner : Bool
   private amount : UInt 8
   output andValue : Bool := disclose(andThen(andEnabled,
-    eq(cast(UInt 1, amount), uint(1))))
+    cast(UInt 1, amount) == uint(1)))
   output orValue : Bool := disclose(orElse(orEnabled,
-    eq(cast(UInt 1, amount), uint(1))))
+    cast(UInt 1, amount) == uint(1)))
   output nestedValue : Bool := disclose(andThen(nestedOuter,
-    orElse(nestedInner, eq(cast(UInt 1, amount), uint(1)))))
+    orElse(nestedInner, cast(UInt 1, amount) == uint(1))))
 end
 
 noctium_contract LazyBoolean where
@@ -76,8 +76,8 @@ noctium_circuit booleanParityInputs where
   output notValue : Bool := boolNot(left)
   output andValue : Bool := andThen(left, right)
   output orValue : Bool := orElse(left, right)
-  output equalValue : Bool := eq(left, right)
-  output differentValue : Bool := boolNot(eq(left, right))
+  output equalValue : Bool := left == right
+  output differentValue : Bool := boolNot(left == right)
 end
 
 noctium_circuit booleanConversionInputs where

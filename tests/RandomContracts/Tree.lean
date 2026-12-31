@@ -21,12 +21,12 @@ private def numberText (text : α → String) : Number α → String
   | .boolean value => toString value
   | .uint value => call "uint" [leaf value]
   | .arithmetic .add left right => call "add" [text left, text right]
-  | .arithmetic .sub left right => call "sub" [text left, text right]
+  | .arithmetic .sub left right => s!"({text left}) - ({text right})"
   | .arithmetic .mul left right => call "mul" [text left, text right]
   | .inverse value => call "inv" [text value]
   | .cast target value => call "cast" [leaf target, text value]
   | .order comparison left right => s!"{text left} {leaf comparison} {text right}"
-  | .equal left right => call "eq" [text left, text right]
+  | .equal left right => s!"({text left}) == ({text right})"
   | .gate .conjunction left right => call "boolAnd" [text left, text right]
   | .gate .disjunction left right => call "boolOr" [text left, text right]
   | .gate .difference left right => call "boolXor" [text left, text right]
@@ -36,7 +36,6 @@ private def numberText (text : α → String) : Number α → String
   | .select condition yes no => call "select" [text condition, text yes, text no]
   | .conditional .call condition yes no => call "ite" [text condition, text yes, text no]
   | .conditional .words condition yes no => s!"if {text condition} then {text yes} else {text no}"
-  | .foreignOperator .. => "unprinted_operator"
 
 private def bytesText (text : α → String) : ByteForm α → String
   | .digestLiteral value => call "bytes32" [leaf value]

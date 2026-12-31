@@ -23,7 +23,7 @@ noctium_circuit addAmount where
   private right : Amount
   let total : Amount := add(left, right)
   output result : Amount := disclose(total)
-  output difference : Amount := disclose(sub(left, right))
+  output difference : Amount := disclose(left - right)
   output product : Amount := disclose(mul(left, right))
 end
 

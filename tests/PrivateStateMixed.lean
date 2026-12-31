@@ -43,9 +43,9 @@ noctium_witness_circuit consume using receiptWire where
   read private Wallet.receipt as receipt
   read private Wallet.amount as previousAmount
   assert enabled, "enabled must hold"
-  assert eq(expected, add(previous, uint(1))), "check failed: eq(expected, add(previous, uint(1)))"
-  assert eq(jubjubMulGenerator(secret), recipient), "check failed: eq(jubjubMulGenerator(secret), recipient)"
-  assert eq(field(receipt, amount), expected), "check failed: eq(field(receipt, amount), expected)"
+  assert expected == add(previous, uint(1)), "check failed: expected == add(previous, uint(1))"
+  assert jubjubMulGenerator(secret) == recipient, "check failed: jubjubMulGenerator(secret) == recipient"
+  assert field(receipt, amount) == expected, "check failed: field(receipt, amount) == expected"
   assert field(receipt, okay), "check failed: field(receipt, okay)"
   stage Wallet.saved := expected
   stage Wallet.enabled := false
@@ -55,9 +55,9 @@ noctium_witness_circuit consume using receiptWire where
   stage Wallet.amount := add(previousAmount, replacementAmount)
   read private Wallet.receipt as stagedReceipt
   read private Wallet.amount as stagedAmount
-  assert eq(field(stagedReceipt, amount), uint(3)), "check failed: eq(field(stagedReceipt, amount), uint(3))"
-  assert eq(field(stagedReceipt, okay), false), "check failed: eq(field(stagedReceipt, okay), false)"
-  assert eq(cast(Native, stagedAmount), cast(Native, add(previousAmount, replacementAmount))), "check failed: eq(cast(Native, stagedAmount), cast(Native, add(previousAmount, replacementAmount)))"
+  assert field(stagedReceipt, amount) == uint(3), "check failed: field(stagedReceipt, amount) == uint(3)"
+  assert field(stagedReceipt, okay) == false, "check failed: field(stagedReceipt, okay) == false"
+  assert cast(Native, stagedAmount) == cast(Native, add(previousAmount, replacementAmount)), "check failed: cast(Native, stagedAmount) == cast(Native, add(previousAmount, replacementAmount))"
   output approved : Bool := disclose(field(receipt, okay))
   output units : UInt 8 := expected
   output releasedAmount : Native := cast(Native, disclose(stagedAmount))
@@ -67,20 +67,20 @@ noctium_witness_circuit consumeConditional using receiptWire where
   public expected : UInt 8
   public stageAgain : Bool
   read private Wallet.receipt as previous
-  assert eq(field(previous, amount), expected), "check failed: eq(field(previous, amount), expected)"
+  assert field(previous, amount) == expected, "check failed: field(previous, amount) == expected"
   assert field(previous, okay), "check failed: field(previous, okay)"
   stage Wallet.receipt := record(Payload receiptWire, {amount := uint(3), okay := false})
   read private Wallet.receipt as first
-  assert eq(field(first, amount), uint(3)), "check failed: eq(field(first, amount), uint(3))"
-  assert eq(field(first, okay), false), "check failed: eq(field(first, okay), false)"
+  assert field(first, amount) == uint(3), "check failed: field(first, amount) == uint(3)"
+  assert field(first, okay) == false, "check failed: field(first, okay) == false"
   if stageAgain then
     stage Wallet.receipt := record(Payload receiptWire, {amount := uint(7), okay := true})
   end
   read private Wallet.receipt as final
   let expectedFinalAmount := if stageAgain then uint(7) else uint(3)
   let expectedFinalOkay := if stageAgain then true else false
-  assert eq(field(final, amount), expectedFinalAmount), "check failed: eq(field(final, amount), expectedFinalAmount)"
-  assert eq(field(final, okay), expectedFinalOkay), "check failed: eq(field(final, okay), expectedFinalOkay)"
+  assert field(final, amount) == expectedFinalAmount, "check failed: field(final, amount) == expectedFinalAmount"
+  assert field(final, okay) == expectedFinalOkay, "check failed: field(final, okay) == expectedFinalOkay"
   output firstAmount : UInt 8 := disclose(field(first, amount))
   output firstOkay : Bool := disclose(field(first, okay))
   output finalAmount : UInt 8 := disclose(field(final, amount))

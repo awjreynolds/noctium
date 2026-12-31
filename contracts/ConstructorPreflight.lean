@@ -5,7 +5,7 @@ open Noctium
 
 noctium_circuit constructorPreflightInputs where
   public allowCall : Bool
-  assert eq(allowCall, true), "allowCall must be true"
+  assert allowCall == true, "allowCall must be true"
 end
 
 noctium_contract ConstructorPreflight where
@@ -20,7 +20,7 @@ noctium_contract ConstructorPreflight where
   entry inspect uses constructorPreflightInputs where
     read initialAmount as observedAmount
     read spent as wasSpent
-    assert eq(wasSpent, false), "wasSpent must be false"
+    assert wasSpent == false, "wasSpent must be false"
     write spent := true
     return amountResult : UInt 16 := observedAmount
   end

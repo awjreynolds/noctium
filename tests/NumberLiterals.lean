@@ -11,13 +11,13 @@ noctium_circuit ordinaryLiterals where
   public balance : UInt 64
   public x : Native
   public flag : Bool
-  output spentUInt : UInt 64 := sub(balance, 1)
+  output spentUInt : UInt 64 := balance - 1
   output chosen : UInt 8 := select(flag, 200, 7)
   output lazyChosen : UInt 8 := ite(flag, 7, 200)
   output fieldChosen : Native := select(flag, x, 7)
-  output shifted : Native := sub(x, 1)
-  output isNine : Bool := eq(balance, 9)
-  output isFieldNine : Bool := eq(9, x)
+  output shifted : Native := x - 1
+  output isNine : Bool := balance == 9
+  output isFieldNine : Bool := 9 == x
   output bound : Native := let one := 1 in add(balance, one)
   output largest : Native :=
     52435875175126190479447740508185965837690552500527637822603658699938581184512
@@ -27,13 +27,13 @@ noctium_witness_circuit readableLiterals where
   public balance : UInt 64
   public x : Native
   public flag : Bool
-  output spentUInt : UInt 64 := sub(balance, 1)
+  output spentUInt : UInt 64 := balance - 1
   output chosen : UInt 8 := select(flag, 200, 7)
   output lazyChosen : UInt 8 := if flag then 7 else 200
   output fieldChosen : Native := select(flag, x, 7)
-  output shifted : Native := sub(x, 1)
-  output isNine : Bool := eq(balance, 9)
-  output isFieldNine : Bool := eq(9, x)
+  output shifted : Native := x - 1
+  output isNine : Bool := balance == 9
+  output isFieldNine : Bool := 9 == x
   output bound : Native := let one := 1 in add(balance, one)
   output largest : Native :=
     52435875175126190479447740508185965837690552500527637822603658699938581184512
@@ -41,12 +41,12 @@ end
 
 noctium_circuit ordinarySpend where
   public balance : UInt 64
-  output spent : Native := sub(balance, 1)
+  output spent : Native := balance - 1
 end
 
 noctium_witness_circuit readableSpend where
   public balance : UInt 64
-  output spent : Native := sub(balance, 1)
+  output spent : Native := balance - 1
 end
 
 private def ctx : EvalContext := {
@@ -178,7 +178,7 @@ noctium_circuit aliasLiterals where
   output five : FieldId := cast(FieldId, 5)
   output more : Amount := add(amount, cast(Amount, 1))
   output largest : Amount := cast(Amount, 255)
-  output isZero : Bool := eq(id, cast(FieldId, 0))
+  output isZero : Bool := id == cast(FieldId, 0)
   output chosen : FieldId := select(flag, id, cast(FieldId, 0))
 end
 
@@ -240,11 +240,11 @@ noctium_witness_circuit untypedMaybeBesideNative where
   output r := if flag then some(x) else some(0)
 end
 
-/-- error: eq aggregate operands must have compatible checked types, found vector of 2 Native and vector of 2 UIntRange 4; a literal has the smallest type for its value; use cast(Native, 1) -/
+/-- error: == aggregate operands must have compatible checked types, found vector of 2 Native and vector of 2 UIntRange 4; a literal has the smallest type for its value; use cast(Native, 1) -/
 #guard_msgs in
 noctium_witness_circuit untypedVector where
   public x : Native
-  output r : Bool := eq(vector(x, x), vector(1, 3))
+  output r : Bool := vector(x, x) == vector(1, 3)
 end
 
 /-- error: vector elements have no common type, found Maybe(Native) and Maybe(UIntRange 1); a literal has the smallest type for its value; use cast(Native, 0) -/
@@ -280,7 +280,7 @@ noctium_contract LiteralBalance where
   cell balance : UInt 64
   entry spend uses literalBalanceInputs where
     read balance as current
-    write balance := sub(current, 1)
+    write balance := current - 1
   end
 end
 

@@ -37,7 +37,7 @@ noctium_contract MixedLedgerRecord where
       disclose(amount), disclose(payload), disclose(recipient))
     read records[disclose(account)] as direct
     member nestedRecords[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert nestedRecords[disclose(owner)] := emptyMap
     } else {
     }

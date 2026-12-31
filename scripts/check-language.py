@@ -15,8 +15,6 @@ ROW = re.compile(
 CORRECTIONS = {
     "orphanDocumentation": "documentedCircuit",
     "unknownSizedType": "nltypeUInt_",
-    "infixSubtraction": "nlexprSub(_,_)",
-    "solidityEquality": "nlexprEq(_,_)",
     "unclosedConstructor": "nlstateConstructor(_)Where_End",
     "circuitCallWithMessage": "nlcstmtAssert_,_",
     "entryCallWithMessage": "nleffectAssert_,_",

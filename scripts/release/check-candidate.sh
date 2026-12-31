@@ -61,7 +61,7 @@ check_starter() {
 }
 check_starter
 cp Faucet/Contract.lean "$tmp/contract"
-sed -i '' '/assert eq(current, seen)/d' Faucet/Contract.lean
+sed -i '' '/assert current == seen/d' Faucet/Contract.lean
 reject 'FAIL unit reject stale price: expected refusal: stale price' noctium test Faucet
 mv "$tmp/contract" Faucet/Contract.lean
 check_starter

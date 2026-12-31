@@ -5,7 +5,7 @@ noctium_circuit depositInputs where
   public account : Native
   public amount : UInt 32
   private ticket : Native
-  assert eq(ticket, 73), "invalid ticket"
+  assert ticket == 73, "invalid ticket"
 end
 
 noctium_contract Vault where
@@ -32,7 +32,7 @@ noctium_contract Vault where
     insert seen[account]
     increment deposits by 1
     pushFront amounts := amount
-    if eq(known, false) then {
+    if known == false then {
       insert history[account] := emptyMap
     } else {
     }

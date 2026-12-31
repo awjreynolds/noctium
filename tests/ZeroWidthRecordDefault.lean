@@ -23,7 +23,7 @@ noctium_witness_circuit compare using packetWire where
   private packet : Payload packetWire
   let defaultPacket := default(Payload packetWire)
   output baseline := defaultPacket
-  output equalValue : Bool := disclose(eq(defaultPacket, packet))
+  output equalValue : Bool := disclose(defaultPacket == packet)
 end
 
 #guard match Witness.compile compare.__program

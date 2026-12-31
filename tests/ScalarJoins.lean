@@ -12,8 +12,8 @@ noctium_circuit ordinaryScalarJoins where
   output selected : UIntRange 10 := select(choice, small, large)
   output reversed : UIntRange 10 := ite(choice, large, small)
   output promoted : Native := select(choice, small, fieldValue)
-  output equal : Bool := eq(large, small)
-  output zero : Bool := eq(small, 0)
+  output equal : Bool := large == small
+  output zero : Bool := small == 0
 end
 
 noctium_witness_circuit readableScalarJoins where
@@ -24,8 +24,8 @@ noctium_witness_circuit readableScalarJoins where
   output selected : UIntRange 10 := select(choice, large, small)
   output reversed : UIntRange 10 := ite(choice, small, large)
   output promoted : Native := select(choice, fieldValue, small)
-  output equal : Bool := eq(small, large)
-  output zero : Bool := eq(0, small)
+  output equal : Bool := small == large
+  output zero : Bool := 0 == small
 end
 
 private def ctx : EvalContext := {
@@ -99,7 +99,7 @@ error: the literal 4523128485832663883733241601901871400518358776001584532791311
 #guard_msgs in
 noctium_circuit ordinaryOversizedLiteral where
   public amount : UInt 248
-  output same : Bool := eq(amount, 452312848583266388373324160190187140051835877600158453279131187530910662656)
+  output same : Bool := amount == 452312848583266388373324160190187140051835877600158453279131187530910662656
 end
 
 /--
@@ -108,7 +108,7 @@ error: the literal 4523128485832663883733241601901871400518358776001584532791311
 #guard_msgs in
 noctium_witness_circuit readableOversizedLiteral where
   public amount : UInt 248
-  output same : Bool := eq(452312848583266388373324160190187140051835877600158453279131187530910662656, amount)
+  output same : Bool := 452312848583266388373324160190187140051835877600158453279131187530910662656 == amount
 end
 
 /-- error: mixed Field and UInt equality requires an explicit Field cast -/
@@ -116,7 +116,7 @@ end
 noctium_circuit ordinaryFieldFirst where
   public fieldValue : Native
   public amount : UInt 8
-  output same : Bool := eq(fieldValue, amount)
+  output same : Bool := fieldValue == amount
 end
 
 /-- error: mixed Field and UInt equality requires an explicit Field cast -/
@@ -124,7 +124,7 @@ end
 noctium_circuit ordinaryUIntFirst where
   public fieldValue : Native
   public amount : UInt 8
-  output same : Bool := eq(amount, fieldValue)
+  output same : Bool := amount == fieldValue
 end
 
 /-- error: mixed Field and UInt equality requires an explicit Field cast -/
@@ -132,7 +132,7 @@ end
 noctium_witness_circuit readableFieldFirst where
   public fieldValue : Native
   public amount : UInt 8
-  output same : Bool := eq(fieldValue, amount)
+  output same : Bool := fieldValue == amount
 end
 
 /-- error: mixed Field and UInt equality requires an explicit Field cast -/
@@ -140,7 +140,7 @@ end
 noctium_witness_circuit readableUIntFirst where
   public fieldValue : Native
   public amount : UInt 8
-  output same : Bool := eq(amount, fieldValue)
+  output same : Bool := amount == fieldValue
 end
 
 /-- error: mixed Field and UInt conditional arms require an explicit Field cast -/

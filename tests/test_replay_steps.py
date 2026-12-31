@@ -9,7 +9,7 @@ CASES = {
                         "Probe.inspect.small s == some true"),
     "counterRaiseTo": ("", "raise total to 3", "Probe.total s == some 3"),
     "counterLowerTo": ("increment total by 5", "lower total to 3", "Probe.total s == some 3"),
-    "read": ("increment total by 3\n    read total as seen\n    assert eq(seen, 3), \"read\"",
+    "read": ("increment total by 3\n    read total as seen\n    assert seen == 3, \"read\"",
              "", "Probe.total s == some 3"),
     "lookup": ("insert slots[1] := 3\n    insert slots[3] := 4\n    read slots[1] as seen\n    insert slots[2] := seen",
                "", "Probe.slots s 2 == some 3"),

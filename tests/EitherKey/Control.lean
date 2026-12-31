@@ -19,8 +19,8 @@ noctium_contract EitherKeyControl where
     read B as b
     read stopped as already
     assert boolNot(already), "already stopped"
-    assert boolOr(eq(persistentHash32(code), a), eq(persistentHash32(code), b)), "wrong code"
-    when eq(a, persistentHash32(bytes32("a published recovery code"))) read stopped as again
+    assert boolOr(persistentHash32(code) == a, persistentHash32(code) == b), "wrong code"
+    when a == persistentHash32(bytes32("a published recovery code")) read stopped as again
     write stopped := true
     return done : Bool := true
   end

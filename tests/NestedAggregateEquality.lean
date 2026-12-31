@@ -43,7 +43,7 @@ private def otherSampleWire : Helpers.Wire.Codec := {
 noctium_witness_circuit compareSample using sampleWire where
   public left : Payload sampleWire
   private right : Payload sampleWire
-  output equalValue : Bool := disclose(eq(left, right))
+  output equalValue : Bool := disclose(left == right)
 end
 
 #guard compareSample.__program.exports.any fun exported =>
@@ -86,15 +86,15 @@ private def compares (rightHead : Nat) (expected : _root_.Bool) : _root_.Bool :=
 noctium_witness_circuit rejectsUndisclosedPrivateSample using sampleWire where
   public left : Payload sampleWire
   private right : Payload sampleWire
-  output equalValue : Bool := eq(left, right)
+  output equalValue : Bool := left == right
 end
 
-/-- error: eq record operands must have the same nominal type -/
+/-- error: == record operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMixedIdentity using sampleWire, otherSampleWire where
   public left : Payload sampleWire
   public right : Payload otherSampleWire
-  output equalValue : Bool := disclose(eq(left, right))
+  output equalValue : Bool := disclose(left == right)
 end
 
 end NestedAggregateEquality

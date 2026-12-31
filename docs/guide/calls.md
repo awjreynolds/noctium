@@ -49,7 +49,7 @@ noctium_contract Token where
     claimContractCall(target,
       disclose(callCommitment(Registry, "register", opening, [account], [])))
     insert balances[account] := amount
-    when amount <= left write reserve := sub(left, amount)
+    when amount <= left write reserve := left - amount
   end
 end
 ```

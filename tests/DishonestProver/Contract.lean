@@ -15,11 +15,11 @@ noctium_circuit splitInputs where
   private spare : UInt 8
   public floor : UInt 7
   private odd : UInt 7
-  assert eq(add(left, right), total), "wrong split"
+  assert add(left, right) == total, "wrong split"
   assert low <= left, "low exceeds left"
   assert small <= limit, "small exceeds limit"
   assert approved, "not approved"
-  assert eq(code, mark), "wrong code"
+  assert code == mark, "wrong code"
   assert floor <= odd, "odd below floor"
   output share : UInt 8 := disclose(low)
 end

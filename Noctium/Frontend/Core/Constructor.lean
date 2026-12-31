@@ -499,8 +499,8 @@ unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nlstate)
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
-      let amountExpression ← match amount with
-        | `(nlexpr| $literal:num) => do
+      let amountExpression ← match (readTree amount).form with
+        | .number (.literal literal) => do
           let maximum := 2 ^ 32 - 1
           unless literal.getNat ≤ maximum do
             throwErrorAt amount "Counter adjustment exceeds the native u32 immediate"
@@ -527,8 +527,8 @@ unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nlstate)
           let destination := stateName.getId.toString
           match schema.find? (·.1 == destination) with
           | some (_, .opaqueString) | some (_, .cell .opaqueString) =>
-            match value with
-            | `(nlexpr| $parameter:ident) =>
+            match (readTree value).form with
+            | .control (.name parameter) =>
               let parameterName := parameter.getId.toString
               unless opaqueParameters.contains parameterName do
                 throwErrorAt value "OpaqueString initializer must reference an OpaqueString parameter or literal"

@@ -142,7 +142,7 @@ function local() {
     .replace("  cell bob", "  cell published : Native\n  cell bob")
     .replace("    initialize bob", "    initialize published := 0\n    initialize bob")
     .replace("    write alice := true", "    write alice := true\n    write published := reveal")
-    .replace("  assert eq(ticket", "  output reveal : Native := add(disclose(ticket), 1)\n  assert eq(ticket")
+    .replace("  assert ticket ==", "  output reveal : Native := add(disclose(ticket), 1)\n  assert ticket ==")
   writeFileSync(file("Contract.lean"), source)
   writeFileSync(file("Proofs.lean"), `import Contract
 import Noctium.Verification
@@ -352,7 +352,7 @@ function changedFields(half: number) {
 
 function failedSuites() {
   cpSync("examples/SharedPrice", project, { recursive: true })
-  writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace('    assert eq(current, seen), "stale price"', ""))
+  writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace('    assert current == seen, "stale price"', ""))
   output("failed.json", "suite did not pass")
   assert.ok(!existsSync(path("failed.json")))
   console.log("PASS failed suite ends the report without a file")
@@ -362,7 +362,7 @@ function failedSuites() {
   assert.ok(!existsSync(path("bookings.json")))
   assert.ok(bookings.includes("shortened to 2 calls: bookAlice(confirm=true) -> bookBob(confirm=true)"))
   writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace("    write bob := true",
-    '    read alice as taken\n    assert eq(taken, false), "already booked"\n    write bob := true'))
+    '    read alice as taken\n    assert taken == false, "already booked"\n    write bob := true'))
   output("fixed.json")
   const fixed = read("fixed.json")
   const suite = fixed.suite
@@ -506,7 +506,7 @@ noctium_circuit coordinates where
 end
 noctium_contract Probe where
   entry go uses coordinates where
-    assert eq(x, 0), "no such point"
+    assert x == 0, "no such point"
   end
 end
 noctium_circuit mark where
@@ -573,7 +573,7 @@ end
 
 noctium_circuit hashInput where
   public a : Native
-  assert eq(a, 10), "hash limit"
+  assert a == 10, "hash limit"
   output h : Bytes32 := keccak256(a)
 end
 
@@ -622,7 +622,7 @@ noctium_contract Limits where
   end
   entry applyLimit uses plain where
     assert n <= 10, "denied"
-    assert boolNot(eq(n, 4)), "denied"
+    assert boolNot(n == 4), "denied"
     assert n <= 20, "hard cap"
     write total := n
   end
@@ -699,7 +699,7 @@ def tests`).replace("    let kept", '    discard (refuse start "next does not ma
   rmSync(file("Tests.lean"))
   const contract = readFileSync("examples/SharedPrice/Contract.lean", "utf8")
   writeFileSync(file("Contract.lean"), contract.replace("initialize price := 5",
-    'initialize price := assert(eq(5, 5), "initial price", 5)'))
+    'initialize price := assert(5 == 5, "initial price", 5)'))
   output("constructor.json")
   const data = read("constructor.json")
   assert.match(data[unavailable][0], /SharedPrice.constructor .*Contract.lean:12:25.*initial price.*deployment refusals/)

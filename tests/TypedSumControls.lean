@@ -46,7 +46,7 @@ end TypedSumControls
 noctium_contract TypedSumControls where
   cell seen : Bool
   entry echo uses TypedSumControls.echo where
-    write seen := disclose(eq(result.echoed.is_left, 1))
+    write seen := disclose(result.echoed.is_left == 1)
     return echoed
     return selected
   end

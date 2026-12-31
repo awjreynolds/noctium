@@ -22,13 +22,13 @@ noctium_contract Issue69CompositeMap where
   }
   entry update uses issue69CompositeMap where
     member balances[disclose(account)] as present
-    when eq(present, true) read balances[disclose(account)] as before
+    when present == true read balances[disclose(account)] as before
     write balances[disclose(account)] := fields(disclose(c1x), disclose(c1y), disclose(c2x), disclose(c2y))
     read balances[disclose(account)] as observed
-    assert eq(observed_c1x, c1x), "observed_c1x does not match c1x"
-    assert eq(observed_c1y, c1y), "observed_c1y does not match c1y"
-    assert eq(observed_c2x, c2x), "observed_c2x does not match c2x"
-    assert eq(observed_c2y, c2y), "observed_c2y does not match c2y"
+    assert observed_c1x == c1x, "observed_c1x does not match c1x"
+    assert observed_c1y == c1y, "observed_c1y does not match c1y"
+    assert observed_c2x == c2x, "observed_c2x does not match c2x"
+    assert observed_c2y == c2y, "observed_c2y does not match c2y"
   end
 end
 

@@ -26,22 +26,22 @@ noctium_contract OrderedState where
     read amount as amountAfter
     insert spent[0] := true
     read untouched as stableAfterMapInsert
-    assert eq(afterFirst, 1), "afterFirst must be 1"
-    assert eq(afterSecond, 2), "afterSecond must be 2"
-    assert eq(stableAfterWrites, 9), "stableAfterWrites must be 9"
-    assert eq(flagAfter, true), "flagAfter must be true"
-    assert eq(amountAfter, 255), "amountAfter must be 255"
-    assert eq(stableAfterMapInsert, 9), "stableAfterMapInsert must be 9"
+    assert afterFirst == 1, "afterFirst must be 1"
+    assert afterSecond == 2, "afterSecond must be 2"
+    assert stableAfterWrites == 9, "stableAfterWrites must be 9"
+    assert flagAfter == true, "flagAfter must be true"
+    assert amountAfter == 255, "amountAfter must be 255"
+    assert stableAfterMapInsert == 9, "stableAfterMapInsert must be 9"
   end
   entry failingGuard uses emptyCircuit where
     write «counter» := 1
     read «counter» as observed
-    assert eq(observed, 2), "observed must be 2"
+    assert observed == 2, "observed must be 2"
   end
   entry noncanonicalRead uses emptyCircuit where
     write «counter» := 1
     read flag as observedFlag
-    assert eq(observedFlag, false), "observedFlag must be false"
+    assert observedFlag == false, "observedFlag must be false"
   end
 end
 

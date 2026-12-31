@@ -37,7 +37,7 @@ OPERATION_FILES = {
 }
 STAGES = ("keygen", "checker", "proof", "ledger")
 SOURCE_PROFILE = ROOT / "profiles/foundation-source-v1.json"
-SOURCE_SHA256 = "60a47ae55bcde21ddddcc9d906c18928e3841a9b22ac2fffaea6e7ea2ed5dce9"
+SOURCE_SHA256 = "4e2d2f486336c86272cf3f8f5fa0154f9e20167efb3a8ad96633cbd0b5d26f56"
 OPEN_REQUIREMENTS = {
     "source-elaboration": ("source-elaboration", "elaboration"),
     "native-soundness": ("native-semantics", "native-soundness"),

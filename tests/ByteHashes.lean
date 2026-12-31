@@ -18,7 +18,7 @@ noctium_circuit hashValues where
   let keccak32 : Bytes 32 := keccak256(payload32)
   let keccak33 : Bytes 32 := keccak256(payload33)
   let shaWindow : Bytes 33 := sliceBytes(shaPayload, 31, 64)
-  assert eq(concatBytes(sliceBytes(shaPayload, 0, 31), shaWindow), shaPayload), "check failed: eq(concatBytes(sliceBytes(shaPayload, 0, 31), shaWindow), shaPayload)"
+  assert concatBytes(sliceBytes(shaPayload, 0, 31), shaWindow) == shaPayload, "check failed: concatBytes(sliceBytes(shaPayload, 0, 31), shaWindow) == shaPayload"
   output sha31First : UInt 8 := disclose(byteAt(sha31, 0))
   output sha31Last : UInt 8 := disclose(byteAt(sha31, 63))
   output sha32First : UInt 8 := disclose(byteAt(sha32, 0))

@@ -9,12 +9,12 @@ end
 noctium_contract Subject where
   cell f0 : UInt 8
   entry e0 uses Inputs0 where
-    if sub(a0, a1) < 5 then { } else { }
+    if a0 - a1 < 5 then { } else { }
     write f0 := 7
   end
   entry e1 uses Inputs0 where
     if a1 > 0 then {
-      if sub(a0, a1) < 5 then {
+      if a0 - a1 < 5 then {
         let v0 := 1
       } else { }
     } else { }

@@ -1,6 +1,6 @@
 {
-  "commit": "ca551d7da0420ec84af31942f705a700430b3ae1",
-  "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
+  "commit": "63a1c7998e8095fc4c994ee937713d06f05e799b",
+  "compilerDigest": "5cb9200d1a990a4f315a42942c96de18d12ae0f4dc788d049f278b8987e3e0c6",
   "axioms": [
     "propext",
     "Classical.choice",
@@ -64,7 +64,7 @@
     "releasePolicy": "none"
   },
   "privacyProof": "Noctium.BoundedScalarsVerification.privacy",
-  "proofExportSha256": "83932a1dcaf7bfad02e14cf2c3e13d87bc10b7213385b03c6285c1d57ed8800d",
+  "proofExportSha256": "d387cee6c893e2b810cdbbbd25a87c3ab44b2b0c7d369f2a77d6aaa6a748e799",
   "rejections": {
     "missingRequestedPrivacyProof": "unknown_proof: privacy",
     "substitutedProofRole": "wrong_obligation: functional"
@@ -178,5 +178,5 @@
     "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     "zkir": "4.0.0-rc.2"
   },
-  "trustedModelSha256": "9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79"
+  "trustedModelSha256": "25a0f36b38bf63a29b1ac538b26f1804f1321b9135532f3e3fd9e3dc15b2c30e"
 }

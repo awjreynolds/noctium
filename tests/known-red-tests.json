@@ -3,9 +3,27 @@
     "step": "R6-R6d-mint",
     "reason": "The mint case names other proof files."
   },
+  "tests/test_foundation_private_claim_ledger.py": {
+    "step": "R9d-deployment",
+    "reason": "They attach the ledger record of 18 December 2026, which names the earlier source and model. It needs a new run on a ledger.",
+    "tests": [
+      "PrivateClaimLedgerDependencyTests.test_real_record_attaches_to_open_roles_without_altering_strict_findings",
+      "PrivateClaimLedgerDependencyTests.test_rejects_another_fresh_source_report",
+      "PrivateClaimLedgerDependencyTests.test_rejects_individually_repinned_inconsistent_records",
+      "PrivateClaimLedgerDependencyTests.test_rejects_missing_false_or_non_boolean_hash_agreement",
+      "PrivateClaimLedgerDependencyTests.test_requires_separate_digest"
+    ]
+  },
   "tests/test_native_assurance.py": {
     "step": "R6-processor",
     "reason": "The reviewed test driver changed."
+  },
+  "tests/test_private_claim_ledger_review.py": {
+    "step": "R9d-deployment",
+    "reason": "The ledger record of 18 December 2026 names the earlier source and plan. It needs a new run on a ledger.",
+    "tests": [
+      "PublicRecordTests.test_record_links_reviewed_source_and_ledger_without_release_approval"
+    ]
   },
   "tests/test_private_counter_finality.py": {
     "step": "R9d-Counters",
@@ -14,6 +32,13 @@
   "tests/test_profile_upgrade.py": {
     "step": "R9d-Initializer",
     "reason": "The stored finality record cites an older deployment record."
+  },
+  "tests/test_proof_profile_v1.py": {
+    "step": "R9d-Bounded",
+    "reason": "The funded receipt of BoundedScalars names the earlier source. It needs a new run on a ledger.",
+    "tests": [
+      "ProofProfileV1Tests.test_both_operation_reporters_build_the_shared_contract"
+    ]
   },
   "tests/test_release_manifest.py": {
     "step": "R9d-Initializer",

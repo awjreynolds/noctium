@@ -161,7 +161,7 @@ private partial def valueSyntax : Value → CommandElabM (TSyntax `nlexpr)
     `(nlexpr| $(identifier function):ident($(← valueSyntax left), $(← valueSyntax right)))
 
 private partial def conditionSyntax : Condition → CommandElabM (TSyntax `nlexpr)
-  | .eq left right => do `(nlexpr| eq($(← valueSyntax left), $(← valueSyntax right)))
+  | .eq left right => do `(nlexpr| $(← valueSyntax left) == $(← valueSyntax right))
   | .andThen left right => do
     `(nlexpr| andThen($(← conditionSyntax left), $(← conditionSyntax right)))
   | .orElse left right => do
@@ -412,7 +412,7 @@ private def surfaceFunctions : List Function :=
 private def surfaceHelpers : Helpers.Program := {helperProgram surfaceFunctions with exports := []}
 
 /-- `for index in 0 ..< 2 do let bound := value  if condition then let inner := checked
-assert eq(inner, inner), "inner must match itself" end end` -/
+assert inner == inner, "inner must match itself" end end` -/
 private structure Block where
   index : String
   bound : String
@@ -485,7 +485,7 @@ private unsafe def runReadable (count seed : Nat) : CommandElabM Unit := do
         let $(identifier block.bound):ident := $(← valueSyntax block.value)
         if $(← conditionSyntax block.condition) then
           let $inner:ident := $(← valueSyntax block.checked)
-          assert eq($inner:ident, $inner:ident), "check failed: eq(inner:ident, inner:ident)"
+          assert $inner:ident == $inner:ident, "check failed: inner:ident == inner:ident"
         end
       end
       output e : Native := $(← valueSyntax program.outputE)
@@ -526,7 +526,7 @@ noctium_circuit hiddenInputs where
   public n : UInt 8
   public label : Native
   public n_local0 : UInt 8
-  let y : UInt 8 := sub(n, 1)
+  let y : UInt 8 := n - 1
   let amount : Amount := cast(Amount, n)
   let tag : Label := cast(Label, label)
   output plain : UInt 8 := let n := cast(UInt 8, 9) in y
@@ -593,7 +593,7 @@ end
 noctium_circuit nestedEquality where
   public x : Bytes 0
   public y : Bytes 0
-  output same : Bool := eq(ite(eq(x, y), x, y), ite(eq(y, x), y, x))
+  output same : Bool := ite(x == y, x, y) == ite(y == x, y, x)
 end
 
 #guard (nestedEquality.run context [("x", .bytes 0 []), ("y", .bytes 0 [])]).toOption.map

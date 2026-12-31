@@ -12,7 +12,7 @@ noctium_witness afterFold(expected : UInt 8) : Unit
 
 noctium_witness_circuit subtractionFoldTail using subtractionItemsWire where
   let folded : UInt 8 := fold(uint(7), [witness foldItems()],
-    fun acc item => sub(acc, item))
+    fun acc item => acc - item)
   witness afterFold(folded)
   output result : UInt 8 := disclose(folded)
 end

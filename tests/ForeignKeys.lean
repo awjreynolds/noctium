@@ -26,34 +26,34 @@ noctium_contract ForeignKeys where
   end
   entry update uses foreignKeys where
     member baseValues[disclose(baseKey)] as basePresent
-    when eq(basePresent, true) read baseValues[disclose(baseKey)] as baseBefore
-    when eq(removing, false) insert baseValues[disclose(baseKey)] := disclose(amount)
+    when basePresent == true read baseValues[disclose(baseKey)] as baseBefore
+    when removing == false insert baseValues[disclose(baseKey)] := disclose(amount)
     when removing remove baseValues[disclose(baseKey)]
     member baseValues[disclose(baseKey)] as baseAfter
-    when eq(baseAfter, true) read baseValues[disclose(baseKey)] as baseAfterValue
+    when baseAfter == true read baseValues[disclose(baseKey)] as baseAfterValue
 
     member scalarValues[disclose(scalarKey)] as directScalarPresent
-    when eq(removing, false) insert scalarValues[disclose(scalarKey)] := disclose(amount)
+    when removing == false insert scalarValues[disclose(scalarKey)] := disclose(amount)
     when removing remove scalarValues[disclose(scalarKey)]
     member scalarValues[disclose(scalarKey)] as directScalarAfter
 
     member pointValues[disclose(pointKey)] as pointMapPresent
-    when eq(removing, false) insert pointValues[disclose(pointKey)] := disclose(amount)
+    when removing == false insert pointValues[disclose(pointKey)] := disclose(amount)
     when removing remove pointValues[disclose(pointKey)]
     member pointValues[disclose(pointKey)] as pointMapAfter
 
     member secpValues[disclose(secpKey)] as secpMapPresent
-    when eq(removing, false) insert secpValues[disclose(secpKey)] := disclose(amount)
+    when removing == false insert secpValues[disclose(secpKey)] := disclose(amount)
     when removing remove secpValues[disclose(secpKey)]
     member secpValues[disclose(secpKey)] as secpMapAfter
 
     member registeredPoints[disclose(pointKey)] as pointPresent
-    when eq(removing, false) insert registeredPoints[disclose(pointKey)]
+    when removing == false insert registeredPoints[disclose(pointKey)]
     when removing remove registeredPoints[disclose(pointKey)]
     member registeredPoints[disclose(pointKey)] as pointAfter
 
     member nestedScalars[disclose(owner)] as scalarOwnerPresent
-    if eq(scalarOwnerPresent, false) then {
+    if scalarOwnerPresent == false then {
       insert nestedScalars[disclose(owner)] := emptyMap
     } else {
     }
@@ -63,14 +63,14 @@ noctium_contract ForeignKeys where
     member nestedScalars[disclose(owner)][disclose(scalarKey)] as scalarAfter
 
     member pointGroups[disclose(owner)] as pointGroupPresent
-    when eq(pointGroupPresent, false) reset pointGroups[disclose(owner)]
+    when pointGroupPresent == false reset pointGroups[disclose(owner)]
     member pointGroups[disclose(owner)][disclose(pointKey)] as groupedPointPresent
-    when eq(removing, false) insert pointGroups[disclose(owner)][disclose(pointKey)]
+    when removing == false insert pointGroups[disclose(owner)][disclose(pointKey)]
     when removing remove pointGroups[disclose(owner)][disclose(pointKey)]
     member pointGroups[disclose(owner)][disclose(pointKey)] as groupedPointAfter
 
     member claimTrees[disclose(secpKey)] as claimTreePresent
-    when eq(claimTreePresent, false) reset claimTrees[disclose(secpKey)]
+    when claimTreePresent == false reset claimTrees[disclose(secpKey)]
     insertHash claimTrees[disclose(secpKey)] := disclose(leafHash)
 
     return baseBeforeValue : UInt 64 := disclose(baseBefore)

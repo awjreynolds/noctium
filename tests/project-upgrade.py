@@ -55,7 +55,7 @@ noctium_contract Treasury where
     readSelf as own
     tokenBalance(persistentHashVector32([
       bytes32("midnight:derive_token"), domain, own]), true) as before
-    assert eq(before, 17), "spend requires the existing 17 coins"
+    assert before == 17, "spend requires the existing 17 coins"
     incUnshieldedOutputs(persistentHashVector32([
       bytes32("midnight:derive_token"), domain, own]), 7, true)
     claimUnshieldedCoinSpend(persistentHashVector32([
@@ -71,7 +71,7 @@ noctium_contract Treasury where
   end
 end
 """
-NEXT_COIN = COIN.replace("    write recorded", '    assert eq(held, 17), "expected 17 coins"\n    write recorded')
+NEXT_COIN = COIN.replace("    write recorded", '    assert held == 17, "expected 17 coins"\n    write recorded')
 
 
 def coin_movement(work):
@@ -105,8 +105,8 @@ def exercise(work):
     run(ROOT, "report", project, "--pack", pack, "--public", "Contract.lean", "Tests.lean", expect=["pack files:"])
     check = ["report", pack, "--check", pack / "report.json"]
     run(ROOT, *check, expect=["Operations, authority and counter match finalized local block"])
-    changed = original.replace("    read cap as maximum", '    assert boolNot(eq(amount, uint(0))), "positive mint"\n    read cap as maximum')
-    changed = changed.replace("    member balances[sender]", '    assert boolNot(eq(amount, uint(0))), "positive transfer"\n    member balances[sender]')
+    changed = original.replace("    read cap as maximum", '    assert boolNot(amount == uint(0)), "positive mint"\n    read cap as maximum')
+    changed = changed.replace("    member balances[sender]", '    assert boolNot(amount == uint(0)), "positive transfer"\n    member balances[sender]')
     source.write_text(changed)
     run(project, "upgrade", *OWNER, expect=["mint ", "transfer ", "at counter 1", 'balances [["7","100"]]'])
     run(ROOT, *check, expect=["Operations changed outside this revision"], refusal=True)

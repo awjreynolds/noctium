@@ -12,10 +12,10 @@ noctium_witness_circuit shadowRange where
   let offset : Native := 11
   for index in 1 ..< 3 do
     let observed : Native := witness visit(index, offset)
-    assert eq(observed, add(index, offset)), "check failed: eq(observed, add(index, offset))"
+    assert observed == add(index, offset), "check failed: observed == add(index, offset)"
   end
   let restored : Native := witness visit(index, offset)
-  assert eq(restored, add(index, offset)), "check failed: eq(restored, add(index, offset))"
+  assert restored == add(index, offset), "check failed: restored == add(index, offset)"
   output result : Native := index
 end
 

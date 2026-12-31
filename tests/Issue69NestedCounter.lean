@@ -14,19 +14,19 @@ noctium_contract Issue69NestedCounter where
   tree epochs : Bytes32 => Bytes32 => UInt 64
   entry bump uses issue69NestedCounter where
     member epochs[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert epochs[disclose(owner)] := emptyMap
     } else {
     }
     member epochs[disclose(owner)][disclose(spender)] as spenderPresent
-    if eq(spenderPresent, false) then {
+    if spenderPresent == false then {
       insert epochs[disclose(owner)][disclose(spender)] := uint(0)
     } else {
     }
     read epochs[disclose(owner)][disclose(spender)] as current
     write epochs[disclose(owner)][disclose(spender)] := cast(UInt 64, add(current, uint(1)))
     read epochs[disclose(owner)][disclose(spender)] as updated
-    assert eq(updated, add(current, uint(1))), "check failed: eq(updated, add(current, uint(1)))"
+    assert updated == add(current, uint(1)), "check failed: updated == add(current, uint(1))"
   end
 end
 

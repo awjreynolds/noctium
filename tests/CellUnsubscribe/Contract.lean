@@ -14,7 +14,7 @@ noctium_contract MailPrefs where
   end
   entry unsubscribe uses unsubscribeInputs where
     read promotions as enabled
-    assert eq(enabled, true), "already unsubscribed"
+    assert enabled == true, "already unsubscribed"
     write promotions := false
   end
 end

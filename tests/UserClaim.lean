@@ -11,10 +11,10 @@ noctium_contract UserClaim where
 
   entry claim uses userClaimInputs where
     readCaller as (present, isContract, contractId, userId)
-    assert eq(present, true), "present must be true"
-    assert eq(isContract, false), "isContract must be false"
+    assert present == true, "present must be true"
+    assert isContract == false, "isContract must be false"
     read claimed as taken
-    assert eq(taken, false), "taken must be false"
+    assert taken == false, "taken must be false"
     write claimed := true
     write owner := userId
   end

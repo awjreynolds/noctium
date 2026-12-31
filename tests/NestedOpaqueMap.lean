@@ -48,7 +48,7 @@ noctium_contract NestedOpaqueMap where
 
   entry storeBytes uses nestedOpaqueBytesStoreInputs where
     member byteBuckets[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert byteBuckets[disclose(owner)] := emptyMap
     } else {
     }
@@ -68,7 +68,7 @@ noctium_contract NestedOpaqueMap where
 
   entry storeString uses nestedOpaqueStringStoreInputs where
     member stringBuckets[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert stringBuckets[disclose(owner)] := emptyMap
     } else {
     }
@@ -88,12 +88,12 @@ noctium_contract NestedOpaqueMap where
 
   entry storeDeepString uses nestedDeepOpaqueStringStoreInputs where
     member deepStringBuckets[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert deepStringBuckets[disclose(owner)] := emptyMap
     } else {
     }
     member deepStringBuckets[disclose(owner)][disclose(group)] as groupPresent
-    if eq(groupPresent, false) then {
+    if groupPresent == false then {
       insertDefault deepStringBuckets[disclose(owner)][disclose(group)]
     } else {
     }

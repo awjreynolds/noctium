@@ -204,9 +204,9 @@ noctium_contract SpentLeafSource where
 
   entry spend uses spendInputs where
     checkRoot entries against candidateRoot as known
-    assert eq(known, true), "known must be true"
+    assert known == true, "known must be true"
     member spent[spentLeaf] as used
-    assert eq(used, false), "used must be false"
+    assert used == false, "used must be false"
     insert spent[spentLeaf]
   end
 end

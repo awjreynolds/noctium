@@ -4,7 +4,7 @@ from test_guide_examples import REFUSED, ROOT, linked_repository, shell
 
 RUNNER = ROOT / "runtime/target/debug/noctium-replay"
 WIDTHS = (1, 3, 31, 32, 63)
-ASSERTION = '    assert eq(present, true), "unknown key"\n'
+ASSERTION = '    assert present == true, "unknown key"\n'
 
 
 def contract(width):

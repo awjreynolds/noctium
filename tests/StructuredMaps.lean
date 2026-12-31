@@ -54,7 +54,7 @@ private def undisclosedMapKey : Program := {
 }
 
 #guard match (Helpers.compileEntrypointFor undisclosedMapKey "write" StructuredMaps.state) with
-  | .error message => message.message == "undisclosed private parameter 'account' at <typed-ir>:1:1 reaches public map write key 'balances'; the key becomes public. Use a public account key like balances[to]. For a debit, assert eq(persistentHash32(secret), sender) and use balances[sender]."
+  | .error message => message.message == "undisclosed private parameter 'account' at <typed-ir>:1:1 reaches public map write key 'balances'; the key becomes public. Use a public account key like balances[to]. For a debit, assert persistentHash32(secret) == sender and use balances[sender]."
   | .ok _ => _root_.Bool.false
 
 private def wrongMapKeyType : Program := {

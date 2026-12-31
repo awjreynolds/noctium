@@ -44,9 +44,9 @@ Use member before reading a key which might be absent. A read binds a name for l
 | [`write marker := 0`](../../tests/ContractCaller.lean#L49) | Replace a cell. The declared type must fit. | Rule | <!-- nleffect nleffectWrite_:=_ -->
 | [`write route := fields(nextRoute, true)`](../../tests/TypedContractReference.lean#L434) | Replace a record cell. All fields must match. | Rule | <!-- nleffect nleffectWrite_:=__1 -->
 | [`insert scores[owner] := item`](../../tests/SourceFormCoverage.lean#L266) | Set a map entry. The key and value must fit. | Rule | <!-- nleffect nleffectInsert_[_]:=_ -->
-| [`insert groupScores[owner][fields(eq(owner, owner), 1)] := item`](../../tests/SourceFormCoverage.lean#L275) | Write a scalar below a record key. Both keys must fit. | Rule | <!-- nleffect nleffectInsert_[_][_]:=_ -->
+| [`insert groupScores[owner][fields(owner == owner, 1)] := item`](../../tests/SourceFormCoverage.lean#L275) | Write a scalar below a record key. Both keys must fit. | Rule | <!-- nleffect nleffectInsert_[_][_]:=_ -->
 | [`insert profiles[owner][fields(tag, id)] := fields(label, digest)`](../../tests/NestedRecordKeyByteValues.lean#L33) | Write a record below a record key. Both records must match. | Rule | <!-- nleffect nleffectInsert_[_][_]:=__1 -->
-| [`insert rootScores[fields(eq(owner, owner), 1)] := item`](../../tests/SourceFormCoverage.lean#L273) | Write a scalar by record key. Key fields must match. | Rule | <!-- nleffect nleffectInsert_[_]:=__1 -->
+| [`insert rootScores[fields(owner == owner, 1)] := item`](../../tests/SourceFormCoverage.lean#L273) | Write a scalar by record key. Key fields must match. | Rule | <!-- nleffect nleffectInsert_[_]:=__1 -->
 | [`insert pairs[fields(true, disclose(a))] := fields(true, disclose(b))`](../../tests/AggregateState.lean#L30) | Write a record by record key. Both records must match. | Rule | <!-- nleffect nleffectInsert_[_]:=__2 -->
 | [`when enabled insert rootNotes[fields(flag, amount)] := fields(flag, amount)`](../../tests/SourceFormCoverage.lean#L164) | If enabled, write a record by record key. Both records must match. | Rule | <!-- nleffect nleffectWhen_Insert_[_]:=_ -->
 | [`insert memos[owner] := emptyMap`](../../tests/NestedRecordMapDefaults.lean#L40) | Create an empty inner map. Scalar destinations fail. | Rule | <!-- nleffect nleffectInsert_[_]:=EmptyMap -->
@@ -62,13 +62,13 @@ Use member before reading a key which might be absent. A read binds a name for l
 | [`remove bag[next]`](../../tests/CoinClaims.lean#L391) | Delete a key or member. A bare cell fails. | Rule | <!-- nleffect nleffectRemove_ -->
 | [`remove receipts[fields(disclose(first), disclose(second))]`](../../tests/VectorMapRecordValues.lean#L50) | Remove a record key or member. Its fields must match. | Rule | <!-- nleffect nleffectRemove_[_] -->
 | [`remove prices[owner][fields(active, disclose(amount))]`](../../contracts/EffectCallRecords.lean#L74) | Remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectRemove_[_][_] -->
-| [`when enabled remove rootKeys[fields(eq(owner, owner), 1)]`](../../tests/SourceFormCoverage.lean#L206) | If enabled, remove a record key or member. Its fields must match. | Rule | <!-- nleffect nleffectWhen_Remove_[_] -->
-| [`when enabled remove groupKeys[owner][fields(eq(owner, owner), 1)]`](../../tests/SourceFormCoverage.lean#L209) | If enabled, remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectWhen_Remove_[_][_] -->
+| [`when enabled remove rootKeys[fields(owner == owner, 1)]`](../../tests/SourceFormCoverage.lean#L206) | If enabled, remove a record key or member. Its fields must match. | Rule | <!-- nleffect nleffectWhen_Remove_[_] -->
+| [`when enabled remove groupKeys[owner][fields(owner == owner, 1)]`](../../tests/SourceFormCoverage.lean#L209) | If enabled, remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectWhen_Remove_[_][_] -->
 | [`insert members[8] keepingNumber`](../../tests/NumberedMembers.lean#L17) | Assign the current number without advancing the counter. Fresh keys share this number. Duplicates keep their first assignment. Requires a numbered set. | No | <!-- nleffect nleffectInsert_KeepingNumber -->
 | [`when enabled insert rounds[item] keepingNumber`](../../tests/SourceFormCoverage.lean#L179) | If enabled, assign the current number without advancing the counter. Fresh keys share this number. Duplicates keep their first assignment. Requires a numbered set. | No | <!-- nleffect nleffectWhen_Insert_KeepingNumber -->
 | [`insert tags[owner]`](../../tests/SourceFormCoverage.lean#L267) | Add a set member. Its type must match. | Rule | <!-- nleffect nleffectInsert_ -->
-| [`insert rootKeys[fields(eq(owner, owner), 1)]`](../../tests/SourceFormCoverage.lean#L270) | Add a record member. The field order must match. | Rule | <!-- nleffect nleffectInsert_[_] -->
-| [`insert groupKeys[owner][fields(eq(owner, owner), 1)]`](../../tests/SourceFormCoverage.lean#L272) | Add a nested record member. The outer key must fit. | Rule | <!-- nleffect nleffectInsert_[_][_] -->
+| [`insert rootKeys[fields(owner == owner, 1)]`](../../tests/SourceFormCoverage.lean#L270) | Add a record member. The field order must match. | Rule | <!-- nleffect nleffectInsert_[_] -->
+| [`insert groupKeys[owner][fields(owner == owner, 1)]`](../../tests/SourceFormCoverage.lean#L272) | Add a nested record member. The outer key must fit. | Rule | <!-- nleffect nleffectInsert_[_][_] -->
 | [`insert four[disclose(owner)][disclose(owner)][disclose(owner)][disclose(owner)] := coin`](../../tests/Coins.lean#L408) | Insert a ledger value at a path. The final slot must fit. | After | <!-- nleffect nleffectInsert_:=__2 -->
 
 ## Deep record keys
@@ -76,15 +76,15 @@ Use member before reading a key which might be absent. A read binds a name for l
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
 | [`read profiles[owner][group][fields(tag, id)] as profile`](../../tests/NestedTwoParentRecordKeyValues.lean#L41) | Read by outer and record keys. Missing entries fail. | Rule | <!-- nleffect nleffectRead_As__1 -->
-| [`when enabled read deepScores[owner][group][fields(eq(owner, owner), 1)] as value`](../../tests/SourceFormCoverage.lean#L95) | If enabled, read by outer and record keys. Missing entries fail. | Rule | <!-- nleffect nleffectWhen_Read_As__1 -->
+| [`when enabled read deepScores[owner][group][fields(owner == owner, 1)] as value`](../../tests/SourceFormCoverage.lean#L95) | If enabled, read by outer and record keys. Missing entries fail. | Rule | <!-- nleffect nleffectWhen_Read_As__1 -->
 | [`member memos[owner][group][fields(disclose(active), disclose(amount))] as after`](../../tests/TwoParentRecordMap.lean#L54) | Test a nested record key. Both path components must fit. | Rule | <!-- nleffect nleffectMember_As__1 -->
-| [`when enabled member deepScores[owner][group][fields(eq(owner, owner), 1)] as value`](../../tests/SourceFormCoverage.lean#L113) | If enabled, test a nested record key. Both path components must fit. | Rule | <!-- nleffect nleffectWhen_Member_As__1 -->
-| [`insert deepScores[owner][group][fields(eq(owner, owner), 1)] := item`](../../tests/SourceFormCoverage.lean#L279) | Write a scalar below a record key. Both keys must fit. | Rule | <!-- nleffect nleffectInsert_:=_ -->
+| [`when enabled member deepScores[owner][group][fields(owner == owner, 1)] as value`](../../tests/SourceFormCoverage.lean#L113) | If enabled, test a nested record key. Both path components must fit. | Rule | <!-- nleffect nleffectWhen_Member_As__1 -->
+| [`insert deepScores[owner][group][fields(owner == owner, 1)] := item`](../../tests/SourceFormCoverage.lean#L279) | Write a scalar below a record key. Both keys must fit. | Rule | <!-- nleffect nleffectInsert_:=_ -->
 | [`when enabled insert deepScores[owner][group][fields(flag, amount)] := item`](../../tests/SourceFormCoverage.lean#L173) | If enabled, write a scalar below a record key. Both keys must fit. | Rule | <!-- nleffect nleffectWhen_Insert_:=_ -->
 | [`insert profiles[owner][group][fields(tag, id)] := fields(label, digest)`](../../tests/NestedTwoParentRecordKeyValues.lean#L37) | Write a record below a record key. Both records must match. | Rule | <!-- nleffect nleffectInsert_:=__1 -->
 | [`when enabled insert deepNotes[owner][group][fields(flag, amount)] := fields(flag, amount)`](../../tests/SourceFormCoverage.lean#L176) | If enabled, write a record below a record key. Both records must match. | Rule | <!-- nleffect nleffectWhen_Insert_:=__1 -->
 | [`remove profiles[owner][group][fields(tag, id)]`](../../tests/NestedTwoParentRecordKeyValues.lean#L47) | Remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectRemove__1 -->
-| [`when enabled remove deepScores[owner][group][fields(eq(owner, owner), 1)]`](../../tests/SourceFormCoverage.lean#L212) | If enabled, remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectWhen_Remove__1 -->
+| [`when enabled remove deepScores[owner][group][fields(owner == owner, 1)]`](../../tests/SourceFormCoverage.lean#L212) | If enabled, remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectWhen_Remove__1 -->
 | [`insertDefault values[owner][group][item][fields(active, 1)]`](../../tests/LanguageExamples.lean#L58) | Insert a nested default. The record key must match. | After | <!-- nleffect nleffectInsertDefault__1 -->
 | [`when enabled insertDefault deepScores[owner][group][fields(flag, amount)]`](../../tests/SourceFormCoverage.lean#L200) | If enabled, insert a nested default. The record key must match. | After | <!-- nleffect nleffectWhen_InsertDefault__1 -->
 

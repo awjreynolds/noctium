@@ -27,34 +27,34 @@ private def boxWire : Helpers.Wire.Codec := {
 }
 
 private def forms : List (String × String) := [
-  ("dynamicValue", "let s := vector(a, b) assert eq(elementAt(s, q), a), \"index\""),
-  ("spreadValue", "let s := tuple(..vector(a, b)) assert eq(elementAt(s, 0), a), \"spread\""),
+  ("dynamicValue", "let s := vector(a, b) assert elementAt(s, q) == a, \"index\""),
+  ("spreadValue", "let s := tuple(..vector(a, b)) assert elementAt(s, 0) == a, \"spread\""),
   ("ledgerValue", "output observed : Amount := disclose(a)"),
-  ("recordField", "let s := record(Payload boxWire, {amount := cast(UInt 8, a)}) assert eq(cast(Amount, field(s, amount)), a), \"box\""),
-  ("eitherValue", "let s := either(c, a, b) assert eq(field(s, left), a), \"either\""),
-  ("patternValue", "let [x, _] := tuple(a, b) assert eq(a, x), \"pattern\""),
-  ("mapParameter", "let s := map([vector(a, b)], fun x => eq(x, a))"),
-  ("mapResult", "let s := map([vector(q)], fun x => cast(Amount, x)) assert eq(elementAt(s, 0), a), \"result\""),
-  ("foldState", "let s := fold(a, [vector(q)], fun acc x => add(acc, cast(Amount, x))) assert eq(s, a), \"fold\""),
-  ("loopItem", "for x in vector(a, b) do assert eq(x, a), \"item\" end"),
+  ("recordField", "let s := record(Payload boxWire, {amount := cast(UInt 8, a)}) assert cast(Amount, field(s, amount)) == a, \"box\""),
+  ("eitherValue", "let s := either(c, a, b) assert field(s, left) == a, \"either\""),
+  ("patternValue", "let [x, _] := tuple(a, b) assert a == x, \"pattern\""),
+  ("mapParameter", "let s := map([vector(a, b)], fun x => x == a)"),
+  ("mapResult", "let s := map([vector(q)], fun x => cast(Amount, x)) assert elementAt(s, 0) == a, \"result\""),
+  ("foldState", "let s := fold(a, [vector(q)], fun acc x => add(acc, cast(Amount, x))) assert s == a, \"fold\""),
+  ("loopItem", "for x in vector(a, b) do assert x == a, \"item\" end"),
   ("optionCast", "let s := some(cast(Amount, w))"),
-  ("optionValue", "let s := some(a) assert eq(field(s, value), a), \"some\""),
+  ("optionValue", "let s := some(a) assert field(s, value) == a, \"some\""),
   ("optionEmpty", "let s := none(Amount) let t := field(s, value)"),
   ("vectorCast", "let s := vector(cast(Amount, w), cast(Amount, 0))"),
-  ("vectorValue", "let s := vector(a, b) assert eq(elementAt(s, 0), a), \"vector\""),
-  ("tupleValue", "let s := tuple(a, q) assert eq(elementAt(s, 0), a), \"tuple\""),
-  ("sliceValue", "let s := slice(vector(a, b), 0, 1) assert eq(elementAt(s, 0), a), \"slice\""),
+  ("vectorValue", "let s := vector(a, b) assert elementAt(s, 0) == a, \"vector\""),
+  ("tupleValue", "let s := tuple(a, q) assert elementAt(s, 0) == a, \"tuple\""),
+  ("sliceValue", "let s := slice(vector(a, b), 0, 1) assert elementAt(s, 0) == a, \"slice\""),
   ("twoCast", "output r : Amount := cast(Amount, w) output other : UInt 8 := q"),
   ("twoValues", "output r : Amount := a output other : Amount := add(a, b)"),
-  ("answer", "let s := witness preserve(cast(Amount, w)) assert eq(s, cast(Amount, w)), \"answer\""),
+  ("answer", "let s := witness preserve(cast(Amount, w)) assert s == cast(Amount, w), \"answer\""),
   ("witnessArg", "let s := witness preserve(a) output r : Amount := disclose(s)"),
-  ("defaultValue", "assert eq(a, default(Amount)), \"default\""),
+  ("defaultValue", "assert a == default(Amount), \"default\""),
   ("privateRead", "read private Wallet.balance as z let s := add(z, cast(Amount, 1)) stage Wallet.balance := s"),
   ("shadowUInt", "let s := map([vector(q)], fun a => ite(c, let y := a in y, a))"),
   ("shadowBool", "let s := map([vector(c)], fun a => ite(c, let y := a in y, a))"),
-  ("mapCapture", "let s := map([vector(q)], fun x => eq(a, cast(Amount, x)))"),
-  ("foldCapture", "let s := fold(true, [vector(q)], fun acc x => eq(a, cast(Amount, x)))"),
-  ("loopCapture", "for x in vector(q) do assert eq(a, cast(Amount, x)), \"loop\" end"),
+  ("mapCapture", "let s := map([vector(q)], fun x => a == cast(Amount, x))"),
+  ("foldCapture", "let s := fold(true, [vector(q)], fun acc x => a == cast(Amount, x))"),
+  ("loopCapture", "for x in vector(q) do assert a == cast(Amount, x), \"loop\" end"),
   ("rangeCapture", "for i in 0 ..< 2 do let v := witness preserve(a) end"),
   ("result", "output r : Amount := add(a, cast(Amount, w))")]
 
@@ -92,7 +92,7 @@ run_cmd do
 
 noctium_circuit nestedCast where
   public q : UInt 8
-  assert eq(add(cast(UInt 8, cast(Amount, q)), 1), 2), "nested"
+  assert add(cast(UInt 8, cast(Amount, q)), 1) == 2, "nested"
 end
 
 /-- error: conditional branches require the same nominal UInt type (Amount and Price) -/

@@ -21,7 +21,7 @@ noctium_contract DeepOpaqueBytesList where
 
   entry clear uses deepOpaqueBytesPath where
     member payloads[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert payloads[disclose(owner)] := emptyMap
     } else {
     }

@@ -153,7 +153,7 @@ In a scratch copy, add the following before `write bob := true`.
 
 ```lean
     read alice as taken
-    assert eq(taken, false), "already booked"
+    assert taken == false, "already booked"
 ```
 
 Expect 30 acceptances and 66 refusals across 12 sequences after the fix.

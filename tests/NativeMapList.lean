@@ -15,7 +15,7 @@ noctium_contract NativeMapList where
 
   entry push uses mapListInputs where
     member buckets[disclose(owner)] as bucketPresent
-    if eq(bucketPresent, false) then {
+    if bucketPresent == false then {
       insertDefault buckets[disclose(owner)]
     } else {
     }

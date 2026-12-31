@@ -9,8 +9,8 @@ noctium_uint_type Level := UInt 8
 noctium_witness_circuit releases where
   private value : Native
   private points : UInt 8
-  assert eq(disclose(cast(Score, points)), cast(Score, 7)), "check failed: eq(disclose(cast(Score, points)), cast(Score, 7))"
-  assert eq(disclose(cast(Level, points)), cast(Level, 7)), "check failed: eq(disclose(cast(Level, points)), cast(Level, 7))"
+  assert disclose(cast(Score, points)) == cast(Score, 7), "check failed: disclose(cast(Score, points)) == cast(Score, 7)"
+  assert disclose(cast(Level, points)) == cast(Level, 7), "check failed: disclose(cast(Level, points)) == cast(Level, 7)"
   output short : Bytes 34 := disclose(serialize(value, 34))
   output long : Bytes 36 := disclose(serialize(value, 36))
 end
@@ -18,15 +18,15 @@ end
 #guard releases.__observation.explicitReleases ==
   ["cast(Score, points)", "cast(Level, points)", "serialize(value, 34)", "serialize(value, 36)"]
 #guard releases.__observation.authoredProves ==
-  ["eq(disclose(cast(Score, points)), cast(Score, 7))",
-    "eq(disclose(cast(Level, points)), cast(Level, 7))"]
+  ["disclose(cast(Score, points)) == cast(Score, 7)",
+    "disclose(cast(Level, points)) == cast(Level, 7)"]
 
 noctium_witness_circuit decodes where
   private short : Bytes 34
   private first : Bytes 36
   private second : Bytes 36
-  assert eq(deserialize(Native, short), 1), "check failed: eq(deserialize(Native, short), 1)"
-  assert eq(deserialize(Native, first), 1), "check failed: eq(deserialize(Native, first), 1)"
+  assert deserialize(Native, short) == 1, "check failed: deserialize(Native, short) == 1"
+  assert deserialize(Native, first) == 1, "check failed: deserialize(Native, first) == 1"
   output one : Native := disclose(deserialize(Native, first))
   output two : Native := disclose(deserialize(Native, second))
   output sum : Native := disclose(add(deserialize(Native, second), 1))
@@ -39,19 +39,19 @@ end
     "add(deserialize(Native, second), 1)", "deserialize(Curve25519Base, first)",
     "deserialize(Curve25519Scalar, first)"]
 #guard decodes.__observation.authoredProves ==
-  ["eq(deserialize(Native, short), 1)", "eq(deserialize(Native, first), 1)"]
+  ["deserialize(Native, short) == 1", "deserialize(Native, first) == 1"]
 
 noctium_witness_circuit nestedReports where
   private enabled : Bool
   private value : Native
-  assert assert(disclose(enabled), "enabled", eq(disclose(value), disclose(value))), "value"
+  assert assert(disclose(enabled), "enabled", disclose(value) == disclose(value)), "value"
   output result : Native := disclose(add(disclose(value), 1))
 end
 
 #guard nestedReports.__observation.explicitReleases ==
   ["enabled", "value", "add(disclose(value), 1)"]
 #guard nestedReports.__observation.authoredProves ==
-  ["assert(disclose(enabled), eq(disclose(value), disclose(value)))", "disclose(enabled)"]
+  ["assert(disclose(enabled), disclose(value) == disclose(value))", "disclose(enabled)"]
 
 open Lean Elab Command
 
@@ -109,10 +109,10 @@ elab "#report_form " expr:nlexpr : command => do
 #report_form cast(Native, assert(disclose(flag), "flag", x))
 #report_form disclose(assert(disclose(flag), "flag", x))
 #report_form add(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
-#report_form sub(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
+#report_form assert(disclose(flag), "flag", x) - assert(disclose(flag), "flag", x)
 #report_form mul(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
 #report_form assert(disclose(flag), "flag", x) < assert(disclose(flag), "flag", x)
-#report_form eq(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
+#report_form assert(disclose(flag), "flag", x) == assert(disclose(flag), "flag", x)
 #report_form boolAnd(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
 #report_form boolOr(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
 #report_form andThen(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))

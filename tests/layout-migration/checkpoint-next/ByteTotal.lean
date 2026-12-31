@@ -16,7 +16,7 @@ noctium_contract ByteTotal where
 
   entry increase uses increaseInputs where
     read layout as version
-    assert eq(version, uint(512)), "check failed: eq(version, uint(512))"
+    assert version == uint(512), "check failed: version == uint(512)"
     checkpoint
     read sum as before
     write sum := cast(UInt 16, add(before, amount))

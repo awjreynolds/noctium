@@ -38,8 +38,7 @@ This says nothing about another contract or a public network.
 In this order:
 
 1. **Better tests.** You see which rule failed, and you can test a vault together with its token in one transaction.
-2. **One way to write equals and minus.** Today a contract says `eq(a, b)` where a test says `a == b`.
-3. **One app on Rust, Node and Chrome.** It must recover after a lost answer or a restart, and store each private change once.
+2. **One app on Rust, Node and Chrome.** It must recover after a lost answer or a restart, and store each private change once.
 
 ## Not planned
 

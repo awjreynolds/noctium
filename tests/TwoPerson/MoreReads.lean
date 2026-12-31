@@ -11,7 +11,7 @@ noctium_contract TwoCodeMoreReads where
   cell approvedA : Bool
   cell approvedB : Bool
   constructor(codeHashA : Bytes32, codeHashB : Bytes32) where
-    assert boolNot(eq(codeHashA, codeHashB)), "fingerprints are equal"
+    assert boolNot(codeHashA == codeHashB), "fingerprints are equal"
     initialize fingerprintA := codeHashA
     initialize fingerprintB := codeHashB
     initialize approvedA := false
@@ -24,8 +24,8 @@ noctium_contract TwoCodeMoreReads where
     read approvedB as earlierB
     read approvedB as again
     let digest := persistentHash32(code)
-    let isA := eq(digest, expectedA)
-    let isB := eq(digest, expectedB)
+    let isA := digest == expectedA
+    let isB := digest == expectedB
     assert boolOr(isA, isB), "unknown code"
     let approvesA := boolAnd(isA, boolNot(earlierA))
     let approvesB := boolAnd(isB, boolNot(earlierB))

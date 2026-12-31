@@ -14,18 +14,18 @@ noctium_witness_circuit encrypt where
   let secretScalar : JubjubScalar := reduceToJubjubScalar(secretField)
   let randomnessScalar : JubjubScalar := reduceToJubjubScalar(randomnessField)
   let plaintextScalar : JubjubScalar := reduceToJubjubScalar(cast(Native, plaintextField))
-  assert eq(jubjubMulGenerator(secretScalar), recipient), "check failed: eq(jubjubMulGenerator(secretScalar), recipient)"
-  assert eq(jubjubScalarToNative(secretScalar), secretField), "check failed: eq(jubjubScalarToNative(secretScalar), secretField)"
-  assert eq(eq(jubjubScalarToNative(secretScalar), 0), false), "secretScalar must be nonzero"
-  assert eq(eq(jubjubScalarToNative(randomnessScalar), 0), false), "randomnessScalar must be nonzero"
-  assert eq(eq(recipient, jubjubFromCoordinates(0, 1)), false), "recipient key is the identity"
+  assert jubjubMulGenerator(secretScalar) == recipient, "check failed: jubjubMulGenerator(secretScalar) == recipient"
+  assert jubjubScalarToNative(secretScalar) == secretField, "check failed: jubjubScalarToNative(secretScalar) == secretField"
+  assert jubjubScalarToNative(secretScalar) != 0, "secretScalar must be nonzero"
+  assert jubjubScalarToNative(randomnessScalar) != 0, "randomnessScalar must be nonzero"
+  assert recipient != jubjubFromCoordinates(0, 1), "recipient key is the identity"
   let reconstructed : JubjubPoint := jubjubFromCoordinates(jubjubX(recipient), jubjubY(recipient))
-  assert eq(reconstructed, recipient), "reconstructed does not match recipient"
+  assert reconstructed == recipient, "reconstructed does not match recipient"
   let c1 : JubjubPoint := jubjubMulGenerator(randomnessScalar)
   let messagePoint : JubjubPoint := jubjubMulGenerator(plaintextScalar)
   let c2 : JubjubPoint := jubjubAdd(messagePoint, jubjubMul(recipient, randomnessScalar))
   let decrypted : JubjubPoint := jubjubAdd(c2, jubjubNeg(jubjubMul(c1, secretScalar)))
-  assert eq(decrypted, messagePoint), "decrypted does not match messagePoint"
+  assert decrypted == messagePoint, "decrypted does not match messagePoint"
   output c1x : Native := disclose(jubjubX(c1))
   output c1y : Native := disclose(jubjubY(c1))
   output c2x : Native := disclose(jubjubX(c2))

@@ -37,7 +37,7 @@ run_cmd do
 noctium_circuit pick where
   public amount : Native
   public pair : [UInt 8, Bool]
-  assert eq(amount, amount), "held"
+  assert amount == amount, "held"
   output given : Native := 7
 end
 

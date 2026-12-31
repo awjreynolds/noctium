@@ -297,14 +297,14 @@ VARIANTS = {
         {"    requireContractCaller(disclose(holder))\n": ""}, {},
         "expected refusal: Token.transfer: wrongCaller, actual: accepted"),
     "anyone withdraws": (
-        {'assert eq(persistentHash32(secret), user), "wrong user"': 'assert amount > 0, "zero"'}, {},
+        {'assert persistentHash32(secret) == user, "wrong user"': 'assert amount > 0, "zero"'}, {},
         "expected refusal: Vault.withdraw: wrong user, actual: accepted"),
     "subtraction without a guard": (
         {"when disclose(amount <= held) insert balances[disclose(holder)]": "insert balances[disclose(holder)]"},
         {"(deposit 11 ": "(deposit 95 ", "(pull 11)": "(pull 95)"},
         "pair 5: Token.transferFrom: preparation failed: ...Guard the write with `when amount <= held`"),
     "withdraw without a debit": (
-        {"insert credits[user] := sub(old, amount)": "insert credits[user] := old"}, {},
+        {"insert credits[user] := old - amount": "insert credits[user] := old"}, {},
         "wrong credit"),
     "wrong expectation before a failing step": (
         {}, {"claim: arguments": "claim: opening", "p 5 95": "p 6 95"},

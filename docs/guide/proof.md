@@ -316,8 +316,8 @@ noctium_contract Switch where
   entry switchOn uses switchInputs where
     read lock as expected
     read opened as before
-    assert eq(persistentHash32(code), expected), "wrong code"
-    assert eq(before, false), "already open"
+    assert persistentHash32(code) == expected, "wrong code"
+    assert before == false, "already open"
     write opened := true
     write level := 5
   end
@@ -526,14 +526,14 @@ end SwitchProof.Look
 
 **No arguments, with an assert.** `Unit` describes the input. `True` says every state allows the call. For unsubscribe, replace `True` in both `succeeds` and `circuit_rule` with `s.promotions = true`. Use `checked_1` in place of `trivial`. Give `accepts` the same condition as a hypothesis and pass `(fun _ h => accepts h)`. Keep the condition on the right of `↔` alongside the equation for `run`.
 
-For two flags, drop the numeric bound `small` and the last `decide` in `fit`. The [entry](../../tests/CellUnsubscribe/Contract.lean) checks `assert eq(enabled, true), "already unsubscribed"` and sets `write promotions := false`. Write the expected next state yourself as `⟨false, s.deliveries⟩`. Use its fields in `succeeds` and `circuit_rule` and its nodes for the new state in `holds` and `publicView`.
+For two flags, drop the numeric bound `small` and the last `decide` in `fit`. The [entry](../../tests/CellUnsubscribe/Contract.lean) checks `assert enabled == true, "already unsubscribed"` and sets `write promotions := false`. Write the expected next state yourself as `⟨false, s.deliveries⟩`. Use its fields in `succeeds` and `circuit_rule` and its nodes for the new state in `holds` and `publicView`.
 
 Try adding `write deliveries := false` to the entry. Regenerate the bytes and check the proof again. The circuit still matches the source, but `succeeds` now needs `s.deliveries = false`. Customers with delivery alerts on would lose them. Remove the extra write, regenerate the bytes and rerun the check.
 
 **Numbers.** [The gate contract](../../tests/CellGate/Contract.lean) counts visits with these two lines:
 
 ```text
-assert boolAnd(eq(persistentHash32(code), expected), before < 1000), "wrong code or gate closed"
+assert boolAnd(persistentHash32(code) == expected, before < 1000), "wrong code or gate closed"
 let next := cast(UInt 32, add(before, uint(1)))
 ```
 
@@ -545,7 +545,7 @@ let next := cast(UInt 32, add(before, uint(1)))
 ((H code).bytes == s.lock.bytes && decide (s.visits < 1000)) = true
 ```
 
-and for `eq(persistentHash32(code), expected)` alone `((H code).bytes == s.lock.bytes) = true`. If your rule says `s.visits ≤ 999`, first prove `s.visits < 1000` with `omega`. In the other direction `open_entry` gives you plain facts: `(H code).bytes = s.lock.bytes` and `s.visits < 1000`.
+and for `persistentHash32(code) == expected` alone `((H code).bytes == s.lock.bytes) = true`. If your rule says `s.visits ≤ 999`, first prove `s.visits < 1000` with `omega`. In the other direction `open_entry` gives you plain facts: `(H code).bytes = s.lock.bytes` and `s.visits < 1000`.
 
 To show that a wrong code is refused, use `same_code`: two codes with the same private input are the same code. The gate does this in `wrong_code_refused`.
 

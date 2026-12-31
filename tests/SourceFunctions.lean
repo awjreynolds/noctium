@@ -73,11 +73,11 @@ noctium_contract Accumulator where
   constructor(initial : Native) where initialize total := initial end
   noctium_function accumulate(delta : Native) : Unit where
     read total as current
-    assert boolNot(eq(delta, 0)), "zero delta"
+    assert boolNot(delta == 0), "zero delta"
     write total := add(current, delta)
   end
   noctium_function difference(x : Native, y : Native) : Unit where
-    write total := sub(x, y)
+    write total := x - y
   end
   entry applyBoth uses amounts where
     accumulate(first)

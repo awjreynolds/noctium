@@ -19,7 +19,7 @@ noctium_contract Lots where
     insert names[255] := 1
   end
   entry sell uses lotInputs arguments [lot] where
-    assert boolNot(eq(lot, 254)), "closed"
+    assert boolNot(lot == 254), "closed"
     read names[disclose(lot)] as name
     insert taken[disclose(lot)] := name
   end

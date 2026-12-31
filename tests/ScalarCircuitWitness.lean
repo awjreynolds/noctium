@@ -14,7 +14,7 @@ noctium_circuit scalarCircuitWitnessExample where
   private amount : UIntRange 201
   private left : Native
   private right : Native
-  assert eq(enabled, copyValue(true)), "check failed: eq(enabled, copyValue(true))"
+  assert enabled == copyValue(true), "check failed: enabled == copyValue(true)"
   output total : Native := disclose(copyValue(add(add(0, left), right)))
   output amountPlus : UIntRange 202 := disclose(assert(enabled, "enabled must hold", add(amount, uint(1))))
 end

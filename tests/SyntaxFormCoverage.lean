@@ -97,7 +97,7 @@ private def expressionForms : List String := [
     "nlexprDefault(_)", "nlexprDegradeToNative(_)", "nlexprDeserialize(Payload_,_)",
     "nlexprDeserialize(_,_)", "nlexprDisclose(_)", "nlexprDo_Return_End",
     "nlexprEd25519Verify(_,_,_,_)", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)",
-    "nlexprEncode(_,_)", "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprEq(_,_)",
+    "nlexprEncode(_,_)", "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "infixEquality",
     "nlexprFalse", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)", "nlexprForeignAdd(_,_)",
     "nlexprForeignInv(_)", "nlexprForeignMul(_,_)", "nlexprForeignNeg(_)",
     "nlexprForeignSub(_,_)", "nlexprForeignToBytes(_)", "nlexprFromBytes(_,_)",
@@ -124,13 +124,13 @@ private def expressionForms : List String := [
     "nlexprSerialize(_,_)", "nlexprSha256(_)", "nlexprSha512(_)", "nlexprSha512Fab(_,_,[_])",
     "nlexprShieldedBurnKey()", "nlexprShieldedIndexedNonce(_,_)",
     "nlexprShieldedOutputNonce(_)", "nlexprSliceBytes(_,_,_)", "nlexprSome(_)",
-    "nlexprSub(_,_)", "nlexprToBytes(_,_)", "nlexprToBytes32(_)", "nlexprTokenType(_,_)",
+    "groupedExpression", "nlexprToBytes(_,_)", "nlexprToBytes32(_)", "nlexprTokenType(_,_)",
     "nlexprTransientCommitFab(_,_,_,[_])", "nlexprTransientHashFab(_,_,[_])",
     "nlexprTransientHashNativeVector([_])", "nlexprTransientHashValue(_)", "nlexprTrue",
     "nlexprTuple(_)", "nlexprUint(_)", "nlexprUpgradeFromNative(_)",
     "nlexprVector(Payload_,[_])", "nlexprWitness_(_)", "nlexpr_", "nlexpr__1", "nlexpr___",
     "ordinaryTupleProjectionSyntax", "readableEitherLeft", "readablePackBytes",
-    "readableSequenceSlice", "readableVector", "solidityEquality"]
+    "readableSequenceSlice", "readableVector", "infixInequality"]
 
 private def effectForms : List String := [
     "nleffectAssertMissing(_[_]),_", "nleffectAssert_,_", "nleffectBlockTimeAfter(_)As_",

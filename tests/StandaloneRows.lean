@@ -33,14 +33,14 @@ noctium_module_contract Stored from storedRequest
 noctium_circuit bounded where
   public low : UInt 8
   public high : UInt 8
-  assert boolNot(eq(low, high)), "low equals high"
+  assert boolNot(low == high), "low equals high"
 end
 
 noctium_contract Range where
   cell last : UInt 8
   entry move uses bounded where
     read last as before
-    assert eq(before, low), "low is not the last value"
+    assert before == low, "low is not the last value"
     write last := high
   end
 end
@@ -54,7 +54,7 @@ end
 noctium_circuit difference where
   public left : UInt 8
   public right : UInt 8
-  output rest : UInt 8 := assert(boolNot(eq(left, right)), "nothing is left", sub(left, right))
+  output rest : UInt 8 := assert(boolNot(left == right), "nothing is left", left - right)
 end
 
 noctium_contract Subtract where

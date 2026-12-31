@@ -12,7 +12,7 @@ noctium_contract Numbers where
   entry answer uses numbers where
     write total := tag
     return copied : UInt 32 := tag
-    return difference : UInt 32 := disclose(sub(limit, wide))
+    return difference : UInt 32 := disclose(limit - wide)
   end
   entry bind uses numbers where
     let little := cast(UInt 8, wide)

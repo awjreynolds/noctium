@@ -47,7 +47,7 @@ noctium_circuit productCoordinates where
   private scalar : Secp256k1Scalar
   private expected : Secp256k1Base
   let product : Secp256k1Point := curveMulGenerator(scalar)
-  assert eq(curveX(product), expected), "check failed: eq(curveX(product), expected)"
+  assert curveX(product) == expected, "check failed: curveX(product) == expected"
   output bytes : Bytes 33 := disclose(foreignToBytes(product))
   output scaled : Secp256k1Base := disclose(foreignMul(curveX(product), foreignInv(expected)))
 end

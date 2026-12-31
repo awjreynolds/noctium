@@ -1,7 +1,7 @@
 {
-  "commit": "ea6afe86eeb01491e073501091257a76ca1d5f8f",
+  "commit": "c285a4238b1f1330dd13e12c1a077f08e1232f6e",
   "theorem": "EitherKeyProof.rules",
-  "exportSha256": "2668a84bcaead2860769e133349f351658c3d5db18e07e1f5d4379ff5cd3501d",
-  "declarations": 13773,
+  "exportSha256": "301ef6e44f10d0ebd235f29194f85b7935b676ba39a304e7e23471ee2c033239",
+  "declarations": 13796,
   "axioms": "Classical.choice Quot.sound propext"
 }

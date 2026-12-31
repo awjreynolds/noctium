@@ -19,7 +19,7 @@ noctium_contract EitherKeyNoCaller where
     read B as b
     read stopped as already
     assert boolNot(already), "already stopped"
-    assert boolOr(eq(persistentHash32(code), a), eq(persistentHash32(code), b)), "wrong code"
+    assert boolOr(persistentHash32(code) == a, persistentHash32(code) == b), "wrong code"
     readCaller as (present, isContract, contractId, userId)
     assert boolNot(present), "a named sender is refused"
     write stopped := true

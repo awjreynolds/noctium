@@ -51,7 +51,7 @@ noctium_contract Limited where
   entry both uses callInputs where
     read left as first
     read limit as most
-    assert eq(count, most), "count does not match most"
+    assert count == most, "count does not match most"
     claimContractCall(first,
       disclose(callCommitment(PayShape, PayCall, "pay", opening, [count], [])))
   end

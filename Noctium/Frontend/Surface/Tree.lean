@@ -36,8 +36,25 @@ private def readForm (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) 
     Form.aggregate <$> readAggregates read source <|> Form.control <$> readControl read source
   form.getD .unknown
 
+/-- Returns the word `false` at the position of a comparison, without the names in it. -/
+private def falseAt (source : TSyntax `nlexpr) : TSyntax `nlexpr :=
+  let word := Unhygienic.run `(nlexpr| false)
+  ⟨word.raw.setInfo (SourceInfo.fromRef source (canonical := Bool.true))⟩
+
 partial def readTree (source : TSyntax `nlexpr) : Tree :=
-  .node source (readForm readTree source)
+  match source with
+  | `(nlexpr| ($inner:nlexpr)) => readTree inner
+  | `(nlexpr| $left != $right) =>
+    let equal := Tree.node source (.number (.equal (readTree left) (readTree right)))
+    let no := Tree.node (falseAt source) (.number (.boolean Bool.false))
+    .node source (.number (.equal equal no))
+  | _ => .node source (readForm readTree source)
+
+def assertionMessage? (source : Syntax) (unit : _root_.Bool) : Option (TSyntax `str) :=
+  match source with
+  | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr)) => some message
+  | `(nlexpr| assert($_:nlexpr, $message:str)) => if unit then some message else none
+  | _ => none
 
 def expressionRoots (source : Syntax) : List Tree :=
   match source with

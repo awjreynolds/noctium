@@ -36,32 +36,32 @@ private def equalAggregates (context : LowerContext) (site : Syntax) :
     let common := commonResultType? left.type right.type
     unless sameEnum || common.isSome do
       let message := match leftType, rightType with
-        | .enumeration _, .enumeration _ => "eq enum operands must have the same nominal type"
-        | .structure _, .structure _ => "eq record operands must have the same nominal type"
-        | _, _ => "eq aggregate operands must have compatible checked types"
+        | .enumeration _, .enumeration _ => "== enum operands must have the same nominal type"
+        | .structure _, .structure _ => "== record operands must have the same nominal type"
+        | _, _ => "== aggregate operands must have compatible checked types"
       refuseTypes site message (leftSource, leftType) (rightSource, rightType)
     unless left.nominalUIntFields == right.nominalUIntFields do
-      throwErrorAt site "eq aggregate operands must have compatible checked types"
+      throwErrorAt site "== aggregate operands must have compatible checked types"
     modify fun state => {state with requiresOutputViews := Bool.true}
     let equal := fun leftTerm rightTerm =>
       mergeLowered (.scalar .bool) (.eq leftTerm rightTerm) [left, right]
     if sameEnum then return equal (.project left.term .enumTag) (.project right.term .enumTag)
     let some (.composite target, Bool.true) := common | return equal left.term right.term
     let (before, terms) ← stageAs context.callPrefix context.env site [left, right] target
-    let [leftTerm, rightTerm] := terms | throwErrorAt site "eq aggregate staging failed"
+    let [leftTerm, rightTerm] := terms | throwErrorAt site "== aggregate staging failed"
     pure {equal leftTerm rightTerm with before}
 
 private def equalScalars (site leftSource rightSource : Source) (left right : Lowered) :
     ExprM Lowered := do
-  let .scalar leftType := left.type | throwErrorAt site "eq does not accept Unit"
-  let .scalar rightType := right.type | throwErrorAt site "eq does not accept Unit"
+  let .scalar leftType := left.type | throwErrorAt site "== does not accept Unit"
+  let .scalar rightType := right.type | throwErrorAt site "== does not accept Unit"
   unless left.nominalField == right.nominalField do
-    throwErrorAt site "eq nominal Field operands must have the same nominal type"
+    throwErrorAt site "== nominal Field operands must have the same nominal type"
   requireMatchingUInt site left.nominalUInt right.nominalUInt
-    "eq nominal UInt operands must have the same nominal type"
+    "== nominal UInt operands must have the same nominal type"
   if left.nominalUInt.isSome then
     unless leftType == rightType do
-      throwErrorAt site "eq nominal UInt operands do not match their declared bound"
+      throwErrorAt site "== nominal UInt operands do not match their declared bound"
     return mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right]
   let (_, left, right) ← joinScalars site leftSource rightSource left right
   pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
@@ -75,7 +75,7 @@ def lowerEqual (context : LowerContext) (site leftSource rightSource : Surface.T
   | .composite leftType, .composite rightType =>
     equalAggregates context site (leftSource, left, leftType) (rightSource, right, rightType)
   | .composite _, _ | _, .composite _ =>
-    throwErrorAt site "eq aggregate operands must have compatible checked types"
+    throwErrorAt site "== aggregate operands must have compatible checked types"
   | _, _ => equalScalars site leftSource rightSource left right
 
 def lowerSelect (context : LowerContext) (site condition yesSource noSource : Surface.Tree) :

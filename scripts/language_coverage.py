@@ -30,7 +30,7 @@ READ_HASHES = definition(HASHES, "readHashes")
 LOWER_HASH = definition("Noctium/Frontend/Core/Expression/Hashes.lean", "lowerHash")
 
 LOWERED = set("""
-Do_Return_End Map([_],Fun_=>_) Fold(_,[_],Fun_=>_) AssertThenAssertUnit_(_) Cast(Payload_,_)
+groupedExpression Do_Return_End Map([_],Fun_=>_) Fold(_,[_],Fun_=>_) AssertThenAssertUnit_(_) Cast(Payload_,_)
 Encode(_,_) Decode(_,_) Deserialize(Payload_,_) Default(Payload_) Record(Payload_,{_}) Tuple(_)
 readablePackBytes readableVector Vector(Payload_,[_]) Some(_) None(Payload_) None(_) None(_)_1
 Either(_,_,_) readableEitherLeft Right(Payload_,_) Field(_,_) ElementAt(_,_) readableSequenceSlice
@@ -39,7 +39,8 @@ Ite(_,_,_) If_Then_Else_ Assert(_,_) PersistentHashPoint(_)
 """.split())
 EXPRESSION_NAMES = {
     "_": "ref", "__1": "native", "True": "bool", "False": "bool", "Bytes32": "bytes32Literal",
-    "Let_:=_In_": "letE", "Sub": "usub", "Assert": "assertE", "DegradeToNative": "bytesField",
+    "Let_:=_In_": "letE", "infixSubtraction": "usub", "infixEquality": "eq",
+    "infixInequality": "eq", "Assert": "assertE", "DegradeToNative": "bytesField",
     "ReduceToJubjubScalar": "jubjubScalarFromNative", "JubjubX": "jubjubCoordinate",
     "JubjubY": "jubjubCoordinate",
 }

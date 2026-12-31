@@ -7,13 +7,13 @@ open Noctium
 noctium_circuit opaqueStringEquality where
   public a : OpaqueString
   public b : OpaqueString
-  output equalValue : Bool := eq(a, b)
+  output equalValue : Bool := a == b
 end
 
 noctium_witness_circuit opaqueBytesEquality where
   public a : OpaqueBytes
   public b : OpaqueBytes
-  output equalValue : Bool := eq(a, b)
+  output equalValue : Bool := a == b
 end
 
 noctium_contract OpaqueEquality where
@@ -36,7 +36,7 @@ end
 noctium_witness_circuit mixedOpaqueEquality where
   public a : OpaqueString
   public b : OpaqueBytes
-  output same : Bool := eq(a, b)
+  output same : Bool := a == b
 end
 
 /-- undisclosed private parameter 'a' -/
@@ -44,5 +44,5 @@ end
 noctium_witness_circuit hiddenOpaqueEquality where
   private a : OpaqueBytes
   public b : OpaqueBytes
-  output same : Bool := eq(a, b)
+  output same : Bool := a == b
 end

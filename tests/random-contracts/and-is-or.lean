@@ -19,6 +19,6 @@ noctium_contract Subject where
     read f0 as r2
     write f0 := r2
     read f0 as r3
-    assert boolAnd(eq(0, a1), o1), "assertion 0"
+    assert boolAnd(0 == a1, o1), "assertion 0"
   end
 end

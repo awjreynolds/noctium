@@ -18,7 +18,7 @@ def check_offline(run, project, source, script, check_damage):
     row = project / "return.json"
     previous = row.read_bytes()
     contract = project / "Contract.lean"
-    changed = source.replace('    assert eq(persistentHash32(secret), sender), "wrong spender"\n', '')
+    changed = source.replace('    assert persistentHash32(secret) == sender, "wrong spender"\n', '')
     if changed == source:
         raise AssertionError("missing spender assertion")
     contract.write_text(changed)

@@ -32,7 +32,7 @@ noctium_contract GuardedNestedHistory where
 
   entry setup uses nestedHistoryPath where
     member archives[disclose(owner)] as ownerExists
-    if eq(ownerExists, false) then {
+    if ownerExists == false then {
       insert archives[disclose(owner)] := emptyMap
     } else {
     }

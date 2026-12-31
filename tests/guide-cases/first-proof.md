@@ -11,7 +11,7 @@ noctium_contract SharedPrice where
   cell price : UInt 32
   entry reprice uses repriceInputs where
     read price as current
-    assert eq(current, seen), "counter changed"
+    assert current == seen, "counter changed"
     write price := next
   end
 end

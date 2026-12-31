@@ -10,7 +10,7 @@ noctium_contract Quota where
   constructor(left : UInt 32) where initialize left := left end
   entry take uses takeInputs arguments [count] where
     read left as available
-    write left := disclose(sub(available, count))
+    write left := disclose(available - count)
   end
 end
 
