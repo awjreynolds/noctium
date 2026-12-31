@@ -107,3 +107,35 @@ test("browser cancellation translation excludes unrelated journal operations and
     assert.ok(io.privateBuffers[0].every(byte => byte === 0))
   }
 })
+
+for (const mode of ["submit", "observe", "recover", "journal"]) {
+  test("abort ends a pending browser wait during " + mode, {timeout: 1000}, async () => {
+    const commands = []
+    const controller = new AbortController()
+    const command = mode === "submit" ? "submit" : "observe"
+    const operation = mode === "journal" ? persist : "chain." + command + ".v1"
+    const client = {
+      command(name) { commands.push(name) },
+      poll: () => encode({...binding, abiVersion: 1, status: "step_done", durableAcknowledged: true,
+        transactionId: identity.transactionId, phase: commands.at(-1) === "prepare" ? "Prepared" : "Submitted"}),
+      request: () => commands.at(-1) === command ?
+        encode({operation, profile: binding.profile, abiVersion: 1, requestId: "1"}) : new Uint8Array(),
+      recoveryContext: () => new Uint8Array(),
+      transactionRequest: () => new Uint8Array()
+    }
+    const requests = []
+    function hold(name) {
+      requests.push(name)
+      queueMicrotask(() => controller.abort())
+      return new Promise(() => {})
+    }
+    const attempt = browserAttempt({...binding, client, checkpoint() {}, provider: hold,
+      journal: {reply: request => hold(request.operation)}})
+    const options = {signal: controller.signal}
+    const result = mode === "recover" ? attempt.recover(identity.transactionId, options) : attempt.submit(options)
+    await assert.rejects(result, {code: "uncertain", attemptId: binding.attemptId})
+    assert.deepEqual(requests, [operation])
+    assert.deepEqual(commands, mode === "recover" ? ["observe"] :
+      mode === "submit" ? ["prepare", "submit"] : ["prepare", "submit", "observe"])
+  })
+}

@@ -294,7 +294,7 @@ def run_on_github(root, step, run):
     require(seen["event"] == "workflow_dispatch" and seen["head_repository"]["id"] == seen["repository"]["id"],
             f"run {run} was not started in this repository")
     require(seen["status"] == "completed" and seen["conclusion"] == "success", f"run {run} did not pass")
-    title = re.fullmatch(f"long-checks {re.escape(suite)} ([0-9a-f]{{40}})", seen["display_title"])
+    title = re.fullmatch(f"long-checks {re.escape(suite)} ([0-9a-f]{{40}})(?: [0-9a-f]{{16}})?", seen["display_title"])
     require(title is not None, f"run {run} did not run {suite}")
     name = runpy.run_path(str(root / CHECKS))["artifact"](suite, 1)
     number, digest = uploaded(root, suite, run, name)
