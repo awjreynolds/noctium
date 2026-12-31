@@ -52,6 +52,39 @@ Run `node check.mts`. Expect `{ refused: 'invalid_value' }`. This runs without D
 
 To use `balance`, supply the [Compact runtime and a serialized `ContractState`](#read-a-serialized-ledger-snapshot) from a trusted source. A missing key gives `undefined`. The example calls only `encodeMint`. The exported `mint` needs an authenticated host, a transaction transport and the full input, including the private secret. It submits a transaction when called. For live calls, the [Node transaction host](#use-the-transaction-host-inside-a-worker) needs a [local network with Docker](../../docs/guide/localnet.md). Stop here if you lack Docker.
 
+## Call a pure contract function
+
+Run `noctium compile Contract.lean --bindings typescript`. For files with
+top-level `noctium_function` declarations, keep the generated
+`bindings/typescript/pureCircuits.ts` alongside your app. Install
+`@midnightntwrk/compact-runtime-v2@0.23.0` alongside `@noctium/sdk`.
+For the [auction example](../../tests/compact/PureBindings.lean), call
+the function directly.
+
+```ts
+import { pureCircuits } from "./bindings/typescript/pureCircuits.js"
+
+const commitment = pureCircuits.bidHash(10n, new Uint8Array(32))
+```
+
+Pass arguments in declaration order. Use `bigint` for UInt and Native,
+`boolean` for Bool and `Uint8Array` for fixed bytes. Calls run synchronously.
+A wrong argument count, invalid value or failed assertion throws.
+The compiler checks each function and its callees for effects. A witness
+call or a private state read stops generation and names the function.
+Ledger-local Unit functions belong to their contract and stay out of this module.
+Use distinct function names across namespaces in a file.
+
+To compare against the contract evaluator and Compact 0.38.0, build
+`noctium` and `Noctium:shared`, then run from the repository root with Node 24.
+
+```sh
+npm ci --prefix sdk/typescript --ignore-scripts
+sdk/typescript/node_modules/.bin/tsc -p sdk/typescript
+npm ci --prefix scripts/compact-reference --ignore-scripts
+node tests/compact/pure-bindings.mjs "$COMPACTC"
+```
+
 ## Sign or hash a contract value
 
 Use the codec from the generated binding and the exact serialized width from

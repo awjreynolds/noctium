@@ -49,7 +49,6 @@ The most common need of a contract comes first. Compact means 0.38.0.
 | Store text from a caller | In a field, a map or a list. | `noctium test` replays accepted and refused calls with text in a cell or a `tree` under `Bytes32` keys. The generated client and the [disposable local network]ocal network commands still refuse text inputs. |
 | Ask the wallet for a value | A typed callback. It also gets the public and private state. | The generated client and the [disposable local network](guide/localnet.md) support typed callbacks. The local network callback receives the arguments without a live wallet or ledger snapshot. |
 | Test several wallets with real proofs | Midnight's tutorials do this on a local network. | Several wallets work only in a test without a proof. A local network run takes one contract and one wallet. |
-| Use a contract's function in the app | A `pure` circuit is also a JavaScript function. | You write it again in the app. |
 | Format, debug and update source | A formatter, a source map and a version updater. | None of the three. Errors name the file and the line. |
 
 The [side-by-side comparison](compatibility/compact-side-by-side.md) lists circuit rows, size classes, compile times and source lines for each contract. For example, `Vault.withdraw` uses 75 rows in Compact and 72 in Noctium. Both have size class 9.
@@ -75,7 +74,7 @@ The compiler comes first. We measure on five contracts that developers write fir
 4. **Around the language.**
    - You can: call a contract from an application, and reuse a contract with its rules and tests.
    - Ends when (proposed): on a local network the generated client calls each of the five contracts and reads its map. A second package uses the token at a fixed version, and a change in the token is noticed.
-   - The [client suite](development/long-checks.md#the-record-of-client-network) covers all five contracts. Its offline checks give no evidence of network finality.
+   - The [client suite](development/long-checks.md#the-record-of-client-network) covers all five contracts. Its offline checks give no evidence of network finality. A [second project](../examples/Token/README.md) checks a rule against a pinned Token proof.
 
 Phases 3 and 4 get their details when the phase before ends. Coins, and a vault that calls its token, are outside phases 1 to 3.
 

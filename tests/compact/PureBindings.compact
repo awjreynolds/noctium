@@ -1,0 +1,40 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export pure circuit bidHash(amount: Uint<64>, bidder: Bytes<32>): Bytes<32> {
+  return persistentHash<[Uint<64>, Bytes<32>]>([amount, bidder]);
+}
+
+export pure circuit addOne(value: Field): Field {
+  return value + 1;
+}
+
+export pure circuit quoteBid(amount: Uint<64>, extra: Field, enabled: Boolean): Field {
+  assert(enabled, "disabled");
+  return addOne(extra) * (amount as Field);
+}
+
+export pure circuit difference(left: Uint<8>, right: Uint<8>): Uint<8> {
+  return left - right;
+}
+
+export pure circuit low(value: Field): Uint<8> {
+  return value as Uint<8>;
+}
+
+export pure circuit smaller(x: Uint<8>, y: Uint<8>): Boolean {
+  return x < y;
+}
+
+export pure circuit matching(a: Bytes<32>, b: Bytes<32>): Boolean {
+  return a == b;
+}
+
+export pure circuit checkedId(value: Field): Field {
+  assert(value != (0 as Field) && value != (1 as Field), "reserved id");
+  return value;
+}
+
+export pure circuit tag(): Bytes<4> {
+  return pad(4, "bid");
+}

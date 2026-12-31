@@ -11,7 +11,7 @@ private def rows (j : Json) (key : String) : Except String (Array Json) := do
 
 private def quoteName (name : String) : String := (Json.str name).compress
 
-private def checkName (seen : Array String) (name : String) : Except String Unit := do
+def checkName (seen : Array String) (name : String) : Except String Unit := do
   if name.isEmpty || (name.toList.head?.any Char.isDigit) || name == "__proto__" || seen.contains name ||
       !name.toList.all (fun c => c.isAlphanum || c == '_') then
     throw s!"unsupported or ambiguous name '{name}'"
@@ -67,7 +67,7 @@ private def parameter (token tag : String) : Option Nat := do
   guard (token.startsWith tag && token.endsWith ">")
   ((token.drop tag.length).dropEnd 1).toString.toNat?
 
-private def codec (types : Array Json) (token : String) : Except String String := do
+def codec (types : Array Json) (token : String) : Except String String := do
   if token == "Bool" then return "sdk.boolean"
   if token == "Native" then return "sdk.nativeField"
   if let some n := parameter token "UIntRange<" then return ← uintCodec n

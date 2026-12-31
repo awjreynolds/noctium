@@ -1,4 +1,5 @@
 import Noctium.Frontend.Core.Grammar
+import Noctium.Frontend.Core.Expression.Shared
 
 namespace Noctium
 open Lean Elab Command
@@ -11,12 +12,20 @@ def checkEntryName (names : List Name) (id : Ident) : CommandElabM Unit := do
   if names.contains id.getId then
     throwErrorAt id s!"Entry '{id.getId}' is already declared.\nhelp: Give each entry a unique name and update its callers."
 
+private def unknownCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
+  let name := circuit.getId.toString
+  let choices ← (circuitRegistry.getState (← getEnv)).toList.mapM fun info => do
+    return (← unresolveNameGlobal info.declName).toString
+  let hint := spellingHint name choices
+  if hint.isEmpty then throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
+  throwErrorAt circuit s!"Unknown circuit '{name}'.{hint}"
+
 /-- Source checks and the emitted entry use the same resolved circuit. -/
 def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
-  let name ← try liftCoreM <| resolveGlobalConstNoOverload circuit
-    catch _ => throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
+  let some name ← try pure (some (← liftCoreM <| resolveGlobalConstNoOverload circuit)) catch _ => pure none
+    | return ← unknownCircuit circuit
   let some info := (circuitRegistry.getState (← getEnv)).find? (·.declName == name)
-    | throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
+    | return ← unknownCircuit circuit
   unless info.stateNominalFieldCells.isEmpty do
     throwErrorAt circuit "use 'entry from' to bind a structured nominal Field Cell circuit to its contract"
   unless info.stateNominalFieldMapKeys.isEmpty && info.stateNominalFieldMapValues.isEmpty do
