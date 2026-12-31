@@ -3,7 +3,7 @@ import Noctium.Testing.Changes
 import Noctium.Testing.Metadata
 import Noctium.EntryPointHash
 import Noctium.Testing.Check
-import Noctium.Testing.Trials
+import Noctium.Testing.Diagnostic
 import Noctium.Testing.Wallet
 import Noctium.Frontend
 
@@ -30,7 +30,8 @@ private inductive CallFailure where
   | expectation (diagnostic : String)
 
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
-    (sites : List RuleLocation) (expect : Except EvaluationFailure (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
+    (sites : List RuleLocation) (testSite : String)
+    (expect : Except EvaluationFailure (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv × Array PendingCallClaim) := do
   let ctx := { ctx with reportUnsupported := encodeIssue }
   let raw ← liftM (Hash.capture (Entrypoint.evaluate call.entry ctx call.inputs before))
@@ -57,10 +58,11 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     updateCalls (·.push ⟨timed, call.changes ctx before fields, message, none, if result.isOk then none else some before⟩)
     return (after, result.toOption.isNone, outputs, claims)
   | .error failure =>
-    let span := match result with
-      | .error ⟨.constraint, _⟩ => ((call.failedRule ctx sites).map Prod.snd).getD call.entry.circuit.span
-      | .error _ => call.failureSpan ctx before
-      | .ok _ => call.entry.span
+    let rule : Option FailedRule := if result matches .error ⟨.constraint, _⟩ then call.failedRule ctx sites else none
+    let (span, index) := match result with
+      | .error ⟨.constraint, _⟩ => ((rule.map FailedRule.span).getD call.entry.circuit.span, none)
+      | .error _ => call.failureSite ctx before
+      | .ok _ => (call.entry.span, none)
     if let .error reason := result then
       if let .unavailable name := reason.code then
         throw s!"source tests do not provide {name}\n  {call.publicAction} at {span.file}:{span.line}:{span.column}"
@@ -74,6 +76,8 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
           | .error failure => call.privateFailure span failure.code
           | .ok _ => "private call expectation failed"
       | _, .error _ => "invalid disclosure metadata"
+    if let .error reason := result then
+      if let some text := call.diagnostic ctx before testSite message reason rule span index then throw text
     throw s!"{message}\n  {call.publicAction} at {span.file}:{span.line}:{span.column}"
 
 def Call.check (call : Call) (ctx : EvalContext) (before : LedgerState)
@@ -83,7 +87,7 @@ def Call.check (call : Call) (ctx : EvalContext) (before : LedgerState)
   if let (some clock, some supplied) := (seconds, ctx.blockTimeSeconds) then
     unless clock == supplied do throw "warp and call context specify different block times"
   let ctx := { ctx with blockTimeSeconds := seconds.orElse fun _ => ctx.blockTimeSeconds }
-  let (after, refused, _, _) ← call.checked ctx before [] [] fun result => do
+  let (after, refused, _, _) ← call.checked ctx before [] [] "" fun result => do
     (expect (result.mapError (·.detail))).mapError CallFailure.evaluator
     return none
   return (after, refused)
@@ -418,7 +422,7 @@ private def Action.message (action : Action contract) (ctx : EvalContext) (befor
     let span := request.failureSpan ctx before
     let (_, _, message) ← action.guards.find? fun (l, c, _) => span.line == l && span.column == c
     return message
-  if code == .constraint then return (← request.failedRule ctx action.constraints).1
+  if code == .constraint then return (← request.failedRule ctx action.constraints).message
   none
 
 private inductive Expectation where
@@ -439,7 +443,7 @@ structure Performed (contract : Contract) where
   claims : Array PendingCallClaim
 
 private def performIn (scope : Option Scope) (before : Snapshot contract) (action : Action contract)
-    (expected : Expectation) : Check (Performed contract) := do
+    (expected : Expectation) (testSite : String := "") : Check (Performed contract) := do
   let some operation := contract.entrypoints.find? (·.name == action.request.entry.name)
     | throw s!"unknown call {action.request.entry.name}"
   let mut inputs := action.request.inputs
@@ -459,7 +463,8 @@ private def performIn (scope : Option Scope) (before : Snapshot contract) (actio
     unless wanted == trace.providers do throw "wallet argument mismatch"
   inputs := trace.inputs
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
-  let (after, refused, outputs, claims) ← action.request.checked ctx before.ledger contract.state action.constraints fun result => do
+  let (after, refused, outputs, claims) ← action.request.checked ctx before.ledger contract.state
+      action.constraints testSite fun result => do
     if let some rule := trace.failure then
       unless (result matches .error ⟨.expressionAssertion, _⟩) ||
           ((result matches .error ⟨.constraint, _⟩) && action.message ctx before.ledger .constraint == some rule) do
@@ -508,9 +513,9 @@ private def performIn (scope : Option Scope) (before : Snapshot contract) (actio
   let lastCall := if refused then none else some (operation.name, outputs)
   return { before, after := ⟨after, none, wallet, lastCall⟩, refused, request := action.request, ctx, claims }
 
-private def perform (before : Snapshot contract) (action : Action contract) (expected : Expectation) :
-    Check (Snapshot contract × _root_.Bool) := do
-  let done ← performIn none before action expected
+private def perform (before : Snapshot contract) (action : Action contract) (expected : Expectation)
+    (testSite : String := "") : Check (Snapshot contract × _root_.Bool) := do
+  let done ← performIn none before action expected testSite
   return (done.after, done.refused)
 
 def performAt (scope : Scope) (before : Snapshot contract) (action : Action contract) :
@@ -521,10 +526,12 @@ def performAt (scope : Scope) (before : Snapshot contract) (action : Action cont
   modify fun state => { state with calls := calls.pop }
   return (done, row)
 
-def call (before : Snapshot contract) (action : Action contract) := Prod.fst <$> perform before action .accept
+def call (before : Snapshot contract) (action : Action contract) (site : String := by exact noctiumTestSite%) :=
+  Prod.fst <$> perform before action .accept site
 
-def refuse (before : Snapshot contract) (message : String) (action : Action contract) :=
-  Prod.fst <$> perform before action (.reject message)
+def refuse (before : Snapshot contract) (message : String) (action : Action contract)
+    (site : String := by exact noctiumTestSite%) :=
+  Prod.fst <$> perform before action (.reject message) site
 
 def scenario (name : String) (initial : Check (Snapshot contract)) (actions : List α)
     (step : Snapshot contract → α → Check (Snapshot contract))
