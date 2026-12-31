@@ -1074,7 +1074,7 @@ noctium_contract WrongKey where
   end
 end
 
-/-- unknown nominal UInt type 'Coin' -/
+/-- Unknown type 'Coin'. -/
 #guard_msgs (substring := true) in
 noctium_contract SealedCoin where
   sealed cell pot : Coin

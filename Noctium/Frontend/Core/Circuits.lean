@@ -16,8 +16,14 @@ def ensureFresh (env : Bindings) (id : TSyntax `ident) (taken : List String := [
       || taken.contains id.getId.toString then
     throwErrorAt id "duplicate Noctium value '{id.getId}'"
 
-def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit :=
-  throwError "{diagnostic.span.file}:{diagnostic.span.line}:{diagnostic.span.column}: {diagnostic.message}"
+/-- Reports a diagnostic at its own line when it lies in the current file. -/
+def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit := do
+  let span := diagnostic.span
+  let mut site ← getRef
+  if span.file == (← getFileName) && span.line > 0 then
+    let position := (← getFileMap).ofPosition ⟨span.line, span.column - 1⟩
+    site := .atom (.synthetic position position) ""
+  throwErrorAt site "{diagnostic.span.file}:{diagnostic.span.line}:{diagnostic.span.column}: {diagnostic.message}"
 
 /-- Evaluate only the typed AST definitions constructed by these elaborators. -/
 unsafe def checkGeneratedCircuit (name : Name) : CommandElabM Unit := do

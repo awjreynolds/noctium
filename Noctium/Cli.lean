@@ -207,6 +207,12 @@ private def statementAdvice (code : String) : Option (String × Option String) :
   if code.startsWith "require(" && code.endsWith ")" then
     return ("Unexpected 'require'.", some ("assert " ++ ((code.drop 8).dropEnd 1).toString))
   if code == "revert" then return ("Fail an assertion to stop the call.", some "assert false, \"reverted\"")
+  if code.startsWith "const " then
+    let body := ((code.drop 6).dropEndWhile (· == ';')).toString
+    let proposal := match body.splitOn " = " with
+      | [name, value] => if name.toList.all operatorWord then some s!"let {name} := {value}" else none
+      | _ => none
+    return ("Use let to name a value.", proposal)
   if code.startsWith "if (" && code.endsWith ") { }" then
     return ("A conditional block needs then and else.", some ("if " ++ ((code.drop 4).dropEnd 5).toString ++ " then { } else { }"))
   none
@@ -266,8 +272,15 @@ private def operatorAdvice (op left right message : String) : Option (String × 
 
 private def operatorHelp (message line : String) (column : Nat) : Option (Nat × String × Option String) := do
   let code := line.trimAscii.toString
+  if message.startsWith "unexpected identifier" && code.startsWith "const " then
+    return (line.length - line.trimAsciiStart.toString.length,
+      "Use let and a type to name a value, for example let total : UInt 64 := 100.", none)
   if message.startsWith "unexpected token" || message == "Unexpected 'require'." then
     if let some advice := statementAdvice code then return (line.length - line.trimAsciiStart.toString.length, advice)
+  if message.startsWith "unexpected token" then
+    if let hash :: _ :: _ := line.splitOn "persistentHash<" then
+      if hash.length <= column && !hash.contains "--" then
+        return (hash.length, "Choose the hash by its input: persistentHash32 for Bytes32 or persistentHashNative for Native.", none)
   let pos := operatorColumn line column
   let right := (line.drop pos).toString
   let left := (line.take pos).trimAsciiEnd.toString
@@ -297,9 +310,35 @@ private def authorHelp (message line : String) : Option String := do
     return "Lower the literal or widen its type. For example, 256 needs at least UInt 9."
   if message == "write requires a declared state cell" then
     return "Match the name after write to a cell declaration, for example 'cell total : Native' and 'write total := result'. Use insert for maps."
+  if message.contains ": sealed state '" && message.endsWith "cannot be written by an entrypoint" then
+    return "Set a sealed state in the constructor. Remove 'sealed' if an entry must change it."
   if message == "entrypoint requires a registered Noctium circuit" then
     return "Declare the name after uses above the contract, for example 'noctium_circuit request where ... end' and 'entry claim uses request where'."
   none
+
+/-- Returns help that depends on the block around a parse error. -/
+private def placeHelp (message before after : String) (above : List String) : Option String := do
+  if message.startsWith "unexpected token '<'" then
+    let size := ((after.trimAsciiStart.drop 1).takeWhile Char.isDigit).toString
+    let type := (before.trimAsciiEnd.takeEndWhile Char.isAlphanum).toString
+    if type == "Uint" || type == "UInt" then
+      return s!"Write UInt {if size.isEmpty then "64" else size}."
+    if type == "Bytes" then
+      return if size == "32" then "Write Bytes32." else s!"Write Bytes {if size.isEmpty then "16" else size}."
+  if message.startsWith "unexpected token 'as'" && before.contains ":=" then
+    return "Write cast(UInt 8, value) to convert a value. A wider UInt needs no cast."
+  if message.startsWith "unexpected token 'blockTime" then
+    return "Only an entry can check the block time. Move this check out of the constructor or circuit."
+  if message == "unexpected identifier; expected numeral" && before.contains "tupleAt(" then
+    return "A position must be a fixed number, for example tupleAt(values, 0). Choose between positions with ite(index == 0, tupleAt(values, 0), tupleAt(values, 1))."
+  if message == "unexpected token 'return'; expected '}'" then
+    return "Every call must return a value. Put 'return' after the closing '}', for example 'return result : Native := ite(enabled, 1, 0)'."
+  let ["unexpected token ", word, "; expected ", "end", ""] := message.splitOn "'" | none
+  let block ← above.reverse.find? fun line =>
+    ["noctium_", "entry ", "constructor"].any fun start => line.trimAsciiStart.toString.startsWith start
+  guard (block.startsWith "noctium_circuit " &&
+    ["write", "insert", "increment", "decrement", "remove", "reset", "read"].contains word)
+  return s!"A circuit only computes values. Put '{word}' in an entry."
 
 private def readHint (message : String) : Option String := do
   let ["unknown Noctium value ", name, ""] := message.splitOn "'" | none
@@ -347,7 +386,10 @@ private def explainFirstError (input source output : String) : String := Id.run 
         if word != "set" && word.toList.all Char.isAlphanum && token.startsWith word then
           return s!"{site}: error: '{word}' is a reserved word. Choose another name.\n"
     let first := String.intercalate "\n" (lines.take (index + 1)) ++ "\n"
-    if let some help := authorHelp message line then
+    let column := col.toNat?.getD 0
+    let before := (line.take column).toString
+    let after := (line.drop column).toString
+    if let some help := authorHelp message line <|> placeHelp message before after (sourceLines.take number) then
       return first ++ s!"{location}: help: {help}\n"
     if message.startsWith "unexpected " then return first
     unless (lines[index + 1]?.getD "").startsWith "help:" do

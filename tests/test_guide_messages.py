@@ -251,7 +251,7 @@ class NewcomerMessages(unittest.TestCase):
         source = self.contract.replace("noctium_circuit", "noctium_uint_type Coins := UInt 8\nnoctium_circuit")
         status, output = check(source.replace("base : UInt 8", "base : Cois"))
         self.assertEqual(status, 1, output)
-        self.assertIn("unknown nominal UInt type 'Cois'", output.splitlines()[0])
+        self.assertIn("Unknown type 'Cois'.", output.splitlines()[0])
         self.assertEqual(output.splitlines()[1:], ["help: Did you mean 'Coins'?"])
 
     def test_offline_replay_and_circuit_size_have_distinct_limits(self):
@@ -323,7 +323,7 @@ class NewcomerMessages(unittest.TestCase):
             self.assertIn("claim(account=7)", output)
 
     def test_compiler_messages(self):
-        result = subprocess.run(["lake", "env", "lean", "--run", "tests/CompilerMessages.lean"],
+        result = subprocess.run(["lake", "env", "lean", "tests/CompilerMessages.lean"],
                                 cwd=ROOT, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("PASS own function named sub", result.stdout)

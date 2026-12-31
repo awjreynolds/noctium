@@ -116,7 +116,7 @@ Contract.lean:28:15: error: unknown Noctium value 'before'
 Yes / Yes / No. Contract.lean. Replace `insert balances[to]` with `insert balances[secret]`.
 
 ```text
-Contract.lean:17:0: error: Contract.lean:32:5: undisclosed private parameter 'secret' at Contract.lean:5:3 reaches public map write key 'balances'; use disclose(...) for the released value
+Contract.lean:32:4: error: Contract.lean:32:5: undisclosed private parameter 'secret' at Contract.lean:5:3 reaches public map write key 'balances'; use disclose(...) for the released value
 ```
 
 ## 15. Misspell the owner cell

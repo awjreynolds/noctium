@@ -16,7 +16,7 @@ CASES = [
     ("initialize supply := 0", "initialize suply := 0", "suply",
      "Unknown constructor cell 'suply'.\nhelp: Did you mean 'supply'?"),
     ("cell supply : UInt 32", "cell supply : UInt 32\n  cell supply : UInt 32", "supply",
-     "State 'supply' is already declared.\nhelp: Give each state declaration a unique name and update its uses."),
+     "State 'supply' is already declared at line 19.\nhelp: Give each state declaration a unique name and update its uses."),
     ("entry transfer uses", "entry mint uses", "mint",
      "Entry 'mint' is already declared.\nhelp: Give each entry a unique name and update its callers."),
     ("initialize supply := 0", "initialize supply := 0\n    initialize supply := 1", "initialize",
