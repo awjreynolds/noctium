@@ -79,7 +79,7 @@ pub(super) fn refusal(
             .contract
             .get(&call.address)
             .context("missing escrow")?;
-        time_read(&call, &state, &snapshot.state.parameters, deadline)?;
+        time_read(&call, state, &snapshot.state.parameters, deadline)?;
         Ok("ReadMismatch")
     } else {
         match reason {
