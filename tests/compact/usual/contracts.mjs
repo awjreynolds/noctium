@@ -25,6 +25,9 @@ const dates = {
   },
   limits: [1700000001n, 99999999999n].map(d => ({ d })),
 };
+const bounded = (text, name, reason) => ['zero', 'the largest value'].map(edge => (
+  { text, plant: `${edge} refused in ${name}`, reason }));
+const LATE = 'The two checks of the date refuse this value before.';
 const renamed = (changes, name) => ({ [name]: changes.d });
 
 const token = {
@@ -54,6 +57,7 @@ const token = {
       ],
       missing: [{ inputs: { account: 3n, amount: 0n } }],
       filled: [10n, 9n].map(owner => ({ deploy: { owner }, inputs: { account: 9n } })),
+      holds: ({ account: owner, amount: supply }) => ({ deploy: { owner, supply } }),
       wide: powers(8, 16, 31).map(power => (
         { deploy: { supply: power + 1n }, inputs: { amount: 1n } })),
     },
@@ -95,6 +99,7 @@ const owned = {
       missing: [{ inputs: { to: account(4) } }],
       filled: [[], [mint(1, 4, 9n)]].map(more => (
         { extra: [mint(1, 5, 30n), ...more], inputs: { to: account(4) } })),
+      holds: () => ({ replaced: [] }),
       wide: powers(8, 16, 31).flatMap(power => [2, 3].map(person => (
         { extra: [mint(1, person, power - 1n)], inputs: { amount: 1n } }))),
     },
@@ -115,6 +120,7 @@ const owned = {
       ],
       filled: [[], [mint(1, 4, 9n)]].flatMap(more => [[4, 3], [2, 4]].map(([from, to]) => (
         { extra: [mint(1, 5, 30n), ...more], inputs: transfer(from, from, to, 1n).inputs }))),
+      holds: ({ amount }) => ({ replaced: [mint(1, 2, amount)] }),
       wide: powers(8, 16, 31).flatMap(power => [2, 3].map(person => (
         { extra: [mint(1, person, power)], inputs: { amount: 1n } }))),
     },
@@ -141,6 +147,9 @@ const vault = {
   silent: [{
     text: 'total = (sum + added) as Uint<32>;', plant: 'number in a cast narrowed to 31 bits',
     reason: 'The 256 accounts hold at most 65535 each, so the total never needs more than 24 bits.',
+  }, {
+    text: 'total = (sum + added) as Uint<32>;', plant: 'zero refused in amount',
+    reason: 'The contract refuses a deposit of 0 before.',
   }],
   constructor: {
     types: { cap: uint(16) },
@@ -164,6 +173,7 @@ const vault = {
       ],
       missing: [{ inputs: { account: 9n } }],
       filled: beside,
+      holds: () => ({ deploy: open, replaced: [] }),
       wide: [
         ...powers(8, 16).map(power => ({
           deploy: open, replaced: [move('deposit', 0n, power - 1n)],
@@ -183,6 +193,8 @@ const vault = {
       limits: [11n, 12n, 13n].map(amount => ({ inputs: { amount } })),
       missing: [{ inputs: { account: 9n, amount: 1n } }, { inputs: { account: 9n, amount: 0n } }],
       filled: beside,
+      holds: ({ account: number }) => (
+        { deploy: open, replaced: [move('deposit', number, 65535n)] }),
       wide: [{
         deploy: open, replaced: [0n, 1n].map(number => move('deposit', number, 65535n)),
         inputs: { account: 1n, amount: 1n },
@@ -201,7 +213,7 @@ const escrow = {
   silent: [{
     text: 'assert(amount > 0, "closed");', plant: 'limit one higher',
     reason: 'The contract locks 100 and then 0, so no call meets 1.',
-  }],
+  }, ...bounded('locked = 100;', 'd', LATE)],
   noctium: 'examples/Escrow/Contract.lean',
   keys: { missing: literal(account(4)), other: literal(account(3)) },
   constructor: {
@@ -272,6 +284,13 @@ const count = {
 
 const ballot = {
   name: 'Ballot',
+  silent: [...bounded('yesCount = 0;', 'second', LATE), {
+    text: 'votes.insert(who, disclose(commitment));', plant: 'the largest value refused in choice',
+    reason: 'The contract takes only 0 and 1.',
+  }, ...['choiceA', 'choiceB', 'total'].map(name => ({
+    text: 'counted = true;', plant: `the largest value refused in ${name}`,
+    reason: 'The contract takes only 0 and 1 for each choice, so the total is at most 2.',
+  }))],
   noctium: 'examples/Ballot/Contract.lean',
   keys: { missing: literal(account(1)), other: literal(account(2)) },
   constructor: {
@@ -305,6 +324,7 @@ const ballot = {
       ],
       missing: [{ inputs: vote(3, 1, 5, 1).inputs }],
       filled: bothVotes.map(first => ({ replaced: [first] })),
+      others: [vote(1, 2, 7, 0).inputs],
       wide: [],
     },
     tally: {
@@ -381,6 +401,7 @@ const pausable = {
       limits: [0n, 1n, 4294967294n, 4294967295n].map(supply => ({ deploy: { supply } })),
       missing: [{ inputs: { account: 0n } }],
       filled: [10n, 9n].map(holder => ({ deploy: { holder }, inputs: { account: 9n } })),
+      holds: ({ account: holder }) => ({ deploy: { holder } }),
       wide: powers(8, 16, 31).map(supply => ({ deploy: { supply } })),
     },
     pause: {

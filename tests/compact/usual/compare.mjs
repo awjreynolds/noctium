@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
-const MEASURED = ['returned', 'state', 'actions', 'failed'];
+const MEASURED = ['returned', 'state', 'actions', 'failed', 'types', 'output', 'events'];
 const PUBLISHED = 'published arguments';
 
 const outside = ({ length, largest }, value) =>
@@ -60,7 +60,8 @@ export function compare(contract, sequences, compact, noctium, differences) {
   const unlisted = [];
   for (const [place, sequence] of sequences.entries()) {
     const sides = [compact[place], noctium[place]];
-    for (let index = 0; index < Math.max(sides[0].length, sides[1].length); index += 1) {
+    const due = sides[0][0]?.accepted ? sequence.steps.length + 1 : 1;
+    for (let index = 0; index < Math.max(due, ...sides.map(side => side.length)); index += 1) {
       const answers = sides.map(side => side[index]);
       const entry = sequence.steps[index - 1]?.entry ?? 'constructor';
       const { parts, name } = difference(

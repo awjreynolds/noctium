@@ -10,7 +10,7 @@ import { ROOT, inventory } from './usual/inventory.mjs';
 import { compileNoctium, noctiumAnswers, noctiumSizes, prepareLean }
   from './usual/noctium-side.mjs';
 import { plants } from './usual/plants.mjs';
-import { form, lines } from './usual/source-text.mjs';
+import { entryNames, form, lines, writtenAt } from './usual/source-text.mjs';
 import { PAGE, RECORD, level, page } from './usual/table.mjs';
 
 const [compiler, runtime] = process.argv.slice(2);
@@ -45,8 +45,11 @@ async function compiled(contract, twinPath, scratch) {
   return { ...runs.at(-1), seconds: { compact: seconds('twin'), noctium: seconds('noctium') } };
 }
 
-async function notices(contract, twin, lists, noctium, shows) {
-  for (const [index, list] of lists.entries()) {
+async function notices(contract, twin, lists, noctium, { shows, line }) {
+  const { entry = 'constructor' } = writtenAt(twin.source, line);
+  const ownFirst = [...lists.entries()]
+    .sort(([, one], [, other]) => (other.entry === entry) - (one.entry === entry));
+  for (const [index, list] of ownFirst) {
     const compact = await compactAnswers(twin, contract, [list]);
     const { unlisted } = compare(contract, [list], compact, [noctium[index]], differences);
     if (unlisted.some(({ parts }) => parts.some(part => shows.includes(part)))) return true;
@@ -76,7 +79,8 @@ async function plantAll(contract, twinSource, lists, noctium, scratch) {
   const twins = await compiledPlants(contract, planted, scratch);
   const result = { planted: 0, unnoticed: [], silent: [] };
   for (const [index, { source: _, shows, ...plant }] of planted.entries()) {
-    const noticed = await notices(contract, twins[index], lists, noctium, shows);
+    const noticed = await notices(contract, twins[index], lists, noctium,
+      { shows, line: plant.line });
     const silent = contract.silent?.find(row =>
       row.text === plant.text && row.plant === plant.plant);
     assert.ok(!(noticed && silent), `${contract.name}: a call noticed ${plant.plant}`);
@@ -101,6 +105,9 @@ async function judge(contract, scratch, search) {
   const { counts, unlisted } = compare(contract, lists, compact, noctium, differences);
   const texts = Object.values(counts).flatMap(count => count.texts);
   assert.deepEqual(statedChecks(twinSource), statedChecks(source), `${contract.name}: checks`);
+  for (const text of [twinSource, source]) {
+    assert.deepEqual(entryNames(text), Object.keys(contract.entries), `${contract.name}: entries`);
+  }
   const uncalledChecks = statedChecks(source).filter(text => !texts.includes(text));
   const problems = [...unlisted.map(({ text }) => text),
     ...missedChecks(contract, lists, noctium)];

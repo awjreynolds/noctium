@@ -47,3 +47,7 @@ export function form(source, entry) {
   }
   return 'stated once';
 }
+
+/** Returns the names of the entries that a source of either language declares, in their order. */
+export const entryNames = source =>
+  [...source.matchAll(/^(?:export circuit|  entry) (\w+)\b/gm)].map(([, name]) => name);

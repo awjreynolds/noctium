@@ -1,6 +1,6 @@
 # Build a token for Midnight
 
-Start with [From Solidity](from-solidity.md) for a line-by-line comparison. The installed tools cover local checks, optional deployment on a disposable Docker node and a report for review.
+For a line-by-line comparison, start with [From Compact](from-compact.md) or [From Solidity](from-solidity.md). The installed tools cover local checks, optional deployment on a disposable Docker node and a report for review.
 
 Midnight records public state on a shared ledger. A caller supplies inputs and proves that they satisfy the circuit. The ledger checks this proof. It cannot tell whether the contract says what its author meant. A private input is not in the public list of inputs. Public results can still reveal something about it.
 
@@ -53,7 +53,7 @@ Open `Faucet` in your editor. The owner example uses a second project and then r
 8. [Deploy on a disposable node](localnet.md)
 9. [Hand over for review](audit.md)
 
-Keep the [cheat sheet](cheat-sheet.md) or [Compact comparison](from-compact.md) nearby. Before choosing a contract design, check [what you cannot do yet](limits.md).
+Keep the [cheat sheet](cheat-sheet.md) nearby. Before choosing a contract design, check [what you cannot do yet](limits.md).
 
 ## Run from a source checkout
 
