@@ -86,6 +86,28 @@ noctium_witness_circuit mixedWitnessNames where
   assert x > y, "different units"
 end
 
+noctium_witness_circuit namedOrder where
+  public a : Amount
+  public b : Amount
+  assert a < b, "amount must increase"
+end
+
+private def orderEntry := "noctium.witness-circuit.UIntOrder.namedOrder.v1"
+
+private def crossedOrder : Helpers.Program := {
+  namedOrder.__program with
+  declarations := namedOrder.__program.declarations.map fun declaration =>
+    {declaration with nominalUIntParameters := declaration.nominalUIntParameters.map (
+      fun (name, type) => (name, if name == "b" then Count.nominalType else type))}
+}
+
+#guard (Witness.compile namedOrder.__program orderEntry).isOk
+
+#guard match Witness.compile crossedOrder orderEntry with
+  | .error issue => issue.message ==
+      "nominal UInt values require an explicit cast and must match the target type"
+  | .ok _ => _root_.Bool.false
+
 private def ctx : EvalContext :=
   {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"}
 
