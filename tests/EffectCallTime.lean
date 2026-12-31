@@ -153,6 +153,15 @@ private def padded (name : String) : Expr (.bytes 32) :=
 private def joined : Expr (.bytes 32) :=
   .concatBytes (.bytesLiteral 3 [1, 2, 0]) (.bytesLiteral 29 ([0, 3] ++ List.replicate 26 0 ++ [4]))
 
+#guard (readExpr [] fuel [] (NativeExpression.toJson sliced)).isOk
+#guard match readExpr [] fuel [] ((NativeExpression.toJson sliced).setObjVal! "end" (.num 35)) with
+  | .error message => message == "invalid byte slice"
+  | .ok _ => Bool.false
+#guard (readExpr [] fuel [] (NativeExpression.toJson joined)).isOk
+#guard match readExpr [] fuel [] ((NativeExpression.toJson joined).setObjVal! "leftLength" (.num 2)) with
+  | .error message => message == "wrong operand type"
+  | .ok _ => Bool.false
+
 private def checkRows (state : List StateDecl) (call : Entrypoint) (choice : String)
     (words : Nat := 1) :
     Except String Unit := do
@@ -196,8 +205,24 @@ run_cmd
   for word in [literal, sliced, padded "b", joined] do
     if let .error message := checkRows [] (sample word) "b" then throwError message
 
+private def ballotPlan (call : Entrypoint) : Except String Unit := do
+  let file ← (Backend.Zkir.lowerEntrypoint Ballot.state call .rangeAndAssertions).mapError (·.message)
+  let circuit := file.compress.toUTF8.data.toList
+  let [plan] := writtenPlans `Ballot Ballot.constructor Ballot.state call | throw "expected one plan"
+  let matchesPlan := fun (raw : Lean.Json) =>
+    checkPlan `Ballot Ballot.constructor Ballot.state call circuit raw.compress.toUTF8.data.toList
+  unless matchesPlan plan do throw s!"{call.name}: plan refused"
+  let ops ← Backend.Native.arrayField plan "operations"
+  let some index := ops.findIdx? (fun op =>
+    (op.getObjValAs? String "op").toOption == some "blockTimeCompare") | throw "missing deadline"
+  let op := ops[index]!
+  let changed := op.setObjVal! "before" (.bool (!(← op.getObjValAs? _root_.Bool "before")))
+  if matchesPlan (plan.setObjVal! "operations" (.arr (ops.set! index changed))) then
+    throw s!"{call.name}: reversed deadline accepted"
+
 run_cmd
   for call in Ballot.entrypoints do
+    if let .error message := ballotPlan call then throwError message
     let names := if call.name == "vote" then ["choice"] else ["choiceA", "choiceB"]
     for name in names do
       if let .error message := checkRows Ballot.state call name 3 then throwError message
