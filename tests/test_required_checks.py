@@ -257,6 +257,29 @@ class RequiredChecks(unittest.TestCase):
                              (None, "scripts/check-one.py: needs cargo"))
             self.assertEqual(QUICK.choose(("uv", "run", "tests/test_a.py"))[1], None)
 
+    def test_pins_rebuild_changed_bundle_inputs_and_refuse_stale_pins(self):
+        checker = "sdk/typescript/test/check-bundle-pins.py"
+        script = self.root / checker
+        script.parent.mkdir(parents=True)
+        script.write_text("import sys\nassert sys.argv[1:] == ['--report-pending']\nraise SystemExit('stale adapter')")
+        (self.root / QUICK.PACKAGES).mkdir()
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/next", "HEAD")
+        for path in ("sdk/typescript/src/binding.ts", "sdk/web/transaction.mjs", "sdk/node/transaction.mjs",
+                     "sdk/typescript/test/proof/app.ts", "sdk/typescript/test/generated/TypedWitness.ScalarWitness.claim.ts",
+                     "sdk/typescript/package-lock.json", "sdk/typescript/test/replay_corpus.py"):
+            with self.subTest(path=path):
+                source = self.root / path
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text("changed")
+                self.commit()
+                self.expect(1, f"FAIL {checker} --report-pending\nstale adapter", jobs=["pins"], base="HEAD^")
+        (self.root / "sdk/typescript/README.md").write_text("unrelated")
+        self.commit()
+        self.expect(1, "stale adapter", jobs=["pins"])
+        self.assertNotIn(checker, self.outcome(["pins"], base="HEAD^")[1])
+        self.assertNotIn(checker, self.outcome(["links"])[1])
+
     def test_links_check_a_guide_change_since_the_branch_point(self):
         page = self.root / "docs/guide/testing.md"
         page.parent.mkdir(parents=True)
