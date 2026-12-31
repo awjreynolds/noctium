@@ -2,7 +2,7 @@
 """Take the record of a hosted long check as the run of an evidence step.
 
 GitHub says which run made an artifact and what its digest is. The repository keeps the artifact byte for byte,
-and each later check reads it again without a network. A change of an input after the run makes it stale.
+and each later check reads it again without a network. A change of an input after the run opens the step again.
 """
 import ast
 from dataclasses import dataclass
@@ -161,23 +161,28 @@ def check_history(root, *commits):
         require(done.returncode == 0, f"{commit} is not in the history of this checkout")
 
 
-def check_record(root, step, row, data):
-    """Return the record and the receipts of an artifact, or refuse bytes that this run did not give."""
+def check_record(root, step, row, data, changed=()):
+    """Return the record and the receipts of an artifact, or refuse bytes that this run did not give.
+
+    After a change of an input only the run itself is judged. The present compiler and pins are not those of the run.
+    """
     hosted, source = STEPS[step], row["hosted"]
     require(hashlib.sha256(data).hexdigest() == source["sha256"], "the kept artifact has another digest than the run")
     checks = runpy.run_path(str(root / CHECKS))
     files = files_of(data, checks["files_of"](hosted.suite))
     result, details = (files[name] for name in checks["RESULT_FILES"])
     record = files[checks["EVIDENCE"][hosted.suite]]
-    if wrong := checks["part_problems"](result, details, row["commit"], hosted.suite, 1):
+    if CHECKS not in changed and (wrong := checks["part_problems"](result, details, row["commit"], hosted.suite, 1)):
         raise ValueError("; ".join(wrong))
-    require(details["workflowCommit"] == source["workflowCommit"], "the artifact names another commit of the workflow")
+    require(result["commit"] == row["commit"] and details["workflowCommit"] == source["workflowCommit"],
+            "the artifact names another commit of the workflow")
     require(isinstance(record, dict) and record.get("commit") == row["commit"], "the record is of another commit")
     checker = runpy.run_path(str(root / hosted.checker))
-    try:
-        checker["check"](record, checker["compiler_digest"]())
-    except SystemExit as error:
-        raise ValueError(str(error)) from None
+    if not changed:
+        try:
+            checker["check"](record, checker["compiler_digest"]())
+        except SystemExit as error:
+            raise ValueError(str(error)) from None
     return record, checker["RECEIPTS"]
 
 
@@ -196,29 +201,74 @@ def check_maker(root, step, commit):
             f"{hosted.maker} of {hosted.checker} changed after the run")
 
 
-def check_inputs(root, step, commit):
-    checks = runpy.run_path(str(root / CHECKS))
+def commands_at(root, commit, suite):
+    """Return the commands of a suite in the program of a commit."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / CHECKS
+        path.parent.mkdir()
+        path.write_text(git(root, "show", f"{commit}:{CHECKS}"))
+        return runpy.run_path(str(path))["commands_of"](suite, 1)
+
+
+def changed_since(root, step, row):
+    """Return the inputs of a run that changed after it. The program that checks its record is not one of them."""
+    suite = STEPS[step].suite
+    commands = runpy.run_path(str(root / CHECKS))["commands_of"](suite, 1)
     graph = json.loads((root / "scripts/evidence-graph.json").read_bytes())
-    commands = checks["commands_of"](STEPS[step].suite, 1)
-    changed = [name for name in changed_inputs(root, commit, commands, graph[step]["outputs"])
-               if name != STEPS[step].checker]
-    check_maker(root, step, commit)
-    require(not changed, f"these inputs changed after the run: {', '.join(changed[:5])}"
-            + (f" and {len(changed) - 5} more" if len(changed) > 5 else ""))
+    changed = {name for name in changed_inputs(root, row["commit"], commands, graph[step]["outputs"])
+               if name != STEPS[step].checker}
+    if commands != commands_at(root, row["hosted"]["workflowCommit"], suite):
+        changed.add(CHECKS)
+    return sorted(changed)
 
 
-def problem(root, step, row):
-    """Say without a network why a recorded hosted run does not stand for this checkout, or return an empty text."""
+def first_change(root, commit, changed):
+    """Return the first commit after a run that changed one of these files, and the file."""
+    log = git(root, "--literal-pathspecs", "log", "-m", "--topo-order", "--reverse", "--no-renames", "--format=%x00%H",
+              "--name-only", f"{commit}..HEAD", "--", *changed)
+    for part in log.split("\0")[1:]:
+        found, _, names = part.partition("\n")
+        if named := sorted(set(names.split("\n")) & set(changed)):
+            return found, named[0]
+    return "", changed[0]
+
+
+def opened_again(root, commit, changed):
+    """Say since when a step counts as open again."""
+    found, name = first_change(root, commit, changed)
+    since = f"commit {found}" if found else "a change that is not committed"
+    return f"the step counts as open again since {since}, first changed input {name}"
+
+
+@dataclass(frozen=True)
+class Judged:
+    """What is wrong with a recorded run, and which inputs changed after a run that is in order."""
+
+    fault: str = ""
+    changed: tuple = ()
+
+
+def judge(root, step, row):
+    """Judge a recorded hosted run without a network. A changed input does not hide a fault."""
     try:
         check_form(step, row)
         check_history(root, row["commit"], row["hosted"]["workflowCommit"])
-        check_inputs(root, step, row["commit"])
-        record, receipts = check_record(root, step, row, kept(root, step).read_bytes())
+        check_maker(root, step, row["commit"])
+        changed = changed_since(root, step, row)
+        record, receipts = check_record(root, step, row, kept(root, step).read_bytes(), changed)
         for part, name in receipts.items():
             require(json.loads((root / name).read_bytes()) == record[part], f"{name} is not the record of the run")
     except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
-        return f"hosted run of {step}: {error}"
-    return ""
+        return Judged(fault=f"hosted run of {step}: {error}")
+    return Judged(changed=tuple(changed))
+
+
+def problem(root, step, row):
+    """Say why a recorded hosted run does not stand for this checkout, or return an empty text."""
+    judged = judge(root, step, row)
+    if judged.fault or not judged.changed:
+        return judged.fault
+    return f"hosted run of {step}: {opened_again(root, row['commit'], judged.changed)}"
 
 
 def uploaded(root, suite, run, name):
@@ -276,7 +326,10 @@ def take(root, step, run):
     for name in (commit, source["workflowCommit"]):
         require(git(root, "for-each-ref", "--contains", name, "refs/remotes/origin").strip(),
                 f"{name} is on no branch of this repository")
-    check_inputs(root, step, commit)
+    check_maker(root, step, commit)
+    changed = changed_since(root, step, row)
+    require(not changed, f"these inputs changed after the run: {', '.join(changed[:5])}"
+            + (f" and {len(changed) - 5} more" if len(changed) > 5 else ""))
     data = github(root, f"repos/{{owner}}/{{repo}}/actions/artifacts/{source['artifact']}/zip")
     record, _ = check_record(root, step, row, data)
     with tempfile.TemporaryDirectory() as folder:

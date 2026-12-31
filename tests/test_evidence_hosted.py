@@ -154,6 +154,9 @@ class HostedRepository(unittest.TestCase):
     def problem(self, row=None):
         return hosted.problem(self.root, STEP, row or hosted.row_of(self.root, STEP))
 
+    def judged(self, row=None):
+        return hosted.judge(self.root, STEP, row or hosted.row_of(self.root, STEP))
+
 
 class Taken(HostedRepository):
     """The command fetches the artifact itself and refuses a run that did not pass this suite here."""
@@ -264,10 +267,42 @@ class Kept(HostedRepository):
         for name in (*READ, *UNREAD):
             self.write(name, FILES[name] + "\n")
         self.assertEqual(self.changed(), sorted(READ))
-        self.assertIn("these inputs changed after the run: Noctium/Core.lean", self.problem())
-        self.assertIn(f"and {len(READ) - 5} more", self.problem())
+        self.assertIn("since a change that is not committed, first changed input Noctium/Core.lean", self.problem())
         self.commit()
         self.assertEqual(self.changed(), sorted(READ))
+        with self.assertRaisesRegex(ValueError, f"after the run: Noctium/Core.lean, .* and {len(READ) - 5} more"):
+            hosted.take(self.root, STEP, RUN)
+
+    def test_the_first_changed_input_and_its_commit_are_named(self):
+        self.write("docs/page.md", "changed")
+        self.commit()
+        self.write("examples/A.lean", "changed")
+        self.commit()
+        first = self.head()
+        self.write("Noctium/Core.lean", "changed")
+        self.commit()
+        self.assertIn(f"open again since commit {first}, first changed input examples/A.lean", self.problem())
+
+    def test_a_changed_input_hides_no_fault(self):
+        text = (self.root / hosted.CHECKS).read_text()
+        self.write("Noctium/Core.lean", "changed")
+        self.write("scripts/checker.py", CHECKER.replace('return "one"', 'return "two"'))
+        self.assertEqual(self.judged(), hosted.Judged(changed=("Noctium/Core.lean",)))
+        self.write(hosted.CHECKS, text.replace("midnight-node@sha256:966c", "midnight-node@sha256:0000"))
+        self.assertEqual(self.judged(), hosted.Judged(changed=("Noctium/Core.lean", hosted.CHECKS)))
+        self.write(RECEIPT, "{}")
+        self.assertIn("is not the record of the run", self.judged().fault)
+        self.write(RECEIPT, json.dumps(self.parts["bounded-live.json"]["scalars"]))
+        self.write("scripts/checker.py", CHECKER.replace('write_text("made")', 'write_text("other")'))
+        self.assertIn("join of scripts/checker.py changed", self.judged().fault)
+        self.write("scripts/checker.py", CHECKER)
+        source = self.row["hosted"]
+        for changed, reason in (({"suite": "stop-network"}, "workflow or suite"), ({"sha256": "0" * 64}, "another digest"),
+                                ({"workflowCommit": "f" * 40}, "not in the history")):
+            with self.subTest(changed=changed):
+                self.assertIn(reason, self.judged({**self.row, "hosted": {**source, **changed}}).fault)
+        hosted.kept(self.root, STEP).write_bytes(self.data + b" ")
+        self.assertIn("another digest", self.judged().fault)
 
     def test_an_input_that_is_gone_makes_it_stale(self):
         for name in ("examples/A.lean", "runtime/src/lib.rs"):
@@ -280,15 +315,15 @@ class Kept(HostedRepository):
         self.commit()
         self.assertEqual(self.problem(), "")
 
-    def test_a_changed_command_compiler_or_receipt_is_refused(self):
+    def test_a_changed_command_opens_the_step_and_a_changed_receipt_is_refused(self):
         text = (self.root / hosted.CHECKS).read_text()
         self.write(hosted.CHECKS, text.replace("midnight-node@sha256:966c", "midnight-node@sha256:0000"))
-        self.assertIn("other commands", self.problem())
+        self.assertIn(f"first changed input {hosted.CHECKS}", self.problem())
         self.write(hosted.CHECKS, text)
         self.write(RECEIPT, "{}")
         self.assertIn("is not the record of the run", self.problem())
 
-    def test_a_changed_check_judges_the_kept_record_again_and_a_changed_join_makes_it_stale(self):
+    def test_a_changed_check_judges_the_kept_record_again_and_a_changed_join_is_refused(self):
         self.write("scripts/checker.py", CHECKER + "MORE = 1\n")
         self.assertEqual(self.changed(), ["scripts/checker.py"])
         self.assertEqual(self.problem(), "")
@@ -349,6 +384,7 @@ class Used(HostedRepository):
         self.pins = object.__new__(evidence_pins.Pins)
         self.pins.root, self.pins.hosted = self.root, {}
         self.pins.state = lambda step: "state"
+        self.pins.matches = lambda step, commit: True
 
     def test_the_pins_are_verified_until_an_input_changes(self):
         self.assertTrue(self.pins.verified(STEP))
@@ -358,18 +394,90 @@ class Used(HostedRepository):
         self.write("examples/A.lean", "changed")
         self.assertFalse(self.pins.verified(STEP))
 
-    def test_a_stale_run_opens_its_step(self):
+    def checked(self, base=None, target="", waiting=(), wrong=()):
+        """Run the check of the open list with the pins of this repository and return what is open."""
+        doc = {"reviewed": {RECEIPT: hashlib.sha256((self.root / RECEIPT).read_bytes()).hexdigest()}, "pending": list(waiting)}
+        self.pins.hosted, self.pins.wrong = {}, {pin.record: pin for pin in wrong}
+        changes = lambda _pins, _step, revision: self.git("diff", "--name-only", revision, "--", "Noctium").split()
+        self.write(pending_evidence.KEEP, json.dumps({"page": ["docs/page.md"]}))
+        self.write("docs/compatibility/native-220.json", '{"rows": []}')
+        self.write("docs/development/sdk-gate-records.json", '{"records": []}')
+        graph = {STEP: {"outputs": [RECEIPT]}}
+        with patch.object(pending_evidence, "scan", return_value=self.pins), \
+                patch.object(pending_evidence, "changes", changes), \
+                patch.object(pending_evidence, "listing", return_value=doc), \
+                patch.object(pending_evidence, "records", return_value=(graph, {RECEIPT: STEP})), \
+                patch.object(pending_evidence, "missing_readers", return_value={}), \
+                patch.dict(pending_evidence.os.environ, GITHUB_BASE_REF=target):
+            return pending_evidence.check_table(self.root, doc, base)
+
+    def test_a_changed_compiler_opens_the_step_for_next_and_is_red_for_main(self):
+        self.assertEqual(self.checked("HEAD", "main"), {})
+        self.write("Noctium/Core.lean", "changed")
+        self.commit()
+        line = (f"hosted run {RUN} of {STEP}: the step counts as open again since commit {self.head()}, "
+                "first changed input Noctium/Core.lean")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        for base, target in ((None, ""), ("HEAD", "next"), ("HEAD", "")):
+            with self.subTest(base=base, target=target):
+                found = self.checked(base, target)
+                self.assertEqual(found[f"run:{STEP}"]["reason"], line)
+                with self.assertRaisesRegex(ValueError, "needs evidence from"):
+                    pending_evidence.require_current(found, [RECEIPT], "a reader")
+        for base, target in (("HEAD", "main"), ("origin/main", "")):
+            with self.subTest(base=base, target=target), self.assertRaisesRegex(ValueError, line):
+                self.checked(base, target)
+        entry = {"record": f"run:{STEP}", "step": STEP, "reason": "No run yet."}
+        self.assertEqual(self.checked("HEAD", "main", [entry])[f"run:{STEP}"], entry)
+
+    def test_a_changed_receipt_is_red_for_next_and_main(self):
+        entry = {"record": f"run:{STEP}", "step": STEP, "reason": "No run yet."}
+        self.write(RECEIPT, "{}")
+        for compiler in (FILES["Noctium/Core.lean"], "changed"):
+            self.write("Noctium/Core.lean", compiler)
+            for target, waiting in (("next", []), ("main", []), ("", []), ("next", [entry])):
+                with self.subTest(compiler=compiler, target=target, waiting=waiting), \
+                        self.assertRaisesRegex(ValueError, "is not the record of the run"):
+                    self.checked("HEAD", target, waiting)
+
+    def test_a_renewed_pin_of_the_opened_step_waits_for_main_and_a_wrong_pin_is_red(self):
+        def pin(state):
+            return SimpleNamespace(record="pin:a#b@0", state=state, step=STEP, pinned="0")
+
+        self.write("Noctium/Core.lean", "changed")
+        self.assertIn(f"run:{STEP}", self.checked("HEAD", "next", wrong=[pin("unverified")]))
+        for target, state, reason in (("main", "unverified", "(?s)1 pins need a run.*counts as open again"),
+                                      ("next", "stale", "1 pins need a run")):
+            with self.subTest(target=target, state=state), self.assertRaisesRegex(ValueError, reason):
+                self.checked("HEAD", target, wrong=[pin(state)])
+
+    def test_a_hosted_run_that_is_taken_away_opens_its_step(self):
+        self.write(hosted.RUNS, "{}")
+        for target in ("next", "main"):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "1 steps need a run"):
+                self.checked("HEAD", target)
+
+    def test_a_page_names_the_commit_of_the_receipt_that_it_links(self):
+        self.write("docs/page.md", "[receipt](development/receipt.json)")
+        with self.assertRaisesRegex(ValueError, "does not name its commit"):
+            self.checked()
+        self.write("docs/page.md", f"[receipt](development/receipt.json) at {self.base}")
+        self.assertEqual(self.checked(), {})
+
+    def test_the_list_gets_no_entry_for_the_opened_step_outside_main(self):
+        self.write("Noctium/Core.lean", "changed")
         doc = {"reviewed": {RECEIPT: "digest"}, "pending": []}
-        self.pins.matches = lambda step, commit: True
-        with patch.object(pending_evidence, "unchanged", return_value=True), \
-                patch.object(pending_evidence, "listing", return_value=doc):
-            self.assertEqual(pending_evidence.open_steps(self.pins, doc, {RECEIPT: STEP}), {})
-            self.pins.hosted = {}
-            self.write("examples/A.lean", "changed")
-            steps = pending_evidence.open_steps(self.pins, doc, {RECEIPT: STEP})
-        self.assertEqual(steps, {f"run:{STEP}": 1})
-        with self.assertRaisesRegex(ValueError, "inputs changed after the run: examples/A.lean"):
-            pending_evidence.check_steps(steps, {}, self.pins.hosted)
+        self.write(pending_evidence.LIST, json.dumps(doc))
+        for target, entries in (("next", []), ("main", [f"run:{STEP}"])):
+            self.pins.hosted, self.pins.wrong = {}, {}
+            with patch.object(pending_evidence, "scan", return_value=self.pins), \
+                    patch.object(pending_evidence, "listing", return_value=doc), \
+                    patch.object(pending_evidence, "changes", return_value=["Noctium/Core.lean"]), \
+                    patch.object(pending_evidence, "records", return_value=({}, {RECEIPT: STEP})), \
+                    patch.dict(pending_evidence.os.environ, GITHUB_BASE_REF=target):
+                pending_evidence.hold(self.root, "No run yet.", "HEAD")
+            written = json.loads((self.root / pending_evidence.LIST).read_text())["pending"]
+            self.assertEqual([item["record"] for item in written], entries)
 
     def decision(self):
         graph = {STEP: {"after": [], "outputs": [RECEIPT], "port": 39944}}
@@ -394,7 +502,7 @@ class Used(HostedRepository):
                 profiles.bounded_pass({"hosted": self.row | {"commit": "f" * 40}})
             self.assertEqual(profiles.bounded_pass({"hosted": self.row})[0]["compilerRevision"], self.base)
             self.write("examples/A.lean", "changed")
-            with self.assertRaisesRegex(ValueError, "changed after the run"):
+            with self.assertRaisesRegex(ValueError, "counts as open again"):
                 profiles.bounded_pass({"hosted": self.row})
 
 

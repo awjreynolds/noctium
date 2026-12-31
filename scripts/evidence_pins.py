@@ -432,11 +432,11 @@ class Pins:
                 if self.steps.owner(holder, path) == step]
         return sha(json.dumps(sorted(rows)).encode())
 
-    def hosted_problem(self, step):
-        """Say why the recorded hosted run of a step is stale. A step without one has nothing to say."""
+    def judged(self, step):
+        """Return what is wrong with the recorded hosted run of a step. A step without one has nothing wrong."""
         if step not in self.hosted:
             row = evidence_hosted.row_of(self.root, step)
-            self.hosted[step] = evidence_hosted.problem(self.root, step, row) if row else ""
+            self.hosted[step] = evidence_hosted.judge(self.root, step, row) if row else evidence_hosted.Judged()
         return self.hosted[step]
 
     def verified(self, step):
@@ -445,7 +445,7 @@ class Pins:
             runs = parse(path.read_bytes())
             row = runs[step]
             if "hosted" in row:
-                return row["pins"] == self.state(step) and not self.hosted_problem(step)
+                return row["pins"] == self.state(step) and self.judged(step) == evidence_hosted.Judged()
             if set(row) != {"pins", "commit", "log"} or row["pins"] != self.state(step):
                 return False
             passed = parse(pass_path(self.root, step).read_bytes())

@@ -44,9 +44,16 @@ A step in `STEPS` of [evidence_hosted.py](../../scripts/evidence_hosted.py) can 
 - The commands of the suite are the present ones. The digests of contracts, circuits, plans, compiler and node in the record fit this checkout.
 - No input changed since the tested commit: the compiler, the runtime, and each program, contract and test that the commands reach.
 
-The artifact stays in `docs/compatibility/hosted-runs/`. Each later check reads it again without a network, and any change of an input makes the run stale. The step is then open again. One file is different: the program that checks the record runs again each time, in its present version, on the kept artifact. So only a change of its function that made the record (`join`) makes the run stale. `refresh-evidence.py` skips a step whose hosted run still stands.
+The artifact stays in `docs/compatibility/hosted-runs/`. Each later check reads it again without a network. After a change of an input the step counts as open again, and none of its records can be credited. What that means for a check depends on its target:
 
-With `--base`, the check asks GitHub again about each run that the base does not have. So a file that somebody wrote by hand is refused: GitHub knows no such run, or names another digest. Without `--base` the check cannot see that. It also cannot stop a person who may push and who runs a changed workflow or a changed `long-checks.py`. Look at the commit of the workflow. The lists of reviewed pins (`record_pins.py`, `reviewed-inputs.json`, `reviewed-emissions.json`) do not make a run stale, because other steps change them too.
+- For a pull request into `main`, and for `--base origin/main`, it is a fault. Run the suite again, or list the step as open with a reason.
+- For `next` and for a local check it is no fault. The program prints one line: since which commit the step counts as open again, and the first changed input. A renewed pin of the step waits for the same run. `--hold` writes no entry for it.
+
+These faults are red for every target, also when an input changed or the step is listed as open: other bytes, a run that GitHub does not name, another suite, a commit outside the history, a changed receipt, and a changed function `join`, which made the record. Without a new run, remove the row from `pin-runs.json` and list the step as open.
+
+The rest of the program that checks the record may change. Its present version runs again each time on the kept artifact, as long as no input changed. `refresh-evidence.py` skips a step only while its hosted run fits the present inputs. A page that links a receipt of a hosted run names the tested commit, or has the notice of open evidence.
+
+With `--base`, the check asks GitHub again about each run that the base does not have. So a file that somebody wrote by hand is refused: GitHub knows no such run, or names another digest. Without `--base` the check cannot see that. It also cannot stop a person who may push and who runs a changed workflow or a changed `long-checks.py`. Look at the commit of the workflow. The lists of reviewed pins (`record_pins.py`, `reviewed-inputs.json`, `reviewed-emissions.json`) do not open the step again, because other steps change them too.
 
 ## What a person has to look at
 

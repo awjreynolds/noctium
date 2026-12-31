@@ -6,7 +6,7 @@
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
-    "docs/compatibility/GOAL.md": "05809e7cd64f5ba39d018dab7cb3ab5b1341ca7be9e0c923e23515c39b261264",
+    "docs/compatibility/GOAL.md": "5d7702c45e14a1caa82ed2a77ef8b1e4b8833d4effd824f77aadc6757f14411f",
     "docs/compatibility/compact-parity.md": "7c2253dbb2f51e09cb739bc7c6114c652296334d725ccab57c8e3b389b985705",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
     "docs/compatibility/compact-regression-evidence.md": "de72e4158b1f1d3823d31501087f810fdfa88e3c9fdaae41b5f65ba8873d3f6b",
@@ -1421,7 +1421,7 @@
       "record": "docs/development/proof-profiles.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "4ea84afd5802049e2eb92d567adc54a2e82a295cb4f06e1b7bdf88381eeb8a3e"
+      "digest": "48b13275d5261ff449b13f032db5c98adc74c1d878541623765e2e451f7b860a"
     },
     {
       "record": "docs/development/record-constructor-localnet-receipt.json",
