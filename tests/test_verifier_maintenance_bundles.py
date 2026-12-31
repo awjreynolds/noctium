@@ -176,7 +176,7 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
             self.fail(f"unexpected tool invocation {args}")
         return subprocess.CompletedProcess(args, 0, stdout, "")
 
-    def build(self):
+    def build(self, *options):
         old_cwd = Path.cwd()
         stdout = io.StringIO()
         identify = Mock(return_value=SimpleNamespace(digest=self.compiler, header=self.header))
@@ -184,7 +184,7 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
             patch.dict(MAIN.__globals__, committed_compiler=identify,
                        SRS={9: sha256(b"proof parameters")}),
             patch.dict(os.environ, NOCTIUM_CHECKOUT=str(self.cache), CARGO_TARGET_DIR=str(self.assembler.parents[1])),
-            patch.object(sys, "argv", [str(SCRIPT), str(self.destination)]),
+            patch.object(sys, "argv", [str(SCRIPT), *options, str(self.destination)]),
             patch.object(subprocess, "run", side_effect=self.run_tool),
             redirect_stdout(stdout),
         ):
@@ -232,9 +232,27 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
 
     def test_rejects_changed_proof_parameters(self):
         self.write(self.parameters, b"changed parameters")
-        with self.assertRaisesRegex(SystemExit, "changed proof parameters"):
-            self.build()
+        for options in ((), ("--current",)):
+            with self.subTest(options=options):
+                with self.assertRaisesRegex(SystemExit, "changed proof parameters"):
+                    self.build(*options)
+                self.assert_no_bundles_published()
+
+    def test_the_current_checkout_needs_no_record_but_every_bundle_is_verified(self):
+        for bundle in self.recorded_bundles.values():
+            bundle["roleHashes"] = dict.fromkeys(bundle["roleHashes"], "0" * 64)
+            bundle["currentManifest"] = "0" * 64
+        self.write_record()
+        self.rejected_bundle = "sibling"
+        with self.assertRaisesRegex(SystemExit, "fixture verification failure"):
+            self.build("--current")
         self.assert_no_bundles_published()
+        self.rejected_bundle = None
+        self.verified.clear()
+        variables = self.build("--current")
+        self.assertEqual(self.verified, list(BUNDLES))
+        self.assertEqual(json.loads(variables["NOCTIUM_VERIFIER_MAINTENANCE_PINS"].strip("'")),
+                         {name: sha256(name.encode()) for name in BUNDLES})
 
     def test_rejects_changed_replacement_verifier(self):
         self.different_key = "replacement"

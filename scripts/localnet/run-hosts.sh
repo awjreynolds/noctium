@@ -63,7 +63,7 @@ sed -E "s/(trustedManifestSha256: )\"[0-9a-f]{64}\"/\1\"$manifest\"/" \
 cp "$app/scalar-fixture.mjs" "$web/"
 node sdk/typescript/test/value-wire.mjs "$web"
 node runtime/web/tests/retained-target.mjs "$web" "$web" "$manifest"
-bash scripts/proofs/build-verifier-maintenance-bundles.sh "$work/maintenance-bundles"
+bash scripts/proofs/build-verifier-maintenance-bundles.sh --current "$work/maintenance-bundles"
 node runtime/web/tests/staged-target.mjs "$web" "$work/maintenance-bundles"
 "$tools/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess --target ES2022 \
   --module ESNext --moduleResolution bundler --noEmit "$app"/*.ts
