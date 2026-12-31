@@ -25,7 +25,7 @@ private def listing (env : Environment) (file : String) (fileMap : FileMap) (com
   let mut aliases := []
   let mut returns := []
   for command in commands do
-    if command.isOfKind ``Noctium.sourceFunctionCommand then
+    if command[0].getAtomVal == "noctium_function" then
       if let some token := command.getArgs.find? (·.isToken "return") then
         let span := site file fileMap token
         let expression := command[command.getNumArgs - 2]

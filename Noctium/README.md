@@ -6,7 +6,7 @@ No file here imports `proofs/`, `tests/` or `examples/`. `Cli.lean` and one file
 
 | Stage | Files |
 | --- | --- |
-| Start | `Cli.lean`, `ContractPackage.lean`, `Installation.lean`, `Testing.lean`, [`Testing/`](Testing/README.md) |
+| Start | `Cli.lean`, `Installation.lean`, `Testing.lean`, [`Testing/`](Testing/README.md) |
 | 1. Elaborate: syntax | `Frontend.lean`, `Frontend/`, `Authoring.lean`, `Authoring/`, `Modules.lean`, [`Modules/`](Modules/README.md) |
 | 1. Elaborate: helpers and library | `Helpers.lean`, `Helpers/`, `CallContinuations.lean`, `Claim.lean`, `Crypto/`, `Midnight/`, `ShieldedBurn.lean` |
 | Typed contract | `IR.lean`, [`IR/`](IR/README.md), `Limits.lean`, `Core.lean`, `Types/`, `ScalarPolicy.lean`, `Foreign.lean`, `Field.lean`, `Merkle.lean`, `ExpressionNames.lean`, `GuardedExpression.lean`, `NativeExpression.lean` |

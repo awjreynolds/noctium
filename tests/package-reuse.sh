@@ -40,7 +40,7 @@ commit_change() {
 }
 
 pin_package "$rev"
-awk '/^```lean$/ {show=1; next} /^```$/ {show=0} show' docs/guide/package.md > "$shop/Rules.lean"
+awk '/^```lean$/ {show=1; next} /^```$/ {show=0} show' examples/Token/README.md > "$shop/Rules.lean"
 "$cli" test "$shop" | tee "$out"
 grep -Fq "PASS package Token at $rev and Rules.lean" "$out"
 grep -Fq "'neverMoreThanHeld' depends on axioms:" "$out"
@@ -78,24 +78,4 @@ echo "PASS package reuse and refusals"
 printf 'import Lib\n' > "$work/Missing.lean"
 refused "$out" "$out" "$cli" check "$work/Missing.lean"
 grep -F "write 'import Proof' in Rules.lean" "$out"
-cat > "$work/Lib.lean" <<'LEAN'
-import Noctium
-open scoped Noctium
-
-/-- Compares two numbers. -/
-noctium_function smaller(a : UInt 8, b : UInt 16) : Bool where
-  return a < b
-end
-
-noctium_witness_circuit compare with smaller where
-  public a : UInt 8
-  public b : UInt 16
-  assert smaller(a, b), "expected a smaller left operand"
-end
-
-run_cmd do
-  let some text ← Lean.findDocString? (← Lean.getEnv) ``smaller | throwError "missing description"
-  unless text.trimAscii.toString == "Compares two numbers." do throwError "wrong description"
-LEAN
-"$cli" check "$work/Lib.lean"
-echo "PASS missing import and shared function description"
+echo "PASS missing import help"

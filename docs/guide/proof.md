@@ -58,8 +58,6 @@ Use `payoutCap` as a pattern for your own rule. Here the faucet pays at most 100
 
 `payout_rule` knows one contract. For your own rule about one entry, use `open_entry`. This [token](../../examples/Token/Contract.lean) has one entry that takes an amount from an account. The rule stands in `debitMoves`. Save the block as [`Proof.lean`](../../examples/Token/Proof.lean) beside the contract, in a folder of its own.
 
-To use `debitMoves` in another project, [import the proof at a fixed Git commit](package.md).
-
 Both files stand in `examples/Token/`. After `lake build noctium`, run `python3 scripts/check-unrun-lean.py --jobs 1 examples/Token/Proof.lean` from the root of a source checkout. A good run shows `ok` beside `Contract.lean` and `Proof.lean` and ends with `1 Lean files checked, 0 expected to fail, 0 wrong`.
 
 ```lean token
@@ -165,6 +163,10 @@ Then your proof uses these names. Lean shows every fact that is left when a proo
 `open_entry` stops when it meets a step without a proved theorem. The message names the step, such as `step 2 of 2, 'counterRead' of 'visits' as 'seen'`, and says which theorem is missing. It covers `read`, `member`, `insert`, `write` and `assert` on cells and maps, unsigned and Native arithmetic without `inv`, comparisons, 32-byte account keys and `persistentHash32`. Counters, lists, sets, trees, records, events and coins have no theorem here. The rule says nothing about the compiled circuit.
 
 A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. A `when` condition may also follow from a fact, such as `known` above. It covers cells, maps, asserts, guarded steps, comparisons, casts and arithmetic without `inv`, and names the fact or the rule that is missing.
+
+### Use a rule in a second project
+
+Importing a package runs its Lean code on your machine. The [Token package guide](../../examples/Token/README.md) shows how to pin a Git commit in `Dependency.json`, import `Proof` in `Rules.lean` and prove `neverMoreThanHeld` with `debitMoves`. Run `noctium test` to check both proofs and the new project’s tests.
 
 ## State what the constructor stores
 

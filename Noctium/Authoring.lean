@@ -1268,8 +1268,7 @@ initialize sourceFunctionRegistry : SimplePersistentEnvExtension
     addEntryFn := Array.push
   }
 
-private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
-    (doc? : Option (TSyntax ``Lean.Parser.Command.docComment) := none) : CommandElabM Unit := do
+private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool) : CommandElabM Unit := do
   match stx with
   | `(noctium_witness_circuit $name:ident $[using $usingCodecs:ident,*]?
       $[with $librarySources:ident,*]? $[expose $exposure:ident]?
@@ -1820,7 +1819,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
     if asFunction then
       if let .error diagnostic := Helpers.checkDeclaration program declaration then
         throwErrorAt name diagnostic.message
-      elabCommand (← `($[$doc?:docComment]? def $name : Noctium.Helpers.Program := { $programTerm with exports := [] }))
+      elabCommand (← `(def $name : Noctium.Helpers.Program := { $programTerm with exports := [] }))
       modifyEnv fun env => sourceFunctionRegistry.addEntry env (fullName, observation)
       return
     let metadataTerm ← observationTerm observation
@@ -1840,14 +1839,14 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
 @[command_elab noctiumAuthoredWitnessCircuitCommand] unsafe def elabAuthoredWitnessCircuit : CommandElab :=
   fun stx => checkAsciiNames stx *> elabReadableProgram stx _root_.Bool.false
 
-scoped syntax (name := sourceFunctionCommand) (docComment)? "noctium_function" ident
+scoped syntax (name := sourceFunctionCommand) "noctium_function" ident
   "(" noctium_witness_parameter,* ")" ":" nltype ("with" ident,+)? "where"
   noctium_witness_statement* "return" nlexpr "end" : command
 
 @[command_elab sourceFunctionCommand] unsafe def elabSourceFunction : CommandElab := fun stx => do
   checkAsciiNames stx
   match stx with
-  | `($[$doc?:docComment]? noctium_function $name:ident ($params:noctium_witness_parameter,*) : $result:nltype
+  | `(noctium_function $name:ident ($params:noctium_witness_parameter,*) : $result:nltype
       $[with $libraries:ident,*]? where $body:noctium_witness_statement* return $value:nlexpr end) =>
     let inputs ← params.getElems.mapM fun param => do
       let `(noctium_witness_parameter| $id:ident : $ty:nltype) := param
@@ -1859,7 +1858,7 @@ scoped syntax (name := sourceFunctionCommand) (docComment)? "noctium_function" i
     let resultStatement ← `(noctium_witness_statement| output __result : $result := $value)
     let command ← `(noctium_witness_circuit $name $[with $libraries,*]? where
       $inputs* $body* $resultStatement:noctium_witness_statement end)
-    elabReadableProgram command _root_.Bool.true doc?
+    elabReadableProgram command _root_.Bool.true
   | _ => throwUnsupportedSyntax
 
 end Noctium
