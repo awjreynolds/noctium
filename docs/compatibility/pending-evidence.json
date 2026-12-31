@@ -6,7 +6,7 @@
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
-    "docs/compatibility/GOAL.md": "cc451dab0a18757ef2880967d76bb7b16b558b5f55dd3822fb8326946eb33537",
+    "docs/compatibility/GOAL.md": "5d7702c45e14a1caa82ed2a77ef8b1e4b8833d4effd824f77aadc6757f14411f",
     "docs/compatibility/compact-parity.md": "7c2253dbb2f51e09cb739bc7c6114c652296334d725ccab57c8e3b389b985705",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
     "docs/compatibility/compact-regression-evidence.md": "de72e4158b1f1d3823d31501087f810fdfa88e3c9fdaae41b5f65ba8873d3f6b",
@@ -39,7 +39,8 @@
     "docs/development/boolean-gates.md": "7c45d5bf9d82ae89161bd1badb0b16308ea39124b62252c42679177b65455b6d",
     "docs/development/bounded-scalars-cold-proof-replay.md": "3d785efdd2650e0a7f7554635ca5380bc5f46d29cb9af1384e490ac940c1c03b",
     "docs/development/bounded-scalars-completeness.md": "054a0222c5388171f91ec0525e93d6ea1f6a36cbf22d417531879865caa3d48d",
-    "docs/development/bounded-scalars-finality.md": "25e167b678b1e081f5cff4ef86eaf73243d1233677e7e9e4b6a00b13c2ef7945",
+    "docs/development/bounded-scalars-finality.md": "d00c9af612629622697d390cc52d25a26d223c2168209b188892e2e25a4bf993",
+    "docs/development/bounded-scalars-funded-receipt.json": "f1e8b9808411892be3eea1b9d54451c0327caa39fa7271be72b76bc138943c9b",
     "docs/development/bounded-scalars-proof-binding.md": "d028273114334182d69555cebb5c6e43934d6cdf29da71fa14a80f8fd2cd9f79",
     "docs/development/byte-hashes.md": "c92c0b0a8e61c4672762e2cb2847280a7903989b64293b0cdebf1eed8feddd12",
     "docs/development/bytes32-witness-output.md": "37724a94371689da5a82e19c91df84036f3d9856f85a61886ca8f5310ff87625",
@@ -60,7 +61,8 @@
     "docs/development/directed-disclosure.md": "35c79f2dfea5c5d714f97ab123b261a3119bb408dc3e628eae29f260a2cd1f87",
     "docs/development/disclosure.md": "327ee9bc841ec962e1afa26902abbfce01bc79d5ba4b8adae0508ba5d626675f",
     "docs/development/eligibility-escrow-authoring.md": "3d26d916b9c37288860405ef46ecbb975250b0a66abc40ae479ff86c9a783c59",
-    "docs/development/eligibility-escrow-funded-audit.md": "424967b154c4fdf7483939bf2e2cedd8d6c178a2f383ae5736eda54123f46998",
+    "docs/development/eligibility-escrow-funded-audit.md": "61484fe75f96f61e7cdbdb0e6abdd9658678ee616364d728ed00da2c232958c6",
+    "docs/development/eligibility-escrow-funded-receipt.json": "e593dc69464066a99f792f2590b5b0c7e737764e6fa27bd573a78a4c769833f0",
     "docs/development/exercises/README.md": "3eea5987949b44f97cb7bfe642fb9dcd04ba7665f1c772ed6359da2fa9cb7015",
     "docs/development/exercises/claim-property.md": "b995f7e76ffe8f5f472dbf5fe8d9992b5bd1373aace73ba43e870471b5602f43",
     "docs/development/exercises/composition.md": "358c1a7bd67e4f9416c3584d61d6993e32c72ddd6dd222fbafb200ccb03fdfaf",
@@ -201,7 +203,7 @@
     "docs/research/source-functions-control-flow.md": "1670f6c7937de77903e67bf4c4ff5b93068deb17cb10f5dcbee96e90d762097e",
     "docs/research/zkir-v3-full-coverage.md": "a3ac04a56d739950e343a5d815ba0ede87f3a47e6ff17d754ecc497b3615ae00",
     "docs/review/README.md": "0ad199b92095dfbf3bd57230d87ed8e731ea929973d848bd8d6d37682b7513df",
-    "docs/review/evidence-index.md": "63ab12a15f69a120f0190e5778ef646ee70fc044382aa6a5fa6c55fc8c0e3991",
+    "docs/review/evidence-index.md": "d68978a50eedea474253bc6b18a02acf2f2b5c57cfd9920a0c6f5fbaa577a769",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
     "docs/review/runbook.md": "bf5c799e8d7eb77fa4a5b0b47978c4f78408ab3e1ad0040c8b1f886f26c10eae",
     "docs/review/scope.md": "81cbe50df6089aa06a978325e020f3c675ebbc8f299c04bef848939db0f5cc14",
@@ -222,6 +224,7 @@
     "runtime/examples/sdk_scalar_receipt_audit.rs": "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
     "runtime/src/proof/ir_maintenance/tests/sequence.rs": "75b041e456939eb9621c5841be13d06d62fbf590750dc8850a83eca7592ebe65",
     "runtime/src/proof/ir_maintenance/tests/sequence/layouts.rs": "304ad3c361a98b7c2b4c01f52724a007535a5ec64f9a93bb29789d7be8973106",
+    "runtime/tests/bounded_scalars_finality.rs": "6231680eb976d79f3582543f32365629416872f590effca3dc34b019a1b06dd3",
     "runtime/tests/fixtures/aggregates/README.md": "20fcf2d91ba598338d9f301c00fc0f710c8054a43c6c8bb9084aedfa965f44f8",
     "runtime/tests/fixtures/aggregates/leaves.json": "01cc977baa786b3b96451c776cf30e51fb8273ad29aac83317012b4c6f831e27",
     "runtime/tests/fixtures/aggregates/schema.json": "a8cb8362f96bb44df87a15efcb9b46a346abacd98358efdbce4d37ddab4edcdf",
@@ -642,6 +645,7 @@
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir": "810c33b281364162cdf9ad344590bb71ad2fe982de0e43ede364651c558928a5",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.impact.json": "069663dcdd68b2c9b47cee1603fc88dafb1848a406a8d9ff1af591049b03598b",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir": "f7dffa6a55ca57d36beb482db0a0406c7cc7dd9b397c109a3077b4166c854d20",
+    "runtime/tests/typed_witness_localnet/guarded.rs": "86d2b2961c1ef507bf53fe48e15293a946f9318f044263848dd53e2555ea9d80",
     "scripts/Brief.json": "567987bde23cb45481d0f49de4dc6bc6264b4782ed4f715ed3e48d9c2c821013",
     "scripts/bare-refusals-python.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
     "scripts/code_rules/reviewed-records.json": "5d45a0cac1ba98122c011ccbb933b3a3b0d89d5c358e480b090dec3c0e6fca43",
@@ -671,6 +675,7 @@
     "scripts/proofs/diff-escrow-linked-policy.py": "9b2cece5de8b6d1f423c2faf2c7412b1c8ac4177e21f4af19131b5b88d007311",
     "scripts/proofs/private-claim-host-conformance.py": "349d45f159e41ccb057d59b15a4bb3960c38064f7a0224d3c72a5f36acc82310",
     "scripts/proofs/private_claim_handoff.py": "42aa544b546e58a1a13eca087ec859d80bc617d418f51dde3706f54245e441aa",
+    "scripts/proofs/replay-bounded-scalars-finality.py": "177b6146544f53831a655a3b806d02f78f8d02368ca1676fe6029e78b964bca5",
     "scripts/proofs/replay-confidential-token-full-bundles.py": "f8d2536583ae2bd666cbcd389c9aeedfc48ea3970352d6d98f26706af0e3cf7d",
     "scripts/proofs/replay-helper-lowering.sh": "16edd471705f716bfd79e40f23c2e7428fa28e1f635f0b0bf308209de1bfaeb6",
     "scripts/proofs/replay-journal-lifecycle.sh": "022eb762d757366fa82fb638707a477e67083352682e1b273a25e5b546ee50e8",
@@ -678,6 +683,7 @@
     "scripts/proofs/run-native-assurance.py": "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
     "scripts/proofs/sdk-gate-records.py": "27c92f575364c54141a23440c6f39c3bea6f2e299663cb5639593faef2532214",
     "scripts/proving_parameters.py": "a7b28aa95c0f7e445d43c8c3b38158f31d7f27af284ee421a70250caf17d19cc",
+    "scripts/record-pins/bounded.json": "af0269bed8ca2654cae2196a1fe0e687a8b8cf2933b93ab760f6b3251552b3f4",
     "scripts/zkir/check-second-authority-rotation.mjs": "aa2142e6a403b21a5a156b000b18cb56b80e1e6146c3afc1a7ad4d68c11185a6",
     "scripts/zkir/check-staged-upgrade.mjs": "37b331b602af8c33991e0c15a51d469d9c3ae5f9737ccbad8395cb567f2d3c27",
     "scripts/zkir/package-lock.json": "d3e8aa8918bbff2e10f81fac2005ba640b2d989e05c2405e9ebd954d475637a8",
@@ -920,12 +926,6 @@
       "digest": "c4690dbbc57a6e6dc520ad18b8c20509db6970a7de004bbc31b67921a93594f7"
     },
     {
-      "record": "docs/development/bounded-scalars-funded-receipt.json",
-      "step": "R9d-Bounded",
-      "reason": "No completed run of R9d-Bounded on the current compiler and runtime. Retained for comparison only.",
-      "digest": "a4484906b856e90d46be0b295efce1e2fef4b935a4ca990cd37aeb436df66456"
-    },
-    {
       "record": "docs/development/bounded-scalars-policy.md",
       "step": "R16-review",
       "reason": "The compiler no longer produces the second relation needed for exchanged-key rejection or paired timing.",
@@ -972,12 +972,6 @@
       "step": "R9b",
       "reason": "No completed run of R9b on the current compiler and runtime. Retained for comparison only.",
       "digest": "6be646c02a576459bab4b2f0d034cf865be338bbff5d9df47186aad28830ae09"
-    },
-    {
-      "record": "docs/development/eligibility-escrow-funded-receipt.json",
-      "step": "R9d-Bounded",
-      "reason": "No completed run of R9d-Bounded on the current compiler and runtime. Retained for comparison only.",
-      "digest": "25a94e48f0dd13f4d2ee15b4a09fb423b6a1e837b5db80136f9d1619f11f653c"
     },
     {
       "record": "docs/development/eligibility-escrow.md",
@@ -1427,7 +1421,7 @@
       "record": "docs/development/proof-profiles.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "4ea84afd5802049e2eb92d567adc54a2e82a295cb4f06e1b7bdf88381eeb8a3e"
+      "digest": "48b13275d5261ff449b13f032db5c98adc74c1d878541623765e2e451f7b860a"
     },
     {
       "record": "docs/development/record-constructor-localnet-receipt.json",
@@ -2720,12 +2714,6 @@
       "digest": "0e6155b9439ee51abd85f76de74cfa98919f84afa87194d66590826cd8ad05b9"
     },
     {
-      "record": "runtime/tests/bounded_scalars_finality.rs",
-      "step": "R9d-Bounded",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "6231680eb976d79f3582543f32365629416872f590effca3dc34b019a1b06dd3"
-    },
-    {
       "record": "runtime/tests/bounded_scalars_proof_binding.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
@@ -3210,12 +3198,6 @@
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
       "digest": "491357a395f8e28bb8952dc3746395a32809e52dbb1e8103edf2a7889c07fa82"
-    },
-    {
-      "record": "runtime/tests/typed_witness_localnet/guarded.rs",
-      "step": "R9d-Bounded",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "86d2b2961c1ef507bf53fe48e15293a946f9318f044263848dd53e2555ea9d80"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/pair.rs",
@@ -3799,12 +3781,6 @@
       "digest": "852e8e53a775852c309d54bbc3bcb0da78f00215c8f938c43d2c178987c7dd48"
     },
     {
-      "record": "scripts/proofs/replay-bounded-scalars-finality.py",
-      "step": "R9d-Bounded",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "177b6146544f53831a655a3b806d02f78f8d02368ca1676fe6029e78b964bca5"
-    },
-    {
       "record": "scripts/proofs/replay-confidential-token-funded-public.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
@@ -3977,12 +3953,6 @@
       "step": "R6-i",
       "reason": "held source awaits reading",
       "digest": "a36ad463491c2d9c084ef48e79dc9dbe391a789863a795356ac18da2b859c472"
-    },
-    {
-      "record": "scripts/record-pins/bounded.json",
-      "step": "R9d-Bounded",
-      "reason": "No completed run of R9d-Bounded on the current compiler and runtime. Retained for comparison only.",
-      "digest": "6e521cee23cea70044af87903111993dcc9b322cad4588f7e3fbb4914920c113"
     },
     {
       "record": "scripts/record-pins/claim-fixtures.json",
@@ -5273,24 +5243,6 @@
       "step": "R16-review",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "45acdf103fc10aa41b4a32a36aa2b3e5733f0bc11a69dcfe49000240197db12c"
-    },
-    {
-      "record": "pin:scripts/proofs/replay-bounded-scalars-finality.py#examples/BoundedScalars.lean@8f7e26b12626",
-      "step": "R9d-Bounded",
-      "reason": "The source pins name the current files. The circuits and plans are byte for byte the same. The run on a node is still to be repeated.",
-      "digest": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144"
-    },
-    {
-      "record": "pin:scripts/proofs/replay-guarded-witness-comparison.sh#contracts/GuardedWitness.lean@9e11284fedc1",
-      "step": "R9d-Bounded",
-      "reason": "The source pins name the current files. The circuits and plans are byte for byte the same. The run on a node is still to be repeated.",
-      "digest": "9e11284fedc11372af4ece2c2becea86f1e18aa37ebcfa704fe127793a58807d"
-    },
-    {
-      "record": "pin:scripts/proofs/replay-guarded-witness-comparison.sh#tests/GuardedWitness.lean@000000000000",
-      "step": "R9d-Bounded",
-      "reason": "The source pins name the current files. The circuits and plans are byte for byte the same. The run on a node is still to be repeated.",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "pin:scripts/proofs/run-native-assurance.py#runtime/tests/confidential_token.rs@6f00be597663",
@@ -6880,7 +6832,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for documented contracts and for one sentence above a function, for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "e13b254fa3b19694df78b44df236650facf91096d5c37610612205249999d560"
+      "digest": "448361228932744b494e1844d32790988587bfacb665ad23b87ae2c778c95553"
     },
     {
       "record": "docs/development/committed-returns.md",
