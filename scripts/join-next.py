@@ -6,6 +6,9 @@ sides changed in different paragraphs was read in every part. The join is undone
 when a page was not read, when both sides changed the same paragraph in two ways, when another file
 conflicts, or when the join lost a test of one side or the workflow step of a test file.
 
+A program or a list that people write also gets the digest of its joined text, when git joined it, each side only
+wrote the digest of its own version, and no step makes it. An entry that one side opened is refused.
+
 When the digest of the files below the published theorems conflicts, the join takes the other side's line and
 says in its last line that the record is stale. The list of these theorems may then conflict in fingerprints.
 
@@ -35,7 +38,9 @@ SITE = "site/reviewed.json"
 BUILD = "scripts/build-site.py"
 SHOWN = ("site/", "docs/assets/", BUILD, "tests/guide-cases/")
 RECORD = "docs/review/published-statements.json"
+REVIEW = "R16-review"
 SOURCES = "docs/review/published-sources.txt"
+WRITTEN = ("docs/review/core-promises.txt", "tests/compact/comparisons.json")
 STALE = (f"STALE RECORD {SOURCES}: before you push, run "
          "python3 -B scripts/proofs/published-statements.py --write and commit what it writes")
 
@@ -97,15 +102,41 @@ def same_blocks(root, base, sides):
                 yield f'{name}: both sides {what} "{old[index].strip()[:60]}"'
 
 
-def joined(old, ours, theirs):
-    """Join two tables by name. Only the digest of a page may differ on both sides, the caller writes it again."""
+def only_digests(root, name, rows, sides):
+    """Tell whether both sides only wrote the digest of their own version of a file."""
+    if None in rows:
+        return False
+    old, *new = (row if isinstance(row, dict) else {"digest": row} for row in rows)
+    return old.get("step", REVIEW) == REVIEW and all(
+        {**row, "digest": None} == {**old, "digest": None}
+        and row.get("digest") == pending_evidence.digest(git(root, "show", f"{side}:{name}", check=False).encode())
+        for row, side in zip(new, sides))
+
+
+def renewable(root, tables, sides):
+    """Return the files that people write, that git joined and for which both sides only wrote a new digest."""
+    found = set()
+    for name in tables[1].keys() & tables[2].keys():
+        rows = [table.get(name) for table in tables]
+        changed = rows[1] != rows[2] and rows[0] not in rows[1:]
+        if changed and not name.endswith(".md") and only_digests(root, name, rows, sides):
+            found.add(name)
+    if not found:
+        return found
+    programs = pending_evidence.read(root / pending_evidence.KEEP)["pin owner"]
+    owners = pending_evidence.records(root)[1]
+    return {name for name in found & {*WRITTEN, *programs} if owners.get(name) == REVIEW}
+
+
+def joined(old, ours, theirs, files):
+    """Join two tables by name. Only the digest of a page or of these files may differ, the caller writes it again."""
     result = {}
     for name in [*theirs, *(name for name in ours if name not in theirs)]:
         before, here, there = (table.get(name) for table in (old, ours, theirs))
         value = there if here in (before, there) else here
         if before not in (here, there) and here != there:
             rest = [isinstance(row, dict) and {**row, "digest": None} for row in (here, there)]
-            if not name.endswith(".md") or None in (here, there) or rest[0] != rest[1]:
+            if not (name.endswith(".md") or name in files) or None in (here, there) or rest[0] != rest[1]:
                 raise Refused(f"{LIST}: both sides changed {name}")
         if value is not None:
             result[name] = value
@@ -114,9 +145,11 @@ def joined(old, ours, theirs):
 
 def write_list(root, base, sides):
     tables = [json.loads(git(root, "show", f"{revision}:{LIST}")) for revision in (base, *sides)]
-    reviewed = joined(*(table["reviewed"] for table in tables))
-    pending = joined(*({row["record"]: row for row in table["pending"]} for table in tables))
-    for name in pages({"reviewed": reviewed, "pending": pending.values()}):
+    read = [table["reviewed"] for table in tables]
+    waiting = [{row["record"]: row for row in table["pending"]} for table in tables]
+    files = [renewable(root, part, sides) for part in (read, waiting)]
+    reviewed, pending = (joined(*part, names) for part, names in zip((read, waiting), files))
+    for name in {*pages({"reviewed": reviewed, "pending": pending.values()}), *files[0], *files[1]}:
         if name in reviewed:
             reviewed[name] = pending_evidence.digest((root / name).read_bytes())
         else:

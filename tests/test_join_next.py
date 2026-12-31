@@ -11,6 +11,9 @@ EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 LIST, SITE, PAGE = "docs/compatibility/pending-evidence.json", "site/reviewed.json", "docs/guide/owner.md"
 OPEN = "docs/open.md"
+COMPARED, PROGRAM = "tests/compact/comparisons.json", "scripts/proofs/replay.sh"
+NOTED = "docs/development/run.txt"
+LINES = "".join(f"line {number}\n" for number in range(9))
 BUILD = '''import hashlib, json
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
@@ -220,6 +223,96 @@ class JoinNext(unittest.TestCase):
         self.change("next", table=reason("run:R5", "by next too"))
         self.change("work", table=reason("run:R5", "by work again"))
         self.refused("both sides changed run:R5")
+
+    def files(self, *names, made=(), step="R16-review", listed="reviewed"):
+        """List these files on both branches as read or open, with the steps that make some of them."""
+        self.git("switch", "-q", "next")
+        graph = {"R9": {"outputs": list(made)}, "R16-review": {"outputs": []}}
+        self.write({"scripts/evidence-graph.json": json.dumps(graph),
+                    "scripts/evidence-keep.json": json.dumps({"input": [COMPARED, NOTED], "pin owner": [PROGRAM]}),
+                    "scripts/proofs/unchecked-assumptions.json": "{}"})
+        self.write(dict.fromkeys(names, LINES))
+        self.renew(*names, listed=listed, step=step)
+        self.commit("files with a digest")
+        self.git("branch", "-f", "work", "next")
+
+    def renew(self, *names, listed="reviewed", step="R16-review"):
+        """Write the digest of each file into one part of the list and take it out of the other."""
+        def change(table):
+            table["pending"] = [row for row in table["pending"] if row["record"] not in names]
+            for name in names:
+                table["reviewed"].pop(name, None)
+                if listed == "reviewed":
+                    table["reviewed"][name] = self.sha(name)
+                else:
+                    table["pending"].append({"record": name, "step": step, "reason": "not read",
+                                             "digest": self.sha(name)})
+        self.table(change)
+
+    def edit(self, branch, name, old, **entry):
+        """Change one line of a file on one branch and write its digest."""
+        self.git("switch", "-q", branch)
+        self.write({name: (self.root / name).read_text().replace(old, f"{old} by {branch}")})
+        self.renew(name, **entry)
+        self.commit(f"change {name} on {branch}")
+
+    def test_a_file_that_git_joined_and_two_new_digests(self):
+        for name in (COMPARED, PROGRAM):
+            for listed in ("reviewed", "pending"):
+                with self.subTest(name=name, listed=listed):
+                    self.setUp()
+                    self.files(name, listed=listed)
+                    self.edit("next", name, "line 0", listed=listed)
+                    self.edit("work", name, "line 8", listed=listed)
+                    rows = self.accepted()
+                    text = (self.root / name).read_text()
+                    self.assertIn("line 0 by next", text)
+                    self.assertIn("line 8 by work", text)
+                    table = self.table()
+                    self.assertEqual(name in table["reviewed"], listed == "reviewed")
+                    self.assertEqual(table["reviewed"].get(name) or rows[name]["digest"], self.sha(name))
+
+    def test_a_digest_that_a_side_opened(self):
+        for opened in (("next",), ("work",), ("next", "work")):
+            with self.subTest(opened=opened):
+                self.setUp()
+                self.files(COMPARED)
+                for branch, line in (("next", "line 0"), ("work", "line 8")):
+                    self.edit(branch, COMPARED, line, listed="pending" if branch in opened else "reviewed")
+                self.refused(f"{LIST}: both sides changed {COMPARED}")
+
+    def test_a_file_that_git_could_not_join(self):
+        self.files(COMPARED)
+        self.edit("next", COMPARED, "line 4")
+        self.edit("work", COMPARED, "line 4")
+        self.refused(f"these files conflict: {COMPARED}")
+
+    def test_a_record_that_a_run_produced(self):
+        for made, step, listed in (((PROGRAM,), "R16-review", "reviewed"), ((), "R9", "pending")):
+            with self.subTest(made=made, step=step):
+                self.setUp()
+                self.files(PROGRAM, made=made, step=step, listed=listed)
+                self.edit("next", PROGRAM, "line 0", step=step, listed=listed)
+                self.edit("work", PROGRAM, "line 8", step=step, listed=listed)
+                self.refused(f"{LIST}: both sides changed {PROGRAM}")
+
+    def test_an_input_that_is_not_known_as_written_by_people(self):
+        self.files(NOTED)
+        self.edit("next", NOTED, "line 0")
+        self.edit("work", NOTED, "line 8")
+        self.refused(f"{LIST}: both sides changed {NOTED}")
+
+    def test_a_digest_that_does_not_fit_its_side(self):
+        for branch in ("next", "work"):
+            with self.subTest(branch):
+                self.setUp()
+                self.files(COMPARED)
+                self.edit("next", COMPARED, "line 0")
+                self.edit("work", COMPARED, "line 8")
+                self.git("switch", "-q", branch)
+                self.table(lambda table: table["reviewed"].update({COMPARED: "0" * 64}))
+                self.commit("a wrong digest")
+                self.refused(f"{LIST}: both sides changed {COMPARED}")
 
     def test_an_entry_that_one_side_removed(self):
         self.change("next", table=lambda table: table["pending"].pop())
