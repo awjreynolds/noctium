@@ -34,6 +34,20 @@ A record of the base that is still on disk needs an owner in `scripts/evidence-g
 
 The digest of an open record shows that nobody edited the retained result of a run while it is open. Three lists that many changes edit by hand have no digest, `SHARED` in `scripts/pending_evidence.py`. They are always open and can never be reviewed or credited, so a digest would protect nothing there and two changes would always conflict.
 
+## A run on GitHub
+
+A step in `STEPS` of [evidence_hosted.py](../../scripts/evidence_hosted.py) can also be closed by a [long check](long-checks.md). At present that is R9d-Bounded with the suite `bounded-network`. `python3 -B scripts/pending_evidence.py --renew R9d-Bounded --run NUMBER` takes a run only if all of this holds:
+
+- GitHub names it as a passed run of `long-checks.yml` for this suite, started by hand in this repository.
+- The tested commit and the commit of the workflow are on a branch of the repository and in the history of the checkout.
+- The artifact that the command downloads has the digest that GitHub names. After three days the artifact is gone and the log of the job still names the digest.
+- The commands of the suite are the present ones. The digests of contracts, circuits, plans, compiler and node in the record fit this checkout.
+- No input changed since the tested commit: the compiler, the runtime, and each program, contract and test that the commands reach.
+
+The artifact stays in `docs/compatibility/hosted-runs/`. Each later check reads it again without a network, and any change of an input makes the run stale. The step is then open again. `refresh-evidence.py` skips a step whose hosted run still stands.
+
+With `--base`, the check asks GitHub again about each run that the base does not have. So a file that somebody wrote by hand is refused: GitHub knows no such run, or names another digest. Without `--base` the check cannot see that. It also cannot stop a person who may push and who runs a changed workflow or a changed `long-checks.py`. Look at the commit of the workflow. The lists of reviewed pins (`record_pins.py`, `reviewed-inputs.json`, `reviewed-emissions.json`) do not make a run stale, because other steps change them too.
+
 ## What a person has to look at
 
 The check finds mistakes. It cannot stop a deliberate change, because it runs inside the pull request that it judges. Look at these points before a merge:

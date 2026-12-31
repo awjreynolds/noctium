@@ -211,6 +211,7 @@ class Board:
         self.running, self.crossed, self.faults = {}, {}, {}
         self.proof_steps = {}
         self.writer_passes = {}
+        self.hosted = {}
         self.native_review = None
         self.head = None
 

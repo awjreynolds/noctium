@@ -39,7 +39,10 @@ A pull request also runs the test files in Python and Node. A new one needs no l
 
 **[pending_evidence.py](pending_evidence.py)** decides whether each retained record and pin was read and fits, or is listed as open. Without `--hold` or `--renew` it writes nothing. Runs here and on each pull request.
 - `reviewed digest changed`: read the page or record, then write its new digest in `docs/compatibility/pending-evidence.json`.
-- `need a run and are not open`: run the step with `python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP`, then `pending_evidence.py --renew STEP`. That writes `docs/compatibility/pin-runs.json` and a receipt in `docs/compatibility/pin-passes/`. If you cannot run it, use `--base origin/next --hold 'REASON'`. That writes the open list.
+- `need a run and are not open`: run the step with `python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP`, then `pending_evidence.py --renew STEP`. That writes `docs/compatibility/pin-runs.json` and a receipt in `docs/compatibility/pin-passes/`. For R9d-Bounded a run on GitHub also counts: `pending_evidence.py --renew R9d-Bounded --run NUMBER`. It needs `gh`.
+- `hosted run of STEP: these inputs changed after the run`: start the suite again for the new commit, or list the step as open.
+- `GitHub did not answer`: the run is not checked. Sign in with `gh auth login`, or try again.
+- If you cannot run the step, use `pending_evidence.py --base origin/next --hold 'REASON'`. That writes the open list.
 
 **[noctium-dev-env.sh](noctium-dev-env.sh)** sets the build caches, the Rust toolchain and an own Cargo target for this checkout. Use `source scripts/noctium-dev-env.sh` in bash or zsh. Starting it as a program changes nothing in your shell. It writes no file. `cargo is not on PATH` from another program means that you did not source it.
 

@@ -56,14 +56,14 @@ Each run compiles its contract from the tested commit, proves its calls and send
 
 [bounded-trace.py](../../scripts/proofs/bounded-trace.py) `try` checks the record twice: at the end of the runs and in the last job. It refuses another commit, node, source, circuit, plan or compiler, one digest that stands for two things, and calls in another order. It cannot tell that the runs happened, and it names what it does not check.
 
-The runs write nothing into the repository. To keep them, download `bounded-live.json` within 3 days. In a checkout with the same compiler, run:
+The runs write nothing into the repository. To keep them, take the number of the run within 3 days. In a checkout of a branch that has the tested commit and the commit of the workflow, run:
 
 ```sh
 source scripts/noctium-dev-env.sh
-python3 -B scripts/proofs/bounded-trace.py write bounded-live.json
+python3 -B scripts/pending_evidence.py --renew R9d-Bounded --run NUMBER
 ```
 
-It checks the record again, writes [the receipt of BoundedScalars](bounded-scalars-funded-receipt.json), [the receipt of EligibilityEscrow](eligibility-escrow-funded-receipt.json) and their digests. The `GuardedWitness` run has no receipt in the repository, so only the record holds it. The step R9d-Bounded stays open in [the open list](../compatibility/pending-evidence.json): only [refresh-evidence.py](../../scripts/refresh-evidence.py) closes a step. Commit the three files, then list the new digests as open with `python3 -B scripts/pending_evidence.py --base origin/next --hold 'REASON'`.
+The command asks GitHub for the run and downloads its artifact itself. It takes no file from you. It writes [the receipt of BoundedScalars](bounded-scalars-funded-receipt.json), [the receipt of EligibilityEscrow](eligibility-escrow-funded-receipt.json) and their digests, keeps the artifact in `docs/compatibility/hosted-runs/`, and records the run in `docs/compatibility/pin-runs.json`. The `GuardedWitness` run has no receipt of its own, so only the kept artifact holds it. [The refresh guide](evidence-refresh.md#a-run-on-github) says what the command checks and what it cannot see.
 
 The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2. The runs show nothing about the target ledger or a public network.
 

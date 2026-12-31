@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+import evidence_hosted
 import pending_evidence as evidence
 from reconcile_pending import REFRESH
 
@@ -35,6 +36,14 @@ BOUNDED_BODY = "f97dfba5681370efed3ebb8417361a44532ffb6af11ed359aa7cf7100854ccea
 
 
 def bounded_pass(result):
+    """Return the funded receipt and its digest, or refuse a run that does not stand for this round."""
+    if result.keys() == {"hosted"}:
+        row = result["hosted"]
+        if row != evidence_hosted.row_of(ROOT, "R9d-Bounded"):
+            raise ValueError("wrong current R9d-Bounded pass")
+        if reason := evidence_hosted.problem(ROOT, "R9d-Bounded", row):
+            raise ValueError(reason)
+        return funded_receipt(row["commit"])
     state = REFRESH["STATE"]
     saved = evidence.read(state / "R9d-Bounded.json")
     work = state / result["work"]
@@ -48,9 +57,13 @@ def bounded_pass(result):
             or saved["sha256"] != result["log"] or evidence.digest((work / "step.log").read_bytes()) != result["log"]
             or saved["outputs"] != result["outputs"] or REFRESH["paths_digest"](outputs) != result["outputs"]):
         raise ValueError("wrong current R9d-Bounded pass")
+    return funded_receipt(result["proofHead"])
+
+
+def funded_receipt(revision):
     raw = regular(ROOT / RECEIPT)
     receipt = parse(raw)
-    if receipt["compilerRevision"] != result["proofHead"]:
+    if receipt["compilerRevision"] != revision:
         raise ValueError("wrong funded compiler revision")
     return receipt, evidence.digest(raw)
 

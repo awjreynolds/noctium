@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import evidence_hosted
 import evidence_pins
 from evidence_overlap import commands
 
@@ -190,7 +191,7 @@ def open_steps(pins, doc, owners, base=None):
     found = {}
     for step, rows in sorted(behind(doc["reviewed"], owners).items()):
         run = recorded_run(pins.root, step)
-        ran = run and pins.matches(step, run) and unchanged(pins, step, run)
+        ran = run and pins.matches(step, run) and unchanged(pins, step, run) and not pins.hosted_problem(step)
         fresh = [name for name, pin in rows.items() if before.get(name) != pin]
         if ran and pins.verified(step) or not (
                 f"run:{step}" in listed or run and not ran or not unchanged(pins, step, revision)
@@ -205,11 +206,12 @@ def not_shown(name, count):
             "present compiler, runtime and programs")
 
 
-def check_steps(steps, waiting):
+def check_steps(steps, waiting, hosted=None):
     """Each step that needs a run is open once."""
     listed = {name: item for name, item in waiting.items() if name.startswith("run:")}
     if missing := [not_shown(name, count) for name, count in steps.items() if name not in listed]:
-        raise ValueError("\n".join([*missing, f"{len(missing)} steps need a run and are not open in {LIST}. "
+        missing += [text for name, text in (hosted or {}).items() if text and f"run:{name}" in steps]
+        raise ValueError("\n".join([*missing, f"{len(steps.keys() - listed)} steps need a run and are not open in {LIST}. "
                                     "Run each one with python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP "
                                     "and record it with python3 -B scripts/pending_evidence.py --renew STEP, or list "
                                     "them as open with "
@@ -312,6 +314,25 @@ def renew(root, step):
     print(f"{step} passed at {saved['proofHead']} with these pins, recorded in {evidence_pins.RUNS}")
 
 
+def renew_hosted(root, step, run):
+    """Record a hosted run of a step. Its artifact comes from GitHub and its receipts are read against it."""
+    row = evidence_hosted.take(root, step, run)
+    pins = evidence_pins.Pins(root)
+    if stale := [str(pin) for pin in pins.wrong.values() if pin.step == step]:
+        raise ValueError("\n".join([*stale, f"{step} still has pins that do not fit"]))
+    path = root / evidence_pins.RUNS
+    runs = read(path) if path.is_file() else {}
+    runs[step] = row | {"pins": pins.state(step)}
+    path.write_text(json.dumps(dict(sorted(runs.items())), indent=2) + "\n")
+    evidence_pins.pass_path(root, step).unlink(missing_ok=True)
+    outputs = pins.graph[step]["outputs"]
+    doc = read(root / LIST)
+    doc["reviewed"] = dict(sorted({**doc["reviewed"], **{name: digest((root / name).read_bytes()) for name in outputs}}.items()))
+    doc["pending"] = [item for item in doc["pending"] if item["record"] not in outputs]
+    (root / LIST).write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+    print(f"{step} passed in hosted run {run} at {row['commit']}, recorded in {evidence_pins.RUNS}")
+
+
 def growth(previous, waiting, unchanged_sources):
     added = {name for name in waiting.keys() - previous.keys() if not name.startswith(SINGLE)}
     if unchanged_sources and added:
@@ -404,6 +425,8 @@ def check(root, base=None):
 
 def check_table(root, doc, base=None, *, proposed=None):
     waiting = pending(doc.get("pending", ()))
+    if base:
+        evidence_hosted.check_new(root, base)
     problems = []
     pins = scan(root, base, doc["pending"])
     try:
@@ -424,7 +447,7 @@ def check_table(root, doc, base=None, *, proposed=None):
         raise ValueError(f"unchecked theorem marked current: {sorted(credited)}")
     partition(owners, graph, hashes, doc["reviewed"],
               [item for item in doc["pending"] if not item["record"].startswith(SINGLE)])
-    check_steps(open_steps(pins, doc, owners, base), waiting)
+    check_steps(open_steps(pins, doc, owners, base), waiting, pins.hosted)
     unsure = uncertain(doc["reviewed"], owners, waiting)
     check_reviewed_records(root, doc["reviewed"], {name: waiting[name] for name in missing})
     if base:
@@ -442,8 +465,14 @@ def main():
     parser.add_argument("--base")
     parser.add_argument("--hold", metavar="REASON", help="list each pin and step that needs a run as open")
     parser.add_argument("--renew", metavar="STEP", help="record the last passed run of a step for its renewed pins")
+    parser.add_argument("--run", metavar="NUMBER", type=int, help="with --renew, take this run of long-checks.yml on GitHub")
     args = parser.parse_args()
+    if args.run and not args.renew:
+        parser.error("--run needs --renew STEP")
     try:
+        if args.renew and args.run:
+            renew_hosted(ROOT, args.renew, args.run)
+            return
         if args.renew:
             renew(ROOT, args.renew)
             return
