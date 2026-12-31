@@ -1,3 +1,4 @@
+import json
 import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -184,6 +185,11 @@ noctium_contract Till where
     assert p <= a, "capped"
     write left := a - p
   end
+  entry apart uses payment where
+    assert amount <= 10, "amount"
+    assert cap <= 10, "cap"
+    write left := amount
+  end
 end
 """
 
@@ -197,7 +203,7 @@ end
 
 noctium_contract Shelf where
   map single : UInt 8 => UInt 16
-  map pairs : UInt 8 => struct Pair {
+  tree pairs : UInt 8 => struct Pair {
     held : UInt 16
     ready : Bool
   }
@@ -302,6 +308,8 @@ def tests : List Test := [
 ]
 """
 
+TILL_TESTS = TESTS.split("def tests")[0] + "def tests : List Test := [\n%s\n]\n"
+
 COVERED = [
     ("one", (20, 0), ("0", "5", "5"), [("one", 21, 0, 0)]),
     ("two", (5, 0), ("15", "25", "0"), [("second", 6, 0, 0), ("first", 21, 0, 0)]),
@@ -339,6 +347,10 @@ LOST = [
     ("less", "less", 20, 0, "[DirectCheck]"),
     ("capped", "capped", 0, 21, "[DirectCheck]"),
     ("two", "first", 21, 0, None),
+    ("apart", "amount", 11, 10, "[CircuitAccepted]"),
+    ("apart", "amount", 11, 11, None),
+    ("apart", "cap", 10, 11, "[CircuitAccepted]"),
+    ("apart", "cap", 11, 11, None),
 ]
 
 ABSENT = [
@@ -377,13 +389,13 @@ def without(source, entry, text):
     return source[:start] + "".join(kept) + source[end:]
 
 
-def verdicts(source, tests, units, losses):
-    """Test the source once, then replay each unit against a circuit that lost its assert."""
+def verdicts(source, tests, units, changed):
+    """Test the source once, then replay each unit against the circuit of a changed source."""
     def judge(number):
-        name, loss = f"case {number}", losses[number]
+        name = f"case {number}"
         with linked_repository("lost-") as work:
             (work / "Contract.lean").write_text(source)
-            (work / "Changed.lean").write_text(without(source, *loss))
+            (work / "Changed.lean").write_text(changed[number])
             (work / "Tests.lean").write_text(
                 tests % f'  unit "{name}" do\n{units[number]}'
                 + '\n#eval Noctium.Testing.run tests "changed" "runtime/target/debug/noctium-replay"\n')
@@ -412,6 +424,8 @@ class AssertCovers(unittest.TestCase):
                 else:
                     self.assertEqual(status, 1, output)
                     self.assertIn(expected, output)
+                    self.assertIn(f'The source refused this call with "{case[1]}".', output)
+                    self.assertEqual("not at an assertion" in output, expected == "[DirectCheck]", output)
 
     def test_the_circuit_refuses_by_the_assert_and_the_state_stays(self):
         lines = []
@@ -464,14 +478,44 @@ class AssertCovers(unittest.TestCase):
     def test_a_lost_assert_is_reported(self):
         units = [f'    discard (refuse (← Till.deploy) "{text}" {call(entry, amount, 0, cap)})'
                  for entry, text, amount, cap, _ in LOST]
-        results = verdicts(CONTRACT, TESTS.split("def tests")[0] + "def tests : List Test := [\n%s\n]\n",
-                           units, [(entry, text) for entry, text, *_ in LOST])
+        results = verdicts(CONTRACT, TILL_TESTS,
+                           units, [without(CONTRACT, entry, text) for entry, text, *_ in LOST])
         self.assert_verdicts([(case[:3], case[-1]) for case in LOST], results)
+
+    def test_a_changed_limit_shows_at_the_limit(self):
+        rule = 'assert amount <= 10, "amount"'
+        self.assertEqual(CONTRACT.count(rule), 1)
+        cases = [(("apart", "amount", 11), "[CircuitAccepted]"), (("apart", "amount", 12), None)]
+        units = [f'    discard (refuse (← Till.deploy) "amount" {call("apart", amount, 0, 0)})'
+                 for (_, _, amount), _ in cases]
+        changed = [CONTRACT.replace(rule, rule.replace("10", "11"))] * len(cases)
+        self.assert_verdicts(cases, verdicts(CONTRACT, TILL_TESTS, units, changed))
+
+    def test_the_report_names_an_assert_that_never_stood_alone(self):
+        def unit(text, amount, cap):
+            return f'  unit "{amount} {cap}" do discard (refuse (← Till.deploy) "{text}" {call("apart", amount, 0, cap)})'
+
+        def attempt(units):
+            with linked_repository("alone-") as work:
+                (work / "Contract.lean").write_text(CONTRACT)
+                (work / "Tests.lean").write_text(TILL_TESTS % ",\n".join(units))
+                result = shell("noctium report . --output report.json", work)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                rules = json.loads((work / "report.json").read_text())["Rules without a test"]
+                return [line for line in rules if line.startswith("Till.apart ")]
+
+        both, cap, amount = unit("amount", 11, 11), unit("cap", 10, 11), unit("amount", 11, 10)
+        with ThreadPoolExecutor(3) as pool:
+            hidden, half, none = pool.map(attempt, ([both], [both, cap], [both, cap, amount]))
+        self.assertRegex("\n".join(hidden), r'"amount": it refused a test call, but .*\n.*"cap": no test call was refused')
+        self.assertEqual(len(half), 1, half)
+        self.assertRegex(half[0], r'"amount": it refused a test call, but .* the only false rule')
+        self.assertEqual(none, [])
 
     def test_a_lost_membership_assert_is_reported(self):
         units = [f'    discard (refuse (← Shelf.deploy) "{text}" (Shelf.{entry} 7 {amount}))'
                  for entry, text, amount, _ in ABSENT]
-        results = verdicts(SHELF, SHELF_TESTS, units, [(entry, text) for entry, text, *_ in ABSENT])
+        results = verdicts(SHELF, SHELF_TESTS, units, [without(SHELF, entry, text) for entry, text, *_ in ABSENT])
         self.assert_verdicts([(case[:3], case[-1]) for case in ABSENT], results)
 
     def test_present_keys_are_read(self):

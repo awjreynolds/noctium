@@ -31,6 +31,16 @@ mod hash;
 mod hosted;
 #[path = "noctium-replay/pair.rs"]
 mod pair;
+/// The texts of the assertions which refused a call as the only false one, for each entry.
+type RefusedAlone = BTreeMap<String, BTreeSet<String>>;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Summary<'a> {
+    changed_values: &'a BTreeMap<String, dishonest::Tally>,
+    refused_alone: &'a RefusedAlone,
+}
+
 struct Operation {
     plan: Plan,
     circuit: CheckedCircuit,
@@ -754,15 +764,30 @@ fn refused_early(
 
 enum Replayed {
     Accepted(Box<noctium_runtime::Execution>),
-    RefusedByCircuit(Option<String>),
+    RefusedByCircuit {
+        message: Option<String>,
+        alone: bool,
+    },
     RefusedEarly,
 }
 
 impl Replayed {
+    /// Notes the assertion of a refused call in which every other assertion was true.
+    fn note_alone(&self, name: &str, entries: &mut RefusedAlone) {
+        if let Self::RefusedByCircuit {
+            message: Some(message),
+            alone: true,
+        } = self
+        {
+            let messages = entries.entry(name.into()).or_default();
+            messages.insert(message.clone());
+        }
+    }
+
     fn accepted(self) -> Option<noctium_runtime::Execution> {
         match self {
             Self::Accepted(execution) => Some(*execution),
-            Self::RefusedByCircuit(_) | Self::RefusedEarly => None,
+            Self::RefusedByCircuit { .. } | Self::RefusedEarly => None,
         }
     }
 }
@@ -799,7 +824,10 @@ fn judge_refused(
     call.check_refusal()
         .map_err(|error| at_site(error, refused.assertion_site()))?;
     let message = refused.assertion_message().map(str::to_owned);
-    Ok(Replayed::RefusedByCircuit(message))
+    Ok(Replayed::RefusedByCircuit {
+        message,
+        alone: refused.fails_one_assertion() && !call.any_constraint,
+    })
 }
 
 fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<Replayed> {
@@ -1005,6 +1033,7 @@ fn replay_calls(
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
+    let mut refused_alone = RefusedAlone::new();
     let mut deployed = 0;
     let mut deployments = 0;
     let mut early = BTreeSet::new();
@@ -1056,6 +1085,7 @@ fn replay_calls(
             );
             return Ok(());
         }
+        replayed.note_alone(name, &mut refused_alone);
         if call.preparation_refusal.is_some() {
             early.insert(name);
             before_circuit += 1;
@@ -1086,7 +1116,11 @@ fn replay_calls(
         let alone = ops.keys().filter(|name| !pair_only.contains(*name));
         dishonest::report(alone, &tallies)?;
         if summary {
-            eprintln!("{}", serde_json::to_string(&tallies)?);
+            let summary = Summary {
+                changed_values: &tallies,
+                refused_alone: &refused_alone,
+            };
+            eprintln!("{}", serde_json::to_string(&summary)?);
         }
     }
     Ok(())

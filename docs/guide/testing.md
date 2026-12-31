@@ -131,9 +131,9 @@ Follow `unexpected refusal: reserve too low (expected acceptance)` to the assert
 
 ## Read the test gaps
 
-Open `report.json` in the [review pack](audit.md). “Rules without a test” lists rules which refused no test call. The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. For a refusal by the circuit, compiled replay checks only the outcome. An earlier rule might stop every input first.
+Open `report.json` in the [review pack](audit.md). “Rules without a test” lists rules which refused no test call, and rules which refused a call only together with another false rule. In such a call the other rule still refuses, so the tests don’t notice if the listed rule is lost. The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. For a refusal by the circuit, compiled replay checks only the outcome. An earlier rule might stop every input first.
 
-For example, if the report lists `SharedPrice.reprice (Contract.lean:16:5) "stale price"`, add a `refuse` test with an outdated price and expect `"stale price"`. Without `Tests.lean`, the report lists the gaps and marks the suite as missing. Gaps do not block a pack or a matching recheck.
+For example, if the report lists `SharedPrice.reprice (Contract.lean:16:5) "stale price"`, add a `refuse` test with an outdated price and expect `"stale price"`. If it says `it refused a test call`, change the values until every other rule holds: for an unknown account, ask for an amount of 0. If one rule always implies another, such as `amount <= 5` below `amount <= 20`, no call can test the wider one alone. Without `Tests.lean`, the report lists the gaps and marks the suite as missing. Gaps do not block a pack or a matching recheck.
 
 Use distinct messages. If several rules share a refusal, the report lists the possible locations together. A separate list explains which rules the tests cannot run or identify, such as an `assert` inside an expression and the refusals of a constructor. A rule that only a [pair test](pairs.md) reaches counts as tested there. This check covers assertions, not every possible error such as arithmetic failure or a missing key. A test result does not establish whether a rule is correct.
 

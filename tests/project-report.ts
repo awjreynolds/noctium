@@ -5,7 +5,7 @@ import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { refused } from "./refused.mjs"
 
-import { namedRefusal, ruleList, findings, describeRules, difference, keptText, packListing, pairRefusals, replayCounts, main, savedCheck, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
+import { namedRefusal, ruleList, findings, describeRules, difference, keptText, packListing, pairRefusals, refusedTogether, replayCounts, main, savedCheck, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -775,6 +775,14 @@ function refusalCoverage() {
     { expected: "unmatched claim: arguments", left: { ...step, refused: false } }, { left: { ...step, contract: "D" }, expected: "C.pay: empty" },
     { expected: "C.pay: no such point", left: { ...step, invalidPoint: true } }, { expected: "C.pay: twice", right: { ...step, preparationRefusal: "duplicateKey" } }]
   assert.deepEqual(pairRefusals([{ test: "pair", trace }]).filter(namedRefusal).map(row => row.message), ["expired", "twice"])
+  const refusal = { operation: "pay", message: "expired" }
+  assert.deepEqual([...refusedTogether([refusal, { ...refusal, message: "empty" }], new Set(["empty"]))], ["expired"])
+  assert.deepEqual([...refusedTogether([refusal, { ...refusal, wallet: true }], new Set())], [])
+  assert.deepEqual([...refusedTogether([{ ...refusal, preparation: "duplicateKey" }], new Set())], [])
+  const hidden = findings()
+  describeRules(hidden, project, "C.pay", rules, new Set(["expired", "empty"]), "", new Set(["expired"]))
+  assert.equal(Object.values(hidden).flat().length, 1)
+  assert.match(hidden[missed][0], /"expired": it refused a test call, but .* the only false rule/)
   const repeated = findings()
   describeRules(repeated, project, "C.pay", [a, a, b, b], new Set(["expired"]))
   assert.equal(repeated[missed].length, 1)

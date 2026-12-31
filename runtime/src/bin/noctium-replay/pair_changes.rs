@@ -83,7 +83,9 @@ struct PairTally {
 }
 
 #[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct Counts {
+    pub(super) refused_alone: RefusedAlone,
     operations: BTreeMap<String, PairTally>,
     legs: BTreeMap<String, Tally>,
 }

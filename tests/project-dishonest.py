@@ -125,7 +125,7 @@ def sweep(suite, directory):
 def summary(bundle, calls):
     result = run(HOST, "replay", bundle, "--summary", input=json.dumps(calls))
     assert result.returncode == 0, result.stdout
-    [row] = json.loads(result.stderr).values()
+    [row] = json.loads(result.stderr)["changedValues"].values()
     return row
 
 

@@ -109,7 +109,7 @@ impl Execution {
 
 pub struct RefusedCall {
     preimage: ProofPreimage,
-    failed_assertion: Option<crate::plan::diagnostics::AssertionDiagnostic>,
+    failed_assertions: Vec<crate::plan::diagnostics::AssertionDiagnostic>,
 }
 
 impl RefusedCall {
@@ -128,12 +128,17 @@ impl RefusedCall {
 
     /// Returns the text of the first false assertion.
     pub fn assertion_message(&self) -> Option<&str> {
-        self.failed_assertion.as_ref().map(|d| d.message.as_str())
+        self.failed_assertions.first().map(|d| d.message.as_str())
+    }
+
+    /// Returns whether every assertion except one is true.
+    pub fn fails_one_assertion(&self) -> bool {
+        self.failed_assertions.len() == 1
     }
 
     /// Returns the source position of the first false assertion.
     pub fn assertion_site(&self) -> Option<(&str, u64, u64)> {
-        self.failed_assertion.as_ref().map(|d| d.site())
+        self.failed_assertions.first().map(|d| d.site())
     }
 }
 

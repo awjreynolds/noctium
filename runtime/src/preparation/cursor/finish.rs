@@ -34,7 +34,7 @@ impl PreparationCursor {
         let commitment = communication(&call_input, &return_values)?;
         Ok(RefusedCall {
             preimage: preimage(plan, env, &call_input, commitment, self.program.iter())?,
-            failed_assertion: failed_assertion(plan, env),
+            failed_assertions: failed_assertions(plan, env),
         })
     }
 
@@ -165,6 +165,21 @@ fn failed_assertion(
             Some((evaluate(expr, env).ok()?.boolean().ok()?, diagnostic))
         })
         .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.clone()))
+}
+
+/// Returns every assertion that is not true, also one that cannot be evaluated.
+fn failed_assertions(
+    plan: &Plan,
+    env: &Environment,
+) -> Vec<crate::plan::diagnostics::AssertionDiagnostic> {
+    let mut failed = Vec::new();
+    for (expr, diagnostic) in &plan.circuit.diagnostics {
+        let passed = evaluate(expr, env).and_then(|value| value.boolean());
+        if !passed.unwrap_or(false) {
+            failed.push(diagnostic.clone());
+        }
+    }
+    failed
 }
 
 fn private_inputs(plan: &Plan, env: &Environment) -> Result<Vec<Fr>> {
