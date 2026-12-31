@@ -61,6 +61,9 @@ private def hashText (text : α → String) : Hash α → String
   | .digest .sha256 value => call "sha256" [text value]
   | .vector .persistentBytes values => call "persistentHashVector32" [list (values.map text)]
   | .vector .persistentNative values => call "persistentHashNativeVector" [list (values.map text)]
+  | .persistentValue value => call "persistentHash" [text value]
+  | .persistentValueCommit value opening =>
+    call "persistentCommit" [text value, text opening]
   | .persistentNative value => call "persistentHashNative" [text value]
   | .nativeToken => "nativeToken()"
   | .tokenType domain address => call "tokenType" [text domain, text address]

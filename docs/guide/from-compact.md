@@ -75,6 +75,7 @@ An exported Compact circuit becomes two blocks. The `noctium_circuit` declares t
 - **Skipped read.** When `known` is false, the read is skipped and `old` is zero. A read without `when` refuses a missing key.
 - **Sum.** `add` gives a wider number, so the sum does not wrap. The `cast` back to `UInt 64` refuses a number that is too large.
 - **Account from a hash.** Both hashes give the same 32 bytes. The key of a map is public, so the hash needs `disclose`. To name the account in the call instead, [compare it with the hash](owner.md#who-gets-to-spend).
+- **Hash of a declared value.** `persistentHash<T>(v)` becomes `persistentHash(v)`, and `persistentCommit<T>(v, r)` becomes `persistentCommit(v, r)`. The type comes from the declaration of `v`.
 - **`when` after `assert`.** The assertion refuses the call. The guard skips the calculation for a refused call. Without the guard, the test of a refused withdrawal stops with `unsigned subtraction underflow`.
 
 ## Compact forms that we refuse

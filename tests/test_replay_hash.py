@@ -1,11 +1,13 @@
 import json
+import re
 import subprocess
 import unittest
 
-from test_guide_examples import REFUSED, ROOT, linked_repository, shell
+from test_guide_examples import REFUSED, ROOT, check, linked_repository, shell
 
 
 RUNNER = ROOT / "runtime/target/debug/noctium-replay"
+SECONDS = 300
 REVISION = "e95ea686c5c586be7607af360b24f8e296cf6114"
 MODULUS = "52435875175126190479447740508185965837690552500527637822603658699938581184513"
 CONTRACT = """import Noctium
@@ -149,8 +151,128 @@ TYPED_VALUES = [
 ]
 
 
+DECLARED_TYPES = {"boolean": "Bool", "byte": "UInt 8", "long": "UInt 64", "word": "Bytes32", "octet": "Bytes 1",
+                  "wide": "Bytes 33", "field": "Native"}
+FRAMES = {"pair": 3, "item": 6, "outer": 8, "color": 1, "items": 12}
+DECLARED = """noctium_witness_circuit {name}Declared{using} where
+  private value : {kind}
+  private opening : Bytes32
+  output hashed : Bytes32 := disclose(persistentHash(value))
+  output committed : Bytes32 := disclose(persistentCommit(value, opening))
+end
+"""
+LEAVES = """noctium_enum Paint where red green blue end
+noctium_circuit scalarForms where
+  private flag : Bool
+  private small : UInt 8
+  private block : Bytes32
+  private wide : Bytes 33
+  private number : Native
+  private paint : Paint
+  private opening : Bytes32
+  output flagHash : Bytes32 := disclose(persistentHash(flag))
+  output smallHash : Bytes32 := disclose(persistentHash(small))
+  output blockHash : Bytes32 := disclose(persistentHash(block))
+  output wideHash : Bytes32 := disclose(persistentHash(wide))
+  output numberHash : Bytes32 := disclose(persistentHash(number))
+  output paintHash : Bytes32 := disclose(persistentHash(paint))
+  output paintLeaf : Bytes32 := disclose(persistentHashFab(layouts, colorTuple, [paint]))
+  output committed : Bytes32 := assumeFreshOpening(persistentCommit(paint, opening))
+end
+"""
+LEAF_RESULTS = [("flagHash", "boolean", 1), ("smallHash", "byte", 1), ("blockHash", "word", 1),
+                ("wideHash", "wide", 1), ("numberHash", "field", 1), ("paintHash", "color", 1),
+                ("paintLeaf", "color", 1), ("committed", "color", 2)]
+LEAF_INPUTS = ["boolean", "byte", "word", "wide", "field", "color"]
+WHOLE = ("A tuple, Vector, Maybe or Either type is not supported here.\nhelp: For a whole value, declare its type "
+         "in a codec. Then write 'noctium_witness_circuit name using codecName where' and "
+         "'private value : Payload codecName'.")
+CORE, READABLE = "noctium_circuit", "noctium_witness_circuit"
+HASH, COMMIT = "disclose(persistentHash(value))", "assumeFreshOpening(persistentCommit(value, opening))"
+BARE = "disclose(persistentCommit(value, opening))"
+DIRECT = "fresh opening requires a direct private input"
+EXACT = "fresh opening requires the exact opening type without coercion"
+REFUSED_VALUES = [
+    *((circuit, f"private value : {kind}", HASH, WHOLE) for circuit, kind in [
+        (CORE, "Vector(2, Bytes32)"), (CORE, "Maybe(Bytes32)"), (CORE, "Either(Bool, Bytes32)"),
+        (READABLE, "Vector(2, Bytes32)"), (READABLE, "Maybe(Bytes32)"), (READABLE, "[Bool, UInt 8]")]),
+    (CORE, "private value : [Bool, UInt 8]", HASH,
+     "tuple input 'value' requires an index.\nhelp: Write 'tupleAt(value, 0)' for one member. For a whole value, "),
+    *((circuit, f"private value : {kind}\n  private opening : Bytes32", output,
+       f"{operation} does not accept OpaqueBytes or OpaqueString.\n"
+       "help: Declare the value as 'Bytes n' with a fixed length.")
+      for circuit in (CORE, READABLE) for kind in ("OpaqueBytes", "OpaqueString")
+      for operation, output in [("persistentHash", HASH), ("persistentCommit", BARE)]),
+    *((circuit, "private opening : Bytes32", output.replace("value", "7"),
+       "a literal here needs its leaf type, for example cast(Native, 7)")
+      for circuit in (CORE, READABLE) for output in (HASH, BARE)),
+    *((circuit, "private value : Amount\n  private opening : Bytes32", output,
+       "nominal UInt values require an explicit cast before")
+      for circuit in (CORE, READABLE) for output in (HASH, BARE)),
+    *((READABLE, "private value : Key\n  private opening : Bytes32", output,
+       "nominal Field values require an explicit cast to Native before")
+      for output in (HASH, BARE)),
+    *((CORE, f"private value : Bool\n  private opening : {kind}\n"
+       f"  let mixed : Native := transientCommitFab(layouts, flagType, {opening}, [value])",
+       "disclose(upgradeFromNative(mixed))",
+       "nominal UInt values require an explicit cast before this operation")
+      for kind, opening in (("Paint", "opening"), ("Paint", "cast(Native, opening)"),
+                            ("Amount", "cast(UInt 64, opening)"))),
+    (READABLE, "private opening : Bytes32", HASH.replace("value", "default(Unit)"),
+     "persistentHash requires a value, and Unit has none"),
+]
+COIN_MEMBERS = [("nonce", "Bytes32", 'bytes32("x")'), ("color", "Bytes32", 'bytes32("x")'), ("value", "UInt 128", "7")]
+REFUSED_OPENINGS = [
+    ("private opening : Bytes32", "persistentCommit(value, opening)", "undisclosed private parameter 'opening'"),
+    ("public opening : Bytes32", COMMIT, DIRECT),
+    ("private opening : Bytes32\n  let copy : Bytes32 := opening", COMMIT.replace("opening)", "copy)"), DIRECT),
+    ("private opening : Bytes 31", COMMIT, EXACT),
+    ("private opening : Bytes32", COMMIT + "\n  output leak : Bytes32 := disclose(opening)",
+     "fresh opening must have a single use in the circuit"),
+    ("private opening : Bytes32\n  let copy : Bool := value", COMMIT.replace("(value", "(copy"),
+     "fresh commitment payload requires direct circuit inputs"),
+    *((f"private coin : OfferedCoin\n  let coin_{member} : {kind} := {value}",
+       COMMIT.replace("opening)", f"coin_{member})"), f"duplicate Noctium value 'coin_{member}'")
+      for member, kind, value in COIN_MEMBERS),
+    *((f"let coin_{member} : {kind} := {value}\n  private coin : OfferedCoin",
+       COMMIT.replace("opening)", f"coin_{member})"), f"duplicate Noctium input 'coin_{member}'")
+      for member, kind, value in COIN_MEMBERS),
+    ("private coin_nonce : [Native, Bool]\n  private coin : OfferedCoin",
+     "disclose(persistentHash(value))", "duplicate Noctium input 'coin_nonce'"),
+]
+UNSUPPORTED = "unsupported readable witness expression"
+READABLE_OPENINGS = f"""/-- error: {UNSUPPORTED} -/
+#guard_msgs in
+noctium_function sealed_value(value : Native, opening : Bytes32) : Bytes32 where
+  return {COMMIT}
+end
+/-- error: {UNSUPPORTED} -/
+#guard_msgs in
+noctium_witness_circuit library where
+  private value : Native
+  private opening : Bytes32
+  output digest : Bytes32 := {COMMIT}
+end
+/-- error: {UNSUPPORTED} -/
+#guard_msgs in
+noctium_witness_circuit renamed where
+  private value : Native
+  private opening : Bytes32 as other
+  output digest : Bytes32 := {COMMIT}
+end
+noctium_circuit literal where
+  output digest : Bytes32 := persistentHash(true)
+end
+noctium_witness_circuit disclosed where
+  private value : Native
+  private opening : Bytes32
+  output digest : Bytes32 := {BARE}
+end
+"""
+
+
 def typed_contract():
-    """Return a contract with one entry for each typed value: its hash and its commitment."""
+    """Return a contract that hashes and commits each typed value from its leaves and from its declaration."""
     source, entries = TYPED_LAYOUTS, []
     for name, layout, types, digest, _ in TYPED_VALUES:
         leaves = "abcdef"[:len(types)]
@@ -170,6 +292,22 @@ end
     return commitment : Bytes32 := committed
   end
 """)
+        if name not in DECLARED_TYPES and name not in FRAMES:
+            continue
+        kind = DECLARED_TYPES.get(name, f"Payload {name}Wire")
+        if name in FRAMES:
+            source += (f"private def {name}Wire : Helpers.Wire.Codec := {{\n  payload := {name}Type\n"
+                       f"  frameBytes := {FRAMES[name]}\n  composites := layouts}}\n")
+        using = f" using {name}Wire" if name in FRAMES else ""
+        source += DECLARED.format(name=name, using=using, kind=kind)
+        entries.append(f"""  entry {name}Whole uses {name}Declared where
+    return digest : Bytes32 := hashed
+    return commitment : Bytes32 := committed
+  end
+""")
+    source += LEAVES
+    entries.append("  entry leaves uses scalarForms where\n" + "".join(
+        f"    return {result}Value : Bytes32 := {result}\n" for result, _, _ in LEAF_RESULTS) + "  end\n")
     return source + "noctium_contract Typed where\n" + "".join(entries) + "end\n"
 
 
@@ -180,20 +318,64 @@ def lean_value(value):
     return str(value).lower()
 
 
+def payload_values(value):
+    """Return the numbers that a call supplies for one leaf of a payload: one for each byte."""
+    return list(value) if isinstance(value, bytes) else [int(value)]
+
+
 def typed_tests():
     """Return a suite that compares each hash and commitment with its fixed value."""
     checks = []
     for name, _, _, _, cases in TYPED_VALUES:
         for index, (values, digest, commitment) in enumerate(cases):
             arguments = " ".join(map(lean_value, [*values, OPENING]))
-            checks.append(f"""  unit "{name} {index}" do
-    let s ← call (← Typed.deploy) (Typed.{name} {arguments})
-    unless Typed.{name}.digest s == some {list(bytes.fromhex(digest))} do throw "wrong hash"
-    unless Typed.{name}.commitment s == some {list(bytes.fromhex(commitment))} do
+            whole = arguments
+            if name in FRAMES:
+                fields = [number for value in values for number in payload_values(value)]
+                whole = " ".join(map(lean_value, [OPENING, *fields]))
+            entries = [(name, arguments)]
+            if name in DECLARED_TYPES or name in FRAMES:
+                entries.append((f"{name}Whole", whole))
+            for entry, arguments in entries:
+                checks.append(f"""  unit "{entry} {index}" do
+    let s ← call (← Typed.deploy) (Typed.{entry} {arguments})
+    unless Typed.{entry}.digest s == some {list(bytes.fromhex(digest))} do throw "wrong hash"
+    unless Typed.{entry}.commitment s == some {list(bytes.fromhex(commitment))} do
       throw "wrong commitment"
 """)
+    first = {name: cases[0] for name, _, _, _, cases in TYPED_VALUES}
+    arguments = " ".join(map(lean_value, [first[name][0][0] for name in LEAF_INPUTS] + [OPENING]))
+    checks.append(f"""  unit "leaves" do
+    let s ← call (← Typed.deploy) (Typed.leaves {arguments})
+""" + "".join(f"""    unless Typed.leaves.{result}Value s == some {list(bytes.fromhex(first[name][place]))} do
+      throw "wrong {result}"
+""" for result, name, place in LEAF_RESULTS))
     return ("import Contract\nimport Noctium.Testing\nopen Noctium.Testing\ntest_interface Typed\n"
             "def tests : List Test := [\n" + ",\n".join(checks) + "]\n")
+
+
+def refused_source():
+    """Return Lean source in which each circuit must fail with its fixed message."""
+    source = TYPED_LAYOUTS + """noctium_uint_type Amount := UInt 64
+noctium_field_type Key := Field
+noctium_enum Paint where red green blue end
+private def flagType : CompositeType := .scalar .bool
+noctium_circuit accepted where end
+private def codecName : Helpers.Wire.Codec := {payload := .vector 2 (.bytes 32), frameBytes := 64}
+"""
+    opening, declaration = re.findall(r"'([^']+)'", WHOLE)
+    source += f"{opening}\n  {declaration}\n  output digest : Bytes32 := {HASH}\nend\n"
+    cases = [*REFUSED_VALUES, *((CORE, f"private value : Bool\n  {inputs}", output, message)
+                                for inputs, output, message in REFUSED_OPENINGS)]
+    for index, (circuit, inputs, output, message) in enumerate(cases):
+        source += f"""/-- {message} -/
+#guard_msgs (substring := true) in
+{circuit} refused{index} where
+  {inputs}
+  output digest : Bytes32 := {output}
+end
+"""
+    return source + READABLE_OPENINGS
 
 
 def request(fields):
@@ -235,10 +417,14 @@ class ReplayHash(unittest.TestCase):
         with linked_repository("typed-hash-") as work:
             (work / "Contract.lean").write_text(typed_contract())
             (work / "Tests.lean").write_text(typed_tests())
-            result = shell("noctium test", work)
+            result = shell(f"ulimit -t {SECONDS}; noctium test", work)
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
-            self.assertIn("PASS compiled circuit replay (17 calls)", output)
+            self.assertIn("PASS compiled circuit replay (32 calls)", output)
+
+    def test_typed_value_refusals(self):
+        code, output = check(refused_source())
+        self.assertEqual(code, 0, output)
 
     def test_no_native_result_is_not_a_pass(self):
         with linked_repository("missing-runner-", "runtime") as work:

@@ -10,8 +10,10 @@ open scoped Noctium
 
 namespace Frontend.Core.Internal
 
-def ensureFresh (env : Bindings) (id : TSyntax `ident) : CommandElabM Unit := do
-  if env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ ".")) then
+def ensureFresh (env : Bindings) (id : TSyntax `ident) (taken : List String := []) :
+    CommandElabM Unit := do
+  if env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ "."))
+      || taken.contains id.getId.toString then
     throwErrorAt id "duplicate Noctium value '{id.getId}'"
 
 /-- Reports a diagnostic at its own line when it lies in the current file. -/
@@ -144,8 +146,11 @@ private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
     (inputs publicInputs : List (String × Ty)) (sourceNames : List String) :
     CommandElabM (TSyntax `nlexpr) := do
   let .control (.assumeFreshOpening commitment) := (readTree value).form | return value
-  let .hash (.commit kind _ _ opening payloads) := commitment.form
-    | throwErrorAt commitment.source "assumeFreshOpening requires a persistent or transient FAB commitment"
+  let (kind, opening, payloads) ← match commitment.form with
+    | .hash (.commit kind _ _ opening payloads) => pure (kind, opening, payloads)
+    | .hash (.persistentValueCommit payload opening) =>
+      pure (Commitment.persistent, opening, [payload])
+    | _ => throwErrorAt commitment.source "assumeFreshOpening requires a persistent or transient FAB commitment"
   let requiredType := match kind with
     | .persistent => Ty.bytes 32
     | .transient => Ty.native
@@ -369,7 +374,7 @@ end Frontend.Core.Internal
           let coinName := id.getId.toString
           let fields := offeredCoinInputs coinName
           for (fieldName, fieldTy) in fields do
-            if inputInfo.any (fun input => input.1 == fieldName) then
+            if inputInfo.any (·.1 == fieldName) || env.any (·.1 == fieldName) then
               throwErrorAt id s!"duplicate Noctium input '{fieldName}'"
             inputs := inputs.push (← `({ name := $(stringTerm fieldName), ty := $(← tyTerm fieldTy), visibility := $visibility, span := $span : Noctium.Input }))
           inputInfo := inputInfo ++ fields
@@ -401,7 +406,7 @@ end Frontend.Core.Internal
             nominalFieldInputInfo := nominalFieldInputInfo ++ [(inputName, nominalField)]
           if isPublic then publicInputInfo := publicInputInfo ++ [(inputName, t)]
       | `(nlcstmt| let $id:ident : $ty:nltype := $source:nlexpr) =>
-        ensureFresh env id
+        ensureFresh env id (inputInfo.map (·.1))
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let value ← resolveCircuitTupleProjections tupleInputs source
