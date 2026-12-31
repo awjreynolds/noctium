@@ -320,6 +320,7 @@ class NewcomerMessages(unittest.TestCase):
         audit = (ROOT / "docs/guide/audit.md").read_text()
         self.assertIn(command, audit)
         messages = ("Token.debit source rule proved: none registered",
+                    "Proof.Token.Accounting.debitMoves (module Proof): not registered",
                     "Proof.Token.Accounting.debitMoves depends on")
         for message in messages:
             self.assertIn(message, audit)
@@ -341,7 +342,13 @@ class NewcomerMessages(unittest.TestCase):
             self.assertEqual(result.returncode, 0, output)
             for message in messages:
                 self.assertIn(message, output)
-            self.assertIn("Proof.Token.Accounting.debitMoves", json.loads(report.read_text())["theoremAxioms"])
+            data = json.loads(report.read_text())
+            name = "Proof.Token.Accounting.debitMoves"
+            self.assertIn(name, data["theoremAxioms"])
+            row = data["theoremStatements"][name]
+            self.assertEqual(row["registration"], "not registered")
+            self.assertIn("@LE.le", row["statement"])
+            self.assertIn("  " + row["statement"].replace("\n", "\n  "), output)
 
     def test_subtraction_above_its_check(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
