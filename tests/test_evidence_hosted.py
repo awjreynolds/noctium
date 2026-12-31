@@ -169,6 +169,10 @@ class Taken(HostedRepository):
         self.assertEqual(json.loads((self.root / RECEIPT).read_text()), self.parts["bounded-live.json"]["scalars"])
         self.assertEqual(self.problem(), "")
 
+    def test_a_run_with_the_number_of_its_request_is_taken(self):
+        self.run_row["display_title"] += " 0123456789abcdef"
+        self.assertEqual(self.take()["commit"], self.base)
+
     def test_another_run_is_refused(self):
         for field, value, reason in (
                 ("path", ".github/workflows/ci.yml", "not a run of"), ("id", 78, "not a run of"),

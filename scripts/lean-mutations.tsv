@@ -534,3 +534,4 @@ planCallRecord1	#guard recordArgument	false
 planCallRecord2	#guard emptyRecordRefused	false
 planCallRecord3	#guard recordArgument	false
 planCallRecord4	#guard recordArgument	false
+frontCrossOrder1	#guard match Witness.compile crossedOrder orderEntry with	false
