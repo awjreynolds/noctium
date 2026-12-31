@@ -29,6 +29,8 @@ from pathlib import Path
 RECEIPTS = {"scalars": "docs/development/receipt.json"}
 def compiler_digest():
     return "one"
+def join(target):
+    target.write_text("made")
 def check(live, compiler):
     wanted = {"plan": "p", "compiler": compiler, "compilerRevision": live["commit"]}
     if live["node"] != "node one" or live["scalars"] != wanted:
@@ -39,7 +41,7 @@ if __name__ == "__main__":
 FILES = {
     "scripts/evidence-graph.json": json.dumps({STEP: {"outputs": [RECEIPT]}, "R5": {"outputs": ["runtime/tests/fixtures/plan.json"]}}),
     "scripts/checker.py": CHECKER,
-    "scripts/proofs/replay-bounded-localnet.sh": "python3 -B scripts/proofs/replay.py\ncargo test --test finality\n",
+    "scripts/proofs/replay-bounded-localnet.sh": "python3 -B scripts/proofs/replay.py\npython3 -B scripts/checker.py\ncargo test --test finality\n",
     "scripts/proofs/replay.py": f'import helper\nSOURCE = "examples/A.lean"\nOUT = "{RECEIPT}"\n',
     "scripts/helper.py": "VALUE = 1\n",
     "scripts/other.py": "VALUE = 1\n",
@@ -81,7 +83,7 @@ class HostedRepository(unittest.TestCase):
         self.base = self.head()
         self.git("update-ref", "refs/remotes/origin/work", self.base)
         self.checks = hosted.runpy.run_path(str(self.root / hosted.CHECKS))
-        steps = patch.dict(hosted.STEPS, {STEP: hosted.Hosted(SUITE, "scripts/checker.py")}, clear=True)
+        steps = patch.dict(hosted.STEPS, {STEP: hosted.Hosted(SUITE, "scripts/checker.py", "join")}, clear=True)
         steps.start()
         self.addCleanup(steps.stop)
         here = patch.object(hosted, "github", side_effect=self.github)
@@ -285,6 +287,17 @@ class Kept(HostedRepository):
         self.write(hosted.CHECKS, text)
         self.write(RECEIPT, "{}")
         self.assertIn("is not the record of the run", self.problem())
+
+    def test_a_changed_check_judges_the_kept_record_again_and_a_changed_join_makes_it_stale(self):
+        self.write("scripts/checker.py", CHECKER + "MORE = 1\n")
+        self.assertEqual(self.changed(), ["scripts/checker.py"])
+        self.assertEqual(self.problem(), "")
+        self.write("scripts/checker.py", CHECKER.replace('!= "node one"', '!= "node two"'))
+        self.assertIn("names another node", self.problem())
+        self.write("scripts/checker.py", CHECKER.replace('write_text("made")', 'write_text("other")'))
+        self.assertIn("join of scripts/checker.py changed after the run", self.problem())
+        self.write("scripts/checker.py", CHECKER.replace("def join", "def unite"))
+        self.assertIn("no single function join", self.problem())
 
     def test_kept_bytes_and_fields_cannot_be_edited(self):
         path = hosted.kept(self.root, STEP)

@@ -54,7 +54,15 @@ Each run compiles its contract from the tested commit, proves its calls and send
 | `GuardedWitness` | One call for each branch of `claim`. The client of the first call is dropped before it gets the answer, and a new one finishes the call | Nothing |
 | `EligibilityEscrow` | One transaction that calls the registry and the vault | Both calls again, by our check, after they are final |
 
-[bounded-trace.py](../../scripts/proofs/bounded-trace.py) `try` checks the record twice: at the end of the runs and in the last job. It refuses another commit, node, source, circuit, plan or compiler, one digest that stands for two things, and calls in another order. It cannot tell that the runs happened, and it names what it does not check.
+[bounded-trace.py](../../scripts/proofs/bounded-trace.py) `try` checks the record twice: at the end of the runs and in the last job. It refuses a commit outside the history of the checkout, another node, source, circuit, plan or compiler, one digest that stands for two things, one state with two lengths, and calls in another order. The last job also compares the commit with the tested one. A `PASS` says only that the record fits this checkout. It cannot tell that the runs happened or that a call is final, and it names what it does not check.
+
+These limits stay:
+
+- A tested commit with changed programs can write a good record without a run. Read the change before you test a foreign commit.
+- The test of the run requires that the first `GuardedWitness` client is dropped and that a new one finishes the call. The record does not hold this.
+- The audit of `BoundedScalars` checks the receipt, the installed key and the state. It does not verify the proof again. The node did that when it took the call.
+- The refused calls are checks before sending. No node refused them.
+- After a second attempt of a run, GitHub names the last attempt. An artifact of a part that passed in the first attempt keeps its place.
 
 The runs write nothing into the repository. To keep them, take the number of the run within 3 days. In a checkout of a branch that has the tested commit and the commit of the workflow, run:
 

@@ -4,6 +4,7 @@
 GitHub says which run made an artifact and what its digest is. The repository keeps the artifact byte for byte,
 and each later check reads it again without a network. A change of an input after the run makes it stale.
 """
+import ast
 from dataclasses import dataclass
 import hashlib
 import io
@@ -42,13 +43,14 @@ MODULES = re.compile(r"^(?:public )?(?:meta )?import (.+)$", re.M)
 
 @dataclass(frozen=True)
 class Hosted:
-    """The suite that runs a step and the program that checks its record."""
+    """The suite that runs a step, the program that checks its record and the function in it that made the record."""
 
     suite: str
     checker: str
+    maker: str
 
 
-STEPS = {"R9d-Bounded": Hosted("bounded-network", "scripts/proofs/bounded-trace.py")}
+STEPS = {"R9d-Bounded": Hosted("bounded-network", "scripts/proofs/bounded-trace.py", "join")}
 
 
 def require(holds, reason):
@@ -179,11 +181,28 @@ def check_record(root, step, row, data):
     return record, checker["RECEIPTS"]
 
 
+def function(text, name):
+    """Return the code of one function without its layout, or refuse a program that lacks it."""
+    found = [ast.dump(node) for node in ast.parse(text).body if isinstance(node, ast.FunctionDef) and node.name == name]
+    require(len(found) == 1, f"the program has no single function {name}")
+    return found[0]
+
+
+def check_maker(root, step, commit):
+    """Refuse another way to make the record. The rest of the checker runs again on every check."""
+    hosted = STEPS[step]
+    before, now = git(root, "show", f"{commit}:{hosted.checker}"), (root / hosted.checker).read_text()
+    require(function(before, hosted.maker) == function(now, hosted.maker),
+            f"{hosted.maker} of {hosted.checker} changed after the run")
+
+
 def check_inputs(root, step, commit):
     checks = runpy.run_path(str(root / CHECKS))
     graph = json.loads((root / "scripts/evidence-graph.json").read_bytes())
     commands = checks["commands_of"](STEPS[step].suite, 1)
-    changed = changed_inputs(root, commit, commands, graph[step]["outputs"])
+    changed = [name for name in changed_inputs(root, commit, commands, graph[step]["outputs"])
+               if name != STEPS[step].checker]
+    check_maker(root, step, commit)
     require(not changed, f"these inputs changed after the run: {', '.join(changed[:5])}"
             + (f" and {len(changed) - 5} more" if len(changed) > 5 else ""))
 

@@ -44,7 +44,7 @@ A step in `STEPS` of [evidence_hosted.py](../../scripts/evidence_hosted.py) can 
 - The commands of the suite are the present ones. The digests of contracts, circuits, plans, compiler and node in the record fit this checkout.
 - No input changed since the tested commit: the compiler, the runtime, and each program, contract and test that the commands reach.
 
-The artifact stays in `docs/compatibility/hosted-runs/`. Each later check reads it again without a network, and any change of an input makes the run stale. The step is then open again. `refresh-evidence.py` skips a step whose hosted run still stands.
+The artifact stays in `docs/compatibility/hosted-runs/`. Each later check reads it again without a network, and any change of an input makes the run stale. The step is then open again. One file is different: the program that checks the record runs again each time, in its present version, on the kept artifact. So only a change of its function that made the record (`join`) makes the run stale. `refresh-evidence.py` skips a step whose hosted run still stands.
 
 With `--base`, the check asks GitHub again about each run that the base does not have. So a file that somebody wrote by hand is refused: GitHub knows no such run, or names another digest. Without `--base` the check cannot see that. It also cannot stop a person who may push and who runs a changed workflow or a changed `long-checks.py`. Look at the commit of the workflow. The lists of reviewed pins (`record_pins.py`, `reviewed-inputs.json`, `reviewed-emissions.json`) do not make a run stale, because other steps change them too.
 

@@ -29,7 +29,9 @@ EMISSIONS = "scripts/proofs/reviewed-emissions.json"
 RECEIPTS = {"scalars": "docs/development/bounded-scalars-funded-receipt.json",
             "escrow": "docs/development/eligibility-escrow-funded-receipt.json"}
 HEIGHT = "[1-9][0-9]{0,18}"
-UNCHECKED = ("that the runs happened", "the bundle manifests", "the states of the contracts",
+UNCHECKED = ("that the runs happened or that a call is final",
+             "that the first GuardedWitness client was dropped, which only the test of the run sees",
+             "the bundle manifests", "the states of the contracts",
              "addresses, blocks and transactions, except that no value stands for two things",
              "heights, except their order")
 LATER = "the compiler digest of the BoundedScalars receipt, which write compares"
@@ -123,20 +125,21 @@ def check_guarded(report):
     return rows
 
 
-def fixed_digests(live):
-    """Return the digests that this checkout and its compiler give, not a run."""
+def fixed_digests():
+    """Return the digests that this checkout gives, not a run."""
     form, _ = guarded_form()
     circuits = [digest for relation in ESCROW["RELATIONS"].values() for digest in relation[2:]]
     return {*PINS.values(), *CHAIN["RUNTIME"].values(), *ESCROW["SRS"].values(), *circuits,
-            CHAIN["GENESIS"], form["circuitSha256"], form["impactSha256"],
-            live["scalars"]["compilerDigest"], live["escrow"]["bundles"]["vault"]["compilerDigest"]}
+            CHAIN["GENESIS"], form["circuitSha256"], form["impactSha256"]}
 
 
 def one_meaning(live, rows):
     """Refuse one digest that stands for two things."""
     scalars, escrow = live["scalars"], live["escrow"]
-    single = [*fixed_digests(live), live["guarded"]["manifestSha256"], rows[0]["contractAddress"],
-              *{row["contractStateSha256"] for row in rows}]
+    states = {(row["contractStateSha256"], row["contractStateBytes"]) for row in rows}
+    single = [*fixed_digests(), live["guarded"]["manifestSha256"], rows[0]["contractAddress"],
+              scalars["compilerDigest"], escrow["bundles"]["vault"]["compilerDigest"],
+              *(state for state, _ in states)]
     single += [scalars[name] for name in (
         "address", "inclusionHash", "transactionId", "intentId", "stateSha256", "manifestSha256")]
     single += [escrow[name] for name in (
@@ -173,6 +176,13 @@ def check(live, compiler):
     one_meaning(live, check_guarded(live["guarded"]))
 
 
+def check_commit(commit):
+    """Refuse a commit that is not in the history of this checkout."""
+    done = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=ROOT,
+                          capture_output=True, check=False)
+    require(done.returncode == 0, f"{commit} is not in the history of this checkout")
+
+
 def join(report, target):
     """Write one record from the receipts of the two replays and the report of the third."""
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -197,6 +207,7 @@ def write(live):
 
 
 def main():
+    require(not sys.flags.optimize, "Python skips the checks of the replays. Unset PYTHONOPTIMIZE")
     if len(sys.argv) == 4 and sys.argv[1] == "join":
         join(Path(sys.argv[2]), Path(sys.argv[3]))
         return
@@ -204,10 +215,11 @@ def main():
         raise SystemExit(__doc__)
     live = read(Path(sys.argv[2]))
     check(live, compiler_digest())
+    check_commit(live["commit"])
     if sys.argv[1] == "write":
         write(live)
-    print(f"PASS BoundedScalars.apply, two calls of GuardedWitness.claim and the escrow pair were "
-          f"finalized on a local node at commit {live['commit']}")
+    print("PASS the record has the form, pins and compiler of this checkout, contradicts itself "
+          f"nowhere, and names a commit of its history: {live['commit']}")
     print("Not checked: " + "; ".join([*UNCHECKED, *([LATER] if sys.argv[1] == "try" else [])]))
 
 
