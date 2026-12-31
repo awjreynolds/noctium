@@ -74,10 +74,12 @@ impl CompilerRecord {
     pub fn load(&self, plan: &[u8], circuit: &[u8]) -> Result<(Plan, CheckedCircuit)> {
         self.verify(plan, circuit)?;
         let mut parsed: Plan = serde_json::from_slice(plan).context("invalid source plan")?;
-        if !self.assertion_diagnostics.is_empty() {
-            let json = serde_json::from_slice(plan)?;
-            parsed.circuit.diagnostics =
-                named_checks(&json, self.circuit_diagnostics, &self.assertion_diagnostics)?;
+        let json = serde_json::from_slice(plan)?;
+        parsed.circuit.diagnostics =
+            named_checks(&json, self.circuit_diagnostics, &self.assertion_diagnostics)?;
+        if parsed.circuit.diagnostics.is_empty() {
+            let (constraints, guards) = conditions(&json);
+            parsed.circuit.unnamed_conditions = [constraints, guards].concat();
         }
         let circuit = crate::load_circuit(circuit).context("invalid native circuit")?;
         Ok((parsed, circuit))
@@ -128,18 +130,48 @@ fn only_named<'a>(items: &'a Json, name: &str) -> Result<&'a Json> {
     Ok(item)
 }
 
+/// Returns the conditions on the arguments and the later conditions of a plan.
+fn conditions(plan: &Json) -> (Vec<Json>, Vec<Json>) {
+    let rows = |value: &Json| value.as_array().cloned().unwrap_or_default();
+    let mut constraints = rows(&plan["circuit"]["constraints"]);
+    constraints.retain(|check| !keeps_a_value(check));
+    for check in &mut constraints {
+        bind_shared(check, &plan["circuit"]["sharedBindings"]);
+    }
+    (constraints, rows(&plan["guards"]))
+}
+
+/// Changes each `sharedLets` into `lets` with the shared bindings of the plan.
+fn bind_shared(expression: &mut Json, bindings: &Json) {
+    match expression {
+        Json::Array(values) => {
+            for value in values {
+                bind_shared(value, bindings);
+            }
+        }
+        Json::Object(fields) => {
+            for (_, value) in fields.iter_mut() {
+                bind_shared(value, bindings);
+            }
+            if fields.get("tag").is_some_and(|tag| tag == "sharedLets") {
+                fields.insert("tag".into(), "lets".into());
+                fields.insert("bindings".into(), bindings.clone());
+            }
+        }
+        Json::Null | Json::Bool(_) | Json::Number(_) | Json::String(_) => (),
+    }
+}
+
 /// Returns each condition with its text, or nothing when a text could belong to another one.
 fn named_checks(
     plan: &Json,
     in_circuit: usize,
     messages: &[AssertionDiagnostic],
 ) -> Result<Vec<(crate::Expr, AssertionDiagnostic)>> {
-    let rows = |value: &Json| value.as_array().cloned().unwrap_or_default();
-    let mut checks = rows(&plan["circuit"]["constraints"]);
-    checks.retain(|check| !keeps_a_value(check));
+    let (mut checks, guards) = conditions(plan);
     let same_circuit = checks.len() == in_circuit
         && (in_circuit == 0 || assertions_in_expressions(&plan["circuit"]) == 0);
-    checks.extend(rows(&plan["guards"]));
+    checks.extend(guards);
     let mut entry = plan.clone();
     entry["constructor"] = Json::Null;
     entry["circuit"] = Json::Null;
@@ -167,11 +199,14 @@ fn keeps_a_value(check: &Json) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        AssertionDiagnostic, AssertionSpan, CompilerRecord, METADATA_VERSION, named_checks,
+        AssertionDiagnostic, AssertionSpan, CompilerRecord, METADATA_VERSION, conditions,
+        named_checks,
     };
+    use crate::expression::evaluate::evaluate;
     use crate::refusal::refused;
     use crate::sha256::digest;
     use crate::state_layout::{self, StateLayout};
+    use crate::value::Value;
     use coin_structure::contract::ContractAddress;
     use ledger::structure::INITIAL_PARAMETERS;
     use serde_json::{Value as Json, json};
@@ -293,6 +328,8 @@ mod tests {
             let mut record = record(&plan, &circuit);
             record.assertion_diagnostics = diagnostics.to_vec();
             let (plan, _) = record.load(plan.as_bytes(), circuit.as_bytes()).unwrap();
+            let unnamed = if diagnostics.len() == 2 { 0 } else { 2 };
+            assert_eq!(plan.circuit.unnamed_conditions.len(), unnamed);
             let state = crate::create_state(&plan, &BTreeMap::new()).unwrap();
             let inputs =
                 BTreeMap::from([("owner".into(), json!(owner)), ("open".into(), json!(open))]);
@@ -323,6 +360,23 @@ mod tests {
         assert_eq!(failed(&both, false, true), owner);
         assert_eq!(failed(&both, false, false), owner);
         assert_eq!(failed(&both[..1], false, false), None);
+        assert_eq!(failed(&[], false, false), None);
+    }
+
+    #[test]
+    fn a_condition_reads_the_shared_values_of_the_plan() {
+        let reference = |name: &str| json!({"tag": "reference", "name": name});
+        let shared = json!([["$helper0", reference("open")]]);
+        let used = json!({"tag": "sharedLets", "body": reference("$helper0")});
+        let plan = json!({"circuit": {"sharedBindings": shared, "constraints": [
+            {"tag": "eq", "left": used, "right": {"tag": "bool", "value": true}}]}});
+        let (constraints, _) = conditions(&plan);
+        let condition: crate::Expr = serde_json::from_value(constraints[0].clone()).unwrap();
+        for open in [true, false] {
+            let env = crate::Environment::from_iter([("open".into(), Value::Bool(open))]);
+            let value = evaluate(&condition, &env).unwrap();
+            assert_eq!(value.boolean().unwrap(), open);
+        }
     }
 
     #[test]

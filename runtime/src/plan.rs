@@ -67,6 +67,8 @@ pub struct NominalUIntReturnField {
 pub struct Circuit {
     #[serde(skip)]
     pub(crate) diagnostics: Vec<(Expr, diagnostics::AssertionDiagnostic)>,
+    #[serde(skip)]
+    pub(crate) unnamed_conditions: Vec<Json>,
     pub inputs: Vec<Input>,
     #[serde(rename = "sharedBindings")]
     pub shared_bindings: Vec<(String, Expr)>,

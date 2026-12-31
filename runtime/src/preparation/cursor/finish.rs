@@ -2,8 +2,8 @@ use super::{Execution, NativeOp, PreparationCursor, RefusedCall};
 use crate::call_inputs::call_input_header;
 use crate::environment::aligned_call_inputs;
 
-use crate::expression::Environment;
 use crate::expression::evaluate::evaluate;
+use crate::expression::{Environment, Expr};
 use crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state;
 use crate::plan::Plan;
 use crate::return_views::{reconstruct_return_views, validate_return_views_specs};
@@ -35,6 +35,7 @@ impl PreparationCursor {
         Ok(RefusedCall {
             preimage: preimage(plan, env, &call_input, commitment, self.program.iter())?,
             failed_assertions: failed_assertions(plan, env),
+            fails_unnamed: fails_unnamed(plan, env),
         })
     }
 
@@ -174,12 +175,25 @@ fn failed_assertions(
 ) -> Vec<crate::plan::diagnostics::AssertionDiagnostic> {
     let mut failed = Vec::new();
     for (expr, diagnostic) in &plan.circuit.diagnostics {
-        let passed = evaluate(expr, env).and_then(|value| value.boolean());
-        if !passed.unwrap_or(false) {
+        if !holds(expr, env) {
             failed.push(diagnostic.clone());
         }
     }
     failed
+}
+
+/// Returns whether a condition without a known text is not true.
+fn fails_unnamed(plan: &Plan, env: &Environment) -> bool {
+    plan.circuit.unnamed_conditions.iter().any(|condition| {
+        let condition = serde_json::from_value(condition.clone());
+        !condition.is_ok_and(|expr| holds(&expr, env))
+    })
+}
+
+/// Returns whether a condition can be evaluated and is true.
+fn holds(expr: &Expr, env: &Environment) -> bool {
+    let passed = evaluate(expr, env).and_then(|value| value.boolean());
+    passed.unwrap_or(false)
 }
 
 fn private_inputs(plan: &Plan, env: &Environment) -> Result<Vec<Fr>> {

@@ -17,31 +17,39 @@ struct Assertions {
     guards: Vec<Expr>,
 }
 
-fn debit(account: &str, amount: &str) -> RefusedCall {
-    let mut plan: Plan = serde_json::from_str(PLAN).unwrap();
+/// Returns the two conditions of the entry, each at its own line.
+fn named() -> Vec<(Expr, AssertionDiagnostic)> {
     let messages = ["unknown account", "insufficient balance"];
     let Assertions { guards } = serde_json::from_str(PLAN).unwrap();
     assert_eq!(guards.len(), messages.len());
     let rows = guards.into_iter().zip(messages).zip(1..);
-    plan.circuit.diagnostics = rows
-        .map(|((guard, message), line)| {
-            let span = AssertionSpan {
-                file: "Contract.lean".into(),
-                line,
-                column: 5,
-            };
-            let message = message.into();
-            (guard, AssertionDiagnostic { message, span })
-        })
-        .collect();
+    rows.map(|((guard, message), line)| {
+        let span = AssertionSpan {
+            file: "Contract.lean".into(),
+            line,
+            column: 5,
+        };
+        let message = message.into();
+        (guard, AssertionDiagnostic { message, span })
+    })
+    .collect()
+}
+
+fn debit(account: &str, amount: &str) -> RefusedCall {
+    let mut plan: Plan = serde_json::from_str(PLAN).unwrap();
+    plan.circuit.diagnostics = named();
+    refused_debit(&plan, account, amount)
+}
+
+fn refused_debit(plan: &Plan, account: &str, amount: &str) -> RefusedCall {
     let arguments = BTreeMap::from([("owner".into(), json!("7")), ("supply".into(), json!("20"))]);
-    let state = construct_state(&plan, &arguments).unwrap();
+    let state = construct_state(plan, &arguments).unwrap();
     let inputs = BTreeMap::from([
         ("account".into(), json!(account)),
         ("amount".into(), json!(amount)),
     ]);
     let context = QueryContext::new(state, Default::default());
-    prepare_refused(&plan, &inputs, context, &INITIAL_PARAMETERS, true).unwrap()
+    prepare_refused(plan, &inputs, context, &INITIAL_PARAMETERS, true).unwrap()
 }
 
 #[test]
@@ -60,7 +68,33 @@ fn a_refused_call_tells_which_assertions_are_false() {
             "{account} {amount}"
         );
         assert_eq!(call.fails_one_assertion(), alone, "{account} {amount}");
+        assert_eq!(
+            call.fails_an_assertion(),
+            first.is_some(),
+            "{account} {amount}"
+        );
     }
+}
+
+#[test]
+fn copies_of_one_assertion_count_as_one_place() {
+    let mut plan: Plan = serde_json::from_str(PLAN).unwrap();
+    plan.circuit.diagnostics = [named(), named()].concat();
+    assert!(refused_debit(&plan, "7", "21").fails_one_assertion());
+    assert!(!refused_debit(&plan, "8", "21").fails_one_assertion());
+}
+
+#[test]
+fn a_condition_without_a_known_text_is_judged_too() {
+    let mut plan: Plan = serde_json::from_str(PLAN).unwrap();
+    let conditions: serde_json::Value = serde_json::from_str(PLAN).unwrap();
+    assert!(!refused_debit(&plan, "7", "21").fails_an_assertion());
+    plan.circuit.unnamed_conditions = conditions["guards"].as_array().unwrap().clone();
+    assert!(!refused_debit(&plan, "7", "20").fails_an_assertion());
+    let refused = refused_debit(&plan, "7", "21");
+    assert!(refused.fails_an_assertion() && !refused.fails_one_assertion());
+    plan.circuit.unnamed_conditions = vec![json!({"tag": "unknown"})];
+    assert!(refused_debit(&plan, "7", "20").fails_an_assertion());
 }
 
 #[test]

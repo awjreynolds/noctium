@@ -822,6 +822,11 @@ fn judge_refused(
         circuit::refuses(circuit, refused.values(), judged, call.any_constraint)?,
         Failure::CircuitAccepted
     );
+    ensure!(
+        call.any_constraint || refused.fails_an_assertion(),
+        "{} The circuit stopped at a check that the compiler adds, such as the range of a cast, not at an assertion.",
+        Failure::DirectCheck
+    );
     call.check_refusal()
         .map_err(|error| at_site(error, refused.assertion_site()))?;
     let message = refused.assertion_message().map(str::to_owned);

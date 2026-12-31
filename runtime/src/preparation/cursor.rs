@@ -113,6 +113,7 @@ impl Execution {
 pub struct RefusedCall {
     preimage: ProofPreimage,
     failed_assertions: Vec<crate::plan::diagnostics::AssertionDiagnostic>,
+    fails_unnamed: bool,
 }
 
 impl RefusedCall {
@@ -134,9 +135,16 @@ impl RefusedCall {
         self.failed_assertions.first().map(|d| d.message.as_str())
     }
 
-    /// Returns whether every assertion except one is true.
+    /// Returns whether an assertion of the compiled plan is false.
+    pub fn fails_an_assertion(&self) -> bool {
+        self.fails_unnamed || !self.failed_assertions.is_empty()
+    }
+
+    /// Returns whether all false assertions come from one place in the source.
     pub fn fails_one_assertion(&self) -> bool {
-        self.failed_assertions.len() == 1
+        let mut sites = self.failed_assertions.iter().map(|d| d.site());
+        let first = sites.next();
+        first.is_some() && sites.all(|site| Some(site) == first)
     }
 
     /// Returns the source position of the first false assertion.
