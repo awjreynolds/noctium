@@ -720,7 +720,7 @@
     "tests/compact/bounded-fab-hash-commit.mjs": "3380a2985a416c21a8fedadad43be624f743c6330668a838a3d5b29ccd61bd67",
     "tests/compact/caller-artifact.mjs": "f6936a6935d6cb8fa9cdebbb941fdf5ca505d95aa3b07f7a8391a4eacdd52e04",
     "tests/compact/checkpoint-artifact.mjs": "a81264f296fed8c9b591ad9dee58286a652da61f4d25f053297d42004f2c90a0",
-    "tests/compact/comparisons.json": "c6fe6d3d94a8ee66b1ee3e61caa320471f8d8b14029a28c2b28286a156bf5ad3",
+    "tests/compact/comparisons.json": "e2e6939067ee9520e84d33cc18ca6754dce582ec7a0e7d07ae6c62f7343c374c",
     "tests/compact/composite-either-nested-maybe-cases.json": "580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12",
     "tests/compact/constructor-merkle.mjs": "5963670e4fa4dc58868da327e517ae015334dd9399367582308548a05564346a",
     "tests/compact/curve25519-non-generator.mjs": "9175b5b6f3eb81e772722560292363f5132ebdbb1e02bf268d476b9d879bea1c",

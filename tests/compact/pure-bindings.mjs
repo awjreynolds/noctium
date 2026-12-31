@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -9,9 +9,7 @@ const [compactc, runtimePath, noctium = '.lake/build/bin/noctium'] = process.arg
 assert.ok(compactc, 'usage: node tests/compact/pure-bindings.mjs <compactc-0.38.0>');
 const fixture = 'tests/compact/PureBindings.lean';
 const read = file => readFileSync(file, 'utf8');
-const sdk = resolve('sdk/typescript');
 const runtime = resolve(runtimePath ?? 'scripts/compact-reference/node_modules/@midnightntwrk/compact-runtime-v2');
-const tsc = join(sdk, 'node_modules/.bin/tsc');
 const run = (command, args, refusal) => {
   const { status, error, stdout, stderr } = spawnSync(command, args, { encoding: 'utf8' });
   if (error) throw error;
@@ -28,6 +26,7 @@ assert.equal(JSON.parse(read(join(runtime, 'package.json'))).version, '0.23.0');
 mkdirSync('build/experiments', { recursive: true });
 const work = mkdtempSync('build/experiments/pure-bindings-');
 const local = name => join(work, name);
+const sdk = resolve(local('sdk'));
 const write = (name, text) => {
   writeFileSync(local(name), text);
   return local(name);
@@ -38,7 +37,20 @@ function compile(name, file, refusal) {
   return local(name + '/bindings/typescript/pureCircuits.ts');
 }
 
-function checkTypes(module) {
+function buildSdk() {
+  mkdirSync(sdk);
+  copyFileSync('sdk/typescript/package.json', join(sdk, 'package.json'));
+  let tsc = 'sdk/typescript/node_modules/.bin/tsc';
+  if (!existsSync(tsc)) {
+    copyFileSync('sdk/typescript/package-lock.json', join(sdk, 'package-lock.json'));
+    run('npm', ['ci', '--prefix', sdk, '--ignore-scripts', '--no-audit', '--no-fund']);
+    tsc = join(sdk, 'node_modules/.bin/tsc');
+  }
+  run(tsc, ['-p', 'sdk/typescript', '--outDir', join(sdk, 'dist')]);
+  return tsc;
+}
+
+function checkTypes(tsc, module) {
   const consumer = write('consumer.ts', `import { pureCircuits as p } from "./${module}.js"
 const commitment: Uint8Array = p.bidHash(1n, new Uint8Array(32))
 const price: bigint = p.quoteBid(1n, 2n, true)
@@ -121,6 +133,7 @@ end
 
 try {
   write('package.json', '{"type":"module"}');
+  const tsc = buildSdk();
   for (const [scope, name, path] of [['@noctium', 'sdk', sdk], ['@midnightntwrk', 'compact-runtime-v2', runtime]]) {
     const parent = local('node_modules/' + scope);
     mkdirSync(parent, { recursive: true });
@@ -134,7 +147,7 @@ try {
   assert.equal(bindings.length, 3);
   assert.equal(bindings.find(item => item.file === 'bindings/typescript/pureCircuits.ts').sha256,
     createHash('sha256').update(read(mixed)).digest('hex'));
-  checkTypes('mixed/bindings/typescript/pureCircuits');
+  checkTypes(tsc, 'mixed/bindings/typescript/pureCircuits');
   run(compactc, ['--feature-ledger-10', '--skip-zk', 'tests/compact/PureBindings.compact', local('compact')]);
   const generated = await import(pathToFileURL(mixed.replace(/\.ts$/, '.js')));
   const compact = await import(pathToFileURL(local('compact/contract/index.js')));
