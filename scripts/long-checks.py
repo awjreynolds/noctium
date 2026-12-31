@@ -85,14 +85,12 @@ LIVE_RUN = "bash scripts/proofs/replay-either-key-localnet.sh"
 
 def network_run(command, record, *tools):
     """Return the commands that prepare a machine, make one live run and keep its record."""
-    return [
-        PULL_IMAGES,
-        FETCH_PARAMETERS,
-        *tools,
-        "cargo fetch --locked --manifest-path runtime/Cargo.toml",
-        command,
-        f"cp build/experiments/{record} {RESULT_LINK}/{record}",
-    ]
+    setup = [PULL_IMAGES, FETCH_PARAMETERS, *tools,
+             "cargo fetch --locked --manifest-path runtime/Cargo.toml"]
+    destination = f"{RESULT_LINK}/{record}"
+    if record in (USUAL_RECORD, CLIENT_RECORD):
+        return [*setup, f"{command} --output {destination}"]
+    return [*setup, command, f"cp build/experiments/{record} {destination}"]
 
 
 SUITES = {

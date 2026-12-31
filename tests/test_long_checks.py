@@ -1,6 +1,6 @@
 """Test the split, the results and the limits of the long checks on GitHub's machines."""
 
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from copy import deepcopy
 import importlib.util
 import io
@@ -279,7 +279,8 @@ class Workflow(unittest.TestCase):
 
     def test_client_network(self):
         suite = "client-network"
-        self.assertIn("python3 -B scripts/proofs/replay-usual-localnet.py --client", checks.SUITES[suite])
+        self.assertEqual(checks.SUITES[suite][-1], "python3 -B scripts/proofs/replay-usual-localnet.py"
+                         f" --client --output {checks.RESULT_LINK}/client-live.json")
         self.assertEqual(checks.RECORDS[suite], "python3 -B scripts/proofs/usual-trace.py client")
         self.assertEqual(checks.EVIDENCE[suite], "client-live.json")
         self.assertIn(suite, checks.NAMES_COMMIT)
@@ -823,6 +824,33 @@ class Run(unittest.TestCase):
               redirect_stdout(io.StringIO())):
             code = checks.main()
         return code, *checks.read_part(self.out)
+
+    def test_failed_audit_keeps_record(self):
+        runner = runpy.run_path(str(ROOT / "scripts/proofs/replay-usual-localnet.py"))
+        work = self.out.parent
+        os.chdir(work)
+        self.out.mkdir()
+        checks.link_results(self.out)
+
+        def run_test(name, env):
+            if name.endswith("::network"):
+                (env["work"] / "capture.json").write_text(json.dumps({"rows": [{"id": "M.mint"}]}))
+            else:
+                self.assertTrue(name.endswith("::verify::audit"))
+                raise SystemExit("audit failed")
+
+        for suite in ("usual-network", "client-network"):
+            command = next(cmd for cmd in checks.SUITES[suite] if "replay-usual-localnet.py" in cmd)
+            with (self.subTest(suite=suite),
+                  mock.patch.object(sys, "argv", shlex.split(command)[2:]),
+                  mock.patch.dict(runner["main"].__globals__, WORK=work,
+                                  prepare=lambda path, client: {"work": path}, run_test=run_test),
+                  mock.patch.dict(runner["BOUNDED"], disposable_node=nullcontext)):
+                with self.assertRaisesRegex(SystemExit, "audit failed"):
+                    runner["main"]()
+                record = json.loads((self.out / checks.EVIDENCE[suite]).read_text())
+                self.assertEqual(record["capture"]["rows"], [{"id": "M.mint"}])
+                self.assertEqual("clients" in record["capture"], suite == "client-network")
 
     def test_a_failure_stops_the_part_and_leaves_the_rest_not_run(self):
         code, result, _ = self.run_part(["true", "false", "true"])

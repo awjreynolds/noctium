@@ -2561,7 +2561,7 @@
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "822c2abcf526832a67de105d40e93a59973b8207902c8fe757905a32cdcb1f83"
+      "digest": "b06ab8580df56639b5c60815717b95d23a5d6971e7efdfb3642bdbd4f5bf82cb"
     },
     {
       "record": "runtime/src/proof/current_state.rs",

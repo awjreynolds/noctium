@@ -1202,3 +1202,25 @@ mod service;
 pub use service::LocalProver;
 #[cfg(test)]
 use service::refuse_oversized_request;
+
+#[cfg(all(test, feature = "localnet"))]
+pub(crate) fn preview_checked_call(
+    intent: &NativeIntent,
+    circuit: &CheckedCircuit,
+    parameters: &LedgerParameters,
+) -> Result<ContractCall<ledger::structure::ProofPreimageMarker, Db>> {
+    let call = intent.calls().next().ok_or(Error::InvalidIntent)?;
+    let ProofPreimageVersioned::V2(preimage) = &call.proof else {
+        return Err(Error::InvalidIntent);
+    };
+    let activity = preimage
+        .check(circuit.as_ir())
+        .map_err(|_| Error::InvalidIntent)?;
+    Ok(preview_call_activity(
+        call,
+        &activity,
+        intent.binding_commitment.into(),
+        &parameters.cost_model.runtime_cost_model,
+    )?
+    .call)
+}
