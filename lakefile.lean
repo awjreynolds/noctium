@@ -15,6 +15,11 @@ lean_exe noctium where
   root := `NoctiumMain
   needs := #[`@/Noctium:shared]
 
+lean_lib Comparison where
+  roots := #[`proofs.EffectCallLine]
+  globs := #[.submodules `proofs, .one `examples.openzeppelin.ConfidentialToken]
+  leanOptions := #[⟨`maxRecDepth, 20000⟩]
+
 lean_exe noctiumInstalled where
   srcDir := "build/install"
   root := `InstalledMain

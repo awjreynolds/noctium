@@ -47,7 +47,7 @@ theorem outputs_ok {ctx : EvalContext} {env out : EvalEnv} {c : Circuit}
   exact h
 
 def single (name : String) (e : Expr .native) : Output :=
-  ⟨name, .native, e, ⟨"examples/openzeppelin/ConfidentialToken.lean", 36, 1⟩⟩
+  ⟨name, .native, e, ⟨ConfidentialToken.entrypoints[1].span.file, 36, 1⟩⟩
 
 theorem cons_ok {ctx : EvalContext} {env out : EvalEnv} {os : List Output}
     {name : String} {e : Expr .native}
@@ -134,7 +134,7 @@ def creditSteps : List Step := [
       List.replicate 13 0)]) 1⟩]
 
 def reveal (line column : Nat) (e : Expr .native) : Expr .native :=
-  .disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, column⟩ e
+  .disclose ⟨ConfidentialToken.entrypoints[1].span.file, line, column⟩ e
 
 def projections : List Step := [
   ⟨"$helper25", .native, reveal 68 37 (.jubjubCoordinate (.ref "$helper18") 0)⟩,
