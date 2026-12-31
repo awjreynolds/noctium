@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[[ $# == 0 || ( $# == 1 && $1 == --without-replay-tests ) ]] || {
+  echo 'usage: bash tests/project-test.sh [--without-replay-tests]' >&2
+  exit 2
+}
 source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 mkdir -p build/experiments
@@ -34,8 +38,10 @@ grep -Fq 'protectedAction: operation merkleTreeCheckRoot' "$report"
 suite=examples/openzeppelin/ConfidentialToken/Tests.lean
 "$cli" test "${suite%/Tests.lean}.lean" >"$scratch/token" 2>&1 &
 token=$!
-PYTHONPATH=tests python3 -B -m unittest -v tests/test_guide_asserts.py tests/test_replay_preparation.py tests/test_replay_steps.py \
-  tests/test_replay_hash.py tests/test_replay_arguments.py tests/test_replay_wallet.py tests/test_replay_points.py tests/test_replay_metadata.py tests/test_replay_review.py tests/test_replay_identity.py
+if [[ -z ${1:-} ]]; then
+  PYTHONPATH=tests python3 -B -m unittest -v tests/test_guide_asserts.py tests/test_replay_preparation.py tests/test_replay_steps.py \
+    tests/test_replay_hash.py tests/test_replay_arguments.py tests/test_replay_wallet.py tests/test_replay_points.py tests/test_replay_metadata.py tests/test_replay_review.py tests/test_replay_identity.py
+fi
 bash tests/owned.sh
 node tests/project-compile.ts
 bash tests/project-selection.sh
