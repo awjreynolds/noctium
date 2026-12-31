@@ -268,13 +268,71 @@ private theorem literalRun_sound {n : Nat} {values : List Nat} {run : ByteRun}
   exact List.map_congr_left (l := values) (g := id) (fun b mem =>
     scalar_no_wrap b (Nat.lt_of_le_of_lt (ok.2 b mem) (by decide))) |>.trans (List.map_id _)
 
-theorem sound_bytesLiteral (defined : ∀ step ∈ steps, Defines ctx w step)
-    {n : Nat} {values : List Nat} :
-    SoundAt ctx hash w steps (fuel + 1) (.bytesLiteral n values) := by
+private theorem byteRun_sound (modulus : ctx.modulus = Field.modulus)
+    (ih : Sound ctx hash w steps fuel) {n depth : Nat} {e : Expr (.bytes n)} {run : ByteRun}
+    (found : byteRun (fun x => locate steps fuel Γ x) depth e = some run)
+    (bound : Bound ctx w Γ env) (good : Good ctx hash w steps (e.eval ctx env)) :
+    ∃ v, e.eval ctx env = .ok v ∧ run.Valid ctx hash w n v := by
+  fun_induction byteRun (fun x => locate steps fuel Γ x) depth e generalizing run
+  case case1 => contradiction
+  case case2 => exact ⟨_, literalRun_sound found⟩
+  case case3 =>
+    unfold widenedRun at found
+    split at found <;> try contradiction
+    rename_i m value
+    obtain ⟨_, small, found⟩ := bind_some found
+    have small : m ≤ 255 := by simpa [guard] using small
+    obtain ⟨f, located, found⟩ := bind_some found
+    split at found <;> try contradiction
+    rename_i a rep
+    cases found
+    rw [Expr.eval, Expr.eval] at good ⊢
+    obtain ⟨x, ok, is, fine⟩ := ih located bound good.bind.bind
+    rw [rep] at is
+    have lt : x < 256 := Nat.lt_succ_of_le (Nat.le_trans is.2.2 small)
+    have fits : x < ctx.modulus := by
+      rw [modulus]
+      exact Nat.lt_trans lt (show (256 : Nat) < Field.modulus by decide)
+    have castOk : (Expr.cast .native value).eval ctx env = .ok x := by
+      rw [Expr.eval, ok]
+      exact ite_eq_left fits
+    have bytes : nativeFieldBytesLE x = x :: List.replicate 31 0 := by
+      change littleEndian x 32 = _
+      rw [littleEndian, Nat.mod_eq_of_lt lt, Nat.div_eq_of_lt lt]
+      rfl
+    refine ⟨x :: List.replicate 31 0, ?_, rfl, ?_, ?_, fine.rows, fine.bits⟩
+    · rw [← bytes]
+      rw [Expr.eval] at castOk
+      exact then_ok castOk rfl
+    · simp [lt]
+    · simp [readBytes, Operand.read, zero]
+      exact is.1
+  case case4 =>
+    rename_i length value start stop rec_
+    obtain ⟨_, range, found⟩ := bind_some found
+    have range : start ≤ stop ∧ stop ≤ length := by simpa [guard] using range
+    obtain ⟨part, located, eq⟩ := bind_some found
+    cases eq
+    rw [Expr.eval] at good ⊢
+    obtain ⟨v, ok, valid⟩ := rec_ located good.bind
+    refine ⟨(v.drop start).take (stop - start), then_ok ok ?_, ?_, ?_, ?_, valid.rows, valid.bits⟩
+    · simp [valid.size, Nat.not_lt.mpr range.1, Nat.not_lt.mpr range.2, pure, Except.pure]
+    · rw [List.length_take_of_le]
+      rw [List.length_drop, valid.size]; omega
+    · exact fun b mem => valid.small b (List.mem_of_mem_drop (List.mem_of_mem_take mem))
+    · simp only [readBytes, List.map_take, List.map_drop, ← valid.value]
+  all_goals contradiction
+
+theorem sound_run (defined : ∀ step ∈ steps, Defines ctx w step)
+    (modulus : ctx.modulus = Field.modulus) (ih : Sound ctx hash w steps fuel)
+    {n : Nat} {e : Expr (.bytes n)}
+    (same : ∀ Γ, locate steps (fuel + 1) Γ e =
+      locateRun steps (fun x => locate steps fuel Γ x) fuel e) :
+    SoundAt ctx hash w steps (fuel + 1) e := by
   intro Γ env f found bound good
-  simp only [locate] at found
-  obtain ⟨run, literal, aligned⟩ := bind_some found
-  obtain ⟨ok, valid⟩ := literalRun_sound (ctx := ctx) (env := env) (hash := hash) (w := w) literal
-  exact ⟨_, ok, alignRun_sound defined valid aligned⟩
+  rw [same] at found
+  obtain ⟨run, located, aligned⟩ := bind_some found
+  obtain ⟨v, ok, valid⟩ := byteRun_sound modulus ih located bound good
+  exact ⟨v, ok, alignRun_sound defined valid aligned⟩
 
 end OpenZeppelinPort.ConfidentialTokenNative

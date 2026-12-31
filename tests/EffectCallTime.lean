@@ -29,8 +29,8 @@ private def verdict (contract : Contract) (name : String) (expected : List Strin
 
 #guard verdict Escrow "release" []
 #guard verdict Escrow "refund" []
-#guard verdict Ballot "vote" ["expression concatBytes", "expression sliceBytes"]
-#guard verdict Ballot "tally" ["expression concatBytes", "expression sliceBytes"]
+#guard verdict Ballot "vote" ["expression concatBytes"]
+#guard verdict Ballot "tally" ["expression concatBytes"]
 #guard verdict NativeBlockTime "checkTime" []
 #guard verdict Door "conditionOnly" []
 #guard verdict Door "operandOnly" []
@@ -137,6 +137,15 @@ private def literal : Expr (.bytes 32) :=
 open OpenZeppelinPort.ConfidentialTokenNative in
 #guard (literalRun 2 [1]).isNone && (literalRun 1 [256]).isNone
 
+private def sliced : Expr (.bytes 32) :=
+  .sliceBytes (.bytesLiteral 34 ([7, 1, 2, 0, 0, 3] ++ List.replicate 26 0 ++ [4, 8])) 1 33
+
+open OpenZeppelinPort.ConfidentialTokenNative in
+#guard (byteRun (fun x => locate [] 8 [] x) 8 (.sliceBytes literal 1 33)).isNone
+
+open OpenZeppelinPort.ConfidentialTokenNative in
+#guard (locate [] 8 [] (.sliceBytes (.toBytes32 (.cast .native (.uint 256 1))) 0 32)).isNone
+
 private def checkRows (state : List StateDecl) (call : Entrypoint) (choice : String)
     (words : Nat := 1) :
     Except String Unit := do
@@ -174,7 +183,7 @@ private def checkRows (state : List StateDecl) (call : Entrypoint) (choice : Str
     refuse "changed packed byte" (rows.set! i (rows[i]!.setObjVal! "b" (.str "0x06"))) .missing
 
 run_cmd
-  for word in [literal] do
+  for word in [literal, sliced] do
     if let .error message := checkRows [] (sample word) "b" then throwError message
 
 end ByteComparison

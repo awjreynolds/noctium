@@ -179,6 +179,37 @@ def literalRun (n : Nat) (values : List Nat) : Option ByteRun := do
   guard ((n ≤ maxByteLiteralLength && values.length == n && values.all (· ≤ 255)) = Bool.true)
   return {args := values.map fun b => .immediate (scalar b)}
 
+abbrev FindUnsigned := {m : Nat} → Expr (.uint m) → Option Found
+
+def widenedRun (find : FindUnsigned) : {ty : Ty} → Expr ty → Option ByteRun
+  | .native, .cast (source := .uint m) .native value => do
+    guard (m ≤ 255)
+    let f ← find value
+    let .field a := f.rep | none
+    return ⟨a :: List.replicate 31 (.immediate zero), f.rows, f.bits⟩
+  | _, _ => none
+
+/-- Locates individual bytes before the circuit packs a 32-byte value. -/
+def byteRun (find : FindUnsigned) : Nat → {n : Nat} → Expr (.bytes n) → Option ByteRun
+  | 0, _, _ => none
+  | _ + 1, _, .bytesLiteral n values => literalRun n values
+  | _ + 1, _, .toBytes32 value => widenedRun find value
+  | fuel + 1, _, .sliceBytes (length := length) value start stop => do
+    guard (start ≤ stop ∧ stop ≤ length)
+    let run ← byteRun find fuel value
+    return {run with args := (run.args.drop start).take (stop - start)}
+  | _ + 1, _, _ => none
+
+def locateRun (steps : List Constraint) (find : FindUnsigned) (fuel : Nat) {n : Nat}
+    (e : Expr (.bytes n)) : Option Found := do
+  alignRun steps n (← byteRun find fuel e)
+
+def locateBytes (steps : List Constraint) (find : FindUnsigned) (fuel : Nat) :
+    {ty : Ty} → Expr ty → Option Found
+  | _, e@(.bytesLiteral ..) => locateRun steps find fuel e
+  | _, e@(.sliceBytes ..) => locateRun steps find fuel e
+  | _, _ => none
+
 def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found
   | 0, _, _, _ => none
   | fuel + 1, Γ, ty, e => match ty, e with
@@ -189,8 +220,6 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
     | _, .uint maximum n => do
       guard (maximum ≤ ScalarPolicy.maxUint ∧ n ≤ maximum)
       return ⟨.field (.immediate (scalar n)), [], []⟩
-    | _, .bytesLiteral n values => do
-      alignRun steps n (← literalRun n values)
     | _, .bytes32Literal values => do
       guard (values.length == 32 && values.all (· ≤ 255))
       return ⟨.bytes (.immediate (scalar (high values))) (.immediate (scalar (low values))),
@@ -399,6 +428,6 @@ def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty
       let .field b := u.rep | none
       return ⟨.field (← chosen steps g a b), c.rows ++ v.rows ++ u.rows,
         g :: (c.bits ++ v.bits ++ u.bits)⟩
-    | _, _ => none
+    | _, other => locateBytes steps (fun x => locate steps fuel Γ x) fuel other
 
 end OpenZeppelinPort.ConfidentialTokenNative
