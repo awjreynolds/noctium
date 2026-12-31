@@ -65,7 +65,7 @@ function entrySequences(contract, entry, scene) {
     const steps = [...(change.replaced ?? scene.before), ...(change.extra ?? [])].map(timed);
     return {
       rule, entry, deploy: { ...contract.constructor.good, ...change.deploy },
-      steps: [...steps, call, ...after],
+      steps: [...steps, call, ...(change.again ? [call] : after)],
       ...(expected && { expected: { answer: steps.length + 1, text: expected } }),
     };
   };
@@ -79,6 +79,9 @@ function entrySequences(contract, entry, scene) {
     ...changed('two arguments swapped', swaps(scene.types, scene.inputs)),
     ...scene.limits.map(change => sequence('limit', change)),
     ...scene.missing.map(change => sequence('missing entry', change)),
+    ...scene.filled.map(change =>
+      sequence('another key filled', { ...change, again: true })),
+    ...scene.wide.map(change => sequence('sum past a narrower width', change)),
     ...Object.entries(scene.breaks).map(([text, change]) =>
       sequence('one check broken', change, [good], text)),
     ...pairs(scene.breaks).map(pair => sequence('two checks broken', both(pair))),

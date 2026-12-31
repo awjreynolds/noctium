@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync }
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
   from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { SEED, sequences } from './usual/calls.mjs';
 import { compare, missedChecks, statedChecks } from './usual/compare.mjs';
 import { compactAnswers, compactSizes, compileTwin } from './usual/compact-side.mjs';
 import { CONTRACTS, account, commit, key } from './usual/contracts.mjs';
+import { ROOT, inventory } from './usual/inventory.mjs';
 import { compileNoctium, noctiumAnswers, noctiumSizes, prepareLean }
   from './usual/noctium-side.mjs';
 import { plants } from './usual/plants.mjs';
 import { form, lines } from './usual/source-text.mjs';
-import { PAGE, RECORD, ROOT, digest, level, page } from './usual/table.mjs';
+import { PAGE, RECORD, level, page } from './usual/table.mjs';
 
 const [compiler, runtime] = process.argv.slice(2);
 const writes = process.argv.includes('--write');
@@ -18,6 +19,7 @@ const HERE = join(ROOT, 'tests/compact/usual');
 const differences = JSON.parse(readFileSync(join(HERE, 'differences.json'), 'utf8'));
 const notCopied = JSON.parse(readFileSync(join(HERE, 'not-copied.json'), 'utf8'));
 const tools = { compiler, runtime };
+const TOGETHER = 4;
 const say = text => process.stderr.write(`${text}\n`);
 
 function checkVoteHash({ generated }) {
@@ -52,18 +54,34 @@ async function notices(contract, twin, lists, noctium, shows) {
   return false;
 }
 
+async function compilePlant(contract, source, place) {
+  const file = join(place, `${contract.twin ?? contract.name}.compact`);
+  mkdirSync(place);
+  writeFileSync(file, source);
+  return compileTwin(tools, file, join(place, 'twin'));
+}
+
+async function compiledPlants(contract, planted, scratch) {
+  const twins = [];
+  for (let first = 0; first < planted.length; first += TOGETHER) {
+    twins.push(...await Promise.all(planted.slice(first, first + TOGETHER)
+      .map(({ source }, index) => compilePlant(contract, source,
+        join(scratch, `${contract.name}-plant-${first + index}`)))));
+  }
+  return twins;
+}
+
 async function plantAll(contract, twinSource, lists, noctium, scratch) {
+  const planted = plants(twinSource, contract.keys);
+  const twins = await compiledPlants(contract, planted, scratch);
   const result = { planted: 0, unnoticed: [], silent: [] };
-  for (const [index, { source, shows, ...plant }] of plants(twinSource).entries()) {
-    const file = join(scratch, `${contract.name}-plant-${index}.compact`);
-    writeFileSync(file, source);
-    const twin = await compileTwin(tools, file, file.replace('.compact', ''));
-    const noticed = await notices(contract, twin, lists, noctium, shows);
-    const silent = contract.silent?.[plant.text];
-    const expected = silent?.plant === plant.plant;
-    assert.ok(!(noticed && expected), `${contract.name}: a call noticed ${plant.plant}`);
+  for (const [index, { source: _, shows, ...plant }] of planted.entries()) {
+    const noticed = await notices(contract, twins[index], lists, noctium, shows);
+    const silent = contract.silent?.find(row =>
+      row.text === plant.text && row.plant === plant.plant);
+    assert.ok(!(noticed && silent), `${contract.name}: a call noticed ${plant.plant}`);
     result.planted += 1;
-    if (expected) result.silent.push({ ...plant, reason: silent.reason });
+    if (silent) result.silent.push({ ...plant, reason: silent.reason });
     else if (!noticed) result.unnoticed.push(plant);
   }
   return result;
@@ -106,14 +124,6 @@ async function judge(contract, scratch, search) {
   } };
 }
 
-function inputs() {
-  const own = readdirSync(HERE).filter(name => /\.(compact|json|lean|mjs)$/.test(name))
-    .filter(name => !['table.mjs', 'usual.test.mjs'].includes(name)).map(name => `tests/compact/usual/${name}`);
-  const paths = [...new Set([...own, ...CONTRACTS.map(({ noctium }) => noctium),
-    'tests/compact/usual-contracts.mjs'])].sort();
-  return Object.fromEntries(paths.map(path => [path, digest(path)]));
-}
-
 async function judgeAll(scratch) {
   symlinkSync(resolve(runtime, '../..'), join(scratch, 'node_modules'));
   const search = prepareLean(scratch);
@@ -127,8 +137,9 @@ async function judgeAll(scratch) {
     say(`${contract.name}: ${((performance.now() - started) / 1000).toFixed(0)} s`);
   }
   return { problems, record: {
-    schemaVersion: 1, compact: '0.38.0', seed: SEED, inputs: inputs(),
-    differences: differences.map(({ name, compared, reason }) => ({ name, compared, reason })),
+    schemaVersion: 1, compact: '0.38.0', seed: SEED, inputs: inventory(),
+    differences: differences.map(({ name, entries = ['all'], compared, reason }) => (
+      { name, entries, compared, reason })),
     notCopied, contracts,
   } };
 }

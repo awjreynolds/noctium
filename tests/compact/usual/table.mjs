@@ -1,17 +1,9 @@
-import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ROOT, changedInputs } from './inventory.mjs';
 
-export const ROOT = join(import.meta.dirname, '../../..');
 export const RECORD = join(ROOT, 'docs/compatibility/compact-side-by-side.json');
 export const PAGE = join(ROOT, 'docs/compatibility/compact-side-by-side.md');
-
-export const digest = path =>
-  createHash('sha256').update(readFileSync(join(ROOT, path))).digest('hex');
-
-/** Returns the inputs of a record that are not the files of this checkout. */
-export const changedInputs = record =>
-  Object.keys(record.inputs).filter(path => digest(path) !== record.inputs[path]);
 
 /** Returns which changed inputs belong to a contract: its own files and the shared programs. */
 export function changedFor(contract, contracts, changed) {
@@ -63,15 +55,28 @@ const table = (head, rows) =>
 
 const escaped = text => text.replaceAll('|', '\\|');
 
+function totals(contracts) {
+  const calls = contracts.flatMap(({ entries }) => Object.values(entries));
+  const sum = pick => calls.reduce((total, entry) => total + pick(entry), 0);
+  return {
+    calls: sum(entry => entry.calls), accepted: sum(entry => entry.accepted),
+    circuit: sum(entry => entry.refused.circuit), host: sum(entry => entry.refused.host),
+    source: sum(entry => entry.refused.source),
+    deployments: contracts.reduce((total, { constructor }) => total + constructor.calls, 0),
+    planted: contracts.reduce((total, { plants }) => total + plants.planted, 0),
+    silent: contracts.reduce((total, { plants }) => total + plants.silent.length, 0),
+  };
+}
+
 /** Returns the page that shows a record, with no level for a contract that changed since. */
 export function page(record, changed) {
   const { contracts, differences, notCopied, compact, seed } = record;
   const entries = contracts.flatMap(contract => Object.keys(contract.entries)
     .map(entry => row(contract, entry, changedFor(contract, contracts, changed))));
-  const total = key => differences.map(({ name }) => contracts.reduce((sum, contract) =>
+  const counts = differences.map(({ name }) => contracts.reduce((sum, contract) =>
     sum + [contract.constructor, ...Object.values(contract.entries)]
-      .reduce((count, part) => count + (part[key][name] ?? 0), 0), 0));
-  const counts = total('listed');
+      .reduce((count, part) => count + (part.listed[name] ?? 0), 0), 0));
+  const all = totals(contracts);
   const others = notCopied.map(({ name, compact: form, instead, reason, source, check }) =>
     [name, form, instead, `${reason} Source: [${source.text}](${source.link}).`,
       `\`${check.entry}\` refuses a wrong secret on both sides with "${check.text}".`]);
@@ -83,6 +88,8 @@ Five usual contracts and one small contract, each written in Compact and in Noct
 
 "Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact ${compact} ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
 
+The run made ${all.deployments} deployments and ${all.calls} calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted ${all.accepted} in the circuit and refused ${all.circuit} in the circuit. The host refused ${all.host} before a circuit ran, and ${all.source} were refused by the source only. The program also planted ${all.planted} differences and noticed ${all.planted - all.silent}. The other ${all.silent} cannot change an answer.
+
 ## The entries
 
 The first nine are the usual ones. \`Pausable\` joins them because it has an entry that returns a value and one that emits an event.
@@ -93,10 +100,14 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 - Before it: the host refused while it prepared the call, so no circuit ran. An example is a read of a missing entry.
 - By source only: the source refused, but the replay could not prepare the call for the circuit. Examples are an argument outside its type, and a sum below the failed \`assert\` that does not fit. These calls say nothing about the circuit.
 
+"Rows" is the number of rows that the circuit uses, as Midnight's own tools count them. The circuit is proved in a table of 2 to the power k rows, so k grows by one when the size of that table doubles.
+
 ${table(['Entry', 'Level', 'Calls', 'Accepted', 'Refused by circuit',
     'Refused before it', 'Refused by source only', 'k', 'Rows', 'Noctium form'], entries)}
 
 "Condition repeated" means that the Noctium contract states the condition of an \`assert\` again with \`when\` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
+
+\`Ballot.compact\` also exports \`opening\`. It is a helper for this test, which uses it to check that both sides hash a vote to the same bytes. It is a pure function: it reads and writes no state, so it is no entry and has no row here.
 
 ## The contracts
 
@@ -104,23 +115,33 @@ ${table(['Contract', 'Sources', 'Seconds to compile', 'Lines', 'Deployments', 'P
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
 
+The Noctium sources of \`Vault\` and \`Pausable\` exist only for this test. The other four are examples of this repository.
+
 ## What is compared
 
 After each deployment and each call:
 
 - Accepted or refused, and the text of the \`assert\` that refused.
 - Every stored field with every entry of each map, also after a refusal.
+- For a read of a missing entry, the map and the key that failed.
 - For an accepted call, each public read and write in its order, with the key and the value.
 - The returned value. Only \`Pausable.balanceOf\` returns one.
 - Each event with its kind and content, in its order among the reads and writes. Only \`Pausable.pause\` emits one.
 
-The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone and in pairs, one second around a deadline, each input changed by one and moved to the edge of its type, two inputs of one type swapped, and random calls from the seed ${seed}.
+The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone, combinations of two such calls, one second around a deadline, each input changed by one and moved to the edge of its type, two inputs of one type swapped, and random calls from the seed ${seed}. A combination takes the inputs of both calls. Where both change the same input the second wins, so it does not always break two checks.
+
+Two more rules look for a wrong key and for a number that is too narrow:
+
+- Another key filled: the call names one account while another account holds something else, once with its own account empty and once with it filled. \`Token\` and \`Pausable\` hold one account, so there the other account is the only one filled. \`Escrow\` credits one account once, so there the account itself is another one.
+- Sum past a narrower width: two accounts, or one, bring a stored number past 8 bits, past 16 bits and past one bit less than its type, where the type is wide enough and the contract can reach it. \`Escrow\` and \`Ballot\` have no such sum: they store at most 100 and 2.
+
+One thing is not compared: the order in which a constructor writes. Compact's constructor writes field by field, and Noctium's gives only the finished state. A constructor that writes a value and then replaces it looks the same here.
 
 ## Differences on purpose
 
-Each other difference makes the check fail.
+Each other difference makes the check fail. A difference counts as listed only in the named entries and for the same argument or the same read or write on both sides. The arguments that Noctium publishes stand in [a reviewed list](../../tests/compact/usual/public.json), not in the program's reading of the source.
 
-${table(['Difference', 'Calls', 'What is still compared', 'Reason'], differences.map(({ name, compared, reason }, index) => [name, counts[index], compared, reason].map(cell => escaped(String(cell)))))}
+${table(['Difference', 'Where', 'Calls and deployments', 'What is still compared', 'Reason'], differences.map(({ name, entries: where, compared, reason }, index) => [name, where.join(', '), counts[index], compared, reason].map(cell => escaped(String(cell)))))}
 
 The secret of a caller is a private argument on both sides. A Compact contract often takes it from a witness instead.
 
@@ -132,7 +153,7 @@ ${table(['Form', 'In Compact', 'Used here instead', 'Reason', 'Test'], others)}
 
 ## Planted differences
 
-The program changes one line of the Compact contract at a time: it removes a check or an event, moves a limit by one, emits another event, changes a returned value, or swaps two public actions. The comparison must then fail. A removed check or a moved limit must change a verdict or the text of a refusal.
+The program changes one line of the Compact contract at a time: it removes a check or an event, moves a limit by one, emits another event, changes a returned value, swaps two public actions, uses another key in a map, or narrows a number. A key is changed for every account and also for one account only. A number in an argument or a cast is narrowed to each of 8, 16 and 32 bits below its type, and by one bit. The comparison must then fail. A removed check, a moved limit or a narrower number must change a verdict or the text of a refusal.
 ${silent.length ? `\nThese changes make another contract with the same behaviour, so no call can notice them:\n\n${silent.join('\n')}\n` : ''}
 ## Run it
 
@@ -146,7 +167,7 @@ python3 -B scripts/run-compact-comparisons.py usual-contracts.mjs
 
 The run fails when its result differs from [the record](compact-side-by-side.json) in anything but the seconds. Then read the difference and write the new record and page with \`node tests/compact/usual-contracts.mjs $(python3 -B scripts/compact_tools.py) --write\`.
 
-A run takes a few minutes and needs the built compiler, so GitHub does not start it. GitHub checks that this page follows from the record. When a contract changed after the run, \`node tests/compact/usual/table.mjs\` writes the page again and takes the level away from its entries, until the next run.
+A run takes a few minutes and needs the built compiler, so GitHub does not start it. GitHub checks that this page follows from the record and that the record names the present files, but it cannot prove that a full run took place. The record covers the contracts, the programs of this comparison and the replay program, not the Noctium compiler or the runtime library below them. When one of these files changed after the run, \`node tests/compact/usual/table.mjs\` writes the page again and takes the level away from the entries that depend on it, until the next run.
 `;
 }
 

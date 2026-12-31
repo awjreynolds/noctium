@@ -36,11 +36,51 @@ const CHANGE = {
 const shows = line =>
   CHECK.test(line) ? REFUSAL : [RESULT.test(line) ? 'returned' : 'actions'];
 
+const KEY = /\.(lookup|member|insert)\((disclose\(\w+\)|\w+)/g;
+const NUMBER = /(?:(\w+): |\bas )Uint<(\d+)>/g;
+const ANY = ['verdict', 'text', 'failed', 'returned', 'state', 'actions'];
+
+const edited = (line, { index, 0: found }, text) =>
+  line.slice(0, index) + text + line.slice(index + found.length);
+
+const wrongKeys = (line, { missing, other }) => [...line.matchAll(KEY)].flatMap(match => {
+  const [, use, name] = match;
+  return [['wrong key', other], ['wrong key for one account',
+    `(${name} == ${missing} ? ${other} : ${name})`]]
+    .map(([plant, wrong]) => (
+      { plant: `${plant} in ${use}`, shows: ANY, line: edited(line, match, `.${use}(${wrong}`) }));
+});
+
+const narrower = declared =>
+  [...new Set([8, 16, 32, declared - 1])].filter(width => width < declared);
+
+const narrowed = line => [...line.matchAll(NUMBER)].flatMap(match => {
+  const [found, name, declared] = match;
+  return narrower(Number(declared)).map(width => ({
+    plant: `number in ${name ?? 'a cast'} narrowed to ${width} bits`, shows: REFUSAL,
+    line: edited(line, match, found.replace(/<\d+>/, `<${width}>`)),
+  }));
+});
+
+function keyAndNumberPlants(lines, keys) {
+  let within = '';
+  return lines.flatMap((line, index) => {
+    if (/^(export circuit|constructor)\b/.test(line)) within = 'arguments';
+    const found = within ? [...narrowed(line), ...wrongKeys(line, keys)] : [];
+    if (within === 'arguments' && /\{$/.test(line)) within = 'body';
+    if (line === '}') within = '';
+    return found.map(({ line: changed, ...plant }) => ({
+      ...plant, line: index + 1, text: line.trim(),
+      source: lines.with(index, changed).join('\n'),
+    }));
+  });
+}
+
 /** Returns copies of a twin with one planted difference in each. */
-export function plants(source) {
+export function plants(source, keys) {
   const lines = source.split('\n');
   const entries = lines.findIndex(line => /^export circuit/.test(line));
-  return lines.flatMap((line, index) => {
+  return [...keyAndNumberPlants(lines, keys), ...lines.flatMap((line, index) => {
     const at = { line: index + 1, text: line.trim() };
     if (index < entries && !CHECK.test(line)) return [];
     const changed = changesOf(line).map(plant => ({
@@ -53,5 +93,5 @@ export function plants(source) {
       ...at, plant: 'two writes swapped', shows: ['actions'],
       source: lines.with(index, next).with(index + 1, line).join('\n'),
     }];
-  });
+  })];
 }

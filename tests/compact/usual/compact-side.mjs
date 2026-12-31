@@ -1,20 +1,41 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { publicActions } from './public-actions.mjs';
+import { writtenAt } from './source-text.mjs';
 
+const start = promisify(execFile);
 const WALLET = '00'.repeat(32);
 const load = path => import(pathToFileURL(path).href);
+
+let failedQuery;
+let watched;
+
+function watchQueries(context) {
+  if (watched === context) return;
+  watched = context;
+  const { query } = context;
+  context.query = function watchedQuery(...values) {
+    try {
+      return query.apply(this, values);
+    } catch (error) {
+      [failedQuery] = values;
+      throw error;
+    }
+  };
+}
 
 /** Compiles a twin and returns its generated contract with the seconds that it took. */
 export async function compileTwin({ compiler, runtime }, source, output) {
   const started = performance.now();
-  execFileSync(compiler, ['--feature-ledger-10', '--skip-zk', source, output],
-    { encoding: 'utf8', stdio: 'pipe' });
+  await start(compiler, ['--feature-ledger-10', '--skip-zk', source, output]);
   const seconds = (performance.now() - started) / 1000;
   const generated = await load(join(output, 'contract/index.js'));
-  return { generated, seconds, output, runtime: await load(resolve(runtime, 'dist/index.js')) };
+  const library = await load(resolve(runtime, 'dist/index.js'));
+  watchQueries(library.QueryContext.prototype);
+  return { generated, seconds, output, runtime: library, source: readFileSync(source, 'utf8') };
 }
 
 const argument = value => typeof value === 'string' ? Buffer.from(value, 'hex') : value;
@@ -36,6 +57,18 @@ function stored(twin, data) {
 }
 
 const returned = result => Array.isArray(result) && !result.length ? [] : [plain(result)];
+
+const keyBytes = ({ value }) => Buffer.from(value.value[0]);
+
+function failure({ message }, { generated, source }, data) {
+  const [, line] = message.match(/\.compact line (\d+) char \d+: cast /) ?? [];
+  if (line) return { failed: writtenAt(source, Number(line)) };
+  if (!failedQuery) return {};
+  const [place, key] = failedQuery.filter(step => step.idx).flatMap(({ idx }) => idx.path);
+  const names = Object.keys(generated.ledger(data));
+  return { failed: {
+    read: names[keyBytes(place)[0] ?? 0], key: key && keyBytes(key).toString('hex') } };
+}
 
 const refusal = error => (
   { accepted: false, text: error.message.replace(/^(Error|failed assert): /, '') });
@@ -60,6 +93,7 @@ async function play(twin, contract, sequence) {
       coinPublicKeyOrZswapState: WALLET, contractState: state, privateState: null,
       time: step.time,
     });
+    failedQuery = undefined;
     try {
       const done = await instance.circuits[step.entry](context,
         ...passed(contract.entries[step.entry].types, step.inputs));
@@ -69,7 +103,8 @@ async function play(twin, contract, sequence) {
         actions: publicActions(done.context.callProofDataTrace[0].publicTranscript),
       });
     } catch (error) {
-      answers.push({ ...refusal(error), state: stored(twin, state) });
+      answers.push({ ...refusal(error), ...failure(error, twin, state),
+        state: stored(twin, state) });
     }
   }
   return answers;

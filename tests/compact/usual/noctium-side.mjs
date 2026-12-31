@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
+import { ROOT } from './inventory.mjs';
 import { publicActions } from './public-actions.mjs';
-import { publicArguments } from './source-text.mjs';
+import { mapReads, writtenAt } from './source-text.mjs';
 
-const ROOT = join(import.meta.dirname, '../../..');
+const PUBLIC = JSON.parse(
+  readFileSync(join(import.meta.dirname, 'public.json'), 'utf8'));
 const NOCTIUM = join(ROOT, '.lake/build/bin/noctium');
 const TARGET = execFileSync('bash',
   ['-euc', 'source scripts/cargo-target.sh "$PWD"; printf %s "$CARGO_TARGET_DIR"'],
@@ -97,16 +99,34 @@ export function publishedText(value) {
   return `field 0x${value ? bytes.reverse().toString('hex') : ''}`;
 }
 
-/** Splits off the public arguments when a call publishes exactly those before all else. */
+/** Splits off the public arguments and says whether a call shows all of them first. */
 export function withoutPublished(actions, values) {
   const expected = values.map(publishedText);
-  const published = expected.length > 0 && expected.every((text, index) =>
+  if (!expected.length) return { actions };
+  const published = expected.every((text, index) =>
     actions[index]?.[0] === 'read' && actions[index][1] === text && actions[index][2] === text);
   return { published, actions: published ? actions.slice(expected.length) : actions };
 }
 
-function answer({ row, message, stopped }, judged, before, published) {
-  if (stopped) return { accepted: false, text: stopped, state: before, by: 'source' };
+const bytesOf = value => publishedText(value).split('0x')[1];
+
+function failedRead(source, { operation, preparationRefusal, refusalSite }, step) {
+  if (preparationRefusal !== 'missingKey') return {};
+  const [map, key] = mapReads(source, operation)[refusalSite.number - 1];
+  if (map !== refusalSite.field) throw new Error(`${operation}: ${map} is not the failed map`);
+  return { failed: { read: map, key: bytesOf(step.inputs[key]) } };
+}
+
+function failedCast(source, text) {
+  const [, line] = text.match(/^A cast exceeds .*\n.*\.lean:(\d+):\d+/) ?? [];
+  return line ? { failed: writtenAt(source, Number(line)) } : {};
+}
+
+function answer({ row, message, stopped }, judged, before, { source, step, published }) {
+  if (stopped) {
+    return { accepted: false, text: stopped, state: before, by: 'source',
+      ...failedCast(source, stopped) };
+  }
   if (judged?.failed && !row.refused) throw new Error(JSON.stringify([judged, row]));
   if (row.deployed) return { accepted: true, state: stored(row.after) };
   if (row.refusedDeployment) {
@@ -115,7 +135,8 @@ function answer({ row, message, stopped }, judged, before, published) {
   }
   if (row.refused) {
     const by = refusedBy(row, judged);
-    return { accepted: false, text: message, state: stored(row.after), by };
+    return { accepted: false, text: message, state: stored(row.after), by,
+      ...failedRead(source, row, step) };
   }
   return {
     accepted: true, returned: Object.values(row.outputs).map(plain), state: stored(row.after),
@@ -138,14 +159,13 @@ export function noctiumAnswers(contract, sequences, { artifacts, scratch }, sear
   const programs = JSON.parse(run(REPLAY, ['replay', artifacts, '--transcripts'],
     { input: JSON.stringify(rows) }));
   const source = readFileSync(join(ROOT, contract.noctium), 'utf8');
-  const names = Object.fromEntries(Object.keys(contract.entries)
-    .map(entry => [entry, publicArguments(source, entry)]));
   return played.map((list, place) => {
     let before;
     return list.map((one, index) => {
       const step = sequences[place].steps[index - 1];
-      const published = step ? names[step.entry].map(name => step.inputs[name]) : [];
-      const next = answer(one, one.row && programs.shift(), before, published);
+      const published = step && PUBLIC[`${contract.name}.${step.entry}`]
+        .map(name => step.inputs[name]);
+      const next = answer(one, one.row && programs.shift(), before, { source, step, published });
       before = next.state;
       return next;
     });

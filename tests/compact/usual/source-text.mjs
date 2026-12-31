@@ -14,6 +14,24 @@ export function publicArguments(source, entry) {
     .map(line => line.match(/^public (\w+) :/)?.[1]).filter(Boolean);
 }
 
+const WRITTEN = /(\w+)\.insert\(|\binsert (\w+)\[|^\s*(\w+) = |\bwrite (\w+) :=/;
+
+/** Returns the entry around a line and the field that the line writes. */
+export function writtenAt(source, line) {
+  const all = source.split('\n').slice(0, line);
+  const entry = all.map(text => text.match(/^(?:export circuit|\s*entry) (\w+)/)?.[1])
+    .findLast(Boolean);
+  return { entry, write: all.at(-1).match(WRITTEN)?.slice(1).find(Boolean) };
+}
+
+/** Returns the map and the key argument of each read of a map in an entry, in their order. */
+export function mapReads(source, entry) {
+  const all = bare(source).map(line => line.trim());
+  const body = all.slice(all.findIndex(line => line.startsWith(`entry ${entry} `)));
+  return body.slice(0, body.indexOf('end'))
+    .map(line => line.match(/\bread (\w+)\[(\w+)\] as /)?.slice(1)).filter(Boolean);
+}
+
 /** Says whether an entry states the condition of an assert again on a line below it. */
 export function form(source, entry) {
   const all = bare(source);

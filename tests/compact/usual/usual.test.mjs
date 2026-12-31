@@ -5,19 +5,25 @@ import { test } from 'node:test';
 import { sequences, swaps } from './calls.mjs';
 import { compare, missedChecks, statedChecks } from './compare.mjs';
 import { CONTRACTS } from './contracts.mjs';
+import { ROOT, changedInputs, inventory } from './inventory.mjs';
 import { publishedText, withoutPublished } from './noctium-side.mjs';
 import { plants } from './plants.mjs';
 import { publicActions } from './public-actions.mjs';
-import { form, publicArguments } from './source-text.mjs';
-import { PAGE, RECORD, ROOT, changedFor, changedInputs, level, page } from './table.mjs';
+import { form, mapReads, publicArguments, writtenAt } from './source-text.mjs';
+import { PAGE, RECORD, changedFor, level, page } from './table.mjs';
 
 const read = path => readFileSync(join(ROOT, path), 'utf8');
 const record = JSON.parse(readFileSync(RECORD, 'utf8'));
 const differences = JSON.parse(read('tests/compact/usual/differences.json'));
 const COMMAND = 'run node tests/compact/usual/table.mjs';
 
-const contract = { name: 'Small', entries: { pay: {} } };
-const list = [{ rule: 'limit', steps: [{ entry: 'pay' }] }];
+const small = { largest: 255n };
+const contract = {
+  name: 'Small', constructor: { types: { cap: small } },
+  entries: { pay: { types: { who: small, amount: small } } },
+};
+const list = [{ rule: 'limit', deploy: { cap: 1n },
+  steps: [{ entry: 'pay', inputs: { who: 1n, amount: 2n } }] }];
 const deployed = { accepted: true, state: { sum: '1' } };
 const paid = {
   accepted: true, returned: [], state: { sum: '2' }, actions: [['write', 'sum', '2']],
@@ -71,15 +77,153 @@ test('each part of an answer is compared', () => {
   assert.deepEqual(parts(paid, undefined), [['number of answers']]);
 });
 
-test('a listed difference still compares the other parts', () => {
-  const [compact, noctium] = [
-    { ...refused, text: 'expected a cell, received null' }, { ...refused, text: 'missingKey' }];
-  const { counts, unlisted } = found(compact, noctium);
-  assert.deepEqual([unlisted, counts.pay.listed], [[], { 'read of a missing entry': 1 }]);
-  assert.deepEqual(found(compact, { ...noctium, state: {} }).unlisted[0].parts, ['state']);
-  assert.deepEqual(found(noctium, compact).unlisted[0].parts, ['text']);
+const read9 = { read: 'balances', key: '09' };
+const missingRead = [
+  { ...refused, text: 'expected a cell, received null', failed: read9 },
+  { ...refused, text: 'missingKey', failed: read9 }];
+const named = (name, entry, inputs) => ({
+  one: { ...contract, name, entries: { [entry]: contract.entries.pay } },
+  lists: [{ ...list[0], steps: [{ entry, inputs }] }],
+});
+const judged = ({ one, lists }, compact, noctium) =>
+  compare(one, lists, [[deployed, compact]], [[deployed, noctium]], differences);
+
+test('a failed read is listed only for its entries, its map and its key', () => {
+  const [compact, noctium] = missingRead;
+  const withdraw = named('Vault', 'withdraw', { who: 9n, amount: 1n });
+  const { counts, unlisted } = judged(withdraw, compact, noctium);
+  assert.deepEqual([unlisted, counts.withdraw.listed], [[], { 'read of a missing entry': 1 }]);
+  const parts = (...answers) => judged(withdraw, ...answers).unlisted[0].parts;
+  assert.deepEqual(parts(compact, { ...noctium, state: {} }), ['state']);
+  assert.deepEqual(parts(noctium, compact), ['text']);
+  for (const wrong of [{ ...read9, key: '0a' }, { ...read9, read: 'names' }]) {
+    assert.deepEqual(parts({ ...compact, failed: wrong }, noctium), ['failed']);
+  }
+  const bare = missingRead.map(answer => ({ ...answer, failed: undefined }));
+  assert.deepEqual(parts(...bare), ['text']);
+  assert.deepEqual(judged(named('Vault', 'deposit', { who: 9n, amount: 1n }), compact, noctium)
+    .unlisted[0].parts, ['text']);
+});
+
+test('an argument outside its type is listed only for the same call and argument', () => {
+  const type = (entry, argument) => ({ ...refused,
+    text: `type error: ${entry} argument ${argument} (argument 2 as invoked from Typescript)` });
+  const input = (phase, argument, name) => (
+    { ...refused, text: `${phase} input ${argument} '${name}': use a UInt` });
+  const pay = named('Small', 'pay', { who: 1n, amount: 256n });
+  const parts = (...answers) => judged(pay, ...answers).unlisted.map(row => row.parts);
+  assert.deepEqual(parts(type('pay', 2), input('call', 2, 'amount')), []);
+  for (const wrong of [
+    [type('pay', 1), input('call', 2, 'amount')], [type('pay', 2), input('call', 1, 'who')],
+    [type('pay', 1), input('call', 1, 'who')], [type('vote', 2), input('call', 2, 'amount')],
+    [type('pay', 2), input('constructor', 2, 'amount')],
+    [type('Contract state constructor', 2), input('call', 2, 'amount')],
+    [type('pay', 2), input('call', 2, 'who')],
+  ]) assert.deepEqual(parts(...wrong), [['text']]);
+  const sound = named('Small', 'pay', { who: 1n, amount: 255n });
+  assert.equal(
+    judged(sound, type('pay', 2), input('call', 2, 'amount')).unlisted.length, 1);
+  const deployment = [[type('Contract state constructor', 1)], [input('constructor', 1, 'cap')]];
+  const wide = [{ ...list[0], deploy: { cap: 256n }, steps: [] }];
   assert.deepEqual(
-    found(paid, { ...paid, published: true, actions: [] }).unlisted[0].parts, ['actions']);
+    compare(contract, wide, ...deployment.map(one => [one]), differences).unlisted, []);
+});
+
+test('a sum that does not fit is listed only at the same write of the same entry', () => {
+  const failed = { entry: 'deposit', write: 'balances' };
+  const compact = { ...refused, failed, text: 'Vault.compact line 21 char 24: ' +
+    'cast from Field or Uint value to smaller Uint value failed: 65540 is greater than 65535' };
+  const noctium = { ...refused, failed,
+    text: 'A cast exceeds the target type’s range. Assert first.\n  deposit(account=7)' };
+  const inputs = { who: 1n, amount: 2n };
+  const parts = (one, ...answers) => judged(one, ...answers).unlisted.map(row => row.parts);
+  assert.deepEqual(parts(named('Vault', 'deposit', inputs), compact, noctium), []);
+  assert.deepEqual(parts(named('Ballot', 'vote', inputs), compact, noctium), [['text']]);
+  assert.deepEqual(parts(named('Vault', 'deposit', inputs), compact,
+    { ...noctium, failed: { ...failed, write: 'total' } }), [['failed']]);
+  assert.deepEqual(parts(named('Vault', 'deposit', inputs), compact,
+    { ...noctium, text: noctium.text.replace('deposit', 'withdraw') }), [['text']]);
+});
+
+test('a public argument that is not shown or not listed fails', () => {
+  const shown = { ...paid, published: true };
+  assert.deepEqual(found(paid, shown).unlisted, []);
+  assert.deepEqual(found(paid, { ...shown, actions: [] }).unlisted[0].parts, ['actions']);
+  assert.deepEqual(
+    found(paid, { ...paid, published: false }).unlisted[0].parts, ['published arguments']);
+  const secret = ['read', publishedText(7n), publishedText(7n)];
+  const extra = withoutPublished([secret, ...paid.actions], []);
+  assert.deepEqual(found(paid, { ...paid, ...extra }).unlisted[0].parts, ['actions']);
+});
+
+test('the reviewed list names exactly the arguments that each source marks public', () => {
+  const reviewed = JSON.parse(read('tests/compact/usual/public.json'));
+  const marked = CONTRACTS.flatMap(({ name, noctium, entries }) => Object.keys(entries)
+    .map(entry => [`${name}.${entry}`, publicArguments(read(noctium), entry)]));
+  assert.deepEqual(reviewed, Object.fromEntries(marked));
+});
+
+test('a file that the record does not name, or names too much, counts as changed', () => {
+  const present = inventory();
+  for (const path of ['tests/compact/usual/table.mjs', 'tests/compact/usual/public.json',
+    'tests/compact/usual/Vault/Contract.lean', 'tests/compact/usual-contracts.mjs',
+    'examples/Token/Contract.lean', 'runtime/src/bin/noctium-replay.rs',
+    'runtime/src/bin/noctium-replay/failure.rs']) {
+    const { [path]: digest, ...rest } = present;
+    assert.match(digest, /^[0-9a-f]{64}$/, path);
+    assert.deepEqual(changedInputs({ inputs: rest }), [path]);
+    assert.deepEqual(changedInputs({ inputs: { ...present, [path]: 'old' } }), [path]);
+  }
+  assert.deepEqual(changedInputs({ inputs: { ...present, 'gone.mjs': 'old' } }), ['gone.mjs']);
+  assert.deepEqual(changedInputs({ inputs: present }), []);
+});
+
+test('a failed operation is found in both sources', () => {
+  const [compact, noctium] = ['Vault.compact', 'Vault/Contract.lean']
+    .map(name => read(`tests/compact/usual/${name}`));
+  const at = (source, text) =>
+    writtenAt(source, source.split('\n').findIndex(line => line.includes(text)) + 1);
+  const cast = { entry: 'deposit', write: 'balances' };
+  assert.deepEqual([at(compact, '(old + added)'), at(noctium, 'add(old, amount)')], [cast, cast]);
+  assert.deepEqual(at(compact, 'total = sum - taken'), { entry: 'withdraw', write: 'total' });
+  assert.deepEqual(at(noctium, 'write total := sum'), { entry: 'withdraw', write: 'total' });
+  assert.deepEqual(mapReads(read('examples/Ballot/Contract.lean'), 'tally'),
+    [['votes', 'left'], ['votes', 'right']]);
+  assert.deepEqual(mapReads(noctium, 'withdraw'), [['balances', 'account']]);
+});
+
+test('each entry that uses a key is called while another key is filled', () => {
+  for (const one of CONTRACTS) {
+    const twin = read(`tests/compact/usual/${one.twin ?? one.name}.compact`);
+    const lists = sequences(one).filter(({ rule }) => rule === 'another key filled');
+    for (const [, entry, body] of twin.matchAll(/^export circuit (\w+)([\s\S]*?)^}/gm)) {
+      const keyed = /\.(lookup|member|insert)\(/.test(body);
+      assert.equal(lists.some(({ entry: called }) => called === entry), keyed, entry);
+    }
+  }
+});
+
+test('each key and each number of a twin gives its plants', () => {
+  const source = ['constructor(cap: Uint<16>) {', '}',
+    'export pure circuit help(a: Uint<16>): Uint<16> {', '}',
+    'export circuit pay(who: Uint<8>,', '    amount: Uint<32>): Uint<32> {',
+    '  names.insert(who, (old + amount) as Uint<16>);', '}'].join('\n');
+  const keys = { missing: 'M', other: 'O' };
+  const changed = plants(source, keys).map(({ line, plant, source: text }) =>
+    [line, plant, text.split('\n')[line - 1].trim()]);
+  assert.deepEqual(changed, [
+    [1, 'number in cap narrowed to 8 bits', 'constructor(cap: Uint<8>) {'],
+    [1, 'number in cap narrowed to 15 bits', 'constructor(cap: Uint<15>) {'],
+    [5, 'number in who narrowed to 7 bits', 'export circuit pay(who: Uint<7>,'],
+    [6, 'number in amount narrowed to 8 bits', 'amount: Uint<8>): Uint<32> {'],
+    [6, 'number in amount narrowed to 16 bits', 'amount: Uint<16>): Uint<32> {'],
+    [6, 'number in amount narrowed to 31 bits', 'amount: Uint<31>): Uint<32> {'],
+    [7, 'number in a cast narrowed to 8 bits', 'names.insert(who, (old + amount) as Uint<8>);'],
+    [7, 'number in a cast narrowed to 15 bits', 'names.insert(who, (old + amount) as Uint<15>);'],
+    [7, 'wrong key in insert', 'names.insert(O, (old + amount) as Uint<16>);'],
+    [7, 'wrong key for one account in insert',
+      'names.insert((who == M ? O : who), (old + amount) as Uint<16>);'],
+  ]);
 });
 
 test('only the declared public arguments are taken off, in order and with their values', () => {
@@ -92,13 +236,11 @@ test('only the declared public arguments are taken off, in order and with their 
   assert.deepEqual(withoutPublished(all, [who, amount]), { published: true, actions: rest });
   assert.equal(
     withoutPublished([['read', 'state', shows(who)[2]], ...rest], [who]).published, false);
-  for (const wrong of [[amount, who], [who, 257n], [who, amount, 1n], []]) {
+  assert.deepEqual(withoutPublished(all, []), { actions: all });
+  for (const wrong of [[amount, who], [who, 257n], [who, amount, 1n]]) {
     assert.deepEqual(withoutPublished(all, wrong), { published: false, actions: all });
   }
   assert.deepEqual(withoutPublished(all, [who]).actions, [shows(amount), ...rest]);
-  const ballot = read('examples/Ballot/Contract.lean');
-  assert.deepEqual(publicArguments(ballot, 'vote'), ['voter', 'sibling', 'commitment']);
-  assert.deepEqual(publicArguments(read('examples/Escrow/Contract.lean'), 'refund'), []);
 });
 
 test('public reads and writes name the path, the key and the value in their order', () => {
@@ -146,7 +288,8 @@ test('each check gives a removed and a moved plant and each pair of writes a swa
     '  assert(blockTimeLt(end), "late");', '  assert(open, "closed");', '  sum = amount;',
     '  names.insert(1, amount);', '  assert(amount > 5, "few");', '  emit(Paused {});',
     '  return sum;', '}'].join('\n');
-  const changed = plants(source).map(({ line, plant, source: text }) =>
+  const changed = plants(source, {}).filter(({ plant }) => !/key|number/.test(plant))
+    .map(({ line, plant, source: text }) =>
     [line, plant, text.split('\n')[line - 1].trim()]);
   assert.deepEqual(changed, [
     [2, 'check removed', ''],

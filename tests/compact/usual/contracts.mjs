@@ -14,6 +14,10 @@ const digest = (...parts) =>
 const account = number => digest(key(number));
 const DEADLINE = 1893456000;
 
+const powers = (...widths) => widths.map(width => 2n ** BigInt(width));
+const literal = hex => `Bytes[${[...Buffer.from(hex, 'hex')].join(', ')}]`;
+const numbers = type => ({ missing: `(9 as ${type})`, other: `(10 as ${type})` });
+
 const dates = {
   breaks: {
     'deadline too early': { d: 1700000000n },
@@ -26,6 +30,7 @@ const renamed = (changes, name) => ({ [name]: changes.d });
 const token = {
   name: 'Token',
   noctium: 'examples/Token/Contract.lean',
+  keys: numbers('Field'),
   constructor: {
     types: { owner: field, supply: uint(32) },
     good: { owner: 7n, supply: 20n },
@@ -48,6 +53,9 @@ const token = {
         { deploy: { owner: field.largest }, inputs: { account: field.largest } },
       ],
       missing: [{ inputs: { account: 3n, amount: 0n } }],
+      filled: [10n, 9n].map(owner => ({ deploy: { owner }, inputs: { account: 9n } })),
+      wide: powers(8, 16, 31).map(power => (
+        { deploy: { supply: power + 1n }, inputs: { amount: 1n } })),
     },
   },
   random: pick => ({
@@ -67,6 +75,7 @@ const owned = {
   name: 'Mine',
   twin: 'Owned',
   noctium: 'examples/Owned/Contract.lean',
+  keys: { missing: literal(account(4)), other: literal(account(5)) },
   constructor: {
     types: { ownerHash: bytes32 },
     good: { ownerHash: account(1) },
@@ -84,6 +93,10 @@ const owned = {
       },
       limits: [4294967289n, 4294967290n, 4294967291n].map(amount => ({ inputs: { amount } })),
       missing: [{ inputs: { to: account(4) } }],
+      filled: [[], [mint(1, 4, 9n)]].map(more => (
+        { extra: [mint(1, 5, 30n), ...more], inputs: { to: account(4) } })),
+      wide: powers(8, 16, 31).flatMap(power => [2, 3].map(person => (
+        { extra: [mint(1, person, power - 1n)], inputs: { amount: 1n } }))),
     },
     transfer: {
       types: { secret: bytes32, sender: bytes32, receiver: bytes32, amount: uint(32) },
@@ -100,6 +113,10 @@ const owned = {
         { inputs: { receiver: account(4) } },
         transfer(3, 3, 2, 1n),
       ],
+      filled: [[], [mint(1, 4, 9n)]].flatMap(more => [[4, 3], [2, 4]].map(([from, to]) => (
+        { extra: [mint(1, 5, 30n), ...more], inputs: transfer(from, from, to, 1n).inputs }))),
+      wide: powers(8, 16, 31).flatMap(power => [2, 3].map(person => (
+        { extra: [mint(1, person, power)], inputs: { amount: 1n } }))),
     },
   },
   random: pick => {
@@ -113,9 +130,18 @@ const owned = {
 
 const move = (entry, number, amount) => ({ entry, inputs: { account: number, amount } });
 
+const beside = [[], [move('deposit', 9n, 4n)]].map(more => (
+  { extra: [move('deposit', 10n, 3n), ...more], inputs: { account: 9n, amount: 1n } }));
+const open = { cap: 65535n };
+
 const vault = {
   name: 'Vault',
   noctium: 'tests/compact/usual/Vault/Contract.lean',
+  keys: numbers('Uint<8>'),
+  silent: [{
+    text: 'total = (sum + added) as Uint<32>;', plant: 'number in a cast narrowed to 31 bits',
+    reason: 'The 256 accounts hold at most 65535 each, so the total never needs more than 24 bits.',
+  }],
   constructor: {
     types: { cap: uint(16) },
     good: { cap: 20n },
@@ -137,6 +163,17 @@ const vault = {
           { deploy: { cap: 65535n }, inputs: { amount } })),
       ],
       missing: [{ inputs: { account: 9n } }],
+      filled: beside,
+      wide: [
+        ...powers(8, 16).map(power => ({
+          deploy: open, replaced: [move('deposit', 0n, power - 1n)],
+          inputs: { account: 1n, amount: 1n },
+        })),
+        ...powers(8, 15).map(power => ({
+          deploy: open, replaced: [move('deposit', 1n, power - 1n)],
+          inputs: { account: 1n, amount: 1n },
+        })),
+      ],
     },
     withdraw: {
       types: { account: uint(8), amount: uint(16) },
@@ -145,6 +182,11 @@ const vault = {
       breaks: { 'insufficient balance': { inputs: { amount: 13n } } },
       limits: [11n, 12n, 13n].map(amount => ({ inputs: { amount } })),
       missing: [{ inputs: { account: 9n, amount: 1n } }, { inputs: { account: 9n, amount: 0n } }],
+      filled: beside,
+      wide: [{
+        deploy: open, replaced: [0n, 1n].map(number => move('deposit', number, 65535n)),
+        inputs: { account: 1n, amount: 1n },
+      }],
     },
   },
   random: pick => move(pick(['deposit', 'withdraw']), pick([7n, 8n]),
@@ -156,12 +198,12 @@ const deadlines = [-1, 0, 1].map(offset => ({ time: DEADLINE + offset }));
 
 const escrow = {
   name: 'Escrow',
-  silent: {
-    'assert(amount > 0, "closed");': {
-      plant: 'limit one higher', reason: 'The contract locks 100 and then 0, so no call meets 1.',
-    },
-  },
+  silent: [{
+    text: 'assert(amount > 0, "closed");', plant: 'limit one higher',
+    reason: 'The contract locks 100 and then 0, so no call meets 1.',
+  }],
   noctium: 'examples/Escrow/Contract.lean',
+  keys: { missing: literal(account(4)), other: literal(account(3)) },
   constructor: {
     types: { b: bytes32, s: bytes32, a: bytes32, d: uint(64) },
     good: { b: account(1), s: account(2), a: account(3), d: BigInt(DEADLINE) },
@@ -187,6 +229,8 @@ const escrow = {
       },
       limits: deadlines,
       missing: [{ inputs: { secret: key(3) } }, { inputs: { secret: key(4) } }],
+      filled: [{ deploy: { s: account(4) } }],
+      wide: [],
     },
     refund: {
       types: { secret: bytes32 },
@@ -201,6 +245,8 @@ const escrow = {
       },
       limits: deadlines,
       missing: [{ inputs: { secret: key(2) } }, { inputs: { secret: key(4) } }],
+      filled: [{ deploy: { b: account(4) }, inputs: { secret: key(4) } }],
+      wide: [],
     },
   },
   random: pick => ({
@@ -227,6 +273,7 @@ const count = {
 const ballot = {
   name: 'Ballot',
   noctium: 'examples/Ballot/Contract.lean',
+  keys: { missing: literal(account(1)), other: literal(account(2)) },
   constructor: {
     types: { rootHash: bytes32, second: uint(64) },
     good: { rootHash: digest(account(1), account(2)), second: BigInt(DEADLINE) },
@@ -257,6 +304,8 @@ const ballot = {
           { inputs: { choice: BigInt(choice), commitment: commit(1, 5, choice) } })),
       ],
       missing: [{ inputs: vote(3, 1, 5, 1).inputs }],
+      filled: bothVotes.map(first => ({ replaced: [first] })),
+      wide: [],
     },
     tally: {
       types: {
@@ -287,6 +336,14 @@ const ballot = {
         }))),
       ],
       missing: [[], bothVotes.slice(0, 1), bothVotes.slice(1)].map(replaced => ({ replaced })),
+      filled: [bothVotes, bothVotes.slice(0, 1), bothVotes.slice(1)].map(replaced => ({
+        replaced, deploy: { rootHash: digest(account(2), account(1)) },
+        inputs: {
+          left: count.right, right: count.left, saltA: count.saltB, saltB: count.saltA,
+          choiceA: count.choiceB, choiceB: count.choiceA,
+        },
+      })),
+      wide: [],
     },
   },
   random: pick => {
@@ -308,6 +365,7 @@ const pause = signer => ({ entry: 'pause', inputs: { secret: key(signer) } });
 const pausable = {
   name: 'Pausable',
   noctium: 'tests/compact/usual/Pausable/Contract.lean',
+  keys: numbers('Uint<8>'),
   constructor: {
     types: { guardianHash: bytes32, holder: uint(8), supply: uint(32) },
     good: { guardianHash: account(1), holder: 7n, supply: 300n },
@@ -322,6 +380,8 @@ const pausable = {
       breaks: { 'unknown account': { inputs: { account: 9n } } },
       limits: [0n, 1n, 4294967294n, 4294967295n].map(supply => ({ deploy: { supply } })),
       missing: [{ inputs: { account: 0n } }],
+      filled: [10n, 9n].map(holder => ({ deploy: { holder }, inputs: { account: 9n } })),
+      wide: powers(8, 16, 31).map(supply => ({ deploy: { supply } })),
     },
     pause: {
       types: { secret: bytes32 },
@@ -333,6 +393,8 @@ const pausable = {
       },
       limits: [],
       missing: [],
+      filled: [],
+      wide: [],
     },
   },
   random: pick => pick([ask(7n), ask(9n), pause(2), pause(1)]),

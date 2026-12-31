@@ -1,20 +1,45 @@
 import { isDeepStrictEqual } from 'node:util';
 
-const MEASURED = ['returned', 'state', 'actions'];
+const MEASURED = ['returned', 'state', 'actions', 'failed'];
 const PUBLISHED = 'published arguments';
 
-function listed(differences, compact, noctium) {
-  return differences.find(row => row.compact &&
-    new RegExp(row.compact).test(compact) && new RegExp(row.noctium).test(noctium))?.name;
+const outside = ({ length, largest }, value) =>
+  length ? value.length !== 2 * length : value < 0n || value > largest;
+
+function contextOf(contract, sequence, index) {
+  const step = sequence.steps[index - 1];
+  const [types, values] = step ? [contract.entries[step.entry].types, step.inputs]
+    : [contract.constructor.types, sequence.deploy];
+  const names = Object.keys(types);
+  const wrong = names.findIndex(name => outside(types[name], values[name]));
+  return {
+    phase: step ? 'call' : 'constructor', entry: step?.entry ?? 'Contract state constructor',
+    contract: contract.twin ?? contract.name, place: `${contract.name}.${step?.entry}`,
+    argument: String(wrong + 1), name: names[wrong],
+  };
 }
 
-function difference(compact, noctium, differences) {
+function fits(pattern, text, context) {
+  const found = text.match(new RegExp(pattern));
+  return found && Object.entries(found.groups ?? {})
+    .every(([name, value]) => context[name] === value);
+}
+
+function listed(differences, compact, noctium, context) {
+  return differences.find(row => row.compact &&
+    (!row.entries || row.entries.includes(context.place)) &&
+    (!row.sameOperation || (compact.failed && noctium.failed)) &&
+    fits(row.compact, compact.text, context) && fits(row.noctium, noctium.text, context))?.name;
+}
+
+function difference(compact, noctium, differences, context) {
   if (compact === undefined || noctium === undefined) return { parts: ['number of answers'] };
   if (compact.accepted !== noctium.accepted) return { parts: ['verdict'] };
   const parts = MEASURED.filter(part => !isDeepStrictEqual(compact[part], noctium[part]));
+  if (noctium.published === false) return { parts: [PUBLISHED, ...parts] };
   if (noctium.published) return { parts, name: PUBLISHED };
   if (compact.text === noctium.text) return { parts };
-  const name = listed(differences, compact.text, noctium.text);
+  const name = listed(differences, compact, noctium, context);
   return name ? { parts, name } : { parts: ['text', ...parts] };
 }
 
@@ -38,7 +63,8 @@ export function compare(contract, sequences, compact, noctium, differences) {
     for (let index = 0; index < Math.max(sides[0].length, sides[1].length); index += 1) {
       const answers = sides.map(side => side[index]);
       const entry = sequence.steps[index - 1]?.entry ?? 'constructor';
-      const { parts, name } = difference(...answers, differences);
+      const { parts, name } = difference(
+        ...answers, differences, contextOf(contract, sequence, index));
       const count = counts[entry];
       count.calls += 1;
       if (answers[1]?.accepted) count.accepted += 1;

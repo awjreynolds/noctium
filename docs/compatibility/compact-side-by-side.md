@@ -4,6 +4,8 @@ Five usual contracts and one small contract, each written in Compact and in Noct
 
 "Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact 0.38.0 ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
 
+The run made 557 deployments and 2307 calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted 1144 in the circuit and refused 785 in the circuit. The host refused 222 before a circuit ran, and 156 were refused by the source only. The program also planted 188 differences and noticed 185. The other 3 cannot change an answer.
+
 ## The entries
 
 The first nine are the usual ones. `Pausable` joins them because it has an entry that returns a value and one that emits an event.
@@ -14,34 +16,40 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 - Before it: the host refused while it prepared the call, so no circuit ran. An example is a read of a missing entry.
 - By source only: the source refused, but the replay could not prepare the call for the circuit. Examples are an argument outside its type, and a sum below the failed `assert` that does not fit. These calls say nothing about the circuit.
 
+"Rows" is the number of rows that the circuit uses, as Midnight's own tools count them. The circuit is proved in a table of 2 to the power k rows, so k grows by one when the size of that table doubles.
+
 | Entry | Level | Calls | Accepted | Refused by circuit | Refused before it | Refused by source only | k | Rows | Noctium form |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Token.debit` | same results, checker | 234 | 122 | 110 | 0 | 2 | 9 / 9 | 67 / 149 | condition repeated |
-| `Mine.mint` | same results, checker | 230 | 173 | 52 | 0 | 5 | 13 / 13 | 2137 / 2472 | condition repeated |
-| `Mine.transfer` | same results, checker | 150 | 43 | 47 | 25 | 35 | 13 / 13 | 2226 / 2351 | condition repeated |
-| `Vault.deposit` | same results, checker | 176 | 140 | 32 | 0 | 4 | 9 / 9 | 96 / 136 | stated once |
-| `Vault.withdraw` | same results, checker | 144 | 38 | 30 | 74 | 2 | 9 / 9 | 75 / 183 | condition repeated |
-| `Escrow.release` | same results, checker | 130 | 34 | 50 | 44 | 2 | 13 / 13 | 2015 / 2270 | stated once |
-| `Escrow.refund` | same results, checker | 146 | 18 | 115 | 11 | 2 | 13 / 13 | 2008 / 2131 | stated once |
-| `Ballot.vote` | same results, checker | 476 | 298 | 134 | 15 | 29 | 14 / 14 | 13771 / 13732 | stated once |
-| `Ballot.tally` | same results, checker | 237 | 62 | 63 | 40 | 72 | 14 / 14 | 12000 / 11958 | stated once |
-| `Pausable.balanceOf` | same results, checker | 129 | 73 | 55 | 0 | 1 | 6 / 9 | 48 / 57 | condition repeated |
+| `Token.debit` | same results, checker | 241 | 126 | 113 | 0 | 2 | 9 / 9 | 67 / 149 | condition repeated |
+| `Mine.mint` | same results, checker | 289 | 232 | 52 | 0 | 5 | 13 / 13 | 2137 / 2472 | condition repeated |
+| `Mine.transfer` | same results, checker | 164 | 55 | 47 | 27 | 35 | 13 / 13 | 2226 / 2351 | condition repeated |
+| `Vault.deposit` | same results, checker | 202 | 166 | 32 | 0 | 4 | 9 / 9 | 96 / 136 | stated once |
+| `Vault.withdraw` | same results, checker | 149 | 41 | 30 | 76 | 2 | 9 / 9 | 75 / 183 | condition repeated |
+| `Escrow.release` | same results, checker | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 2015 / 2270 | stated once |
+| `Escrow.refund` | same results, checker | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 2008 / 2131 | stated once |
+| `Ballot.vote` | same results, checker | 486 | 305 | 134 | 18 | 29 | 14 / 14 | 13771 / 13732 | stated once |
+| `Ballot.tally` | same results, checker | 243 | 63 | 64 | 44 | 72 | 14 / 14 | 12000 / 11958 | stated once |
+| `Pausable.balanceOf` | same results, checker | 136 | 78 | 57 | 0 | 1 | 6 / 9 | 48 / 57 | condition repeated |
 | `Pausable.pause` | same results, checker | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 1999 / 2102 | stated once |
 
 "Condition repeated" means that the Noctium contract states the condition of an `assert` again with `when` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
+
+`Ballot.compact` also exports `opening`. It is a helper for this test, which uses it to check that both sides hash a vote to the same bytes. It is a pure function: it reads and writes no state, so it is no entry and has no row here.
 
 ## The contracts
 
 | Contract | Sources | Seconds to compile | Lines | Deployments | Planted differences noticed |
 | --- | --- | --- | --- | --- | --- |
-| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.2 / 1.8 | 14 / 19 | 47 | 4 of 4 |
-| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 1.9 | 32 / 42 | 75 | 11 of 11 |
-| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../tests/compact/usual/Vault/Contract.lean) | 0.3 / 2.3 | 29 / 36 | 62 | 10 of 10 |
-| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 2.4 | 43 / 51 | 90 | 19 of 21 |
-| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.2 / 1.8 | 52 / 65 | 189 | 28 of 28 |
-| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.2 / 1.9 | 22 / 32 | 50 | 7 of 7 |
+| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.2 / 1.7 | 14 / 19 | 52 | 18 of 18 |
+| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 1.7 | 32 / 42 | 93 | 42 of 42 |
+| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../tests/compact/usual/Vault/Contract.lean) | 0.3 / 1.6 | 29 / 36 | 71 | 32 of 33 |
+| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 3.7 | 43 / 51 | 92 | 31 of 33 |
+| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 2.0 | 52 / 65 | 194 | 44 of 44 |
+| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.4 / 1.7 | 22 / 32 | 55 | 18 of 18 |
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
+
+The Noctium sources of `Vault` and `Pausable` exist only for this test. The other four are examples of this repository.
 
 ## What is compared
 
@@ -49,22 +57,30 @@ After each deployment and each call:
 
 - Accepted or refused, and the text of the `assert` that refused.
 - Every stored field with every entry of each map, also after a refusal.
+- For a read of a missing entry, the map and the key that failed.
 - For an accepted call, each public read and write in its order, with the key and the value.
 - The returned value. Only `Pausable.balanceOf` returns one.
 - Each event with its kind and content, in its order among the reads and writes. Only `Pausable.pause` emits one.
 
-The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone and in pairs, one second around a deadline, each input changed by one and moved to the edge of its type, two inputs of one type swapped, and random calls from the seed 42.
+The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone, combinations of two such calls, one second around a deadline, each input changed by one and moved to the edge of its type, two inputs of one type swapped, and random calls from the seed 42. A combination takes the inputs of both calls. Where both change the same input the second wins, so it does not always break two checks.
+
+Two more rules look for a wrong key and for a number that is too narrow:
+
+- Another key filled: the call names one account while another account holds something else, once with its own account empty and once with it filled. `Token` and `Pausable` hold one account, so there the other account is the only one filled. `Escrow` credits one account once, so there the account itself is another one.
+- Sum past a narrower width: two accounts, or one, bring a stored number past 8 bits, past 16 bits and past one bit less than its type, where the type is wide enough and the contract can reach it. `Escrow` and `Ballot` have no such sum: they store at most 100 and 2.
+
+One thing is not compared: the order in which a constructor writes. Compact's constructor writes field by field, and Noctium's gives only the finished state. A constructor that writes a value and then replaces it looks the same here.
 
 ## Differences on purpose
 
-Each other difference makes the check fail.
+Each other difference makes the check fail. A difference counts as listed only in the named entries and for the same argument or the same read or write on both sides. The arguments that Noctium publishes stand in [a reviewed list](../../tests/compact/usual/public.json), not in the program's reading of the source.
 
-| Difference | Calls | What is still compared | Reason |
-| --- | --- | --- | --- |
-| published arguments | 949 | Noctium publishes exactly the arguments that the contract marks `public`, in their order and with their values, before all else. All other reads and writes are the same. | The Noctium contract states `public` for the argument, and the call then shows its whole value. Compact shows only what an instruction uses. So a Noctium vote shows the hash of the other member, and the Compact vote does not. |
-| argument outside its type | 66 | Both refuse before the contract runs. The texts differ. | The contract states only the type of the argument. The host of each language names the argument in its own words. |
-| read of a missing entry | 139 | Both refuse. The texts differ. | The contract reads the entry without a check of its own, so it states no text. Each language gives the name of its own failed read. |
-| sum that does not fit | 1 | Both refuse. The texts differ, and the Noctium circuit is not asked: its replay prepares no call for such a sum. | The contract narrows a sum without a check of its own, so it states no text. |
+| Difference | Where | Calls and deployments | What is still compared | Reason |
+| --- | --- | --- | --- | --- |
+| published arguments | all | 1066 | Noctium publishes exactly the arguments that a reviewed list names for the entry, in their order and with their values, before all else. A missing or an extra one fails. All other reads and writes are the same. | The Noctium contract states `public` for the argument, and the call then shows its whole value. Compact shows only what an instruction uses. So a Noctium vote shows the hash of the other member, and the Compact vote does not. |
+| argument outside its type | all | 66 | Both refuse before the contract runs, and both name the first argument that is outside its type. The texts differ. | The contract states only the type of the argument. The host of each language names the argument in its own words. |
+| read of a missing entry | Mine.transfer, Vault.withdraw, Ballot.tally | 147 | Both refuse at the same map with the same missing key. The texts differ. | The contract reads the entry without a check of its own, so it states no text. Each language gives the name of its own failed read. |
+| sum that does not fit | Vault.deposit | 1 | Both refuse at the write of the same field. The texts differ, and the Noctium circuit is not asked: its replay prepares no call for such a sum. | The contract narrows a sum without a check of its own, so it states no text. |
 
 The secret of a caller is a private argument on both sides. A Compact contract often takes it from a witness instead.
 
@@ -78,10 +94,11 @@ A form of Compact that both sides leave out on purpose:
 
 ## Planted differences
 
-The program changes one line of the Compact contract at a time: it removes a check or an event, moves a limit by one, emits another event, changes a returned value, or swaps two public actions. The comparison must then fail. A removed check or a moved limit must change a verdict or the text of a refusal.
+The program changes one line of the Compact contract at a time: it removes a check or an event, moves a limit by one, emits another event, changes a returned value, swaps two public actions, uses another key in a map, or narrows a number. A key is changed for every account and also for one account only. A number in an argument or a cast is narrowed to each of 8, 16 and 32 bits below its type, and by one bit. The comparison must then fail. A removed check, a moved limit or a narrower number must change a verdict or the text of a refusal.
 
 These changes make another contract with the same behaviour, so no call can notice them:
 
+- `Vault` line 22, number in a cast narrowed to 31 bits in `total = (sum + added) as Uint<32>;`: The 256 accounts hold at most 65535 each, so the total never needs more than 24 bits.
 - `Escrow` line 30, limit one higher in `assert(amount > 0, "closed");`: The contract locks 100 and then 0, so no call meets 1.
 - `Escrow` line 42, limit one higher in `assert(amount > 0, "closed");`: The contract locks 100 and then 0, so no call meets 1.
 
@@ -97,4 +114,4 @@ python3 -B scripts/run-compact-comparisons.py usual-contracts.mjs
 
 The run fails when its result differs from [the record](compact-side-by-side.json) in anything but the seconds. Then read the difference and write the new record and page with `node tests/compact/usual-contracts.mjs $(python3 -B scripts/compact_tools.py) --write`.
 
-A run takes a few minutes and needs the built compiler, so GitHub does not start it. GitHub checks that this page follows from the record. When a contract changed after the run, `node tests/compact/usual/table.mjs` writes the page again and takes the level away from its entries, until the next run.
+A run takes a few minutes and needs the built compiler, so GitHub does not start it. GitHub checks that this page follows from the record and that the record names the present files, but it cannot prove that a full run took place. The record covers the contracts, the programs of this comparison and the replay program, not the Noctium compiler or the runtime library below them. When one of these files changed after the run, `node tests/compact/usual/table.mjs` writes the page again and takes the level away from the entries that depend on it, until the next run.
