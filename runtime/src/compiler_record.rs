@@ -388,6 +388,34 @@ mod tests {
     }
 
     #[test]
+    fn equal_totals_alone_do_not_name_a_condition() {
+        let reference = |name: &str| json!({"tag": "reference", "name": name});
+        let unnamed = json!({"tag": "eq", "left": reference("n"), "right": reference("m")});
+        let inline = json!([{"tag": "assertThen", "condition": reference("inline"),
+            "body": reference("n")}]);
+        let mut messages = Vec::new();
+        for text in ["not the owner", "second", "third"] {
+            messages.push(AssertionDiagnostic {
+                message: text.into(),
+                span: AssertionSpan {
+                    file: "Claim.lean".into(),
+                    line: 1,
+                    column: 1,
+                },
+            });
+        }
+        let names = |constraints: Json, guards: Json, operations: Json| {
+            let plan = json!({"circuit": {"constraints": constraints}, "guards": guards,
+                "operations": operations});
+            named_checks(&plan, 1, &messages).unwrap().len()
+        };
+        let (owner, open) = (reference("owner"), reference("open"));
+        assert_eq!(names(json!([owner]), json!([open, open]), json!([])), 3);
+        assert_eq!(names(json!([owner]), json!([unnamed, open]), inline), 0);
+        assert_eq!(names(json!([owner, unnamed]), json!([open]), json!([])), 0);
+    }
+
+    #[test]
     fn the_record_counts_the_texts_of_its_own_circuit() {
         let entry = json!({"name": "claim", "circuit": "circuit2", "nativePlanSha256": "p",
             "nativeCircuitSha256": "c"});
