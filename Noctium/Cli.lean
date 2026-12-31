@@ -129,7 +129,7 @@ private def runFrontend (install : Option Installation) (frontend : Option Front
     (← IO.getEnv "LEAN_PATH").getD "" != ""
   let (cmd, args, env) := match frontend with
     | some (path, env) =>
-      let env := if isolated then env.filter (·.1 != "LEAN_PATH") else env
+      let env := if isolated then env.filter (fun (k, _) => k != "LEAN_PATH" && k != "PATH") else env
       ("lean", #["--load-dynlib=" ++ path], env)
     | none => if isolated then ("lean", #[], #[]) else ("lake", #["env", "lean"], #[])
   let args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]
@@ -684,7 +684,8 @@ private def testProject (install : Option Installation) (path : System.FilePath)
       let result ← IO.Process.output {
         cmd := (install.map (·.lean.toString)).getD "lean"
         args := library ++ #["-D", "Elab.async=false", "--stdin", tests.toString]
-        env := env ++ #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
+        env := env.filter (fun entry : String × Option String => entry.1 != "PATH") ++
+          #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
       } (some s!"{source}\n{runner}\n")
       let answers ← IO.wait compared
       if let .ok lines := answers then lines.forM (IO.println ·)
