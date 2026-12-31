@@ -44,28 +44,15 @@ The most common need of a contract comes first. Compact means 0.38.0.
 
 | You want to | Compact | Noctium today |
 | --- | --- | --- |
-| Check a rule once | One `assert` protects the lines below it. If you forget it before a subtraction, the call is refused. | You repeat the check on those lines, or the test run stops. In that form of the vault we forgot it before a subtraction. The call was accepted and changed nothing. Our tests passed, because none asked for this refusal. |
-| Call and read a contract from an app | The compiler writes a JavaScript client. It reads and lists maps, sets and lists. | The generated client takes a map only from `Native` to `Bool`. It looks up one key and lists nothing. It refuses other maps, sets and lists. |
+| Call and read a contract from an app | The compiler writes a JavaScript client. It reads and lists maps, sets and lists. | The [generated client](../sdk/typescript/README.md#read-a-serialized-ledger-snapshot) reads maps, sets and lists from a serialized snapshot. The caller checks the source and finality of the snapshot. |
 | Install it and reach a public network | Midnight publishes an installer, and names an older Compact version for its public networks. | You build it yourself. |
-| Store text from a caller | In a field, a map or a list. | `noctium test` replays accepted and refused calls with text in a cell or a `tree` under `Bytes32` keys. The generated client and local network commands still refuse text inputs. |
-| Ask the wallet for a value | A typed callback. It also gets the public and private state. | A typed callback. It gets only its arguments. The generated client runs it, but the local network commands refuse it. |
+| Store text from a caller | In a field, a map or a list. | `noctium test` replays accepted and refused calls with text in a cell or a `tree` under `Bytes32` keys. The generated client and the [disposable local network]ocal network commands still refuse text inputs. |
+| Ask the wallet for a value | A typed callback. It also gets the public and private state. | The generated client and the [disposable local network](guide/localnet.md) support typed callbacks. The local network callback receives the arguments without a live wallet or ledger snapshot. |
 | Test several wallets with real proofs | Midnight's tutorials do this on a local network. | Several wallets work only in a test without a proof. A local network run takes one contract and one wallet. |
 | Use a contract's function in the app | A `pure` circuit is also a JavaScript function. | You write it again in the app. |
 | Format, debug and update source | A formatter, a source map and a version updater. | None of the three. Errors name the file and the line. |
 
-We also wrote a vault, a token and an owner contract in both languages, and measured them on one Mac. We used no proof and no ledger, for either language. The Compact versions and the vault are not in this repository yet. The escrow and the vote are not measured.
-
-| Measure | Compact | Noctium |
-| --- | --- | --- |
-| Circuit rows, vault `deposit` | 96 | 136 |
-| Circuit rows, vault `withdraw` | 75 | 183 |
-| Circuit rows, token `debit` | 67 | 149 |
-| Circuit rows, owner `mint` | 2,116 | 2,472 |
-| Circuit rows, owner `transfer` | 2,204 | 2,351 |
-| Seconds to compile, without keys | 0.25 to 0.41 | 1.7 to 3.6 |
-| Lines: vault, token, owner | 26, 14, 31 | 39, 19, 42 |
-
-The circuit size class `k` is the same for each operation.
+The [side-by-side comparison](compatibility/compact-side-by-side.md) lists circuit rows, size classes, compile times and source lines for each contract. For example, `Vault.withdraw` uses 75 rows in Compact and 72 in Noctium. Both have size class 9.
 
 ## Next
 
@@ -74,11 +61,11 @@ The compiler comes first. We measure on five contracts that developers write fir
 1. **As in Compact.**
    - You can: write each check once. One `assert` protects the lines below it. The test run says for each operation "compared", or why not.
    - Ends when: three contracts written this way pass the test run. The circuit refuses a call that breaks a check, and you see the text of the `assert`. No refusal comes without a reason.
-   - Today: none of the three passes.
+   - All three pass `noctium test` with each check written once. [Token](../examples/Token/Tests.lean) passes 2 tests, [Owned](../examples/Owned/Tests.lean) passes 8 and [Vault](../examples/Vault/Tests.lean) passes 6. With 20 in the account, Vault refuses 21 with `insufficient balance`, keeps both balances and the total, then accepts 20.
 2. **Equivalent to Compact.**
    - You can: read in one table what each of the five contracts shares with its Compact version. The same calls are accepted and refused, with the same results, stored state, public reads and writes, and events. Each difference on purpose has its reason. Size, compile time, lines and messages stand beside it, each with a limit.
    - Ends when: all five agree on calls chosen by fixed rules, and the check finds every difference that we plant. Each operation also runs once on a local network, with a real proof.
-   - Today: three contracts agree on 33 calls chosen by hand. None has run on a network for this comparison.
+   - The [comparison](compatibility/compact-side-by-side.md#the-entries) reports “same results, checker” for all eleven operations over 2,352 calls per side. The ledger comparison still needs a network run.
    - Limit: these are tests, not a proof about Compact. Noctium's slower compile stays a named weakness, also inside its limit of 1.2 seconds. The table will say "same results, ledger", because the local network runs an older ledger. We write "equivalent" only after the same run on the target ledger. Midnight has published no node with it.
 3. **Better than Compact.**
    - You can: see for each contract what Compact does not give. The circuit is compared with the contract. A proved rule speaks about the inputs of a call. Tests try dishonest values. The report names each `assert` that you could remove without a test or a rule noticing.
@@ -88,7 +75,7 @@ The compiler comes first. We measure on five contracts that developers write fir
 4. **Around the language.**
    - You can: call a contract from an application, and reuse a contract with its rules and tests.
    - Ends when (proposed): on a local network the generated client calls each of the five contracts and reads its map. A second package uses the token at a fixed version, and a change in the token is noticed.
-   - Today: none of the five has a generated client. No documented way adds a package.
+   - The [client suite](development/long-checks.md#the-record-of-client-network) covers all five contracts. Its offline checks give no evidence of network finality.
 
 Phases 3 and 4 get their details when the phase before ends. Coins, and a vault that calls its token, are outside phases 1 to 3.
 
