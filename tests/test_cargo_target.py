@@ -261,6 +261,7 @@ class ScriptTests(unittest.TestCase):
         **dict.fromkeys(OWN, 1),
         "scripts/cargo-target.sh": 1,
         "scripts/cargo_target.py": 1,
+        "scripts/long-checks.py": 1,  # Packs the judge that its own checkout built.
         "scripts/release/release_manifest.py": 1,  # The commit that it unpacked.
         "scripts/proofs/replay-either-key-localnet.sh": 2,
         "scripts/proofs/replay-sdk-host-conformance.py": 1,  # Refuses these targets.
