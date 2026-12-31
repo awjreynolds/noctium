@@ -16,7 +16,7 @@ noctium_contract Gate where
   entry enter uses gateInputs where
     read lock as expected
     read visits as before
-    assert boolAnd(eq(persistentHash32(code), expected), before < 1000), "wrong code or gate closed"
+    assert boolAnd(persistentHash32(code) == expected, before < 1000), "wrong code or gate closed"
     let next := cast(UInt 32, add(before, uint(1)))
     write visits := next
     return count : UInt 32 := next

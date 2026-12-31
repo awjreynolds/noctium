@@ -35,11 +35,11 @@ noctium_contract NativeNestedMerkle where
   entry setup uses nestedMerklePath where
     member ordinary[disclose(owner)] as ordinaryExists
     member archives[disclose(owner)] as archiveExists
-    if eq(ordinaryExists, false) then {
+    if ordinaryExists == false then {
       insert ordinary[disclose(owner)] := emptyMap
     } else {
     }
-    if eq(archiveExists, false) then {
+    if archiveExists == false then {
       insert archives[disclose(owner)] := emptyMap
     } else {
     }
@@ -50,11 +50,11 @@ noctium_contract NativeNestedMerkle where
   entry setupAndAppend uses nestedMerkleWrite where
     member ordinary[disclose(owner)] as ordinaryExists
     member archives[disclose(owner)] as archiveExists
-    if eq(ordinaryExists, false) then {
+    if ordinaryExists == false then {
       insert ordinary[disclose(owner)] := emptyMap
     } else {
     }
-    if eq(archiveExists, false) then {
+    if archiveExists == false then {
       insert archives[disclose(owner)] := emptyMap
     } else {
     }

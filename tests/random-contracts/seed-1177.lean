@@ -16,10 +16,10 @@ noctium_witness_circuit Inputs0 with helper where
   if 452312848583266388373324160190187140051835877600158453279131187530910662654 < uint(0) then
     let v3 := cast(UInt 248, cast(Native, 65535))
   else
-    assert disclose(eq(a2, a1)), "arm refused"
+    assert disclose(a2 == a1), "arm refused"
   end
   output o0 : Bool := disclose(boolXor(a3, a3))
-  output o1 : Bool := disclose(elementAt(vector(elementAt(tuple(cast(UInt 64, 2714171386931325893), a3), 1), eq(0, 0), a3), let n4 := 254 in 0))
+  output o1 : Bool := disclose(elementAt(vector(elementAt(tuple(cast(UInt 64, 2714171386931325893), a3), 1), 0 == 0, a3), let n4 := 254 in 0))
 end
 
 noctium_witness_circuit Inputs1 with helper where
@@ -42,15 +42,15 @@ noctium_contract Subject where
     initialize f0 := p0
   end
   entry e0 uses Inputs0 where
-    when disclose(eq(bytes(32, ""), bytes(32, ""))) assert boolOr(eq(bytes(63, ""), bytes(63, "zz")), eq(cast(UIntRange 4611686018427387905, cast(Native, 4611686018427387904)), add(1, 0))), "assertion 3"
-    when eq(cast(Native, mul(1, uint(0))), sub(reduceBytes(Native, bytes(62, "")), cast(UInt 8, cast(Kind0, 255)))) remove f3[disclose(toBytes32(let v5 := cast(UInt 247, 113078212145816597093331040047546785012958969400039613319782796882727665664) in a0))][bytes(32, "a")]
+    when disclose(bytes(32, "") == bytes(32, "")) assert boolOr(bytes(63, "") == bytes(63, "zz"), cast(UIntRange 4611686018427387905, cast(Native, 4611686018427387904)) == add(1, 0)), "assertion 3"
+    when cast(Native, mul(1, uint(0))) == reduceBytes(Native, bytes(62, "")) - cast(UInt 8, cast(Kind0, 255)) remove f3[disclose(toBytes32(let v5 := cast(UInt 247, 113078212145816597093331040047546785012958969400039613319782796882727665664) in a0))][bytes(32, "a")]
     let v6 := cast(UInt 247, 1)
     member f1[mul(uint(2), cast(UIntRange 9223372036854775809, 9223372036854775808))] as known7
     when known7 read f1[mul(uint(2), cast(UIntRange 9223372036854775809, 9223372036854775808))] as r8
-    when ite(cast(Bool, uint(40181)), eq(cast(Native, 0), cast(Native, o0)), boolAnd(false, o1)) size f1 as size9
+    when ite(cast(Bool, uint(40181)), cast(Native, 0) == cast(Native, o0), boolAnd(false, o1)) size f1 as size9
   end
   entry e1 uses Inputs1 where
-    when disclose(orElse(eq(o0, o0), boolOr(a2, a2))) read f0 as r10
+    when disclose(orElse(o0 == o0, boolOr(a2, a2))) read f0 as r10
     remove f3[persistentHash32(bytes(32, ""))][disclose(bytes(32, "a"))]
     if false then {
     } else {

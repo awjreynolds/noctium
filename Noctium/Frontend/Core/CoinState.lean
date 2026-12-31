@@ -80,12 +80,12 @@ private def requireUnusedKey (schema : List (String × StateKind))
   let state := {state with nextLocal, usedLocalNames := used :: state.usedLocalNames}
   let name := mkIdent (Name.mkSimple used)
   let state ← elaborateEffect schema parent depth state (← usedKey name)
-  elaborateEffect schema parent depth state (← `(nleffect| assert eq($name:ident, false), "coin key already used"))
+  elaborateEffect schema parent depth state (← `(nleffect| assert $name:ident == false, "coin key already used"))
 
 private def elaborateCoinStore (schema : List (String × StateKind))
     (parent : Option (TSyntax `term)) (depth : Nat) (state : EntryEffects)
     (effect : TSyntax `nleffect) (store : CoinStore) : CommandElabM EntryEffects := do
-  let `(nlexpr| $name:ident) := store.value
+  let .control (.name name) := (readTree store.value).form
     | throwErrorAt store.value "'{store.storage.getId}' stores a Coin. Give the name of a coin that the contract holds"
   let (state, _) ← state.takeCoin name store.condition
   let parent ← match ← effectGuardTerm state parent effect with
@@ -123,7 +123,7 @@ private def elaborateCoinSet (schema : List (String × StateKind))
   let parents := keys.dropLast
   let selected ← lowerTreePath state.env (← treeStateSchema schema storage) parents
   let .recordSet .. := selected.2 | return none
-  let `(nlexpr| $name:ident) := last
+  let .control (.name name) := (readTree last).form
     | throwErrorAt last "a member of '{storage.getId}' is a Coin. Give the name of a coin that the contract holds"
   let (used, _) ← state.takeCoin name (← whenCondition? effect)
   let guard ← effectGuardTerm state parent effect

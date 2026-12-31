@@ -78,7 +78,7 @@ def family_hits(root: Path, files: list[str]) -> Iterator[Hit]:
 def quotations(text: str) -> tuple[str, list[int]]:
     """Return the text with each quoted expression as one sign, and where each begins."""
     parts, places, here = [], [], 0
-    for found in re.finditer(r"`\(nlexpr\|", text):
+    for found in re.finditer(r"`\(\s*nlexpr\s*\|", text):
         if found.start() < here:
             continue
         end, depth = found.end(), 1

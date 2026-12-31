@@ -48,7 +48,7 @@ noctium_contract NestedOpaqueLists where
 
   entry clearDeep uses nestedOpaqueDeepStringPath where
     member deepTexts[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert deepTexts[disclose(owner)] := emptyMap
     } else {
     }

@@ -134,7 +134,7 @@ noctium_contract RejectNominalMapKeyGuard where
   } => Native
 
   entry lookup uses amountKeyWriteInput arguments [amount, value] where
-    when eq(amount, amount) insert balances[fields(disclose(amount))] := disclose(value)
+    when amount == amount insert balances[fields(disclose(amount))] := disclose(value)
   end
 end
 

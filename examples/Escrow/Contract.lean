@@ -36,9 +36,9 @@ noctium_contract Escrow where
   /-- Fixes the three accounts and the deadline, and locks 100 credits.
   Refuses two equal accounts, and a deadline that is no date in seconds. -/
   constructor(b : Bytes32, s : Bytes32, a : Bytes32, d : UInt 64) where
-    assert boolNot(eq(b, s)), "buyer is seller"
-    assert boolNot(eq(b, a)), "buyer is arbiter"
-    assert boolNot(eq(s, a)), "seller is arbiter"
+    assert boolNot(b == s), "buyer is seller"
+    assert boolNot(b == a), "buyer is arbiter"
+    assert boolNot(s == a), "seller is arbiter"
     assert d > 1700000000, "deadline too early"
     assert d < 100000000000, "deadline too late"
     initialize deadline := d
@@ -59,7 +59,7 @@ noctium_contract Escrow where
     read deadline as limit
     blockTimeBefore(limit) as early
     assert early, "release expired"
-    assert boolOr(eq(persistentHash32(secret), payer), eq(persistentHash32(secret), judge)), "wrong releaser"
+    assert boolOr(persistentHash32(secret) == payer, persistentHash32(secret) == judge), "wrong releaser"
     insert credits[payee] := amount
     write locked := 0
   end
@@ -73,7 +73,7 @@ noctium_contract Escrow where
     read deadline as limit
     blockTimeAtOrAfter(limit) as due
     assert due, "refund too early"
-    assert eq(persistentHash32(secret), payer), "wrong buyer"
+    assert persistentHash32(secret) == payer, "wrong buyer"
     insert credits[payer] := amount
     write locked := 0
   end

@@ -40,7 +40,7 @@ private def rawEqual (env : Bindings) (site left right : Source)
   if leftType == .bytes 32 || rightType == .bytes 32 then
     unless leftType == .bytes 32 && rightType == .bytes 32 do
       let mismatch := if leftType == .bytes 32 then right else left
-      throwErrorAt mismatch s!"eq compares {diagnosticType leftType} with {diagnosticType rightType}.\nhelp: Compare two Bytes32 values, for example a hash and a stored hash."
+      throwErrorAt mismatch s!"== compares {diagnosticType leftType} with {diagnosticType rightType}.\nhelp: Compare two Bytes32 values, for example a hash and a stored hash."
     let high ← `(Noctium.Expr.eq (Noctium.Expr.bytesField $leftTerm 0)
       (Noctium.Expr.bytesField $rightTerm 0))
     let low ← `(Noctium.Expr.eq (Noctium.Expr.bytesField $leftTerm 1)

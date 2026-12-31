@@ -119,6 +119,7 @@ case "$step" in
     node tests/project-report.ts
     python3 -B tests/project-review-pack.py
     python3 -B tests/test_guide_examples.py
+    python3 -B tests/test_guide_messages.py
     python3 -B tests/test_package_bindings.py ;;
   R5)
     cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-bundle

@@ -55,10 +55,10 @@ Use a statement block for branch-local bindings, assertions and witnesses.
 ```lean
 if choice then
   let selected := witness loadLeft()
-  assert eq(field(selected, amount), expected), "selected amount mismatch"
+  assert field(selected, amount) == expected, "selected amount mismatch"
 else
   let selected := witness loadRight()
-  assert eq(field(selected, amount), expected), "selected amount mismatch"
+  assert field(selected, amount) == expected, "selected amount mismatch"
 end
 witness afterChoice(expected)
 ```
@@ -88,7 +88,7 @@ map-value and membership reads, plus unguarded map membership reads:
 
 ```lean
 member balances[account] as present
-when disclose(eq(present, false)) insert balances[account] := amount
+when disclose(present == false) insert balances[account] := amount
 ```
 
 The materializer gathers membership from the native `Member` opcode after the
@@ -141,7 +141,7 @@ compiler captures activity under a fresh name before transforming nested
 checks still run on the original source value and control.
 
 ```lean
-when disclose(enabled) write quota := disclose(sub(left, right))
+when disclose(enabled) write quota := disclose(left - right)
 when disclose(enabled) assert assert(approved, "approved must hold", true), "approval required"
 ```
 

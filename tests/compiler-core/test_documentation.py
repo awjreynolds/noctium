@@ -49,19 +49,19 @@ noctium_contract Receipts where
     /-- Beneficiary. -/
     beneficiary : Native) where
     /-- Setup guard. -/
-    assert eq(beneficiary, 1), "unknown owner"
+    assert beneficiary == 1, "unknown owner"
     initialize count := 0
     initialize owner := beneficiary
   end
   /-- Record the public amount. -/
   entry submit uses submitInputs where
     /-- Sender guard. -/
-    assert eq(sender, 1), "unknown sender"
+    assert sender == 1, "unknown sender"
     write count := paid
   end
   entry repeatCall uses submitInputs where
     /-- Conditional guard. -/
-    when true assert eq(sender, 1), "unknown sender"
+    when true assert sender == 1, "unknown sender"
     write count := paid
   end
 end
@@ -207,7 +207,7 @@ class Documentation(unittest.TestCase):
         self.assertIn("Entries without documentation: Receipts.repeatCall, Receipts.thirdCall\n", log)
         for name in ["repeatCall", "thirdCall"]:
             self.assertNotIn(f"Receipts.{name} entry documentation:", log)
-        line = SOURCE.splitlines().index('    assert eq(beneficiary, 1), "unknown owner"') + 1
+        line = SOURCE.splitlines().index('    assert beneficiary == 1, "unknown owner"') + 1
         self.assertIn(f'Receipts.constructor (Contract.lean:{line}:5) "unknown owner"', report.read_text().replace('\\"', '"'))
 
     def test_guide_teaches_in_ten_lines_with_a_compiled_example(self):

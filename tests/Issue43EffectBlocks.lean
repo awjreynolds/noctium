@@ -20,7 +20,7 @@ noctium_contract Issue43EffectBlocks where
     if disclose(choose) then {
       read left as observed
       write selected := observed
-      if eq(cast(UInt 3, wide), uint(3)) then {
+      if cast(UInt 3, wide) == uint(3) then {
         write nested := 31
       } else {
         write nested := 32

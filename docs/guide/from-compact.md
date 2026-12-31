@@ -14,7 +14,7 @@ Compare the [first faucet](first.md) with its Compact body. Read each column dow
 | `}` | `  end` |
 | `export circuit claim(amount: Uint<16>): [] {` | `  entry claim uses request where` |
 | `const left = reserve;` | `    read reserve as left` |
-| `reserve = left - disclose(amount);` | `    write reserve := sub(left, amount)` |
+| `reserve = left - disclose(amount);` | `    write reserve := left - amount` |
 | `}` | `  end` |
 | | `end` |
 

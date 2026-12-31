@@ -43,7 +43,7 @@ noctium_contract NestedFixedByteMapRecordValues where
 
   entry initializeOwner uses nestedFixedByteMapOwnerInputs where
     member profiles[owner] as ownerPresent
-    when eq(ownerPresent, false) insertDefault profiles[owner]
+    when ownerPresent == false insertDefault profiles[owner]
   end
 
   entry exercise uses nestedFixedByteMapExerciseInputs where

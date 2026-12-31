@@ -49,12 +49,12 @@ noctium_contract ForeignStorage where
     member rBaseMap[bytes32("missing-base")] as rBaseMapExists
     member rScalarMap[bytes32("missing-scalar")] as rScalarMapExists
     member rPointMap[bytes32("missing-point")] as rPointMapExists
-    when eq(kBaseMapExists, true) read kBaseMap[9999] as missingKBaseMapValue
-    when eq(kScalarMapExists, true) read kScalarMap[9999] as missingKScalarMapValue
-    when eq(kPointMapExists, true) read kPointMap[9999] as missingKPointMapValue
-    when eq(rBaseMapExists, true) read rBaseMap[bytes32("missing-base")] as missingRBaseMapValue
-    when eq(rScalarMapExists, true) read rScalarMap[bytes32("missing-scalar")] as missingRScalarMapValue
-    when eq(rPointMapExists, true) read rPointMap[bytes32("missing-point")] as missingRPointMapValue
+    when kBaseMapExists == true read kBaseMap[9999] as missingKBaseMapValue
+    when kScalarMapExists == true read kScalarMap[9999] as missingKScalarMapValue
+    when kPointMapExists == true read kPointMap[9999] as missingKPointMapValue
+    when rBaseMapExists == true read rBaseMap[bytes32("missing-base")] as missingRBaseMapValue
+    when rScalarMapExists == true read rScalarMap[bytes32("missing-scalar")] as missingRScalarMapValue
+    when rPointMapExists == true read rPointMap[bytes32("missing-point")] as missingRPointMapValue
     write kBaseCell := disclose(kBase)
     write kScalarCell := disclose(kScalar)
     write kPointCell := disclose(kPoint)

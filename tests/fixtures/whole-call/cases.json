@@ -1,6 +1,6 @@
 {
   "notice": {
-    "TwoCodeRelease.approve": "These answers are no proof. What is proved, and that only its rules are accepted, stands in examples/TwoPersonBlind/CLAIM.md."
+    "TwoCodeRelease.approve": "These answers are no proof. What is proved, and what the maintainer accepted, stands in examples/TwoPersonBlind/CLAIM.md."
   },
   "baseCommit": "77191826a673a860c8ebd38560d1d2a208fd5bb4",
   "upstreamZkir": "57039d9cb4648424f563197b07be89dd198df704",

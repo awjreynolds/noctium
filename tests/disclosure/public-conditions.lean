@@ -13,7 +13,7 @@ end
 noctium_circuit arithmetic where
   private wide : UInt 32
   public limit : UInt 32
-  output tag : Native := disclose(poseidon2(5, cast(Native, sub(limit, wide)), 0))
+  output tag : Native := disclose(poseidon2(5, cast(Native, limit - wide), 0))
 end
 
 noctium_contract Checks where
@@ -28,7 +28,7 @@ noctium_contract Checks where
     write result := disclose(poseidon2(5, cast(Native, cast(UInt 8, wide)), 0))
   end
   entry difference uses arithmetic where
-    write result := disclose(poseidon2(5, cast(Native, sub(limit, wide)), 0))
+    write result := disclose(poseidon2(5, cast(Native, limit - wide), 0))
   end
   entry fromOutput uses arithmetic where
     write result := tag

@@ -47,7 +47,7 @@ A source function accepts only `with` after the result type. For a [program entr
 | [`assert flag, "disabled"`](../../tests/SourceFunctions.lean#L19) | Check a condition with an optional name. False fails. | After | <!-- noctium_witness_statement noctium_witness_statementAssert_,_As_ -->
 | [`stage Vault.active := false`](../../tests/InterfaceEligibility.lean#L87) | Stage a private cell update. Its type must match the schema. | No | <!-- noctium_witness_statement noctium_witness_statementStage_:=_ -->
 | [`output mapped := bumped`](../../tests/ReadableIteration.lean#L211) | Publish a result. Private dependencies need a permitted release. | After | <!-- noctium_witness_statement noctium_witness_statementOutput_:_:=_ -->
-| [`if eq(value, 7) then assert eq(i, 0), "i must be 0" end`](../../tests/EmptyLoopReturn.lean#L8) | Choose witness statements. The condition must be Boolean. | After | <!-- noctium_witness_statement noctium_witness_statementIf_Then_Else_End -->
+| [`if value == 7 then assert i == 0, "i must be 0" end`](../../tests/EmptyLoopReturn.lean#L8) | Choose witness statements. The condition must be Boolean. | After | <!-- noctium_witness_statement noctium_witness_statementIf_Then_Else_End -->
 | [`0`](../../tests/SourceFunctions.lean#L14) | Supply a literal range bound. Expansion is bounded. | After | <!-- noctium_range_bound noctium_range_bound_ -->
 | [`(1)`](../../tests/LanguageExamples.lean#L87) | Supply a Lean range bound. The term must reduce to a natural number. | After | <!-- noctium_range_bound noctium_range_bound(_) -->
 | [`for j in 0 ..< 1 do witness rangeObserve(add(i, j)) end`](../../tests/ReadableFiniteRange.lean#L106) | Repeat over a half-open range. Expansion is bounded. | After | <!-- noctium_witness_statement noctium_witness_statementFor_In_..<_Do_End -->
@@ -58,7 +58,7 @@ A source function accepts only `with` after the result type. For a [program entr
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
 | [`let alias := item`](../../tests/ReadableIteration.lean#L48) | Bind a callback local. Unknown names fail. | After | <!-- noctium_callback_step noctium_callback_stepLet_:=_ -->
-| [`assert boolNot(eq(next, 85)), "check failed: boolNot(eq(next, 85))"`](../../tests/ReadableIteration.lean#L230) | Require a callback condition. False rejects the computation. | After | <!-- noctium_callback_step noctium_callback_stepAssert_,_ -->
+| [`assert boolNot(next == 85), "check failed: boolNot(next == 85)"`](../../tests/ReadableIteration.lean#L230) | Require a callback condition. False rejects the computation. | After | <!-- noctium_callback_step noctium_callback_stepAssert_,_ -->
 | [`do let yesAlias := leftItem let noAlias := rightItem return if true then yesAlias else noAlias end`](../../tests/ReadableIteration.lean#L74) | Sequence callback steps. The result must match the expected type. | After | <!-- nlexpr nlexprDo_Return_End -->
 | [`map([bytes], fun value => add(value, item))`](../../tests/ReadableContainerLoop.lean#L108) | Map a function over sequences. Lengths must agree. | After | <!-- nlexpr nlexprMap([_],Fun_=>_) -->
 | [`fold(cast(Native, 0), [mapped], fun acc value => add(acc, value))`](../../tests/ReadableIteration.lean#L172) | Fold from an initial value. The accumulator type must stay fixed. | After | <!-- nlexpr nlexprFold(_,[_],Fun_=>_) -->

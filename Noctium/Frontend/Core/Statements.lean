@@ -231,8 +231,8 @@ partial def elaborateStatements (schema : List (String × StateKind))
     | `(nlstatement| if $condition:nlexpr then { $thenStatements:nlstatement* }
         else { $elseStatements:nlstatement* }) => do
       state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions condition.raw).toArray}
-      let present? := match condition with
-        | `(nlexpr| $id:ident) => some id.getId.toString
+      let present? := match (readTree condition).form with
+        | .control (.name id) => some id.getId.toString
         | _ => none
       let condition ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings condition
         {type := .bool} state.nominalFieldBindings

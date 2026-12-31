@@ -8,7 +8,7 @@ noctium_witness visitValue16(index : UInt 16) : Native
 noctium_witness_circuit witnessLoop16 where
   for index in 0 ..< 16 do
     let value : Native := witness visitValue(cast(UInt 8, index))
-    assert eq(value, 0), "value must be 0"
+    assert value == 0, "value must be 0"
   end
   output checked : Native := 0
 end
@@ -17,7 +17,7 @@ end
 noctium_witness_circuit witnessLoop32 where
   for index in 0 ..< 32 do
     let value : Native := witness visitValue(cast(UInt 8, index))
-    assert eq(value, 0), "value must be 0"
+    assert value == 0, "value must be 0"
   end
   output checked : Native := 0
 end
@@ -26,7 +26,7 @@ end
 noctium_witness_circuit indexedVisits32 where
   for index in 0 ..< 32 do
     let value : Native := witness visitValue(cast(UInt 8, index))
-    assert eq(value, index), "value does not match index"
+    assert value == index, "value does not match index"
   end
   output checked : Native := 0
 end
@@ -34,7 +34,7 @@ end
 noctium_witness_circuit witnessLoop1025 where
   for index in 0 ..< 1025 do
     let value : Native := witness visitValue16(cast(UInt 16, index))
-    assert eq(value, index), "value does not match index"
+    assert value == index, "value does not match index"
   end
   output checked : Native := 0
 end

@@ -24,7 +24,7 @@ noctium_contract NestedMerkleAppendCapacity where
 
   entry setup uses nestedMerkleCapacityPath where
     member trees[disclose(owner)] as ownerExists
-    if eq(ownerExists, false) then {
+    if ownerExists == false then {
       insert trees[disclose(owner)] := emptyMap
     } else {
     }

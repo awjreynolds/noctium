@@ -13,7 +13,7 @@ noctium_contract CheckIn where
   entry arrive uses visitorInput where
     assert uint(1) <= number, "Choose a positive visitor number."
     read visitor as previous
-    assert eq(previous, uint(0)), "Already checked in. Read the recorded visitor."
+    assert previous == uint(0), "Already checked in. Read the recorded visitor."
     write visitor := number
   end
 end

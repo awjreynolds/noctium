@@ -159,12 +159,141 @@ private def compile (install : Option Installation) (opts : Options) (source pro
     if ← stage.pathExists then IO.FS.removeDirAll stage
   return result
 
+private def operatorWord (c : Char) := c.isAlphanum || c == '_'
+
+private def operatorColumn (line : String) (column : Nat) : Nat := Id.run do
+  let tail := (line.drop column).trimAsciiStart
+  let pos := line.length - tail.toString.length
+  let before := line.take pos
+  let after := (tail.dropWhile operatorWord).trimAsciiStart
+  if tail.startsWith "=" && before.endsWith "==" then return pos - 2
+  if before.trimAsciiEnd.endsWith "!=" then return before.trimAsciiEnd.toString.length - 2
+  if tail.startsWith "msg.sender" then return pos
+  if after.startsWith "!=" || after.startsWith "-" then return line.length - after.toString.length
+  return pos
+
+private def comparisonAdvice (message : String) : Option String := do
+  if let ["", types] := message.splitOn "== compares " then
+    return "!= compares " ++ types ++ " Byte strings have no scalar cast."
+  if message == "mixed Field and UInt equality requires an explicit Field cast" then
+    return "!= compares Native with UInt. Cast the UInt operand to Native."
+  let [_, types] := message.splitOn "Cannot combine " | none
+  return "!= needs matching types, not " ++ types ++ " Cast one operand to the other type."
+
+private def followsComparison (left : String) : Bool := Id.run do
+  let mut depth := 0
+  let mut next := ' '
+  for c in left.toList.reverse do
+    if c == ')' || c == ']' then depth := depth + 1
+    else if c == '(' || c == '[' then
+      if depth == 0 then return false
+      depth := depth - 1
+    else if depth == 0 then
+      if c == ',' || (c == ':' && next == '=') then return false
+      if c == '<' || c == '>' || (next == '=' && (c == '=' || c == '!')) then return true
+    next := c
+  return false
+
+private def joinedAdvice (left right : String) : Option (String × Option String) := do
+  let before := (left.dropEnd 1).toString
+  let a := (before.takeEndWhile operatorWord).toString
+  guard (left.endsWith "!" && !a.isEmpty && right.startsWith "=" && !right.startsWith "==")
+  let b := (right.drop 1).trimAscii.toString
+  let lhs := ((before.splitOn ":=").getLast?.getD "").trimAscii.toString
+  let whole := (lhs == a || lhs == "assert " ++ a) && !b.isEmpty && b.toList.all operatorWord
+  return ("Put a space before '!='. A name can end in '!'.", if whole then some s!"{a} != {b}" else none)
+
+private def statementAdvice (code : String) : Option (String × Option String) := do
+  if code.startsWith "require(" && code.endsWith ")" then
+    return ("Unexpected 'require'.", some ("assert " ++ ((code.drop 8).dropEnd 1).toString))
+  if code == "revert" then return ("Fail an assertion to stop the call.", some "assert false, \"reverted\"")
+  if code.startsWith "const " then
+    let body := ((code.drop 6).dropEndWhile (· == ';')).toString
+    let proposal := match body.splitOn " = " with
+      | [name, value] => if name.toList.all operatorWord then some s!"let {name} := {value}" else none
+      | _ => none
+    return ("Use let to name a value.", proposal)
+  if code.startsWith "if (" && code.endsWith ") { }" then
+    return ("A conditional block needs then and else.", some ("if " ++ ((code.drop 4).dropEnd 5).toString ++ " then { } else { }"))
+  none
+
+private def divisionAdvice (left right : String) : String :=
+  let (a, b) := if left.isEmpty || right.isEmpty then ("a", "b") else (left, right)
+  s!"Noctium has no division or remainder operator. Supply q and r as inputs, check r < {b} and add(mul(q, {b}), r) == {a}, and require r == 0 for exact division."
+
+private def operatorTable (a b : String) : List (String × String × Option String) :=
+  [("===", "Use == to compare two values.", some s!"{a} == {b}"),
+   ("=", "Use == to compare two values.", some s!"{a} == {b}"),
+   ("++", "Bind the sum to a new name.", some s!"let updated := add({a}, 1)"),
+   ("+=", "Bind the sum to a new name.", some s!"let updated := add({a}, {b})"),
+   ("+", "Use add instead of '+'.", some s!"add({a}, {b})"),
+   ("**", "Noctium has no powers. Repeat mul for a fixed exponent.", none),
+   ("*", "Use mul instead of '*'.", some s!"mul({a}, {b})"),
+   ("/", divisionAdvice a b, none), ("%", divisionAdvice a b, none),
+   ("&&", "Use andThen instead of '&&'.", some s!"andThen({a}, {b})"),
+   ("||", "Use orElse instead of '||'.", some s!"orElse({a}, {b})"),
+   ("!", "Use boolNot instead of '!'.", some s!"boolNot({b})"),
+   ("&", "Noctium has no bit operations.", none),
+   ("--", "'--' starts a comment. Put a space before a comment.", none),
+   ("-", "Byte strings have no arithmetic.", none),
+   ("\"", "Text literals only name an assertion.", none),
+   ("msg.sender", "In an entry, use readCaller as (present, isContract, caller, user). Check present first, then use caller if isContract or user otherwise.", none)]
+
+private def tableAdvice (op left rest a b : String) : Option (String × Option String) := do
+  let some (_, reason, proposal) := (operatorTable a b).find? (·.1 == op) | none
+  guard (proposal.isNone || ((!a.isEmpty || op == "!") && (op == "++" || !b.isEmpty)))
+  let lhs := ((left.splitOn ":=").getLast?.getD "").trimAscii.toString
+  let rhs := ((rest.splitOn ",").headD "").trimAscii.toString
+  if proposal.isSome && ((op != "!" && lhs != a && lhs != "assert " ++ a) || (op != "++" && rhs != b)) then
+    return (reason, none)
+  return (reason, proposal)
+
+private def operatorAdvice (op left right message : String) : Option (String × Option String) := do
+  let a := (left.takeEndWhile operatorWord).toString
+  let rest := (right.drop op.length).trimAsciiStart.toString
+  let b := (rest.takeWhile operatorWord).toString
+  if op == ";" then return ("Omit the trailing semicolon.", some left.trimAsciiStart.toString)
+  if op == "//" then return ("Start a line comment with '--'.", some ("--" ++ (right.drop 2).toString))
+  if op == "-" && left.endsWith "==" && b.toNat?.isSome then return ("Numbers of this type are never negative.", none)
+  guard (op != "-" || message == "byte strings are not scalar values")
+  if op == "!=" then
+    if let some reason := comparisonAdvice message then return (reason, none)
+  if op == "==" || op == "!=" then
+    guard (followsComparison left)
+    return ("Comparisons do not chain. Group each comparison with parentheses or boolAnd.", none)
+  if op == "[" && rest == b ++ "]" && left.trimAsciiStart.startsWith "let " then
+    let name := (((left.dropEnd a.length).trimAsciiEnd.dropEnd 2).trimAsciiEnd.takeEndWhile operatorWord).toString
+    return ("Read a map into a local name first.", some s!"read {a}[{b}] as {name}")
+  if op == "?" then
+    let [_, condition] := left.splitOn ":=" | none
+    let [yes, no] := rest.splitOn ":" | none
+    return ("Use select for two evaluated values instead of '?'.", some s!"select({condition.trimAscii}, {yes.trimAscii}, {no.trimAscii})")
+  tableAdvice op left rest a b
+
+private def operatorHelp (message line : String) (column : Nat) : Option (Nat × String × Option String) := do
+  let code := line.trimAscii.toString
+  if message.startsWith "unexpected identifier" && code.startsWith "const " then
+    return (line.length - line.trimAsciiStart.toString.length,
+      "Use let and a type to name a value, for example let total : UInt 64 := 100.", none)
+  if message.startsWith "unexpected token" || message == "Unexpected 'require'." then
+    if let some advice := statementAdvice code then return (line.length - line.trimAsciiStart.toString.length, advice)
+  if message.startsWith "unexpected token" then
+    if let hash :: _ :: _ := line.splitOn "persistentHash<" then
+      if hash.length <= column && !hash.contains "--" then
+        return (hash.length, "Choose the hash by its input: persistentHash32 for Bytes32 or persistentHashNative for Native.", none)
+  let pos := operatorColumn line column
+  let right := (line.drop pos).toString
+  let left := (line.take pos).trimAsciiEnd.toString
+  if message.startsWith "unexpected token '='" then
+    if let some advice := joinedAdvice left right then return (left.length - 1, advice)
+  let ops := ["===", "==", "!=", "//", ";", "[", "?"] ++ (operatorTable "" "").map Prod.fst
+  let some op := ops.find? (fun op => right.startsWith op) | none
+  guard (!right.startsWith "/-")
+  guard (message.startsWith "unexpected token" || ["!=", "--", "-", "msg.sender"].contains op)
+  return (pos, ← operatorAdvice op left right message)
+
 private def authorHelp (message line : String) : Option String := do
   let code := line.trimAscii.toString
-  if message.startsWith "unexpected token '+'" then
-    return "Use add(a, b) in a contract expression instead of a + b."
-  if message.startsWith "unexpected token '-'" then
-    return "Use sub(a, b) in a contract expression instead of a - b."
   if message.startsWith "unexpected token 'set'" && code.startsWith "entry " then
     return "'set' is reserved. Rename the entry, for example to 'update'."
   if message == "unexpected identifier; expected command" && code.startsWith "noctium_" then
@@ -188,11 +317,20 @@ private def authorHelp (message line : String) : Option String := do
   none
 
 /-- Returns help that depends on the block around a parse error. -/
-private def placeHelp (message before : String) (above : List String) : Option String := do
+private def placeHelp (message before after : String) (above : List String) : Option String := do
+  if message.startsWith "unexpected token '<'" then
+    let size := ((after.trimAsciiStart.drop 1).takeWhile Char.isDigit).toString
+    let type := (before.trimAsciiEnd.takeEndWhile Char.isAlphanum).toString
+    if type == "Uint" || type == "UInt" then
+      return s!"Write UInt {if size.isEmpty then "64" else size}."
+    if type == "Bytes" then
+      return if size == "32" then "Write Bytes32." else s!"Write Bytes {if size.isEmpty then "16" else size}."
+  if message.startsWith "unexpected token 'as'" && before.contains ":=" then
+    return "Write cast(UInt 8, value) to convert a value. A wider UInt needs no cast."
   if message.startsWith "unexpected token 'blockTime" then
     return "Only an entry can check the block time. Move this check out of the constructor or circuit."
   if message == "unexpected identifier; expected numeral" && before.contains "tupleAt(" then
-    return "A position must be a fixed number, for example tupleAt(values, 0). Choose between positions with ite(eq(index, 0), tupleAt(values, 0), tupleAt(values, 1))."
+    return "A position must be a fixed number, for example tupleAt(values, 0). Choose between positions with ite(index == 0, tupleAt(values, 0), tupleAt(values, 1))."
   if message == "unexpected token 'return'; expected '}'" then
     return "Every call must return a value. Put 'return' after the closing '}', for example 'return result : Native := ite(enabled, 1, 0)'."
   let ["unexpected token ", word, "; expected ", "end", ""] := message.splitOn "'" | none
@@ -238,12 +376,20 @@ private def explainFirstError (input source output : String) : String := Id.run 
         if message == "unexpected token ':='; expected 'end'" && prefixText.endsWith "]" &&
             prefixText.contains "][" then
           return site ++ ": error: For a nested insert with scalar keys, use 'if condition then { insert limits[owner][spender] := amount } else { }'.\n"
+      let (n, text, offset) := if token.isEmpty && !message.startsWith "unexpected token 'end'" then
+          (number + 1, sourceLines[number]?.getD "", 0)
+        else (number, line, column)
+      if let some (pos, reason, proposal) := operatorHelp message text offset then
+        let help := proposal.map (fun text => s!"help: {text}\n")
+        return s!"{input}:{n}:{pos}: error: {reason}\n" ++ help.getD ""
       if let ["unexpected token ", word, "; expected identifier"] := message.splitOn "'" then
         if word != "set" && word.toList.all Char.isAlphanum && token.startsWith word then
           return s!"{site}: error: '{word}' is a reserved word. Choose another name.\n"
     let first := String.intercalate "\n" (lines.take (index + 1)) ++ "\n"
-    let before := (line.take (col.toNat?.getD 0)).toString
-    if let some help := authorHelp message line <|> placeHelp message before (sourceLines.take number) then
+    let column := col.toNat?.getD 0
+    let before := (line.take column).toString
+    let after := (line.drop column).toString
+    if let some help := authorHelp message line <|> placeHelp message before after (sourceLines.take number) then
       return first ++ s!"{location}: help: {help}\n"
     if message.startsWith "unexpected " then return first
     unless (lines[index + 1]?.getD "").startsWith "help:" do

@@ -9,7 +9,7 @@ trap 'rm -rf "$scratch"' EXIT
 
 lake env lean tests/disclosure/PublicEffects.lean
 "$cli" check examples/Owned/Contract.lean --public mint > "$scratch/owner"
-grep -F 'Contract.lean:28:5  success requires  assert eq(persistentHash32(secret), expected)' "$scratch/owner" | grep -F 'depends on private: secret'
+grep -F 'Contract.lean:28:5  success requires  assert persistentHash32(secret) == expected' "$scratch/owner" | grep -F 'depends on private: secret'
 grep -F 'whether the write happened' "$scratch/owner" | grep -F 'when add(before, amount)'
 grep -F 'call succeeded' "$scratch/owner" | grep -F 'depends on private: secret'
 if grep -F 'Mine.transfer' "$scratch/owner"; then exit 1; fi
@@ -28,7 +28,7 @@ refused "$scratch/error" "$scratch/error" "$cli" compile examples/Owned/Contract
 grep -F 'only supported by check' "$scratch/error"
 
 "$cli" check examples/NoctiumPrivateClaim.lean --public > "$scratch/claim"
-grep -F 'NoctiumPrivateClaim.lean:29:3' "$scratch/claim" | grep -F 'assert eq(disclose(computedRoot), root)' | grep -E 'depends on private: .*sibling1'
+grep -F 'NoctiumPrivateClaim.lean:29:3' "$scratch/claim" | grep -F 'assert disclose(computedRoot) == root' | grep -E 'depends on private: .*sibling1'
 grep -F 'insert spent[nullifier]' "$scratch/claim" | grep -F 'key' | grep -F 'depends on private: secret'
 "$cli" check tests/disclosure/public-vote.lean --public Poll.vote > "$scratch/vote"
 grep -F 'write total := add(before, voteDelta)' "$scratch/vote" | grep -F 'depends on private: choice'
@@ -42,7 +42,7 @@ grep -F 'PrivateStateCounter.lean:21:3' "$scratch/counter" | grep -F 'depends on
 if grep -E '[$]helper|success requires .*output nextCount' "$scratch/counter"; then exit 1; fi
 "$cli" check examples/EligibilityEscrowComposition.lean --public authorize > "$scratch/committed"
 grep -F 'argument in call commitment' "$scratch/committed"
-grep -F 'success requires  assert eq(registeredBeneficiary, beneficiary)' "$scratch/committed" | grep -F 'depends on private: beneficiary'
+grep -F 'success requires  assert registeredBeneficiary == beneficiary' "$scratch/committed" | grep -F 'depends on private: beneficiary'
 if grep -E 'public input .*beneficiary' "$scratch/committed"; then exit 1; fi
 "$cli" check examples/AggregateSerialization.lean --public reviewPayment > "$scratch/returns"
 grep -F 'return approval' "$scratch/returns" | grep -F 'return in call commitment'
@@ -83,5 +83,5 @@ for name in position secret x y; do
 done
 grep -F 'a private index was in range' "$scratch/implicit"
 grep -F 'computed from it, not readable' "$scratch/implicit"
-test "$(grep -c 'assert eq(next, cast' "$scratch/counter")" -eq 1
+test "$(grep -c 'assert next == cast' "$scratch/counter")" -eq 1
 echo 'Public owner, claim, vote, guarded event and wallet checks passed'

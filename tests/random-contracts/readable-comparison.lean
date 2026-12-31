@@ -8,7 +8,7 @@ noctium_witness_circuit Inputs0 where
   else
     assert a0 > 10, "too small"
   end
-  if sub(20, a1) < 5 then
+  if 20 - a1 < 5 then
   end
 end
 

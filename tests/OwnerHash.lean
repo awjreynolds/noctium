@@ -13,7 +13,7 @@ noctium_contract OwnerCheck where
   end
   entry authenticate uses ownerInputs where
     read owner as expected
-    assert eq(persistentHash32(secret), expected), "not the owner"
+    assert persistentHash32(secret) == expected, "not the owner"
   end
 end
 

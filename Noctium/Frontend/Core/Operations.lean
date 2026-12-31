@@ -106,7 +106,7 @@ def elaborateUnshieldedMintTo (state : EntryEffects)
   let selfRef ← `(Noctium.Expr.ref (ty := Noctium.Ty.bytes 32) $(stringTerm selfName))
   let addressEnv := (selfName, Ty.bytes 32, selfRef) :: state.env
   let colorSource ← `(nlexpr| tokenType($domain, $selfIdent:ident))
-  let selfSource ← `(nlexpr| eq($recipient, $selfIdent:ident))
+  let selfSource ← `(nlexpr| $recipient == $selfIdent:ident)
   let color ← checkedExpression addressEnv colorSource (.bytes 32)
   let isSelf ← checkedExpression addressEnv selfSource .bool
   let domain ← checkedExpression state.env domain (.bytes 32)
@@ -223,8 +223,8 @@ def elaborateCounterAdjust (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (subtract : _root_.Bool)
     (amount : TSyntax `nlexpr) (state : EntryEffects) : CommandElabM EntryEffects := do
   let maximum := 2 ^ 32 - 1
-  let value ← match amount with
-    | `(nlexpr| $n:num) => do
+  let value ← match (readTree amount).form with
+    | .number (.literal n) => do
       unless n.getNat ≤ maximum do
         throwErrorAt amount "Counter adjustment exceeds the native u32 immediate"
       `(Noctium.Expr.uint $(natTerm maximum) $n)

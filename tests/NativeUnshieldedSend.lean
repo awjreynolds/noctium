@@ -14,6 +14,6 @@ noctium_contract NativeUnshieldedSend where
     incUnshieldedOutputs(color, amount, true)
     claimUnshieldedCoinSpend(color, amount, true, isContract, recipient)
     readSelf as own
-    when boolAnd(isContract, eq(recipient, own)) incUnshieldedInputs(color, amount, true)
+    when boolAnd(isContract, recipient == own) incUnshieldedInputs(color, amount, true)
   end
 end

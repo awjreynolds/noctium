@@ -2,7 +2,7 @@
 """Check the reviewed BoundedScalars source policy and both proof roles offline.
 
 The trusted model export is fixed at SHA-256
-9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79, exported
+25a0f36b38bf63a29b1ac538b26f1804f1321b9135532f3e3fd9e3dc15b2c30e, exported
 from source revision cb37609bc493e12f6f00716531dd550290037b87. To reproduce
 its bytes after compiling the policy module, run:
 
@@ -43,7 +43,7 @@ CURRENT_TARGET = PRIVATE_CHECKER["CURRENT_TARGET"]
 TARGET_PROFILE = CURRENT_TARGET.profile_path
 TARGET_PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 REVIEWED_MODEL_REVISION = "cb37609bc493e12f6f00716531dd550290037b87"
-TRUSTED_MODEL_SHA256 = "9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79"
+TRUSTED_MODEL_SHA256 = "25a0f36b38bf63a29b1ac538b26f1804f1321b9135532f3e3fd9e3dc15b2c30e"
 MODEL_ROOTS = [
     "Noctium.Verification.FunctionalObligation",
     "Noctium.Verification.PrivacyObligation",

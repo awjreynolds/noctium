@@ -21,8 +21,8 @@ noctium_contract Switch where
   entry switchOn uses switchInputs where
     read lock as expected
     read opened as before
-    assert eq(persistentHash32(code), expected), "wrong code"
-    assert eq(before, false), "already open"
+    assert persistentHash32(code) == expected, "wrong code"
+    assert before == false, "already open"
     write opened := true
     write level := 5
   end

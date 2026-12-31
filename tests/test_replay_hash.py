@@ -14,8 +14,8 @@ noctium_circuit hashCheck where
   public expected : Native
   private left : Native
   private right : Native
-  assert eq(poseidon2(7, left, right), expected), "domain or input mismatch"
-  assert eq(transientHashNativeVector([7, left, right]), expected), "vector mismatch"
+  assert poseidon2(7, left, right) == expected, "domain or input mismatch"
+  assert transientHashNativeVector([7, left, right]) == expected, "vector mismatch"
 end
 noctium_contract Digest where
   entry verify uses hashCheck where
@@ -42,6 +42,158 @@ def tests : List Test := [
     discard (refuse s "domain or input mismatch" (Digest.verify 49029619118962517423108609609061622815171779096023006576232678941130772806892 3 5))
 ]
 """
+
+
+TYPED_LAYOUTS = """import Noctium
+open Noctium Noctium.Types
+open scoped Noctium
+private def layouts : CompositeEnv := {
+  enumerations := [{id := "Color", variants := [
+    {name := "red"}, {name := "green"}, {name := "blue"}]}]
+  structures := [
+    {id := "Item", fields := [{name := "number", type := .scalar (.uint 65535)},
+      {name := "bytes", type := .bytes 3}, {name := "flag", type := .scalar .bool}]},
+    {id := "Outer", fields := [{name := "marker", type := .bytes 1},
+      {name := "inside", type := .structure "Item"},
+      {name := "tail", type := .scalar (.uint 255)}]},
+    {id := "MaybeWord", fields := [{name := "is_some", type := .scalar .bool},
+      {name := "value", type := .bytes 32}]}]
+}
+"""
+WORD = bytes(range(32))
+SHIFTED = bytes(range(1, 32)) + b"\0"
+OPENING = bytes(range(1, 31)) + b"\0\0"
+ITEM = [0x1234, b"\x00\xab\x00", True]
+FAB = "persistentHashFab(layouts, {name}Type, [{leaves}])"
+WRAPPED = "persistentHashFab(layouts, {name}Tuple, [{leaves}])"
+TYPED_VALUES = [
+    ("boolean", ".scalar .bool", ["Bool"], WRAPPED, [
+        ([True],
+         "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a",
+         "2d9b6f755b33d88e11a066758b3873d142cc74568c6b4fe9c1110a618aad4637"),
+        ([False],
+         "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+         "76565bb6bdacb47aed352b1507fcbc31a22f530d4c98e42c2c70d3e8c4d86381"),
+    ]),
+    ("byte", ".scalar (.uint 255)", ["UInt 8"], WRAPPED, [
+        ([255],
+         "a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89",
+         "4f60b1e21f019abff94ad54c0631f9d157dafd3dd196c56a5e166d69f89c203a"),
+    ]),
+    ("long", ".scalar (.uint (2 ^ 64 - 1))", ["UInt 64"], WRAPPED, [
+        ([2**64 - 1],
+         "12a3ae445661ce5dee78d0650d33362dec29c4f82af05e7e57fb595bbbacf0ca",
+         "de5b7f14da90a2a48e91991f48c84b7bfccdd98bd6edd728aeb1b0b3c4137f68"),
+    ]),
+    ("word", ".bytes 32", ["Bytes32"], "persistentHash32(a)", [
+        ([WORD],
+         "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+         "4140fc7273b4975f84d3dfce8edee288fa821c670e8b50ea3294ba0df07e8b99"),
+        ([SHIFTED],
+         "0401d918e1a6a7a396a7377635829e0c449804aa6d428d2cb68a20fef7e0683b",
+         "dc51f67ba4ba2b9e29511c2d6b957d24b64a390f5f12087034df32956deddd86"),
+    ]),
+    ("octet", ".bytes 1", ["Bytes 1"], "sha256(a)", [
+        ([b"\xab"],
+         "087d80f7f182dd44f184aa86ca34488853ebcc04f0c60d5294919a466b463831",
+         "4dfd33725ccadc9523920f802b4825d361dd4c9ab8b502915298d3efa25c083b"),
+    ]),
+    ("wide", ".bytes 33", ["Bytes 33"], "sha256(a)", [
+        ([b"\x80" + SHIFTED],
+         "b43b8dc50bb9cff1c002945a8b600272f16cda89c3dd2ca9364f6ad41124c911",
+         "68ab269197d2359b0d9dd684d4d9c56f345145e68d535b5bc5e128aad877fbd2"),
+    ]),
+    ("field", ".scalar .native", ["Native"], "persistentHashNative(a)", [
+        ([int(MODULUS) - 1],
+         "703fd1716e0fa27868750bba8bcf17dfabf46a2e0f7dfa7496d0a52ac3d9520c",
+         "f8838ede5f1f2fabd20be362ff3dbb4e7cf71fbb90b769085572b3a4c0cd1d42"),
+    ]),
+    ("words", ".vector 3 (.bytes 32)", ["Bytes32"] * 3, "persistentHashVector32([a, b, c])", [
+        ([WORD, SHIFTED, bytes(32)],
+         "353b1e1a9e7dc93546ce620f40490998c5044186563e48f3a87e101608f41aa6",
+         "dc4060aa45b1a2a109a9306f5f2aa275d6b0b715528fffc0817b6872b8a63145"),
+    ]),
+    ("pair", ".tuple [.scalar .bool, .scalar (.uint 65535)]", ["Bool", "UInt 16"], FAB, [
+        ([True, 0x1234],
+         "1f81c6b66e94e38dc183b7464887a42a054ec90b256c063b5cb243e64db78699",
+         "94d7991e02154fb10ac9720433fae84b3761de87bb9f91b66e3728ba46a24654"),
+    ]),
+    ("item", '.structure "Item"', ["UInt 16", "Bytes 3", "Bool"], FAB, [
+        (ITEM,
+         "cd7420cd4bc2225e03037567e39c5fee6ec0467df1cb0084ad70e4ce8c3fc23f",
+         "881d9e3a8ee1ee6b9d42f478d5d0283a3ce83e2e3ed010d7a4cd9581e9d11eee"),
+    ]),
+    ("outer", '.structure "Outer"', ["Bytes 1", "UInt 16", "Bytes 3", "Bool", "UInt 8"], FAB, [
+        ([b"\x9a", *ITEM, 0x56],
+         "754fafae58fb79e1b027b40c1e635f8be35228222a5362f8d2dfefcdb9329af4",
+         "3987bb5a7ba895319b2f26e467fc29371c0c35fc8ea8498524610b59611d7fa7"),
+    ]),
+    ("color", '.enumeration "Color"', ["UIntRange 3"], WRAPPED, [
+        ([2],
+         "dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986",
+         "932f2c0a0230590b774e81f113265d06b876ecdffd1808e3cd1ff728694d3f24"),
+    ]),
+    ("maybe", '.structure "MaybeWord"', ["Bool", "Bytes32"], FAB, [
+        ([True, WORD],
+         "491176b0f443c65a7c7d72df47d6cbc0d04e111fb5a619f60d3e77677ab6f919",
+         "a95d22f283caf8e9a36f991304c061696484429122a4e31ada2b19bb67797505"),
+        ([False, bytes(32)],
+         "7f9c9e31ac8256ca2f258583df262dbc7d6f68f2a03043d5c99a4ae5a7396ce9",
+         "50912ac485944f77e2fd81637125a9bb303d53affb6e56032c4b5a569c82632a"),
+    ]),
+    ("items", '.vector 2 (.structure "Item")', ["UInt 16", "Bytes 3", "Bool"] * 2, FAB, [
+        ([*ITEM, 0x5678, b"\xff\x00\x01", False],
+         "bace5018363864dbdcd95947d321665d61193b5e739633eb3974445546dfcb72",
+         "da5e2cf2a452cabeee58ff64095482456d725aeaefbe47ea07cdbc842625cb9f"),
+    ]),
+]
+
+
+def typed_contract():
+    """Return a contract with one entry for each typed value: its hash and its commitment."""
+    source, entries = TYPED_LAYOUTS, []
+    for name, layout, types, digest, _ in TYPED_VALUES:
+        leaves = "abcdef"[:len(types)]
+        hashed = digest.format(name=name, leaves=", ".join(leaves))
+        inputs = "".join(f"  private {leaf} : {kind}\n" for leaf, kind in zip(leaves, types))
+        source += f"""private def {name}Type : CompositeType := {layout}
+private def {name}Tuple : CompositeType := .tuple [{name}Type]
+noctium_circuit {name}Inputs where
+{inputs}  private opening : Bytes32
+  output hashed : Bytes32 := disclose({hashed})
+  output committed : Bytes32 := assumeFreshOpening(persistentCommitFab(
+    layouts, {name}Type, opening, [{", ".join(leaves)}]))
+end
+"""
+        entries.append(f"""  entry {name} uses {name}Inputs where
+    return digest : Bytes32 := hashed
+    return commitment : Bytes32 := committed
+  end
+""")
+    return source + "noctium_contract Typed where\n" + "".join(entries) + "end\n"
+
+
+def lean_value(value):
+    """Return a test argument: bytes as a list of numbers, a truth value or a number."""
+    if isinstance(value, bytes):
+        return str(list(value))
+    return str(value).lower()
+
+
+def typed_tests():
+    """Return a suite that compares each hash and commitment with its fixed value."""
+    checks = []
+    for name, _, _, _, cases in TYPED_VALUES:
+        for index, (values, digest, commitment) in enumerate(cases):
+            arguments = " ".join(map(lean_value, [*values, OPENING]))
+            checks.append(f"""  unit "{name} {index}" do
+    let s ← call (← Typed.deploy) (Typed.{name} {arguments})
+    unless Typed.{name}.digest s == some {list(bytes.fromhex(digest))} do throw "wrong hash"
+    unless Typed.{name}.commitment s == some {list(bytes.fromhex(commitment))} do
+      throw "wrong commitment"
+""")
+    return ("import Contract\nimport Noctium.Testing\nopen Noctium.Testing\ntest_interface Typed\n"
+            "def tests : List Test := [\n" + ",\n".join(checks) + "]\n")
 
 
 def request(fields):
@@ -78,6 +230,15 @@ class ReplayHash(unittest.TestCase):
             self.assertIn(f"call input 3 'right': use a Native from 0 through {int(MODULUS) - 1}.", result.stdout)
             self.assertNotIn(MODULUS, result.stdout + result.stderr)
             self.assertNotIn("PASS compiled circuit replay", result.stdout)
+
+    def test_typed_values(self):
+        with linked_repository("typed-hash-") as work:
+            (work / "Contract.lean").write_text(typed_contract())
+            (work / "Tests.lean").write_text(typed_tests())
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("PASS compiled circuit replay (17 calls)", output)
 
     def test_no_native_result_is_not_a_pass(self):
         with linked_repository("missing-runner-", "runtime") as work:

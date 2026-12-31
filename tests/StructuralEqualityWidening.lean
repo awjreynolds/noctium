@@ -35,13 +35,13 @@ private def tuple16Wire : Helpers.Wire.Codec := {
 noctium_witness_circuit compareVectors using vector8Wire, vector16Wire where
   public left : Payload vector8Wire
   private right : Payload vector16Wire
-  output vectorEqual : Bool := disclose(eq(left, right))
+  output vectorEqual : Bool := disclose(left == right)
 end
 
 noctium_witness_circuit compareTuples using tuple8Wire, tuple16Wire where
   public left : Payload tuple8Wire
   private right : Payload tuple16Wire
-  output tupleEqual : Bool := disclose(eq(left, right))
+  output tupleEqual : Bool := disclose(left == right)
 end
 
 #guard (Noctium.Witness.compile compareVectors.__program
@@ -49,12 +49,12 @@ end
 #guard (Noctium.Witness.compile compareTuples.__program
   "noctium.witness-circuit.StructuralEqualityWidening.compareTuples.v1").isOk
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsVectorLengthMismatch using vector8Wire, vector3Wire where
   public left : Payload vector8Wire
   public right : Payload vector3Wire
-  output same : Bool := disclose(eq(left, right))
+  output same : Bool := disclose(left == right)
 end
 
 /-- undisclosed private parameter 'right.0' -/
@@ -62,7 +62,7 @@ end
 noctium_witness_circuit rejectsUndisclosedPrivateComparison using vector8Wire, vector16Wire where
   public left : Payload vector8Wire
   private right : Payload vector16Wire
-  output same : Bool := eq(left, right)
+  output same : Bool := left == right
 end
 
 end StructuralEqualityWidening

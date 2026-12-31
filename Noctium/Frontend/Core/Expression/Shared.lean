@@ -389,7 +389,7 @@ def coerceExpression (stx : Syntax) (found target : Ty) (value : TSyntax `term) 
     `(Noctium.Expr.cast (source := $(← tyTerm found)) Noctium.Ty.native $value)
   | _, _ =>
     let help := match target with
-      | .bool => "Use a Bool condition, for example eq(value, 0) for a number."
+      | .bool => "Use a Bool condition, for example value == 0 for a number."
       | .bytes 32 => "Supply a Bytes32 value. For a map key, match the type before =>."
       | _ => s!"Supply a {diagnosticType target} expression here."
     throwErrorAt stx s!"Noctium expression type mismatch. Expected {diagnosticType target}, found {diagnosticType found}.\nhelp: {help}"

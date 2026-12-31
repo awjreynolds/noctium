@@ -42,7 +42,7 @@ private def payloadRecipientWire : Helpers.Wire.Codec := {
 
 noctium_witness_circuit describe using recipientWire where
   public choice : Payload recipientWire
-  output isContractValue : Bool := eq(cast(Payload recipientWire, choice), enumMember(recipientWire, Contract))
+  output isContractValue : Bool := cast(Payload recipientWire, choice) == enumMember(recipientWire, Contract)
   output selectedTagValue : Native := enumTag(enumMember(recipientWire, Contract))
 end
 
@@ -69,26 +69,26 @@ noctium_witness_circuit rejectsMissingMember using recipientWire where
   output selectedTagValue : Native := enumTag(enumMember(recipientWire, Missing))
 end
 
-/-- error: eq enum operands must have the same nominal type -/
+/-- error: == enum operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOtherNominalType using recipientWire, otherRecipientWire where
   public choice : Payload recipientWire
-  output isContractValue : Bool := eq(choice, enumMember(otherRecipientWire, Contract))
+  output isContractValue : Bool := choice == enumMember(otherRecipientWire, Contract)
 end
 
 noctium_witness_circuit compareAcrossModules using recipientWire, sameNameRecipientWire where
   public choice : Payload recipientWire
   public selected : Payload sameNameRecipientWire
-  output equals : Bool := eq(choice, selected)
+  output equals : Bool := choice == selected
   output converted := cast(Payload sameNameRecipientWire, choice)
 end
 
-/-- error: eq enum operands must have the same nominal type -/
+/-- error: == enum operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsReorderedMembers using recipientWire, reorderedRecipientWire where
   public choice : Payload recipientWire
   public selected : Payload reorderedRecipientWire
-  output equals : Bool := eq(choice, selected)
+  output equals : Bool := choice == selected
 end
 
 /-- error: enum casts require a Native or UInt value -/

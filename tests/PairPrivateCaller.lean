@@ -16,7 +16,7 @@ noctium_witness_circuit privatePairClaimInputs where
   private requestOkay : Bool
   private expected : UInt 8
   let authenticated := witness authenticateRequest(requestAmount)
-  assert eq(authenticated, requestAmount), "authenticated does not match requestAmount"
+  assert authenticated == requestAmount, "authenticated does not match requestAmount"
   stage CallerWallet.lastRequest := authenticated
 end
 

@@ -32,8 +32,8 @@ noctium_contract Issue43GuardedReads where
     member balances[account] as existed
     when existed read marker as skippedCell
     when existed read balances[account] as missingValue
-    when eq(existed, false) insert balances[account] := 99
-    when eq(existed, false) member balances[account] as initialized
+    when existed == false insert balances[account] := 99
+    when existed == false member balances[account] as initialized
     when initialized read balances[account] as currentValue
     when enabled read marker as markerValue
   end

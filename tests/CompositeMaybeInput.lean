@@ -126,7 +126,7 @@ end CompositeMaybeInput
 noctium_contract CompositeMaybeInput where
   cell seen : Bool
   entry echo uses CompositeMaybeInput.echo where
-    write seen := disclose(eq(result.is_some, 1))
+    write seen := disclose(result.is_some == 1)
     return echoed
   end
 end

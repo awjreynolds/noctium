@@ -31,9 +31,9 @@ noctium_contract NestedTwoParentRecordKeyValues where
 
   entry store uses twoParentRecordKeyStoreInputs where
     member profiles[owner] as ownerPresent
-    when eq(ownerPresent, false) insertDefault profiles[owner]
+    when ownerPresent == false insertDefault profiles[owner]
     member profiles[owner][group] as groupPresent
-    when eq(groupPresent, false) insertDefault profiles[owner][group]
+    when groupPresent == false insertDefault profiles[owner][group]
     insert profiles[owner][group][fields(tag, id)] := fields(label, digest)
   end
 

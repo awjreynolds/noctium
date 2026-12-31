@@ -24,12 +24,12 @@ noctium_contract OptionalListHead where
   }
   entry seed uses optionalListHeadInput where
     member records[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert records[disclose(owner)] := emptyMap
     } else {
     }
     member records[disclose(owner)][disclose(spender)] as recordPresent
-    if eq(recordPresent, false) then {
+    if recordPresent == false then {
       reset records[disclose(owner)][disclose(spender)]
     } else {
     }

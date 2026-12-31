@@ -14,10 +14,10 @@ noctium_contract ConditionEvaluation where
   map seen : UInt 8 => UInt 8
   constructor(first : UInt 8, second : UInt 8) where
     initialize total := first
-    if sub(first, second) < 5 then { } else { }
+    if first - second < 5 then { } else { }
   end
   entry compare uses conditionInputs where
-    if sub(a, b) < 5 then { } else { }
+    if a - b < 5 then { } else { }
     write total := a
   end
 end
@@ -27,7 +27,7 @@ noctium_contract ConditionWithAction where
   map seen : UInt 8 => UInt 8
   constructor(first : UInt 8, second : UInt 8) where
     initialize total := first
-    if sub(first, second) < 5 then { insert seen[first] := second } else { }
+    if first - second < 5 then { insert seen[first] := second } else { }
   end
   entry compare uses conditionInputs where
     write total := a
@@ -38,10 +38,10 @@ noctium_contract NestedCondition where
   cell total : UInt 8
   constructor(first : UInt 8, second : UInt 8) where
     initialize total := first
-    if first < 100 then { if sub(first, second) < 5 then { } else { } } else { }
+    if first < 100 then { if first - second < 5 then { } else { } } else { }
   end
   entry compare uses conditionInputs where
-    if a < 100 then { if sub(a, b) < 5 then { } else { } } else { }
+    if a < 100 then { if a - b < 5 then { } else { } } else { }
     write total := a
   end
 end
@@ -56,13 +56,13 @@ end
 noctium_circuit unusedAmounts where
   public a : Amount
   public b : Amount
-  let same : Bool := eq(add(a, b), a)
+  let same : Bool := add(a, b) == a
 end
 
 noctium_witness_circuit readableAmounts where
   public a : Amount
   public b : Amount
-  if eq(add(a, b), a) then
+  if add(a, b) == a then
   end
 end
 
@@ -71,25 +71,25 @@ noctium_contract NamedOverflow where
   map seen : UInt 8 => UInt 8
   constructor(first : Amount, second : Amount) where
     initialize total := 0
-    if eq(add(first, second), first) then { } else { }
+    if add(first, second) == first then { } else { }
   end
   entry empty uses amounts where
-    if eq(add(a, b), a) then { } else { }
+    if add(a, b) == a then { } else { }
     write total := 1
   end
   entry withWrite uses amounts where
-    if eq(add(a, b), a) then { write total := 1 } else { }
+    if add(a, b) == a then { write total := 1 } else { }
   end
   entry product uses amounts where
-    if eq(mul(a, b), a) then { } else { }
+    if mul(a, b) == a then { } else { }
     write total := 1
   end
   entry unusedLocal uses amounts where
-    let same := eq(add(a, b), a)
+    let same := add(a, b) == a
     write total := 1
   end
   entry inactive uses amounts where
-    if a < b then { if eq(add(a, b), a) then { } else { } } else { }
+    if a < b then { if add(a, b) == a then { } else { } } else { }
     write total := 1
   end
   entry core uses unusedAmounts where
@@ -105,7 +105,7 @@ noctium_contract NamedOverflowWithInsert where
   map seen : UInt 8 => UInt 8
   constructor(first : Amount, second : Amount) where
     initialize total := 0
-    if eq(add(first, second), first) then { insert seen[1] := 1 } else { }
+    if add(first, second) == first then { insert seen[1] := 1 } else { }
   end
   entry empty uses amounts where
     write total := 1
@@ -120,7 +120,7 @@ noctium_contract NamedOverflowInLocal where
   cell total : UInt 8
   constructor(first : Amount, second : Amount) where
     initialize total := 0
-    let same := eq(add(first, second), first)
+    let same := add(first, second) == first
   end
   entry empty uses amounts where
     write total := 1

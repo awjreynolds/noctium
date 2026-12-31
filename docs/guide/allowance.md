@@ -18,21 +18,21 @@ end
 noctium_contract Allowance where
   tree limits : Bytes32 => Bytes32 => UInt 32
   entry approve uses permission where
-    assert eq(persistentHash32(secret), owner), "wrong owner"
-    assert boolNot(eq(owner, spender)), "same account"
+    assert persistentHash32(secret) == owner, "wrong owner"
+    assert boolNot(owner == spender), "same account"
     member limits[owner] as known
     when boolNot(known) insertDefault limits[owner]
     insert limits[owner][spender] := amount
   end
   entry spend uses permission where
-    assert eq(persistentHash32(secret), spender), "wrong spender"
+    assert persistentHash32(secret) == spender, "wrong spender"
     assert amount > 0, "zero"
     member limits[owner] as known
     when known member limits[owner][spender] as allowed
     when allowed read limits[owner][spender] as remaining
     assert amount <= remaining, "allowance"
     if amount <= remaining then {
-      insert limits[owner][spender] := sub(remaining, amount)
+      insert limits[owner][spender] := remaining - amount
     } else {
     }
   end

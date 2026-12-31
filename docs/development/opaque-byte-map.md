@@ -370,7 +370,7 @@ payload without explicit disclosure.
 
 ### Opaque equality
 
-Use `eq(a, b)` for two opaque values of the same kind. The host compares
+Use `a == b` for two opaque values of the same kind. The host compares
 the exact string or byte array. ZKIR `test_eq` compares the two native
 Compress fields, so the proof binds the result at the ledger encoding
 boundary. This example uses the `suffix-01-v1` envelope and permits a logical

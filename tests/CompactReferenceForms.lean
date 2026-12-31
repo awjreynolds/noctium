@@ -79,7 +79,7 @@ private def refusedByBoth : List String := [
 
 private def acceptedByBoth : List String := [
   "decrement count by a", "remove members[a]", "remove amounts[a]", "member members[a] as present",
-  "read amounts[a] as stored", "read amount as stored", "assert eq(a, 5), \"expected five\"", "reset members"]
+  "read amounts[a] as stored", "read amount as stored", "assert a == 5, \"expected five\"", "reset members"]
 
 open Lean Elab Command in
 run_cmd do

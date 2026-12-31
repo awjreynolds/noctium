@@ -20,7 +20,7 @@ noctium_contract EmergencyStop where
     read A as first
     read B as second
     let fingerprint := persistentHash32(code)
-    assert boolOr(eq(fingerprint, first), eq(fingerprint, second)), "unknown code"
+    assert boolOr(fingerprint == first, fingerprint == second), "unknown code"
     write stopped := true
     return success : Bool := true
   end

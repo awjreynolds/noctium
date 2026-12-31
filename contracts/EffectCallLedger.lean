@@ -36,7 +36,7 @@ noctium_contract EffectCallLedger where
 
   entry vote uses ballot where
     when active read chair as holder
-    when active assert eq(round, uint(3)), "check failed: eq(round, uint(3))"
+    when active assert round == uint(3), "check failed: eq(round, uint(3))"
     when active insert votes[support] := cast(UInt 8, disclose(weight))
     return previous : Bytes32 := holder
   end

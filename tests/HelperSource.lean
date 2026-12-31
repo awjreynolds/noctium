@@ -24,7 +24,7 @@ noctium_helper_circuit helperComposed from helperScalarProgram entry "scalar"
 noctium_circuit helperDirect where
   public expected : Native
   private secret : Native
-  assert eq(mul(secret, secret), expected), "check failed: eq(mul(secret, secret), expected)"
+  assert mul(secret, secret) == expected, "check failed: mul(secret, secret) == expected"
   output result : Native := expected
 end
 

@@ -20,12 +20,12 @@ noctium_contract CounterAmounts where
 
   entry apply uses counterAmountInputs where
     member epochs[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert epochs[disclose(owner)] := emptyMap
     } else {
     }
     member epochs[disclose(owner)][disclose(spender)] as epochPresent
-    if eq(epochPresent, false) then {
+    if epochPresent == false then {
       reset epochs[disclose(owner)][disclose(spender)]
     } else {
     }

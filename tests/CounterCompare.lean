@@ -24,12 +24,12 @@ noctium_contract CounterCompare where
 
   entry seedNested uses counterCompareInputs where
     member epochs[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert epochs[disclose(owner)] := emptyMap
     } else {
     }
     member epochs[disclose(owner)][disclose(spender)] as counterPresent
-    if eq(counterPresent, false) then {
+    if counterPresent == false then {
       reset epochs[disclose(owner)][disclose(spender)]
     } else {
     }

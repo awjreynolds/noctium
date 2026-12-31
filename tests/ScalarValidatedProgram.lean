@@ -11,7 +11,7 @@ open scoped Noctium
 noctium_circuit scalarValidatedProgramExample where
   public expected : Native
   private secret : Native
-  assert eq(secret, expected), "secret does not match expected"
+  assert secret == expected, "secret does not match expected"
   output result : Native := disclose(secret)
 end
 end

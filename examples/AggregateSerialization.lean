@@ -44,7 +44,7 @@ noctium_witness_circuit authorize using paymentWire where
   let payment := decode(paymentWire, frame)
   assert elementAt(field(payment, info), 1), "payment is inactive"
   assert elementAt(field(payment, flags), 1), "payment flag is unset"
-  assert eq(enumTag(field(payment, side)), 0), "unexpected payment side"
+  assert enumTag(field(payment, side)) == 0, "unexpected payment side"
   output code : UInt 8 := disclose(elementAt(field(payment, memo), 1))
 end
 
@@ -52,7 +52,7 @@ noctium_witness_circuit reviewPayment using paymentWire where
   private payment : Payload paymentWire
   public expected : Payload paymentWire
   let info := field(payment, info)
-  assert eq(elementAt(info, 0), elementAt(field(expected, info), 0)), "payment information mismatch"
+  assert elementAt(info, 0) == elementAt(field(expected, info), 0), "payment information mismatch"
   output approved : Bool := disclose(elementAt(info, 1))
   output memoCode : UInt 8 := disclose(elementAt(field(payment, memo), 1))
 end

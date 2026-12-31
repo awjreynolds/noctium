@@ -20,7 +20,7 @@ noctium_contract Token where
   entry claim uses request where
     read reserve as left
     insert balances[account] := amount
-    write reserve := sub(left, amount)
+    write reserve := left - amount
   end
 end
 ```

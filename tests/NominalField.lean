@@ -30,7 +30,7 @@ end
 noctium_witness_circuit fieldSub where
   private left : Amount
   private right : Amount
-  output result : Amount := disclose(sub(left, right))
+  output result : Amount := disclose(left - right)
 end
 
 noctium_witness_circuit fieldMul where

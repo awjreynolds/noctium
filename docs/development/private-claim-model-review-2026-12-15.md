@@ -10,6 +10,26 @@ proofs are checked with:
 python3 scripts/proofs/check-private-claim-audit.py --report
 ```
 
+## Review of 30 December 2026
+
+An AI review compared the exported models of `PrivateClaim.claim` and `BoundedScalars.apply` with those of the earlier pins,
+[from the commit of the pins](https://github.com/awjreynolds/noctium/commit/fcd902ded) to the one with the new pins. No person reviewed them, and
+this is not an independent audit.
+
+| What was compared | Result |
+| --- | --- |
+| Proposition of `decoded_execution_sound`, and soundness and completeness of `BoundedScalars.apply` | One token differs in each. It selects the text of a fault |
+| Definitions below them | Moved or renamed, other fault texts, new limits and fields that these two contracts do not reach, and the comparison row below |
+| Axioms | The same: `propext`, `Classical.choice`, `Quot.sound` |
+| Emitted circuits, plans and manifests | The same bytes |
+
+One definition changed its meaning. A comparison row now holds only when both operands fit its width. Soundness assumes that the rows
+hold, so for another circuit it can now say less. For `BoundedScalars.apply` it says the same:
+[`circuit_rows_agree`](../../proofs/BoundedScalarsModelReview.lean) proves that both forms accept the same assignments, because the circuit
+bounds each compared value in a row of its own. `PrivateClaim.claim` has no comparison row.
+
+## Superseded pins
+
 An earlier review accepted this pair, which later compiler changes superseded:
 
 | Superseded export | SHA-256 |

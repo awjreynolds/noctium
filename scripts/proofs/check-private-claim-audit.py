@@ -589,7 +589,7 @@ end PrivateClaimAuditNegative
         # Deliberately stale proof objects plus a freshly compiled changed actual
         # source relation. Exact retained-model identity must reject before replay.
         source = (ROOT / "examples/PrivateClaim.lean").read_text()
-        guard = '    assert eq(storedRoot, root), "claim root changed"\n'
+        guard = '    assert storedRoot == root, "claim root changed"\n'
         assert source.count(guard) == 1
         build("examples/PrivateClaim.lean", source.replace(guard, ""))
         changed = export("changed-source-stale-proofs.ndjson", [f"{NS}.functional", f"{NS}.privacy"])

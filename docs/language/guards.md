@@ -2,7 +2,7 @@
 
 [Language reference and check labels](../language.md#whole-call-check)
 
-Use `when` with the actions listed below and a Boolean expression. A false guard skips the action. A skipped read binds a default. Use the same guard before relying on its result. The whole-call check refuses an action whose guard is the literal true or false, also when the literal comes through `let` or `disclose`. It accepts a guard that the circuit computes, such as `eq(1, 1)`.
+Use `when` with the actions listed below and a Boolean expression. A false guard skips the action. A skipped read binds a default. Use the same guard before relying on its result. The whole-call check refuses an action whose guard is the literal true or false, also when the literal comes through `let` or `disclose`. It accepts a guard that the circuit computes, such as `1 == 1`.
 
 For a nested allowance map, create the inner map only for a new owner. Use `when fresh insertDefault limits[owner]` where `fresh` means the owner key is absent. The special initializer `insert limits[owner] := emptyMap` has no direct `when` form.
 
@@ -12,14 +12,14 @@ For two scalar keys, put the write inside a block, as in `if enabled then { inse
 
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
-| [`when enabled assert eq(owner, group), "owner does not match group"`](../../tests/SourceFormCoverage.lean#L151) | If enabled, require a Boolean. False stops the call. | Rule | <!-- nleffect nleffectWhen_Assert_,_ -->
+| [`when enabled assert owner == group, "owner does not match group"`](../../tests/SourceFormCoverage.lean#L151) | If enabled, require a Boolean. False stops the call. | Rule | <!-- nleffect nleffectWhen_Assert_,_ -->
 | [`when enabled read total as value`](../../tests/SourceFormCoverage.lean#L86) | If enabled, read a cell, counter or path. Absent map entries fail. | Rule | <!-- nleffect nleffectWhen_Read_As_ -->
 | [`when enabled readSelf as value`](../../tests/SourceFormCoverage.lean#L98) | If enabled, bind the current contract address. The name must be fresh. | Context | <!-- nleffect nleffectWhen_ReadSelfAs_ -->
 | [`when enabled member scores[owner] as value`](../../tests/SourceFormCoverage.lean#L104) | If enabled, test membership. A stored zero counts. Key types must match. | Rule | <!-- nleffect nleffectWhen_Member_As_ -->
-| [`when enabled member rootKeys[fields(eq(owner, owner), 1)] as value`](../../tests/SourceFormCoverage.lean#L107) | If enabled, test a record key or set member. Its fields must match. | Rule | <!-- nleffect nleffectWhen_Member_[_]As_ -->
-| [`when enabled member groupKeys[owner][fields(eq(owner, owner), 1)] as value`](../../tests/SourceFormCoverage.lean#L110) | If enabled, test a nested record key. Both path components must fit. | Rule | <!-- nleffect nleffectWhen_Member_[_][_]As_ -->
-| [`when enabled read rootScores[fields(eq(owner, owner), 1)] as value`](../../tests/SourceFormCoverage.lean#L89) | If enabled, read by record key. Missing entries fail. | Rule | <!-- nleffect nleffectWhen_Read_[_]As_ -->
-| [`when enabled read groupScores[owner][fields(eq(owner, owner), 1)] as value`](../../tests/SourceFormCoverage.lean#L92) | If enabled, read by outer and record keys. Missing entries fail. | Rule | <!-- nleffect nleffectWhen_Read_[_][_]As_ -->
+| [`when enabled member rootKeys[fields(owner == owner, 1)] as value`](../../tests/SourceFormCoverage.lean#L107) | If enabled, test a record key or set member. Its fields must match. | Rule | <!-- nleffect nleffectWhen_Member_[_]As_ -->
+| [`when enabled member groupKeys[owner][fields(owner == owner, 1)] as value`](../../tests/SourceFormCoverage.lean#L110) | If enabled, test a nested record key. Both path components must fit. | Rule | <!-- nleffect nleffectWhen_Member_[_][_]As_ -->
+| [`when enabled read rootScores[fields(owner == owner, 1)] as value`](../../tests/SourceFormCoverage.lean#L89) | If enabled, read by record key. Missing entries fail. | Rule | <!-- nleffect nleffectWhen_Read_[_]As_ -->
+| [`when enabled read groupScores[owner][fields(owner == owner, 1)] as value`](../../tests/SourceFormCoverage.lean#L92) | If enabled, read by outer and record keys. Missing entries fail. | Rule | <!-- nleffect nleffectWhen_Read_[_][_]As_ -->
 | [`when enabled counterLessThan visits against later as value`](../../tests/SourceFormCoverage.lean#L128) | If enabled, compare a counter with an exclusive limit. Requires a counter path. | Rule | <!-- nleffect nleffectWhen_CounterLessThan_Against_As_ -->
 | [`when enabled size scores as value`](../../tests/SourceFormCoverage.lean#L131) | Read size, isEmpty, length or head under a guard. Wrong containers fail. [isFull](effects.md#reads-and-tests) requires a Merkle tree and has no rule. | Rule | <!-- nleffect nleffectWhen___As_ -->
 

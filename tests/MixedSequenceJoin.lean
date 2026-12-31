@@ -68,12 +68,12 @@ noctium_witness_circuit rejectMixedTupleFields where
   output result := disclose(selected)
 end
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectMixedTupleEquality where
   public small : UIntRange 7
   public fieldValue : Native
-  output same : Bool := eq(tuple(small, fieldValue), tuple(small, small))
+  output same : Bool := tuple(small, fieldValue) == tuple(small, small)
 end
 
 noctium_contract MixedSequenceJoin where
@@ -87,12 +87,12 @@ namespace NominalSequenceJoin
 noctium_uint_type Amount := UInt 8
 noctium_uint_type Count := UInt 8
 
-/-- error: eq aggregate operands must have compatible checked types -/
+/-- error: == aggregate operands must have compatible checked types -/
 #guard_msgs in
 noctium_witness_circuit rejectAliasedEquality where
   public amount : Amount
   public count : Count
-  output same : Bool := eq(tuple(amount), tuple(count))
+  output same : Bool := tuple(amount) == tuple(count)
 end
 
 /-- error: conditional branches require the same nominal UInt fields -/

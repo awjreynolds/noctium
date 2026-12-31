@@ -477,7 +477,7 @@ noctium_contract TypedRefNestedListCaller where
   }
   entry initializeOwner uses typedRefNestedOwnerInputs arguments [owner] where
     member routes[disclose(owner)] as ownerPresent
-    when eq(ownerPresent, false) insertDefault routes[disclose(owner)]
+    when ownerPresent == false insertDefault routes[disclose(owner)]
   end
   entry addRoute uses typedRefNestedInsertInputs arguments [owner, replacement] where
     pushFront routes[disclose(owner)] := fields(disclose(replacement), true)
@@ -501,7 +501,7 @@ noctium_contract TypedRefDeepMapCaller where
   }
   entry initializeOwner uses typedRefDeepMapInitializeInputs arguments [owner] where
     member routes[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert routes[disclose(owner)] := emptyMap
     } else {
     }
@@ -523,12 +523,12 @@ noctium_contract TypedRefDeepListCaller where
   }
   entry initializeBucket uses typedRefDeepListInitializeInputs arguments [owner, bucket] where
     member routes[disclose(owner)] as ownerPresent
-    if eq(ownerPresent, false) then {
+    if ownerPresent == false then {
       insert routes[disclose(owner)] := emptyMap
     } else {
     }
     member routes[disclose(owner)][disclose(bucket)] as bucketPresent
-    if eq(bucketPresent, false) then {
+    if bucketPresent == false then {
       reset routes[disclose(owner)][disclose(bucket)]
     } else {
     }
@@ -730,7 +730,7 @@ noctium_contract TypedRefRecordKeyCaller where
 
   entry initializeOwner uses typedRefRecordKeyNestedInitInputs arguments [owner] where
     member nested[disclose(owner)] as ownerPresent
-    when eq(ownerPresent, false) insertDefault nested[disclose(owner)]
+    when ownerPresent == false insertDefault nested[disclose(owner)]
   end
 
   entry insertNestedRoute uses typedRefRecordKeyNestedInsertInputs
@@ -884,5 +884,5 @@ end
 noctium_circuit referenceInAssertion where
   private amount : MixedAmount
   private peer : ContractRef TypedRefUpdate
-  assert let kept := amount in eq(peer, peer), "same"
+  assert let kept := amount in peer == peer, "same"
 end

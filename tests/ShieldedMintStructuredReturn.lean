@@ -23,7 +23,7 @@ end
 noctium_contract ShieldedMintStructuredReturn where
   entry mint uses shieldedMintStructuredInputs where
     readSelf as own
-    assert eq(own, executing), "own does not match executing"
+    assert own == executing, "own does not match executing"
     mintShielded(domain, value)
     claimShielded(spend, disclose(sha256(concatBytes(
       bytes(21, "midnight:zswap-cc[v1]"), concatBytes(nonce,
@@ -31,7 +31,7 @@ noctium_contract ShieldedMintStructuredReturn where
       sliceBytes(toBytes32(cast(Native, value)), 0, 16),
       concatBytes(sliceBytes(toBytes32(select(isContract,
       cast(Native, 0), cast(Native, 1))), 0, 1), recipient))))))))
-    when disclose(boolAnd(isContract, eq(recipient, own)))
+    when disclose(boolAnd(isContract, recipient == own))
       claimShielded(receive, disclose(sha256(concatBytes(
         bytes(21, "midnight:zswap-cc[v1]"), concatBytes(nonce,
         concatBytes(tokenType(domain, own), concatBytes(

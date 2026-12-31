@@ -30,8 +30,8 @@ noctium_witness chooseInitial(seed : Native) : Native
 noctium_witness_circuit initializeWallet where
   public seed : Native
   let selected : Native := witness chooseInitial(seed)
-  assert eq(selected, seed), "wrong seed"
-  assert eq(selected, seed), "wrong seed again"
+  assert selected == seed, "wrong seed"
+  assert selected == seed, "wrong seed again"
   output released : Native := disclose(selected)
 end
 

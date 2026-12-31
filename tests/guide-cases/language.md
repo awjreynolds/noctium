@@ -92,7 +92,7 @@ noctium_circuit guardRelation where
   public amount : UInt 8
   private secret : Native
   public commitment : Native
-  assert eq(disclose(poseidon2(7, secret, 0)), commitment), "commitment mismatch"
+  assert disclose(poseidon2(7, secret, 0)) == commitment, "commitment mismatch"
   output on : Bool := enabled
   output value : UInt 8 := amount
 end
@@ -117,7 +117,7 @@ noctium_circuit scalarOperations where
   let digest : Bytes32 := sha256(preimage)
   let total : UIntRange 511 := add(a, b)
   let chosen : UInt 8 := select(flag, a, b)
-  assert boolOr(flag, eq(a, b)), "unequal operands need the flag"
+  assert boolOr(flag, a == b), "unequal operands need the flag"
   output commitment : Bytes32 := disclose(digest)
   output narrowed : UInt 8 := cast(UInt 8, total)
   output larger : UInt 8 := chosen
@@ -188,7 +188,7 @@ noctium_contract Inbox where
     length messages as total
     insertLeaf members := author
     member notes[author] as known
-    if eq(known, false) then {
+    if known == false then {
       insert notes[author] := emptyMap
     } else {
     }
@@ -205,7 +205,7 @@ noctium_witness_circuit sumBytes where
   public values : Bytes 4
   private offset : UInt 8
   let adjusted := map([values], fun value => add(value, offset))
-  assert eq(offset, 0), "offset must be 0"
+  assert offset == 0, "offset must be 0"
   output sum : Native := disclose(fold(cast(Native, 0), [adjusted], fun acc value => add(acc, value)))
 end
 ```
@@ -224,8 +224,8 @@ noctium_witness_circuit advance where
   public expected : UInt 8
   read private Wallet.saved as previous
   let next : UInt 8 := witness nextValue(previous)
-  assert eq(next, cast(UInt 8, add(previous, uint(1)))), "private counter must increase by one"
-  assert eq(next, expected), "next does not match expected"
+  assert next == cast(UInt 8, add(previous, uint(1))), "private counter must increase by one"
+  assert next == expected, "next does not match expected"
   stage Wallet.saved := next
   output nextCount : UInt 8 := expected
 end

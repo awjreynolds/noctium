@@ -85,8 +85,8 @@ class ReplayPreparation(unittest.TestCase):
                     "noctium_witness_circuit wall" + (" using oneWire" if payload else "") + " where\n" +
                     ("  public pair : Payload oneWire\n" if payload else "") + """  public x : UInt 8
   public y : UInt 8
-  assert eq(y, x), "rule A"
-  assert eq(x, 7), "rule B"
+  assert y == x, "rule A"
+  assert x == 7, "rule B"
 end
 noctium_contract Probe where
   entry run uses wall where end
@@ -150,10 +150,10 @@ def tests := [unit "wallet rules" do
 
     def test_wallet_branches(self):
         branch = """  if choice then
-    assert eq(x, 1), "rule yes one"
+    assert x == 1, "rule yes one"
     assert y < 30, "rule yes two"
   else
-    assert eq(x, 3), "rule no"
+    assert x == 3, "rule no"
   end
 """
         inside = [("rule yes one", "true 5 2"), ("rule yes two", "true 1 30"), ("rule no", "false 5 2"),
@@ -265,7 +265,7 @@ def tests : List Test := [
 open scoped Noctium
 noctium_witness_circuit hid where
   public a : UInt 8
-  assert eq(a, 5), "missingKey"
+  assert a == 5, "missingKey"
   output b : UInt 8 := a
 end
 """
@@ -447,7 +447,7 @@ CLOSED = CONTRACT.replace("  entry register uses registration where", """  entry
     write closed := true
   end
   entry register uses registration where""").replace("  list queue", "  cell closed : Bool\n  list queue").replace(
-    "    insert taken", '    read closed as shut\n    assert eq(shut, false), "closed"\n    insert taken')
+    "    insert taken", '    read closed as shut\n    assert shut == false, "closed"\n    insert taken')
 
 PAIR = CONTRACT.split("  list queue")[0].replace("  public id : UInt 8", "  public id : UInt 8\n  public other : UInt 8") + """  entry both uses registration where
     assert missing(taken[id]), "claimed"
@@ -626,7 +626,7 @@ noctium_circuit bounded where
   /-- At most ten. -/
   assert n <= 10, "too much"
   /-- Not four. -/
-  assert boolNot(eq(n, 4)), "not four"
+  assert boolNot(n == 4), "not four"
 end
 
 noctium_contract Doc where
@@ -638,7 +638,7 @@ noctium_contract Doc where
   end
   entry store uses bounded where
     /-- Not seven. -/
-    assert boolNot(eq(n, 7)), "not seven"
+    assert boolNot(n == 7), "not seven"
     write total := n
   end
 end

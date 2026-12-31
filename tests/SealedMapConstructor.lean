@@ -26,7 +26,7 @@ noctium_contract SealedMapConstructor where
   entry get uses sealedMapGetInputs where
     member entries[key] as present
     read entries[key] as stored
-    assert eq(present, true), "present must be true"
+    assert present == true, "present must be true"
     return storedValue : UInt 64 := stored
   end
 

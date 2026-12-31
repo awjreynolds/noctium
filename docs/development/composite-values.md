@@ -165,7 +165,7 @@ empty tuple slice whose witness still runs.
 
 ## Compare checked aggregates
 
-In a readable circuit, `eq(left, right)` compares values with compatible
+In a readable circuit, `left == right` compares values with compatible
 checked layouts. Records and enums keep their nominal identities. Tuple arity,
 vector length and fixed byte lengths must match. Compatible unsigned leaves
 in tuples and vectors widen to a common type for comparison. Each input keeps
@@ -191,7 +191,7 @@ Use a checked enum codec from the circuit's `using` clause.
 
 ```lean
 let contractKind := enumMember(recipientWire, Contract)
-output isContract : Bool := eq(choice, contractKind)
+output isContract : Bool := choice == contractKind
 ```
 
 The member carries the codec's nominal type. Equality requires two values of

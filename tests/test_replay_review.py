@@ -16,7 +16,7 @@ PICK = W + """noctium_witness pick(seed : Native) : Native
 noctium_witness_circuit c where
   public amount : Native
   let answer : Native := witness pick(amount)
-  assert eq(answer, amount), "wrong answer"
+  assert answer == amount, "wrong answer"
   output released : Native := disclose(answer)
 end
 noctium_contract Probe where
@@ -100,7 +100,7 @@ class Review(unittest.TestCase):
     def test_read_after_stage(self):
         source = CELLS.replace("  assert a < b", """  stage Wallet.first := x
   read private Wallet.first as again
-  assert eq(again, x), "stale"
+  assert again == x, "stale"
   assert a < b""")
         self.check_case(source, "discard (call (← Probe.deploy 5 1 2) (Probe.go 3))", "private read after stage")
 
@@ -130,7 +130,7 @@ end
 
     def test_guide_wallet_answer(self):
         example = dict(FENCE.findall((ROOT / "docs/guide/testing.md").read_text()))["lean wallet"].strip()
-        source = PICK.replace('assert eq(answer, amount), "wrong answer"', 'assert eq(answer, 9), "wrong answer"')
+        source = PICK.replace('assert answer == amount, "wrong answer"', 'assert answer == 9, "wrong answer"')
         self.assertNotEqual(source, PICK)
         body = f"let s ← Probe.deploy\n  {example}\n  discard (call next (Probe.go 5 9))"
         self.check_case(source, body, count=2)
@@ -146,7 +146,7 @@ end
     def test_stopped_wallet(self):
         source = PICK.replace(
             "  output released : Native := disclose(answer)",
-            '  let next : Native := witness pick(answer)\n  assert eq(next, 7), "second wrong"\n'
+            '  let next : Native := witness pick(answer)\n  assert next == 7, "second wrong"\n'
             '  output released : Native := disclose(next)')
         one = '[("seed", .native 5)]'
         body = (f'let s ← call (← Probe.deploy) (expectWallet [{one}, {one}] (Probe.go 5 5 7))\n'
@@ -160,7 +160,7 @@ end
         for visibility in ["public", "private"]:
             source = W + f"""noctium_circuit c where
   {visibility} who : JubjubPoint
-  assert eq(who, jubjubFromCoordinates(0, 1)), "not the owner"
+  assert who == jubjubFromCoordinates(0, 1), "not the owner"
 end
 noctium_contract Probe where
   entry go uses c where end
@@ -168,7 +168,7 @@ end
 """
             with self.subTest(visibility=visibility):
                 self.check_case(source, "discard (call (← Probe.deploy) (Probe.go (0, 1)))",
-                                changed=source.replace('  assert eq(who, jubjubFromCoordinates(0, 1)), "not the owner"\n', ""),
+                                changed=source.replace('  assert who == jubjubFromCoordinates(0, 1), "not the owner"\n', ""),
                                 reason="changed who")
 
     def test_coordinates(self):
@@ -203,12 +203,12 @@ end
         self.check_case(source, 'let s ← call (← Probe.deploy) (Probe.go 3 7)\n  discard (refuse s "already used" (Probe.go 4 7))', count=1)
 
     def test_authored_reflexive_equality(self):
-        for kept in ["let b : Bytes32 := toBytes32(cast(Native, sub(n, uint(1))))", "let z : UInt 32 := n"]:
+        for kept in ["let b : Bytes32 := toBytes32(cast(Native, n - uint(1)))", "let z : UInt 32 := n"]:
             source = W + f"""noctium_circuit c where
   public n : UInt 32
   public y : UInt 8
-  assert eq(y, y), "always true"
-  assert eq(y, 3), "must be three"
+  assert y == y, "always true"
+  assert y == 3, "must be three"
   {kept}
 end
 noctium_contract Probe where

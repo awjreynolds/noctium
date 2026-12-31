@@ -482,13 +482,13 @@ noctium_contract KeyKinds where
     remove byScalar[disclose(scalar)]
     read byPoint[disclose(point)] as pointCoin
     remove byPoint[disclose(point)]
-    assert eq(flagCoin_nonce, fieldCoin_nonce), "flagCoin_nonce does not match fieldCoin_nonce"
-    assert eq(smallCoin_nonce, fieldCoin_nonce), "smallCoin_nonce does not match fieldCoin_nonce"
-    assert eq(shortCoin_nonce, fieldCoin_nonce), "shortCoin_nonce does not match fieldCoin_nonce"
-    assert eq(longCoin_nonce, fieldCoin_nonce), "longCoin_nonce does not match fieldCoin_nonce"
-    assert eq(recordCoin_nonce, fieldCoin_nonce), "recordCoin_nonce does not match fieldCoin_nonce"
-    assert eq(scalarCoin_nonce, fieldCoin_nonce), "scalarCoin_nonce does not match fieldCoin_nonce"
-    assert eq(pointCoin_nonce, fieldCoin_nonce), "pointCoin_nonce does not match fieldCoin_nonce"
+    assert flagCoin_nonce == fieldCoin_nonce, "flagCoin_nonce does not match fieldCoin_nonce"
+    assert smallCoin_nonce == fieldCoin_nonce, "smallCoin_nonce does not match fieldCoin_nonce"
+    assert shortCoin_nonce == fieldCoin_nonce, "shortCoin_nonce does not match fieldCoin_nonce"
+    assert longCoin_nonce == fieldCoin_nonce, "longCoin_nonce does not match fieldCoin_nonce"
+    assert recordCoin_nonce == fieldCoin_nonce, "recordCoin_nonce does not match fieldCoin_nonce"
+    assert scalarCoin_nonce == fieldCoin_nonce, "scalarCoin_nonce does not match fieldCoin_nonce"
+    assert pointCoin_nonce == fieldCoin_nonce, "pointCoin_nonce does not match fieldCoin_nonce"
     sendCoin(fieldCoin, contractOrUser(false, fieldCoin_nonce), fieldCoin_value) as (sent, change)
     discard change
   end

@@ -11,7 +11,7 @@ noctium_witness_circuit mintInputs where
   public amount : UInt 16
   public sequence : UInt 8
   read private Wallet.nonce as previous
-  assert eq(sequence, cast(UInt 8, add(previous, uint(1)))), "token sequence must advance"
+  assert sequence == cast(UInt 8, add(previous, uint(1))), "token sequence must advance"
   stage Wallet.nonce := sequence
 end
 
@@ -21,7 +21,7 @@ noctium_witness_circuit transferInputs where
   public amount : UInt 16
   public sequence : UInt 8
   read private Wallet.nonce as previous
-  assert eq(sequence, cast(UInt 8, add(previous, uint(1)))), "token sequence must advance"
+  assert sequence == cast(UInt 8, add(previous, uint(1))), "token sequence must advance"
   stage Wallet.nonce := sequence
 end
 
@@ -42,14 +42,14 @@ noctium_contract Token where
     when add(current, amount) <= maximum write supply := cast(UInt 16, add(current, amount))
   end
   entry transfer uses transferInputs where
-    assert boolNot(eq(sender, recipient)), "self transfer"
+    assert boolNot(sender == recipient), "self transfer"
     member balances[sender] as senderKnown
     when senderKnown read balances[sender] as available
     assert senderKnown, "sender has no balance"
     assert available >= amount, "insufficient balance"
     member balances[recipient] as recipientKnown
     when recipientKnown read balances[recipient] as recipientPrevious
-    when boolAnd(senderKnown, boolAnd(amount <= available, boolNot(eq(sender, recipient)))) insert balances[sender] := sub(available, amount)
-    when boolAnd(senderKnown, boolAnd(amount <= available, boolNot(eq(sender, recipient)))) insert balances[recipient] := cast(UInt 16, add(recipientPrevious, amount))
+    when boolAnd(senderKnown, boolAnd(amount <= available, boolNot(sender == recipient))) insert balances[sender] := available - amount
+    when boolAnd(senderKnown, boolAnd(amount <= available, boolNot(sender == recipient))) insert balances[recipient] := cast(UInt 16, add(recipientPrevious, amount))
   end
 end

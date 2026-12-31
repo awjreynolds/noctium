@@ -22,7 +22,7 @@ noctium_contract Token where
   entry claim uses request where
     read reserve as left
     insert balances[account] := amount
-    write reserve := sub(left, amount)
+    write reserve := left - amount
   end
 end
 ```
@@ -40,7 +40,7 @@ An entry assertion such as `assert base <= 50, "base too high"` accepts a privat
 
 The second command lists every entry in `Contract.lean`. Add `claim` after `--public` to focus on one call. Use the qualified name, such as `Token.claim`, if two contracts share an entry name.
 
-Read the lines in call order. Each shows a source location and the statement behind the observation. The list shows source expressions, never witness or ledger values. For example, the line for `insert balances[account] := amount` names both private inputs because `amount` depends on `base` and `bonus`. Observers see whether a conditional read, write or event happened. Success reveals each assertion held when reached. If a private `wide` fits a cast to `UInt 8`, observers learn `wide <= 255`. For unsigned `sub(limit, wide)`, success implies `wide <= limit`. Success also shows a private index was in range, an inverted value was nonzero and a decoded value was well formed. The list does not spell out those conditions. If the tool finds a private input in the circuit constraints without a matching source condition, look for “condition not located”.
+Read the lines in call order. Each shows a source location and the statement behind the observation. The list shows source expressions, never witness or ledger values. For example, the line for `insert balances[account] := amount` names both private inputs because `amount` depends on `base` and `bonus`. Observers see whether a conditional read, write or event happened. Success reveals each assertion held when reached. If a private `wide` fits a cast to `UInt 8`, observers learn `wide <= 255`. For unsigned `limit - wide`, success implies `wide <= limit`. Success also shows a private index was in range, an inverted value was nonzero and a decoded value was well formed. The list does not spell out those conditions. If the tool finds a private input in the circuit constraints without a matching source condition, look for “condition not located”.
 
 “Depends on” means the contract computed the result from an input. The label alone does not tell you whether an observer can read the input. A direct write exposes the value. A hash exposes the digest.
 

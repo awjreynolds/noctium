@@ -54,7 +54,7 @@ change the condition or the domain. -/
 noctium_contract MintDomainHidesCondition where
   cell color : Bytes32
   entry mint uses mintConditionInputs where
-    when flag mintUnshieldedTo(let flag := false in toBytes(sub(small, 1), 32), amount, false,
+    when flag mintUnshieldedTo(let flag := false in toBytes(small - 1, 32), amount, false,
       recipient) as minted
     write color := minted
   end
@@ -65,7 +65,7 @@ noctium_witness_circuit mintDomainOutput where
   public small : UInt 8
   public amount : UInt 64
   public recipient : Bytes32
-  output domain : Bytes32 := let flag := false in toBytes(sub(small, 1), 32)
+  output domain : Bytes32 := let flag := false in toBytes(small - 1, 32)
   output minted : UInt 64 := amount
 end
 
@@ -83,7 +83,7 @@ noctium_witness_circuit guardedMintDomainOutput where
   public amount : UInt 64
   public recipient : Bytes32
   output domain : Bytes32 := if flag then
-    let flag := false in toBytes(sub(small, 1), 32) else bytes32("")
+    let flag := false in toBytes(small - 1, 32) else bytes32("")
   output minted : UInt 64 := amount
 end
 

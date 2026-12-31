@@ -34,7 +34,7 @@ noctium_contract FixedByteCollectionKeys where
     read oneValues[disclose(shortKey)] as oneValue
     read wideValues[disclose(longKey)] as wideValue
     member nestedGroups[disclose(emptyKey)] as initialized
-    when eq(initialized, false) insertDefault nestedGroups[disclose(emptyKey)]
+    when initialized == false insertDefault nestedGroups[disclose(emptyKey)]
     insert nestedGroups[disclose(emptyKey)][disclose(shortKey)]
     member nestedGroups[disclose(emptyKey)][disclose(shortKey)] as nestedPresent
     return zeroResult : Native := zeroValue
@@ -46,7 +46,7 @@ noctium_contract FixedByteCollectionKeys where
 
   entry insertNested uses fixedByteNestedSetInputs where
     member nestedGroups[disclose(emptyKey)] as initialized
-    when eq(initialized, false) insertDefault nestedGroups[disclose(emptyKey)]
+    when initialized == false insertDefault nestedGroups[disclose(emptyKey)]
     member nestedGroups[disclose(emptyKey)][disclose(shortKey)] as before
     insert nestedGroups[disclose(emptyKey)][disclose(shortKey)]
     member nestedGroups[disclose(emptyKey)][disclose(shortKey)] as after

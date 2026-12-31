@@ -42,7 +42,7 @@ scoped syntax "assert(" nlexpr "," str "," nlexpr ")" : nlexpr
 scoped syntax "assert(" nlexpr "," str ")" : nlexpr
 scoped syntax "add(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "mul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "sub(" nlexpr "," nlexpr ")" : nlexpr
+scoped syntax (name := groupedExpression) "(" nlexpr ")" : nlexpr
 scoped syntax "inv(" nlexpr ")" : nlexpr
 scoped syntax "copyValue(" nlexpr ")" : nlexpr
 scoped syntax "uint(" num ")" : nlexpr
@@ -61,8 +61,9 @@ scoped syntax "<" : nlorder
 scoped syntax "<=" : nlorder
 scoped syntax ">" : nlorder
 scoped syntax ">=" : nlorder
-scoped syntax:65 (name := infixSubtraction) nlexpr:66 "-" nlexpr:66 : nlexpr
-scoped syntax:50 (name := solidityEquality) nlexpr:51 "==" nlexpr:51 : nlexpr
+scoped syntax:65 (name := infixSubtraction) nlexpr:65 "-" nlexpr:66 : nlexpr
+scoped syntax:50 (name := infixEquality) nlexpr:51 "==" nlexpr:51 : nlexpr
+scoped syntax:50 (name := infixInequality) nlexpr:51 "!=" nlexpr:51 : nlexpr
 scoped syntax:50 nlexpr:51 nlorder nlexpr:51 : nlexpr
 
 def orderFlags (op : TSyntax `nlorder) : _root_.Bool × _root_.Bool :=
@@ -72,7 +73,6 @@ def orderFlags (op : TSyntax `nlorder) : _root_.Bool × _root_.Bool :=
   | `(nlorder| >) => (Bool.true, Bool.false)
   | _ => (Bool.false, Bool.true)
 
-scoped syntax "eq(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "ite(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "select(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "poseidon2(" num "," nlexpr "," nlexpr ")" : nlexpr

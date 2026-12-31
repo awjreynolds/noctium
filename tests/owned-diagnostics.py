@@ -23,8 +23,8 @@ CASES = [
      "The constructor sets 'supply' twice.\nhelp: Keep only one 'initialize supply' statement."),
     ("persistentHash32(secret)", "persistentHash32(amount)", "amount",
      "persistentHash32 expects Bytes32, found UInt 32.\nhelp: Pass the 32-byte value you want to hash."),
-    ("persistentHash32(secret), expected", "persistentHash32(secret), amount", "amount",
-     "eq compares Bytes32 with UInt 32.\nhelp: Compare two Bytes32 values, for example a hash and a stored hash."),
+    ("persistentHash32(secret) == expected", "persistentHash32(secret) == amount", "amount",
+     "== compares Bytes32 with UInt 32.\nhelp: Compare two Bytes32 values, for example a hash and a stored hash."),
 ]
 
 

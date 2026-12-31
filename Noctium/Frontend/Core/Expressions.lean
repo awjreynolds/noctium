@@ -71,19 +71,19 @@ partial def resolveCircuitTupleProjections
     CommandElabM (TSyntax `nlexpr) := do
   let rec go (visible : List CircuitTupleInput) (raw : Syntax) : CommandElabM Syntax := do
     let expression : TSyntax `nlexpr := ⟨raw⟩
-    match expression with
-    | `(nlexpr| tupleAt($name:ident, $index:num)) => do
+    match (readTree expression).form with
+    | .control (.tupleAt name index) => do
       let some input := visible.find? (·.name == name.getId.toString)
         | throwErrorAt name s!"unknown Noctium tuple input '{name.getId}'"
       let some alias := input.aliases[index.getNat]?
         | throwErrorAt index s!"tuple index {index.getNat} is out of bounds for '{name.getId}' with {input.aliases.length} fields.\nhelp: Positions start at 0. The last one is {input.aliases.length - 1}."
       let identifier : TSyntax `ident := ⟨mkIdent (Name.mkSimple alias)⟩
       return (← `(nlexpr| $identifier:ident)).raw
-    | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) => do
-      let value : TSyntax `nlexpr := ⟨← go visible value.raw⟩
-      let body : TSyntax `nlexpr := ⟨← go (visible.filter (·.name != name.getId.toString)) body.raw⟩
+    | .control (.binding name value body) => do
+      let value : TSyntax `nlexpr := ⟨← go visible value.source.raw⟩
+      let body : TSyntax `nlexpr := ⟨← go (visible.filter (·.name != name.getId.toString)) body.source.raw⟩
       return (← `(nlexpr| let $name:ident := $value in $body)).raw
-    | `(nlexpr| $name:ident) => do
+    | .control (.name name) => do
       if visible.any (·.name == name.getId.toString) then
         throwErrorAt name s!"tuple input '{name.getId}' requires an index"
       else

@@ -211,7 +211,7 @@ frontRegistry4	#guard_msgs in noctium_enum Amount where small large end	accepted
 frontImport1	#guard_msgs in noctium_uint_type LocalPacket := UInt 8	accepted
 frontImport1	#guard_msgs in noctium_enum LocalKey where first second end	accepted
 frontCoreMsg2	#guard_msgs in noctium_enum Amount where small large end	error: invalid declaration
-frontCoreMsg12	#guard_msgs in noctium_circuit wrongSelectCondition where	error: invalid declaration. Expected Bool, found Native.\nhelp: Use a Bool condition, for example eq(value, 0) for a number.
+frontCoreMsg12	#guard_msgs in noctium_circuit wrongSelectCondition where	error: invalid declaration. Expected Bool, found Native.\nhelp: Use a Bool condition, for example value == 0 for a number.
 frontCoreMsg13	#guard_msgs in noctium_witness_circuit readableLiteralPastTheField where	error: invalid declaration
 frontCoreMsg13	#guard_msgs in noctium_circuit literalPastTheFieldAlias where	error: invalid declaration
 frontCoreMsg14	#guard_msgs in noctium_witness_circuit readableSumWithMinusOne where	error: invalid declaration

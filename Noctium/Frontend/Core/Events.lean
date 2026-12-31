@@ -21,9 +21,9 @@ def claimsByReference (value : Tree) : _root_.Bool :=
 
 partial def wrapClaimDisclosures (source : TSyntax `nlexpr)
     (value : TSyntax `term) : CommandElabM (TSyntax `term) := do
-  match source with
-  | `(nlexpr| disclose($inner)) => do
-    let value ← wrapClaimDisclosures inner value
+  match (readTree source).form with
+  | .control (.disclose inner) => do
+    let value ← wrapClaimDisclosures inner.source value
     `(Noctium.Expr.disclose $(← spanTerm source) $value)
   | _ => pure value
 

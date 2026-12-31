@@ -8,7 +8,7 @@ Put this line at the top of `Contract.lean`. It loads the payout rule. Keep the 
 import Noctium.Verification.Payout
 ```
 
-Append this block after the last `end`.
+Append this block after the last `end`. Each line after `by` is a tactic: an instruction that changes what is left to prove. `apply T` says that the theorem `T` proves what is left, and leaves the conditions of `T` to prove. Here `payout_rule` made `Token.claim.prove`, and its condition is that your rule holds for every accepted claim. Keep that line when you change the rule. A rule of your own [about another contract](#prove-a-rule-about-another-contract) starts with `open_entry` instead.
 
 ```lean append
 payout_rule Token claim := fun account old paid next prior updated =>
@@ -57,6 +57,8 @@ Use `payoutCap` as a pattern for your own rule. Here the faucet pays at most 100
 ## Prove a rule about another contract
 
 `payout_rule` knows one contract. For your own rule about one entry, use `open_entry`. This [token](../../examples/Token/Contract.lean) has one entry that takes an amount from an account. The rule stands in `debitMoves`. Save the block as [`Proof.lean`](../../examples/Token/Proof.lean) beside the contract, in a folder of its own.
+
+Both files stand in `examples/Token/`. After `lake build noctium`, run `python3 scripts/check-unrun-lean.py --jobs 1 examples/Token/Proof.lean` from the root of a source checkout. A good run shows `ok` beside `Contract.lean` and `Proof.lean` and ends with `1 Lean files checked, 0 expected to fail, 0 wrong`.
 
 ```lean token
 import Contract
@@ -275,7 +277,7 @@ run_cmd CellTrace.checkAxioms [``reads_lamp]
 end LampProof
 ```
 
-Compile it with `python3 scripts/check-unrun-lean.py --jobs 1 proofs/CellLamp.lean`. This compiles about 60 files below the proof as well, which takes some minutes each time.
+Compile it with `python3 scripts/check-unrun-lean.py --jobs 1 proofs/CellLamp.lean`. This compiles about 60 files below the proof as well, which takes some minutes each time. A good run shows `ok` beside `proofs/CellLamp.lean` and ends with `1 Lean files checked, 0 expected to fail, 0 wrong`.
 
 `prove_cell_call` creates the theorem `exactCall`. It needs four facts. The table says where each comes from.
 
@@ -316,8 +318,8 @@ noctium_contract Switch where
   entry switchOn uses switchInputs where
     read lock as expected
     read opened as before
-    assert eq(persistentHash32(code), expected), "wrong code"
-    assert eq(before, false), "already open"
+    assert persistentHash32(code) == expected, "wrong code"
+    assert before == false, "already open"
     write opened := true
     write level := 5
   end
@@ -396,6 +398,8 @@ end SwitchProof
 ```
 
 Keep the state, comparison and rule for one entry in the same namespace. For a second entry use a new namespace, as in `SwitchProof.Look` below. The command generates `exactCall` in the current namespace.
+
+Check this file now. The script refuses `tests/CellSwitch/SwitchOn.lean` by name, because a local evidence script checks it. Use your own copy, say in `tests/MySwitch/` with `MySwitch` in the imports and its own bytes, and run `python3 scripts/check-unrun-lean.py --jobs 1 tests/MySwitch/SwitchOn.lean`. A good run shows `ok` beside that file and `0 wrong` at the end.
 
 **Step 3. State and prove your rule** in `Proof.lean`. `succeeds` says what every accepted source call does. `accepts` says which calls succeed. Both use `open_entry` and `accept_entry` from above. `circuit_rule` then carries the two facts over to the circuit.
 
@@ -526,14 +530,14 @@ end SwitchProof.Look
 
 **No arguments, with an assert.** `Unit` describes the input. `True` says every state allows the call. For unsubscribe, replace `True` in both `succeeds` and `circuit_rule` with `s.promotions = true`. Use `checked_1` in place of `trivial`. Give `accepts` the same condition as a hypothesis and pass `(fun _ h => accepts h)`. Keep the condition on the right of `↔` alongside the equation for `run`.
 
-For two flags, drop the numeric bound `small` and the last `decide` in `fit`. The [entry](../../tests/CellUnsubscribe/Contract.lean) checks `assert eq(enabled, true), "already unsubscribed"` and sets `write promotions := false`. Write the expected next state yourself as `⟨false, s.deliveries⟩`. Use its fields in `succeeds` and `circuit_rule` and its nodes for the new state in `holds` and `publicView`.
+For two flags, drop the numeric bound `small` and the last `decide` in `fit`. The [entry](../../tests/CellUnsubscribe/Contract.lean) checks `assert enabled == true, "already unsubscribed"` and sets `write promotions := false`. Write the expected next state yourself as `⟨false, s.deliveries⟩`. Use its fields in `succeeds` and `circuit_rule` and its nodes for the new state in `holds` and `publicView`.
 
 Try adding `write deliveries := false` to the entry. Regenerate the bytes and check the proof again. The circuit still matches the source, but `succeeds` now needs `s.deliveries = false`. Customers with delivery alerts on would lose them. Remove the extra write, regenerate the bytes and rerun the check.
 
 **Numbers.** [The gate contract](../../tests/CellGate/Contract.lean) counts visits with these two lines:
 
 ```text
-assert boolAnd(eq(persistentHash32(code), expected), before < 1000), "wrong code or gate closed"
+assert boolAnd(persistentHash32(code) == expected, before < 1000), "wrong code or gate closed"
 let next := cast(UInt 32, add(before, uint(1)))
 ```
 
@@ -545,7 +549,7 @@ let next := cast(UInt 32, add(before, uint(1)))
 ((H code).bytes == s.lock.bytes && decide (s.visits < 1000)) = true
 ```
 
-and for `eq(persistentHash32(code), expected)` alone `((H code).bytes == s.lock.bytes) = true`. If your rule says `s.visits ≤ 999`, first prove `s.visits < 1000` with `omega`. In the other direction `open_entry` gives you plain facts: `(H code).bytes = s.lock.bytes` and `s.visits < 1000`.
+and for `persistentHash32(code) == expected` alone `((H code).bytes == s.lock.bytes) = true`. If your rule says `s.visits ≤ 999`, first prove `s.visits < 1000` with `omega`. In the other direction `open_entry` gives you plain facts: `(H code).bytes = s.lock.bytes` and `s.visits < 1000`.
 
 To show that a wrong code is refused, use `same_code`: two codes with the same private input are the same code. The gate does this in `wrong_code_refused`.
 

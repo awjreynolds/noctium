@@ -9,9 +9,9 @@ noctium_circuit lazyConditionalInputs where
   private elseCondition : Bool
   private amount : UInt 8
   output thenValue : Bool := disclose(ite(thenCondition,
-    eq(cast(UInt 1, amount), uint(1)), true))
+    cast(UInt 1, amount) == uint(1), true))
   output elseValue : Bool := disclose(ite(elseCondition,
-    true, eq(cast(UInt 1, amount), uint(1))))
+    true, cast(UInt 1, amount) == uint(1)))
   output boundedValue : UInt 8 := disclose(ite(thenCondition,
     cast(UInt 1, amount), amount))
 end

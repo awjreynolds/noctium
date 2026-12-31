@@ -102,8 +102,8 @@ The current replay checks two Lean exports by SHA-256.
 
 | BoundedScalars input | Required SHA-256 |
 | --- | --- |
-| Source model | `9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79` |
-| Compiled operation model | `57b6725e3d80f997d0b2a622ac25ab7de9206917e5e478d4fb713148c0bd961f` |
+| Source model | `25a0f36b38bf63a29b1ac538b26f1804f1321b9135532f3e3fd9e3dc15b2c30e` |
+| Compiled operation model | `930b2afb3fb73aed41c944e57a2f5e06a5c4e2eb83b00b71af1be7e3aafe395b` |
 
 The 26 December 2026 replay used these SHA-256 digests for the Lean exports.
 
@@ -450,6 +450,12 @@ binder names and reducibility hints. The audit runs
 [`BoundedScalarsModelReview.lean`](../../proofs/BoundedScalarsModelReview.lean)
 to check the original byte limit and assertion updates starting from an
 empty list. The equivalence excludes arbitrary duplicate initial lists.
+
+On 30 December 2026 an AI review compared the models again and renewed their
+digests. No person reviewed them, and it is not an independent audit. It
+[names each difference](private-claim-model-review-2026-12-15.md#review-of-30-december-2026).
+The funded receipt names the earlier source, so the report stops at
+`funded_operation_mismatch` until a new run on a ledger.
 
 The shared profile contains four
 roles. Each role has the exact axiom closure `[propext, Classical.choice,

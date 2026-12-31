@@ -136,7 +136,7 @@ OPERATIONS = {
                 "id": "skip-epoch-check",
                 "files": {
                     TOKEN: replace(
-                        'assert eq(actualEpoch, epoch), "epoch changed"', 'assert eq(epoch, epoch), "epoch changed"', *MINT_ENTRY
+                        'assert actualEpoch == epoch, "epoch changed"', 'assert epoch == epoch, "epoch changed"', *MINT_ENTRY
                     )
                 },
                 "breaks": "mint_run_stale_epoch",

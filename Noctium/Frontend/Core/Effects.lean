@@ -120,12 +120,14 @@ def elaborateEffect (schema : List (String × StateKind))
       let color ← checkedExpression state.env color (.bytes 32)
       let amount ← checkedExpression state.env amount (.uint balanceMaximum)
       let isUnshielded ← checkedExpression state.env isUnshielded .bool
-      let (isContract, recipient) ← match address with
-        | `(nlexpr| publicAddressContract($value)) => do
+      let (isContract, recipient) ← match (readTree address).form with
+        | .control (.publicAddress .contract item) => do
+          let value := item.source
           requireNominalBytes32Argument state value .contractAddress "contract"
           let recipient ← checkedExpression state.env value (.bytes 32)
           pure (← `(Noctium.Expr.bool Bool.true), recipient)
-        | `(nlexpr| publicAddressUser($value)) => do
+        | .control (.publicAddress .user item) => do
+          let value := item.source
           requireNominalBytes32Argument state value .userAddress "user"
           let recipient ← checkedExpression state.env value (.bytes 32)
           pure (← `(Noctium.Expr.bool Bool.false), recipient)

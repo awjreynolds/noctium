@@ -15,15 +15,15 @@ noctium_witness_circuit curve25519WitnessCheck where
   let returnedPoint : Curve25519Point := witness deriveCurve25519Point(point)
   let scalarResult : Curve25519Scalar := foreignAdd(returnedScalar, curve25519Scalar(1))
   let pointResult : Curve25519Point := foreignAdd(returnedPoint, returnedPoint)
-  assert eq(scalarResult, expectedScalar), "scalarResult does not match expectedScalar"
-  assert eq(pointResult, expectedPoint), "pointResult does not match expectedPoint"
-  output scalarMatches : Bool := disclose(eq(scalarResult, expectedScalar))
-  output pointMatches : Bool := disclose(eq(pointResult, expectedPoint))
+  assert scalarResult == expectedScalar, "scalarResult does not match expectedScalar"
+  assert pointResult == expectedPoint, "pointResult does not match expectedPoint"
+  output scalarMatches : Bool := disclose(scalarResult == expectedScalar)
+  output pointMatches : Bool := disclose(pointResult == expectedPoint)
 end
 
 noctium_contract Curve25519Witness where
   entry claim uses curve25519WitnessCheck where
-    assert eq(scalarMatches, true), "scalarMatches must be true"
-    assert eq(pointMatches, true), "pointMatches must be true"
+    assert scalarMatches == true, "scalarMatches must be true"
+    assert pointMatches == true, "pointMatches must be true"
   end
 end
