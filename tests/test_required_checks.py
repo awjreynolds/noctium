@@ -118,7 +118,8 @@ class RequiredChecks(unittest.TestCase):
                 name = re.search(r"^      - name: (.*)$", text, re.M)[1]
                 if job == "links":
                     setup = (r"^      - uses: actions/setup-node@[0-9a-f]{40} # v6\n"
-                             r"        with:\n          node-version: '24'\n")
+                             r"        with:\n          node-version: '24'\n"
+                             r"          package-manager-cache: false\n")
                     text, count = re.subn(setup, "", text, flags=re.M)
                     self.assertEqual(count, 1)
                 self.assertTrue(text.endswith("          fetch-depth: 0\n" + STEP.format(name=name, job=job)))

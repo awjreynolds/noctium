@@ -25,6 +25,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
+          package-manager-cache: false
       - name: Check the links, the pages and every marked test
         run: |
           [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1

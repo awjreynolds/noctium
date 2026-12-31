@@ -17,3 +17,7 @@ class CompactPage(unittest.TestCase):
             self.fail(next((line.strip() for line in result.stdout.splitlines() if line.startswith("  error: ")),
                            result.stdout))
         self.assertIn(f"\nok 1 - {name}\n", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
