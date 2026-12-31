@@ -160,20 +160,23 @@ private def leafLayout (operation : String) (site : Source) (type : Ty) :
   | .opaqueBytes | .opaqueString => throwErrorAt site (Surface.opaqueHashMessage operation)
   | _ => `(Noctium.Types.CompositeType.scalar $(← tyTerm type))
 
-private partial def persistentPayload (operation : String) (lower : Lower) (source : Source) :
+private def persistentPayload (operation : String) (lower : Lower) (source : Source)
+    (fuel : Nat := Types.defaultLimits.maxLayoutNodes) :
     CommandElabM (TSyntax `term × List Operand) := do
+  let remaining + 1 := fuel | throwErrorAt source s!"{operation} exceeds the layout node limit"
   match source.form with
   | .aggregate (.sequence .tuple items) =>
     if items.isEmpty then throwErrorAt source s!"{operation} needs at least one tuple member"
     let parts ← items.mapM fun item => do
       if item.spread then
         throwErrorAt item.value s!"{operation} needs explicit tuple members here. Use tupleAt for one member."
-      persistentPayload operation lower item.value
+      persistentPayload operation lower item.value remaining
     let layouts := (parts.map Prod.fst).toArray
     pure (← `(Noctium.Types.CompositeType.tuple [$layouts,*]), parts.flatMap Prod.snd)
   | _ =>
     let (type, value) ← leafOperand lower source
     pure (← leafLayout operation source type, [(type, value)])
+termination_by structural fuel
 
 private def persistentOperands (site : Source) (values : List Operand) :
     CommandElabM (TSyntax `term) := do
