@@ -220,6 +220,13 @@ Expect two passing tests. `Deadline.refuseDeploy` takes the arguments of `Deadli
 
 After the constructor arguments, supply one value per wallet cell in first-use order across the contract entries. Use named arguments when two cells have the same type. For example, `ConfidentialToken.deploy "Crédit" "CRD" 6 (Wallet_accountSecret := account) (Wallet_encryptionSecret := secret)` assigns both secrets explicitly.
 
+Write a text (`OpaqueString`) as a Lean string. It can be an argument, a field, a map key, a map value or a result. The ledger keeps its UTF-8 bytes unchanged. `é` typed as one character and `e` followed by a combining accent are therefore two different texts. A failure shows invisible and combining characters as escapes. Midnight refuses a text that ends with a zero byte, and so does the test. Here the entry `keep` writes its argument to the field `note`:
+
+```lean text
+let s ← call (← Texts.deploy "Guest book") (Texts.keep "Zoë 😀")
+unless Texts.note s == some "Zoë 😀" do throw "wrong note"
+```
+
 An entry takes its inputs followed by the fixed wallet answers in compiled call order. Supply a value of the right type even for a skipped branch. Only the active branch asks the wallet. For a result with several fields, supply each leaf in declaration order. A refused call keeps the previous wallet. A read of a cell after staging a write to the same cell in one invocation is unsupported.
 
 For a witness `pick(seed : Native) : Native`, the following call supplies 5 as the input and 9 as the answer. The list describes the arguments you expect the wallet to receive, one group per active provider in order. Use an empty group for a provider with no arguments. Private cell reads are automatic.

@@ -392,3 +392,40 @@ pub(crate) fn opaque_string(value: &Json) -> Result<AlignedValue> {
         .ok_or_else(|| anyhow!("expected opaque UTF-8 string"))?;
     scalars::opaque_string_cell(text)
 }
+
+#[cfg(test)]
+mod text_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn texts_keep_midnights_bytes_and_circuit_values() {
+        let rows: Vec<Json> =
+            serde_json::from_str(include_str!("../../../tests/fixtures/opaque-texts.json"))
+                .unwrap();
+        assert_eq!(rows.len(), 15);
+        for row in rows {
+            let name = row["name"].as_str().unwrap();
+            let text = json!({"kind": "opaqueString", "value": row["text"]});
+            let value = input_value("OpaqueString", &text);
+            let Some(stored) = row["stored"].as_str() else {
+                crate::refusal::refused_in(name, value, "opaque string has trailing zero bytes");
+                continue;
+            };
+            let value = value.unwrap();
+            let cell = aligned_opaque_string(&value).unwrap();
+            assert_eq!(cell.value.0.len(), 1, "{name}");
+            assert_eq!(hex::encode(&cell.value.0[0].0), stored, "{name}");
+            assert_eq!(
+                cell.alignment,
+                Alignment::singleton(AlignmentAtom::Compress)
+            );
+            let fields = call_fields(&value).unwrap();
+            if let Some(circuit) = row["circuit"].as_str() {
+                assert_eq!(field_decimal(fields[0]), circuit, "{name}");
+            }
+            let hash = field_decimal(transient_crypto::hash::transient_hash(&fields));
+            assert_eq!(hash, row["hash"].as_str().unwrap(), "{name}");
+        }
+    }
+}

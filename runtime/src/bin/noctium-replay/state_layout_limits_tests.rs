@@ -62,8 +62,13 @@ fn call(
     let activity = check(&execution, &circuit).unwrap();
     assert_eq!(activity, execution.activity_schedule, "{total} {entry}");
     let words = &execution.preimage.public_transcript_inputs;
-    let decoded = program(words).unwrap_or_else(|_| panic!("{total} {entry}: unread words"));
-    let Verdict::Accepted(after) = run(words, &QueryContext::new(before.clone(), address)) else {
+    let decoded = program(words, &Texts::default())
+        .unwrap_or_else(|_| panic!("{total} {entry}: unread words"));
+    let Verdict::Accepted(after) = run(
+        words,
+        &Texts::default(),
+        &QueryContext::new(before.clone(), address),
+    ) else {
         panic!("{total} {entry}: the ledger refuses the words");
     };
     assert!(after.state == execution.after.state, "{total} {entry}");
