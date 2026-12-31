@@ -10,7 +10,29 @@ const identity = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", attemptId: "a".
 const transactionId = "c".repeat(64)
 const wire = value => Buffer.from(JSON.stringify(value))
 
+async function uncertainSubmit(adapter) {
+  const commands = []
+  let status
+  const client = {
+    command(name) {
+      commands.push(name)
+      if (commands.length > 2) throw Error("Attempt already prepared")
+      status = wire({...identity, abiVersion: 1, transactionId, status: "step_done",
+        phase: name === "prepare" ? "Prepared" : "Uncertain", durableAcknowledged: true})
+      return status
+    },
+    poll: () => status,
+    request: () => Buffer.alloc(0),
+    recoveryContext: () => Buffer.alloc(0)
+  }
+  const attempt = adapter({...identity, client, checkpoint() {}})
+  for (let i = 0; i < 2; i++)
+    await assert.rejects(attempt.submit(), {code: "uncertain", attemptId: identity.attemptId})
+  assert.deepEqual(commands, ["prepare", "submit"])
+}
+
 async function probe(adapter) {
+  await uncertainSubmit(adapter)
   const calls = []
   let reply
   const client = {
