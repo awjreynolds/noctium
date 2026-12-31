@@ -24,12 +24,12 @@ noctium_contract Vault where
     member balances[account] as known
     when known read balances[account] as old
     assert add(old, amount) <= max, "account limit exceeded"
-    when add(old, amount) <= max insert balances[account] := cast(UInt 64, add(old, amount))
+    insert balances[account] := cast(UInt 64, add(old, amount))
     write latest := amount
   end
   entry withdraw uses withdrawInputs where
     read balances[account] as held
     assert amount <= held, "insufficient balance"
-    when amount <= held insert balances[account] := held - amount
+    insert balances[account] := held - amount
   end
 end

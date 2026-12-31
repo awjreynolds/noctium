@@ -87,11 +87,11 @@ function checkCompiler(imports: Set<string>) {
 
 type Files = Map<string, Buffer | string>
 type Counts = { accepted: number, refused: number, refusedBeforeCircuit: number }
-type Call = { operation: string, contract?: string, refused: boolean, preparationRefusal?: string, invalidPoint?: boolean }
+type Call = { operation: string, contract?: string, refused: boolean, preparationRefusal?: string, invalidPoint?: boolean, walletRule?: string }
 type ReplayRecord = Call | { refusedDeployment: string, constructor: object, reason?: string } | { deployed: string, constructor: object, after: object }
 type Span = { file: string, line: number, column: number }
 type Assertion = { message: string, span: Span }
-type AssertionRefusal = { contract?: string | null, operation: string, message: string, preparation?: string | null, invalidPoint?: boolean }
+type AssertionRefusal = { contract?: string | null, operation: string, message: string, preparation?: string | null, invalidPoint?: boolean, wallet?: boolean }
 type Kept = { alone: number, withOthers: number }
 type Sample = { calls: number, tried: number, trials: number, refused: number, notRefused: Record<string, Record<string, Kept>> }
 
@@ -163,7 +163,8 @@ import Noctium.Testing
       guard ((row.json.getObjVal? "refused").toOption == some (.bool true))
       return Lean.Json.mkObj [("contract", Lean.toJson row.contractName), ("operation", op), ("message", .str message),
         ("preparation", (row.json.getObjVal? "preparationRefusal").toOption.getD .null),
-        ("invalidPoint", (row.json.getObjVal? "invalidPoint").toOption.getD (.bool false))])),
+        ("invalidPoint", (row.json.getObjVal? "invalidPoint").toOption.getD (.bool false)),
+        ("wallet", .bool (row.json.getObjVal? "walletRule").isOk)])),
     ("pairs", .arr pairs), ("calls", .arr changes), ("unjudgedDuplicateRules", Lean.toJson notices)]).compress
 `
 
@@ -172,7 +173,9 @@ type PairCounts = { accepted: number, refusedByCircuit: number, refusedBeforeCir
 type PairChanges = { pairs: number, refusedByLedger: number, valid: number, withoutCall: number, notTried: number,
   conditions: Record<string, { tried: number, valid: number }>, sameClaimOtherBook: string[],
   otherValidPairs: string[], notTriedNames: string[], leftOut: Record<string, { calls: number, names: string[] }> }
-type PairResult = { test: string, operations: Record<string, PairCounts & { changed?: PairChanges }>, legs: Record<string, Sample> }
+type Alone = Record<string, "judged" | "castFailed">
+type RefusedAlone = Record<string, Alone>
+type PairResult = { test: string, operations: Record<string, PairCounts & { changed?: PairChanges }>, legs: Record<string, Sample>, refusedAlone: RefusedAlone }
 
 function sourceTests(work: string, search: string):
     { tests: object[], calls: ReplayRecord[], unjudgedDuplicateRules: string[], pairs: PairTrace[], refusals: AssertionRefusal[] } {
@@ -206,7 +209,7 @@ export function pairRefusals(traces: PairTrace[]): AssertionRefusal[] {
       const name = call.contract + "." + call.operation + ": "
       if (!expected?.startsWith(name)) return []
       return [{ contract: call.contract, operation: call.operation, message: expected.slice(name.length),
-        preparation: call.preparationRefusal, invalidPoint: call.invalidPoint }]
+        preparation: call.preparationRefusal, invalidPoint: call.invalidPoint, wallet: Boolean(call.walletRule) }]
     }))
 }
 
@@ -220,7 +223,7 @@ export function pairCounts(results: PairResult[], operation: string): PairCounts
 }
 
 function replay(artifacts: Files, records: ReplayRecord[], callCount: number, runnerSha256: string, traces: PairTrace[]):
-    { checked: Record<string, Sample>, pairs: PairResult[] } {
+    { checked: Record<string, Sample>, pairs: PairResult[], alone: RefusedAlone[] } {
   const directory = mkdtempSync(join(scratch, "replay-"))
   try {
     const runner = join(directory, "noctium-replay")
@@ -231,7 +234,8 @@ function replay(artifacts: Files, records: ReplayRecord[], callCount: number, ru
     run(runner, ["check-tests", compiled])
     const pairs = traces.map(({ test, trace }) => ({ test,
       ...exact(execute(runner, ["replay-pairs", compiled], process.env, JSON.stringify(trace)).stderr, "pair summary") }))
-    if (!callCount && pairs.length) return { checked: {}, pairs }
+    const alone = pairs.map(pair => pair.refusedAlone)
+    if (!callCount && pairs.length) return { checked: {}, pairs, alone }
     const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(records))
     const deployed = records.filter(row => "deployed" in row).length
     const deployments = records.length - callCount - deployed
@@ -240,7 +244,8 @@ function replay(artifacts: Files, records: ReplayRecord[], callCount: number, ru
       (deployments ? `PASS native constructor replay (${deployments} refused)\n` : "")
     if (!stdout.startsWith(prefix + "PASS compiled circuit replay (" + (callCount - early) + " calls)."))
       fail("replay call total differs from the suite")
-    return { checked: exact(stderr, "replay summary"), pairs }
+    const { changedValues, refusedAlone } = exact(stderr, "replay summary")
+    return { checked: changedValues, pairs, alone: [...alone, refusedAlone] }
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -265,12 +270,13 @@ function inspect(project: string, work: string) {
     if (digest(join(project, file)) !== sha256) fail("source changed during the report: " + file)
   if (digest(cli) !== frontExecutableSha256) fail("front executable changed during the report")
   const calls = records.filter((record): record is Call => "operation" in record)
-  const { checked, pairs } = tested ? replay(artifacts, records, calls.length, replayRunnerSha256, traces) : { checked: {}, pairs: [] }
+  const { checked, pairs, alone } = tested ? replay(artifacts, records, calls.length, replayRunnerSha256, traces) :
+    { checked: {}, pairs: [], alone: [] }
   const imports = new Set<string>(facts.flatMap(row => row.imports))
   checkCompiler(imports)
   const axioms: Record<string, string[]> = Object.create(null)
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
-  const { target, operations, gaps } = operationRows(project, artifacts, facts, calls, pairs, [...refusals, ...pairRefusals(traces)])
+  const { target, operations, gaps } = operationRows(project, artifacts, facts, calls, pairs, [...refusals, ...pairRefusals(traces)], alone)
   const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
   const suite = tested ? { tests, ...(unjudgedDuplicateRules.length ? { unjudgedDuplicateRules } : {}),
     replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.filter(row => "refusedDeployment" in row).length,
@@ -302,7 +308,7 @@ const missed = "Rules without a test"
 const unavailable = "Rules the test tool cannot check"
 const ambiguous = "Same message, several rules: at least one was tested, the report cannot tell which"
 const callGaps = "Operations without an accepted test call"
-const scope = "The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. For a refusal by the circuit, compiled replay checks only the outcome. A rule can also be listed because an earlier rule stops every input first."
+const scope = "The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. For a refusal by the circuit, compiled replay checks only the outcome. A rule can also be listed because an earlier rule stops every input first, or because another rule is false in each call that it refused."
 
 function location(project: string, span: Span) {
   const path = relative(project, resolve(project, span.file))
@@ -355,8 +361,16 @@ export function namedRefusal({ preparation, invalidPoint }: AssertionRefusal) {
   return !invalidPoint && (!preparation || preparation === "duplicateKey")
 }
 
+export function refusedTogether(refusals: AssertionRefusal[], alone: Alone[] = []) {
+  const known = (message: string, verdict: Alone[string]) => alone.some(row => row[message] === verdict)
+  const apart = refusals.filter(({ message, preparation, wallet }) => preparation || wallet || known(message, "judged"))
+  const separate = new Set(apart.map(({ message }) => message))
+  return new Map(refusals.filter(({ message }) => !separate.has(message))
+    .map(({ message }) => [message, known(message, "castFailed") ? "cast" as const : "rule" as const]))
+}
+
 export function describeRules(result: ReturnType<typeof findings>, project: string, name: string, sites: Rule[],
-    reasons: Set<string>, limitation = "") {
+    reasons: Set<string>, limitation = "", together: ReturnType<typeof refusedTogether> = new Map(), judged = true) {
   const rules = [...new Map(sites.map(rule => {
     const { file, line, column } = rule.span
     return [JSON.stringify([file, line, column, rule.message]), rule] as const
@@ -365,6 +379,19 @@ export function describeRules(result: ReturnType<typeof findings>, project: stri
     const label = name + " (" + location(project, rule.span) + ")" +
       (rule.message === undefined ? "" : " " + JSON.stringify(rule.message))
     if (!rule.reason && rule.message !== undefined && reasons.has(rule.message)) {
+      if (together.has(rule.message) && !judged) {
+        result[unavailable].push(label + ": it refused a test call, but the report cannot tell whether another rule or a cast failed too.")
+        continue
+      }
+      if (together.has(rule.message)) {
+        const cast = together.get(rule.message) === "cast"
+        result[cast ? unavailable : missed].push(label + ": it refused a test call, but " + (cast
+          ? "a cast failed in that call too, and the circuit refuses both in the same words"
+          : "the report knows no call where it was the only false rule") +
+          `. The tests do not notice if ${cast ? "only the circuit loses this rule" : "this rule is lost"}. Add a \`refuse\` test where every other rule holds${cast ? " and every cast fits" : ""}. ` +
+          "If there is no such call, the other rules and the casts refuse every call that this rule refuses.")
+        continue
+      }
       const matches = rules.filter(other => !other.reason && other.message === rule.message)
       if (matches.length > 1) {
         if (matches[0] === rule) result[ambiguous].push(name + " " + JSON.stringify(rule.message) +
@@ -377,7 +404,8 @@ export function describeRules(result: ReturnType<typeof findings>, project: stri
   }
 }
 
-function operationRows(project: string, artifacts: Files, facts, calls: Call[], pairs: PairResult[], refusals: AssertionRefusal[]) {
+function operationRows(project: string, artifacts: Files, facts, calls: Call[], pairs: PairResult[],
+    refusals: AssertionRefusal[], alone: RefusedAlone[]) {
   const entries = new Map()
   const gaps = findings()
   const module = facts.find(row => row.name === "Contract")
@@ -410,8 +438,10 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[], 
     const paired = pairCounts(pairs, name)
     const assertions = ruleList(sites, plan.circuit.constraints)
     const limitation = testLimit([plan.circuit, plan.guards, entry.effects, entry.returns, plan.constructor])
-    const reasons = new Set(refusals.filter(r => r.operation === entry.name && (r.contract ?? contract.name) === contract.name && namedRefusal(r)).map(r => r.message))
-    describeRules(gaps, project, name, assertions, reasons, limitation)
+    const named = refusals.filter(r => r.operation === entry.name && (r.contract ?? contract.name) === contract.name && namedRefusal(r))
+    const judged = alone.filter(entries => Object.hasOwn(entries, name))
+    describeRules(gaps, project, name, assertions, new Set(named.map(r => r.message)), limitation,
+      refusedTogether(named, judged.map(entries => entries[name])), judged.length > 0)
     if (!compiled.accepted && !paired?.accepted)
       gaps[callGaps].push(name + " has no accepted call among the calls selected for this report." + limitation)
     const row = { ...fields, compiled, ...(paired ? { pairs: paired } : {}), theoremRegistered: registered.has(name),

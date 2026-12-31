@@ -142,7 +142,7 @@ const open = { cap: 65535n };
 
 const vault = {
   name: 'Vault',
-  noctium: 'tests/compact/usual/Vault/Contract.lean',
+  noctium: 'examples/Vault/Contract.lean',
   keys: numbers('Uint<8>'),
   silent: [{
     text: 'total = (sum + added) as Uint<32>;', plant: 'number in a cast narrowed to 31 bits',

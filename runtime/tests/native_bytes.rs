@@ -196,13 +196,13 @@ fn public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail() -> anyhow::Res
         length: 1055,
         values: vec![0; 1055],
     };
-    assert!(noctium_runtime::evaluate(&literal, &BTreeMap::new()).is_ok());
+    assert!(noctium_runtime::evaluate(&literal, &noctium_runtime::Environment::new()).is_ok());
     let oversized_literal = Expr::BytesLiteral {
         length: 16_777_217,
         values: vec![],
     };
     refused(
-        noctium_runtime::evaluate(&oversized_literal, &BTreeMap::new()),
+        noctium_runtime::evaluate(&oversized_literal, &noctium_runtime::Environment::new()),
         "byte length exceeds compiler limit",
     );
     Ok(())

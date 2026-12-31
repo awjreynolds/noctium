@@ -185,14 +185,14 @@ function fixture(fault, pending = false) {
 
 test("a fresh browser worker recovers the second checkpoint through generated read and preserves the journal", async t => {
   const {run} = await loadWorker(t)
-  t.mock.method(globalThis, "fetch", async url => ({ok: true, json: async () => ({dropAck: false}),
+  t.mock.method(globalThis, "fetch", async url => ({ok: true, json: async () => ({dropAck: false, collectRecovery: true}),
     arrayBuffer: async () => encode(url === "./bundle/manifest.json" ? {entries: []} : {}).buffer}))
   globalThis.location = new URL(workerURL + "&recoverFollowup=1")
   t.after(() => { delete globalThis.location; delete globalThis.fixture })
   const expected = ["init", "journal opened", "load " + deployId, "second client opened", "load " + secondId,
     "chain.observe.v1", "persist Committed", "cell read", "second client closed", "refusals", "target closed", "journal closed"]
   globalThis.fixture = fixture()
-  assert.deepEqual(await run(), {passed: true, receipt, observed, refusals})
+  assert.deepEqual(await run(), {passed: true, receipt, observed, refusals, secondPrivateRevision: 2})
   assert.deepEqual(globalThis.fixture.effects, expected)
   for (const [fault, error, last] of [
     ["load", /provider_failed/, "second client opened"],
@@ -213,12 +213,12 @@ test("a fresh browser worker recovers the second checkpoint through generated re
 
 test("the cold browser worker commits Accepted once and reloads the same committed inclusion", async t => {
   const {run} = await loadWorker(t)
-  t.mock.method(globalThis, "fetch", async url => ({ok: true, json: async () => ({dropAck: true}),
+  t.mock.method(globalThis, "fetch", async url => ({ok: true, json: async () => ({dropAck: true, collectRecovery: true}),
     arrayBuffer: async () => encode(url === "./bundle/manifest.json" ? {entries: []} : {}).buffer}))
   globalThis.location = new URL(workerURL + "&recoverFollowup=1")
   t.after(() => { delete globalThis.location; delete globalThis.fixture })
   globalThis.fixture = fixture(undefined, true)
-  assert.deepEqual(await run(), {passed: true, receipt, observed, refusals})
+  assert.deepEqual(await run(), {passed: true, receipt, observed, refusals, secondPrivateRevision: 2})
   const opened = ["second client opened", "load " + secondId, "chain.observe.v1"]
   const closed = ["persist Committed", "cell read", "second client closed"]
   assert.deepEqual(globalThis.fixture.effects, ["init", "journal opened", "load " + deployId, ...opened,
@@ -340,18 +340,26 @@ test("only the dropped-first-ack writer interrupts its second Call at durable ac
 test("the preceding worker checks inclusion and terminates the independently launched recovery worker", async t => {
   const {run, checkFollowupWorker, failureCode} = await loadWorker(t, true)
   const later = {...observed, finalizedHeight: "7", finalizedHash: digest("9")}
-  let reply = {passed: true, receipt, observed: later, refusals}
+  let reply = {passed: true, receipt, observed: later, refusals, secondPrivateRevision: 3}
   let dropAck = false
   let closed = 0
   const effects = []
   const followup = {attemptId: secondId, receipt: observed}
+  const packageResources = ["/node_modules/@noctium/sdk/web/transaction.mjs", "/noctium_witness_bg.wasm"]
+  t.mock.method(performance, "getEntriesByType", type => {
+    assert.equal(type, "resource")
+    return [...packageResources, "/app.js"].map(path => ({name: "http://localhost" + path}))
+  })
   const report = {passed: true, followupCommitted: true, followupPrivateCommitInterrupted: false, followupReceipt: observed}
   globalThis.fixture = {
     effects,
     open() { return {close() { effects.push("journal closed") }} },
-    resume() { effects.push("original worker finalized"); return {followup, report} }
+    resume() {
+      effects.push("original worker finalized")
+      return {followup, report: {...report}, controls: {privateRevisions: {first: 1}}}
+    }
   }
-  t.mock.method(globalThis, "fetch", async () => ({ok: true, json: async () => ({dropAck}),
+  t.mock.method(globalThis, "fetch", async () => ({ok: true, json: async () => ({dropAck, collectRecovery: true}),
     arrayBuffer: async () => new ArrayBuffer(0)}))
   globalThis.location = new URL(workerURL + "&resume=1")
   globalThis.Worker = class {
@@ -364,10 +372,11 @@ test("the preceding worker checks inclusion and terminates the independently lau
     terminate() { ++closed }
   }
   t.after(() => { delete globalThis.location; delete globalThis.Worker; delete globalThis.fixture })
-  assert.deepEqual(await run(), {...report, ...refusals})
+  assert.deepEqual(await run(), {...report, ...refusals, packageResources, privateRevisions: {first: 1, second: 3}})
   assert.deepEqual(effects, ["init", "original worker finalized", "journal closed", "second worker opened"])
   dropAck = true
-  assert.deepEqual(await run(), {...report, ...refusals, followupPrivateCommitInterrupted: true, followupReceipt: later})
+  assert.deepEqual(await run(), {...report, ...refusals, packageResources, privateRevisions: {first: 1, second: 3},
+    followupPrivateCommitInterrupted: true, followupReceipt: later})
   reply = {...reply, observed: {...observed, extrinsicIndex: 3}}
   await assert.rejects(checkFollowupWorker(followup), /changed retry inclusion/)
   reply = {...reply, receipt: {...receipt, attemptId: firstId}, observed}

@@ -3,7 +3,8 @@ use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use noctium_runtime::{
     CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
-    check, construct_state, environment, prepare_replay, refusal_reason, replay_state, size_or,
+    RefusedCall, check, construct_state, environment, prepare_refused, prepare_replay,
+    refusal_reason, replay_state, size_or,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -30,6 +31,22 @@ mod hash;
 mod hosted;
 #[path = "noctium-replay/pair.rs"]
 mod pair;
+type RefusedAlone = BTreeMap<String, BTreeMap<String, Alone>>;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Alone {
+    Judged,
+    CastFailed,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Summary<'a> {
+    changed_values: &'a BTreeMap<String, dishonest::Tally>,
+    refused_alone: &'a RefusedAlone,
+}
+
 struct Operation {
     plan: Plan,
     circuit: CheckedCircuit,
@@ -540,6 +557,26 @@ impl Call {
         )
     }
 
+    /// Returns whether a condition of the source refused the call, so that the circuit must too.
+    fn refused_by_condition(&self) -> bool {
+        self.refused && self.preparation_refusal.is_none() && !self.invalid_point
+    }
+
+    fn refused_call(
+        &self,
+        plan: &Plan,
+        state: &onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+    ) -> Result<RefusedCall> {
+        ensure!(self.refused_by_condition(), "the source decides first");
+        prepare_refused(
+            plan,
+            &self.inputs,
+            self.context(state.clone()),
+            offline_parameters(),
+            self.block_time_seconds.is_some(),
+        )
+    }
+
     fn wallet_call(&self) -> hosted::WalletCall<'_> {
         hosted::WalletCall {
             operation: &self.operation,
@@ -691,9 +728,7 @@ fn refused_early(
     if let Some(reason) = reason {
         if call.refused && call.preparation_refusal.is_none() {
             let help = match reason {
-                PreparationRefusal::MissingKey => {
-                    "Guard the read with `when known` after checking membership."
-                }
+                PreparationRefusal::MissingKey => "Check membership before the read.",
                 PreparationRefusal::DuplicateKey => {
                     "Check membership and guard the insert with `when boolNot(known)`."
                 }
@@ -715,32 +750,114 @@ fn refused_early(
             failure::cast_range(range)
         );
     }
-    if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
-        bail!(
-            "preparation failed: {operation}: unsigned subtraction underflow. Guard the write with `{}`.",
-            guard.0
-        );
-    }
     if error.is::<noctium_runtime::UnsignedUnderflow>() {
         bail!(
-            "preparation failed: {operation}: unsigned subtraction underflow. Guard a - b with `when b <= a`."
+            "preparation failed: {operation}: {} (source mismatch)",
+            noctium_runtime::UnsignedUnderflow
         );
     }
     if let Some(size) = error.downcast_ref::<noctium_runtime::OversizedCell>() {
         bail!("preparation failed: {operation}: {size}");
     }
-    bail!("preparation failed: {operation}. Check the arguments and starting state for this step.");
+    let reason = match error.downcast_ref::<&'static str>() {
+        Some(fixed) => format!(": {fixed}"),
+        None => String::new(),
+    };
+    bail!(
+        "preparation failed: {operation}{reason}. Check the arguments and starting state for this step."
+    );
 }
 
-fn replay(
+enum Replayed {
+    Accepted(Box<noctium_runtime::Execution>),
+    RefusedByCircuit {
+        message: Option<String>,
+        alone: Option<Alone>,
+    },
+    RefusedEarly,
+}
+
+impl Replayed {
+    /// Notes the operation of a refused call, and its assertion if every other one was true.
+    fn note_alone(&self, name: &str, entries: &mut RefusedAlone) {
+        if let Self::RefusedByCircuit {
+            message: Some(message),
+            alone,
+        } = self
+        {
+            let messages = entries.entry(name.into()).or_default();
+            if let Some(alone) = alone {
+                let known = messages.entry(message.clone()).or_insert(*alone);
+                *known = (*known).min(*alone);
+            }
+        }
+    }
+
+    fn accepted(self) -> Option<noctium_runtime::Execution> {
+        match self {
+            Self::Accepted(execution) => Some(*execution),
+            Self::RefusedByCircuit { .. } | Self::RefusedEarly => None,
+        }
+    }
+}
+
+fn at_site(error: anyhow::Error, site: Option<(&str, u64, u64)>) -> anyhow::Error {
+    match site {
+        Some((file, line, column)) => anyhow::anyhow!("{error} at {file}:{line}:{column}"),
+        None => error,
+    }
+}
+
+/// Lets the unchanged circuit judge a call that a condition of the source refused.
+fn judge_refused(
     call: &Call,
     plan: &Plan,
     circuit: &CheckedCircuit,
-) -> Result<Option<noctium_runtime::Execution>> {
+    before: &onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+) -> Result<Replayed> {
+    let refused = match call.refused_call(plan, before) {
+        Ok(refused) => refused,
+        Err(error) => {
+            let inputs = environment(plan, &call.inputs)
+                .err()
+                .filter(|error| !error.is::<noctium_runtime::OutputEvaluation>());
+            refused_early(call, plan, &error, inputs.as_ref())?;
+            return Ok(Replayed::RefusedEarly);
+        }
+    };
+    let judged = || refused.judge(circuit);
+    ensure!(
+        circuit::refuses(circuit, refused.values(), judged, call.any_constraint)?,
+        Failure::CircuitAccepted
+    );
+    ensure!(
+        call.any_constraint || refused.fails_an_assertion(),
+        "{} The circuit stopped at a check that the compiler adds, such as the range of a cast, not at an assertion.",
+        Failure::DirectCheck
+    );
+    call.check_refusal()
+        .map_err(|error| at_site(error, refused.assertion_site()))?;
+    let message = refused.assertion_message().map(str::to_owned);
+    Ok(Replayed::RefusedByCircuit {
+        message,
+        alone: refused.fails_one_assertion().then(|| {
+            if refused.replaced_like_an_assertion() {
+                Alone::CastFailed
+            } else {
+                Alone::Judged
+            }
+        }),
+    })
+}
+
+fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<Replayed> {
     let before = replay_state(plan, &call.before).context("starting state")?;
     if let Some(args) = &call.constructor {
         let deployed = construct_state(plan, args).context("constructor arguments")?;
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
+    }
+    if call.refused_by_condition() {
+        return judge_refused(call, plan, circuit, &before);
     }
     let env = environment(plan, &call.inputs);
     let execution = match call.execution(plan, &call.inputs, &before) {
@@ -750,7 +867,7 @@ fn replay(
         }
         Err(error) => {
             refused_early(call, plan, &error, env.as_ref().err())?;
-            return Ok(None);
+            return Ok(Replayed::RefusedEarly);
         }
     };
     ensure!(
@@ -758,16 +875,19 @@ fn replay(
         "source preparation refusal mismatch. The source stops before the circuit, but the compiled plan continues. Rebuild and report a repeated mismatch."
     );
     let env = env.map_err(|error| input_failure(&error))?;
-    if circuit::refuses(circuit, &execution.preimage, call.any_constraint)? {
-        call.check_refusal()
-            .map_err(|error| match execution.assertion_site() {
-                Some((file, line, column)) => anyhow::anyhow!("{error} at {file}:{line}:{column}"),
-                None => error,
-            })?;
-        return Ok(None);
+    let preimage = &execution.preimage;
+    let values = (
+        preimage.public_transcript_outputs.len(),
+        preimage.private_transcript.len(),
+    );
+    let judged = || preimage.check(circuit.as_ir()).map(|_| ());
+    if circuit::refuses(circuit, values, judged, call.any_constraint)? {
+        bail!(at_site(
+            Failure::CircuitRefused.into(),
+            execution.assertion_site()
+        ));
     }
     check(&execution, circuit).context(Failure::ExecutionCheck)?;
-    ensure!(!call.refused, Failure::CircuitAccepted);
     let mut outputs = execution.returns_json();
     for output in &plan.circuit.outputs {
         outputs.insert(
@@ -783,7 +903,7 @@ fn replay(
         execution.after.state.get_ref() == after.get_ref(),
         Failure::WrongState
     );
-    Ok(Some(execution))
+    Ok(Replayed::Accepted(Box::new(execution)))
 }
 
 thread_local! {
@@ -978,7 +1098,7 @@ fn judged_program(
     );
     let (_, operation) = find_operation(ops, call)?;
     check_wallet(call, operation, &"0".repeat(64), row)?;
-    replay(call, &operation.plan, &operation.circuit)
+    Ok(replay(call, &operation.plan, &operation.circuit)?.accepted())
 }
 
 fn print_counts(records: usize, deployed: usize, deployments: usize, before_circuit: usize) {
@@ -1008,6 +1128,7 @@ fn replay_calls(
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
+    let mut refused_alone = RefusedAlone::new();
     let mut deployed = 0;
     let mut deployments = 0;
     let mut early = BTreeSet::new();
@@ -1045,19 +1166,21 @@ fn replay_calls(
         } = operation;
         check_wallet(call, operation, &"0".repeat(64), index + 1)
             .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
-        let execution = replay(call, plan, circuit).map_err(|error| {
+        let replayed = replay(call, plan, circuit).map_err(|error| {
             anyhow::anyhow!("call {} {name}: {}", index + 1, refusal_reason(&error))
         })?;
         if prove {
             ensure!(call.changes.is_none(), "prove-one takes no changes");
             PHASE.set(("proof", index + 1));
-            prove_one(&execution.context("cannot prove a refused call")?, circuit)?;
+            let execution = replayed.accepted().context("cannot prove a refused call")?;
+            prove_one(&execution, circuit)?;
             println!(
                 "PASS offline proof {name} k={} verified, changed commitment rejected, circuit sha256={circuit_sha256}",
                 circuit.k()
             );
             return Ok(());
         }
+        replayed.note_alone(name, &mut refused_alone);
         if call.preparation_refusal.is_some() {
             early.insert(name);
             before_circuit += 1;
@@ -1088,7 +1211,11 @@ fn replay_calls(
         let alone = ops.keys().filter(|name| !pair_only.contains(*name));
         dishonest::report(alone, &tallies)?;
         if summary {
-            eprintln!("{}", serde_json::to_string(&tallies)?);
+            let summary = Summary {
+                changed_values: &tallies,
+                refused_alone: &refused_alone,
+            };
+            eprintln!("{}", serde_json::to_string(&summary)?);
         }
     }
     Ok(())

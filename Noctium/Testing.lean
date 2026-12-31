@@ -173,17 +173,26 @@ private def replayPairs (runner artifacts name : String) (calls : Array Record) 
   let summary ← IO.ofExcept (Lean.Json.parse replay.stderr)
   return .ok (replay.stdout, summary.setObjVal! "test" (.str name))
 
-private def replayFailure (message : String) (ends : Array (String × Nat)) : String := Id.run do
+private structure Step where
+  test : String
+  number : Nat
+  refusal : Option String
+
+private def replaySteps (test : String) (calls : Array Record) : Array Step :=
+  (calls.filter (!·.isDeployment)).mapIdx fun index call => ⟨test, index + 1, call.refusalMessage⟩
+
+/-- Returns the failure of the replay with its test, its step and the source condition that refused the call. -/
+private def replayFailure (message : String) (steps : Array Step) : String := Id.run do
   let "call" :: number :: _ := message.splitOn " " | return message
   let some index := number.toNat? | return message
-  let mut start := 0
-  for (name, stop) in ends do
-    if start < index && index ≤ stop then return s!"test {name}, step {index - start}: {message}"
-    start := stop
-  return message
+  let some step := if index == 0 then none else steps[index - 1]? | return message
+  let refusal := match step.refusal with
+    | some text => s!" The source refused this call with {repr text}."
+    | none => ""
+  return s!"test {step.test}, step {step.number}: {message}{refusal}"
 
 private def replayCalls (runner artifacts : String) (calls : Array Lean.Json)
-    (ends : Array (String × Nat))
+    (steps : Array Step)
     (summary : _root_.Bool := Bool.false) (save : String → Nat → Lean.Json → IO Unit := fun _ _ _ => pure ()) : IO Unit := do
   if calls.isEmpty then
     save "missing" 0 (.mkObj [])
@@ -203,7 +212,7 @@ private def replayCalls (runner artifacts : String) (calls : Array Lean.Json)
     save "fail" 0 (.mkObj [])
     throw (IO.userError "missing or mismatched compiled replay result")
   if replay.exitCode == 0 then save "pass" count checked else save "fail" 0 checked
-  if replay.exitCode != 0 then throw (IO.userError (replayFailure replay.stdout.trimAscii.toString ends))
+  if replay.exitCode != 0 then throw (IO.userError (replayFailure replay.stdout.trimAscii.toString steps))
   IO.print replay.stdout
 
 private def replayCoverage (artifacts : String) (calls : Array Lean.Json) (paired : List String) : IO Lean.Json := do
@@ -270,7 +279,7 @@ def run (tests : List Test) (artifacts runner : String)
         ("calls", Lean.toJson count), ("pairs", .arr pairs),
         ("refusedBeforeCircuit", Lean.toJson ((calls.filter fun row => (row.getObjVal? "preparationRefusal").isOk).size)),
         ("refusedDeployments", Lean.toJson ((calls.filter fun row => (row.getObjVal? "refusedDeployment").isOk).size)),
-        ("compiled", coverage), ("changedValues", checked)]).compress
+        ("compiled", coverage), ("changedValues", (checked.getObjVal? "changedValues").toOption.getD (.mkObj []))]).compress
   if tests.isEmpty then throw (IO.userError "empty test suite")
   let support ← IO.Process.output {
     cmd := runner, args := #["check-tests", artifacts]
@@ -281,7 +290,7 @@ def run (tests : List Test) (artifacts runner : String)
   let session ← hashSession runner
   let mut failures := 0
   let mut calls := #[]
-  let mut ends := #[]
+  let mut steps := #[]
   let mut counterexamples := #[]
   for test in tests do
     let (source, recorded) ← test.records session
@@ -304,7 +313,7 @@ def run (tests : List Test) (artifacts runner : String)
     | .ok () =>
       unless isPaired do
         calls := calls ++ recorded
-        ends := ends.push (test.name, (calls.filter (!·.isDeployment)).size)
+        steps := steps ++ replaySteps test.name recorded
       IO.println s!"PASS {test.kind} {test.name}"
       IO.print report
     | .error reason =>
@@ -315,7 +324,7 @@ def run (tests : List Test) (artifacts runner : String)
         | .ok (_, shortened) =>
           try
             let trace := shortened.map (·.replayJson)
-            replayCalls runner artifacts trace #[(test.name, trace.size)]
+            replayCalls runner artifacts trace (replaySteps test.name shortened)
             counterexamples := counterexamples ++ trace
             row := row.setObjVal! "counterexampleReplay" (.str "pass")
           catch e =>
@@ -335,7 +344,7 @@ def run (tests : List Test) (artifacts runner : String)
     save paired pairs results #[] "pass" 0 (.mkObj [])
     if matchText.isSome then IO.println s!"PARTIAL RUN: {tests.length} of {total} tests"
     return
-  replayCalls runner artifacts (← changedCalls calls session) ends evidence.isSome fun status count checked =>
+  replayCalls runner artifacts (← changedCalls calls session) steps evidence.isSome fun status count checked =>
     save paired pairs results (if status == "pass" then calls.map (·.replayJson) else #[]) status count checked
   if matchText.isSome then IO.println s!"PARTIAL RUN: {tests.length} of {total} tests"
 

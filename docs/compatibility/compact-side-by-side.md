@@ -6,7 +6,7 @@ Five usual contracts and one small contract, each written in Compact and in Noct
 
 "Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact 0.38.0 ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
 
-The run made 576 deployments and 2352 calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted 1179 in the circuit and refused 792 in the circuit. The host refused 223 before a circuit ran, and 158 were refused by the source only. The program also planted 392 differences and noticed 380. 12 cannot change an answer.
+The run made 576 deployments and 2352 calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted 1179 in the circuit and refused 883 in the circuit. The host refused 223 before a circuit ran, and 67 were refused by the source only. The program also planted 392 differences and noticed 380. 12 cannot change an answer.
 
 ## The entries
 
@@ -16,22 +16,22 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 - By circuit: the source refused, and then the compiled circuit refused in the checker.
 - Before it: the host refused while it prepared the call, so no circuit ran. An example is a read of a missing entry.
-- By source only: the source refused, but the replay could not prepare the call for the circuit. Examples are an argument outside its type, and a sum below the failed `assert` that does not fit. These calls say nothing about the circuit.
+- By source only: the source refused, and there was no call for the circuit. Examples are an argument outside its type, a sum that does not fit where no `assert` refused, and a second vote that an `assert` refused before the check for a present entry. These calls say nothing about the circuit.
 
 "Rows" is the number of rows that the circuit uses, as Midnight's own tools count them. The circuit is proved in a table of 2 to the power k rows, so k grows by one when the size of that table doubles.
 
 | Entry | Level | Calls | Accepted | Refused by circuit | Refused before it | Refused by source only | k | Rows | Noctium form |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Token.debit` | same results, checker | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 67 / 149 | condition repeated |
-| `Mine.mint` | same results, checker | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 2137 / 2472 | condition repeated |
-| `Mine.transfer` | same results, checker | 168 | 58 | 47 | 27 | 36 | 13 / 13 | 2226 / 2351 | condition repeated |
-| `Vault.deposit` | same results, checker | 214 | 175 | 34 | 0 | 5 | 9 / 9 | 96 / 136 | stated once |
-| `Vault.withdraw` | same results, checker | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 75 / 183 | condition repeated |
+| `Token.debit` | same results, checker | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 67 / 68 | stated once |
+| `Mine.mint` | same results, checker | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 2137 / 2283 | stated once |
+| `Mine.transfer` | same results, checker | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 2226 / 2271 | stated once |
+| `Vault.deposit` | same results, checker | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 96 / 136 | stated once |
+| `Vault.withdraw` | same results, checker | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 75 / 72 | stated once |
 | `Escrow.release` | same results, checker | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 2015 / 2270 | stated once |
 | `Escrow.refund` | same results, checker | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 2008 / 2131 | stated once |
 | `Ballot.vote` | same results, checker | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 13771 / 13732 | stated once |
-| `Ballot.tally` | same results, checker | 243 | 63 | 64 | 44 | 72 | 14 / 14 | 12000 / 11958 | stated once |
-| `Pausable.balanceOf` | same results, checker | 140 | 82 | 57 | 0 | 1 | 6 / 9 | 48 / 57 | condition repeated |
+| `Ballot.tally` | same results, checker | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 12000 / 11958 | stated once |
+| `Pausable.balanceOf` | same results, checker | 140 | 82 | 57 | 0 | 1 | 6 / 9 | 48 / 41 | stated once |
 | `Pausable.pause` | same results, checker | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 1999 / 2102 | stated once |
 
 "Condition repeated" means that the Noctium contract states the condition of an `assert` again with `when` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
@@ -42,16 +42,16 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 | Contract | Sources | Seconds to compile | Lines | Deployments | Planted differences noticed |
 | --- | --- | --- | --- | --- | --- |
-| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.3 / 2.9 | 14 / 19 | 56 | 32 of 32 |
-| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 1.9 | 32 / 42 | 97 | 87 of 87 |
-| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../tests/compact/usual/Vault/Contract.lean) | 0.2 / 1.8 | 29 / 36 | 79 | 79 of 81 |
-| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 2.1 | 43 / 51 | 92 | 55 of 59 |
-| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 2.6 | 52 / 65 | 195 | 100 of 106 |
-| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.4 / 1.7 | 22 / 32 | 57 | 27 of 27 |
+| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.2 / 1.8 | 14 / 19 | 56 | 32 of 32 |
+| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 1.8 | 32 / 42 | 97 | 87 of 87 |
+| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../examples/Vault/Contract.lean) | 0.2 / 1.8 | 29 / 36 | 79 | 79 of 81 |
+| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.2 / 1.9 | 43 / 51 | 92 | 55 of 59 |
+| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 1.9 | 52 / 65 | 195 | 100 of 106 |
+| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.2 / 1.8 | 22 / 32 | 57 | 27 of 27 |
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
 
-The Noctium sources of `Vault` and `Pausable` exist only for this test. The other four are examples of this repository.
+The Noctium source of `Pausable` exists only for this test. The other five are examples of this repository.
 
 ## What is compared
 

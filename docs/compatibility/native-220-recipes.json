@@ -5424,6 +5424,14 @@
         "RecordKeyMapConstructor.receiptMember.zkir"
       ]
     },
+    "runtime/tests/fixtures/refused-calls/321": {
+      "source": "examples/Token/Contract.lean",
+      "roles": [],
+      "files": [
+        "Token.debit.impact.json",
+        "Token.debit.zkir"
+      ]
+    },
     "runtime/tests/fixtures/root-fixed-byte-record-map/321": {
       "source": "tests/RootFixedByteRecordMap.lean",
       "roles": [

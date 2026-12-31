@@ -55,7 +55,7 @@ fn sha512_fab_matches_compact_and_native_relation() -> anyhow::Result<()> {
     };
     *length = 31;
     let malformed = Expr::Sha512Fab { schema, values };
-    let error = evaluate(&malformed, &BTreeMap::new()).unwrap_err();
+    let error = evaluate(&malformed, &noctium_runtime::Environment::new()).unwrap_err();
     assert!(
         error
             .to_string()

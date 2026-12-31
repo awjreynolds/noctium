@@ -30,7 +30,7 @@
       "Vault.deposit"
     ],
     "compact": "^(?<contract>\\w+)\\.compact line \\d+ char \\d+: cast from Field or Uint value to smaller Uint value failed: ",
-    "noctium": "^A cast exceeds the target type’s range\\..*\\n  (?<entry>\\w+)\\(",
+    "noctium": "^A cast, sum or product exceeds its type’s range\\..*\\n  (?<entry>\\w+)\\(",
     "sameOperation": true,
     "compared": "Both refuse at the write of the same field. The texts differ, and the Noctium circuit is not asked: its replay prepares no call for such a sum.",
     "reason": "The contract narrows a sum without a check of its own, so it states no text."

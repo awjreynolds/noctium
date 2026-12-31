@@ -1,24 +1,30 @@
 use super::Failure;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{CheckedCircuit, zkir::Instruction};
-use transient_crypto::proofs::ProofPreimage;
 
 pub(super) fn refuses(
     circuit: &CheckedCircuit,
-    preimage: &ProofPreimage,
+    values: (usize, usize),
+    judged: impl FnOnce() -> Result<()>,
     any_constraint: bool,
 ) -> Result<bool> {
-    enough_values(circuit, preimage)?;
-    match preimage.check(circuit.as_ir()) {
-        Ok(_) => Ok(false),
+    enough_values(circuit, values)?;
+    match judged() {
+        Ok(()) => Ok(false),
         Err(error) if constraint_failed(&error, any_constraint) => Ok(true),
-        Err(error) => Err(error).context(Failure::DirectCheck),
+        Err(error) => match other_constraint(&error) {
+            Some(constraint) => bail!(
+                "{} The circuit stopped at \"{constraint}\", not at an assertion.",
+                Failure::DirectCheck
+            ),
+            None => Err(error).context(Failure::DirectCheck),
+        },
     }
 }
 
 fn enough_values(
     circuit: &CheckedCircuit,
-    preimage: &transient_crypto::proofs::ProofPreimage,
+    (ledger_values, private_values): (usize, usize),
 ) -> Result<()> {
     let (mut public, mut private) = (0, 0);
     for instruction in circuit.instructions.iter() {
@@ -33,29 +39,35 @@ fn enough_values(
         }
     }
     ensure!(
-        public <= preimage.public_transcript_outputs.len(),
+        public <= ledger_values,
         "the circuit reads more ledger values than the call has"
     );
     ensure!(
-        private <= preimage.private_transcript.len(),
+        private <= private_values,
         "the circuit reads more private values than the call has"
     );
     Ok(())
 }
 
-fn constraint_failed(error: &anyhow::Error, any_constraint: bool) -> bool {
-    error.chain().map(ToString::to_string).any(|text| {
-        text == "Failed direct assertion"
-            || any_constraint
-                && [
-                    "Bit bound failed",
-                    "Equality constraint failed",
-                    "cannot invert zero",
-                    "Expected boolean, found",
-                ]
-                .iter()
-                .any(|constraint| text.starts_with(constraint))
+const OTHER_CONSTRAINTS: [&str; 4] = [
+    "Bit bound failed",
+    "Equality constraint failed",
+    "cannot invert zero",
+    "Expected boolean, found",
+];
+
+/// Returns the fixed start of Midnight's text, without the values behind it.
+fn other_constraint(error: &anyhow::Error) -> Option<&'static str> {
+    OTHER_CONSTRAINTS.into_iter().find(|constraint| {
+        let mut texts = error.chain().map(ToString::to_string);
+        texts.any(|text| text.starts_with(constraint))
     })
+}
+
+fn constraint_failed(error: &anyhow::Error, any_constraint: bool) -> bool {
+    let mut texts = error.chain().map(ToString::to_string);
+    texts.any(|text| text == "Failed direct assertion")
+        || any_constraint && other_constraint(error).is_some()
 }
 
 #[cfg(test)]
@@ -96,9 +108,8 @@ mod tests {
                 serde_json::json!({"op":"output","vals":[]}),
             ])
         };
-        let preimage = small_preimage(0);
-        assert!(enough_values(&circuit("%flag".into()), &preimage).is_ok());
-        let refusal = enough_values(&circuit(Json::Null), &preimage).unwrap_err();
+        assert!(enough_values(&circuit("%flag".into()), (0, 1)).is_ok());
+        let refusal = enough_values(&circuit(Json::Null), (0, 1)).unwrap_err();
         assert_eq!(
             refusal.to_string(),
             "the circuit reads more ledger values than the call has"
@@ -132,6 +143,23 @@ mod tests {
             let error = failing(row, value);
             assert!(constraint_failed(&error, true), "{error}");
             assert!(!constraint_failed(&error, false), "{error}");
+            let text = error.to_string();
+            let start = other_constraint(&error).unwrap();
+            assert!(text.starts_with(start) && !start.contains(char::is_numeric));
+            let verdict = refuses(
+                &small_circuit(std::slice::from_ref(&end)),
+                (0, 0),
+                || Err(error),
+                false,
+            )
+            .unwrap_err();
+            assert_eq!(
+                verdict.to_string(),
+                format!(
+                    "{} The circuit stopped at \"{start}\", not at an assertion.",
+                    Failure::DirectCheck
+                )
+            );
         }
         let assertion = failing(serde_json::json!({"op":"assert","cond":"%x"}), 0);
         assert!(constraint_failed(&assertion, true) && constraint_failed(&assertion, false));

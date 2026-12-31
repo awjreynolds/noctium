@@ -75,19 +75,35 @@ private def faults (bytes : ArtifactBytes.Bytes) : Except String Unit := do
   verify "other range" (rows.set! k (← replace rows[k]! "val" b)) Bool.false
   verify "missing assertion" (rows.eraseIdx! h) Bool.true
 
-  let some other := rows.findIdx? (fun r =>
-    (r.getObjValAs? String "op").toOption == some "impact" &&
-    ((r.getObjValAs? String "guard").toOption.getD "").startsWith "%v")
-    | throw "missing repeated comparison guard"
-  let guardName ← rows[other]!.getObjVal? "guard"
-  let guardRow ← find "test_eq" "output" guardName
-  let duplicate ← find "less_than" "output" (← rows[guardRow]!.getObjVal? "a")
-  let reversed ← replace (← replace rows[duplicate]! "a" b) "b" a
-  let copy := (← replace json "instructions" (.arr (rows.set! duplicate reversed))).compress.toUTF8.data.toList
-  let steps ← circuitRows copy
-  let some p := compileParts steps Mine.state transfer | throw "unrelated source refusal"
-  if tied steps p.items (steps.filterMap impactRow) || check Mine.state transfer copy then
-    throw "shared an Impact guard with reversed comparison operands"
+private def reversedGuard (dir : System.FilePath) : IO Unit := do
+  let some call := EffectCallOrder.entrypoints.find? (·.name == "repeated")
+    | throw (IO.userError "missing repeated")
+  let decls := EffectCallOrder.state
+  let bytes := (← IO.FS.readBinFile (dir / "EffectCallOrder.repeated.zkir")).data.toList
+  unless check decls call bytes do throw (IO.userError "repeated comparison refused")
+  IO.ofExcept do
+    let json ← ArtifactBytes.parse bytes
+    let rows ← Backend.Native.arrayField json "instructions"
+    let find := fun (op : String) (key : String) (value : Json) => do
+      let some i := rows.findIdx? fun r =>
+        (r.getObjValAs? String "op").toOption == some op && (r.getObjVal? key).toOption == some value
+        | throw s!"missing {op} with {key} = {value}"
+      pure i
+    let some other := rows.findIdx? (fun r =>
+      (r.getObjValAs? String "op").toOption == some "impact" &&
+      ((r.getObjValAs? String "guard").toOption.getD "").startsWith "%v")
+      | throw "missing repeated comparison guard"
+    let guardRow ← find "test_eq" "output" (← rows[other]!.getObjVal? "guard")
+    let i ← find "less_than" "output" (← rows[guardRow]!.getObjVal? "a")
+    let compared := rows[i]!
+    let reversed ← replace (← replace compared "a" (← compared.getObjVal? "b")) "b"
+      (← compared.getObjVal? "a")
+    let copy := (← replace json "instructions" (.arr (rows.set! i reversed))).compress.toUTF8.data.toList
+    let steps ← circuitRows copy
+    let some p := compileParts steps decls call | throw "unrelated source refusal"
+    if tied steps p.items (steps.filterMap impactRow) || check decls call copy then
+      throw "shared an Impact guard with reversed comparison operands"
+  IO.println "PASS reversed Impact guard"
 
 deriving instance BEq for Node
 
@@ -156,8 +172,9 @@ def run (dir : System.FilePath) : IO Unit := do
     IO.println s!"PASS Owned.{call.name} {bytes.length} bytes in {elapsed} ns"
     if call.name == "transfer" then
       IO.ofExcept (faults bytes)
-      IO.println "PASS short width, swapped operands, inverted result, missing and wrong range, dropped assertion, reversed Impact guard"
+      IO.println "PASS short width, swapped operands, inverted result, missing and wrong range, dropped assertion"
   guarded (← IO.FS.readBinFile (dir / "EffectCallOrder.compare.zkir")).data.toList
+  reversedGuard dir
   checkBindings dir
   checkOrder
 

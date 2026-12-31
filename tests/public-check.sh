@@ -10,7 +10,7 @@ trap 'rm -rf "$scratch"' EXIT
 lake env lean tests/disclosure/PublicEffects.lean
 "$cli" check examples/Owned/Contract.lean --public mint > "$scratch/owner"
 grep -F 'Contract.lean:28:5  success requires  assert persistentHash32(secret) == expected' "$scratch/owner" | grep -F 'depends on private: secret'
-grep -F 'whether the write happened' "$scratch/owner" | grep -F 'when add(before, amount)'
+grep -F 'whether the read happened' "$scratch/owner" | grep -F 'when known read balances[to]'
 grep -F 'call succeeded' "$scratch/owner" | grep -F 'depends on private: secret'
 if grep -F 'Mine.transfer' "$scratch/owner"; then exit 1; fi
 profile="$PWD/profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
@@ -70,6 +70,7 @@ grep -F 'helpers.lean:5:3  success requires a value from 0 to 255  return cast(U
 grep -F 'branches.lean:10:5  success requires the first amount' "$scratch/branches" | grep -F 'depends on private: flag'
 grep -F 'branches.lean:12:5  success requires a value' "$scratch/branches" | grep -F 'depends on private: flag, wide'
 grep -F 'branches.lean:14:3  success requires a value' "$scratch/branches" | grep -F 'depends on private: wide'
+grep -F 'whether the write happened' "$scratch/readback" | grep -F 'when active write total'
 grep -F 'write total := disclose(left)  depends on private: left' "$scratch/readback"
 grep -F 'write copy := finalAmount' "$scratch/readback" | grep -F 'right, left'
 grep -F 'write copy := after' "$scratch/readback" | grep -F 'who, left'

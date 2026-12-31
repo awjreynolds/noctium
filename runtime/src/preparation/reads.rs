@@ -3,7 +3,9 @@ use crate::ledger_schema::records::{CheckedRecordSchema, record_projection_bindi
 use crate::plan::{Plan, Read};
 use crate::primitives::field_decimal;
 use crate::value::encoding::aligned_bytes;
-use crate::value::{Value, byte_projection_bindings, input_value, record_type_name};
+use crate::value::{
+    Value, byte_projection_bindings, inactive_read_value, input_value, record_type_name,
+};
 use crate::{ScalarType, jubjub, scalars};
 use anyhow::{Result, anyhow, bail, ensure};
 use coin_structure::coin::PublicAddress;
@@ -11,6 +13,15 @@ use coin_structure::contract::ContractAddress;
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet};
 use transient_crypto::fab::AlignedValueExt;
+
+/// Returns the harmless value of each field of a record.
+pub(super) fn inactive_record_values(schema: &CheckedRecordSchema) -> Result<Vec<Value>> {
+    schema
+        .fields
+        .iter()
+        .map(|field| inactive_read_value(record_type_name(&field.ty)?.as_ref()))
+        .collect()
+}
 
 pub(super) fn bind_record_values(
     read: &Read,

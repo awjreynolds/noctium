@@ -1,10 +1,9 @@
 import re
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from test_guide_examples import FENCE, REFUSED, check, noctium
+from test_guide_examples import FENCE, check, noctium
 
 ROOT = Path(__file__).resolve().parents[1]
 VAULT = ROOT / "tests/CompactVault"
@@ -59,19 +58,8 @@ class VaultPage(unittest.TestCase):
         self.assertEqual(result.returncode, 0, output)
         self.assertIn("4 passed, 0 failed", output)
         self.assertIn("PASS compiled circuit replay (8 calls)", output)
-
-    def test_the_guard_prevents_the_quoted_stop(self):
-        self.assertIn("stops with `unsigned subtraction underflow`", PAGE)
-        with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as folder:
-            project = Path(folder)
-            guard = "when amount <= held "
-            self.assertEqual(CONTRACT.count(guard), 1)
-            (project / "Contract.lean").write_text(CONTRACT.replace(guard, ""))
-            (project / "Tests.lean").write_text((VAULT / "Tests.lean").read_text())
-            result = noctium("test", str(project.relative_to(ROOT)))
-        output = result.stdout + result.stderr
-        self.assertTrue(REFUSED(result), output)
-        self.assertIn("unsigned subtraction underflow", output)
+        self.assertIn("Vault.deposit compiled replay: 5 accepted, 1 refused by the circuit", output)
+        self.assertIn("Vault.withdraw compiled replay: 1 accepted, 1 refused by the circuit", output)
 
 
 if __name__ == "__main__":

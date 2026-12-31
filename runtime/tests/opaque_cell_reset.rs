@@ -65,7 +65,7 @@ fn guarded_opaque_reset_clears_canonical_cells_and_binds_returns() -> anyhow::Re
 
     let invalid: Expr = serde_json::from_value(json!({"tag":"opaqueEmpty","type":"Native"}))?;
     refused(
-        evaluate(&invalid, &BTreeMap::new()),
+        evaluate(&invalid, &noctium_runtime::Environment::new()),
         "opaqueEmpty requires OpaqueBytes or OpaqueString",
     );
     Ok(())

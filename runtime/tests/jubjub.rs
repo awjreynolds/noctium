@@ -265,7 +265,7 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
         }),
     };
     assert_eq!(
-        evaluate(&reduction, &BTreeMap::new()).unwrap(),
+        evaluate(&reduction, &noctium_runtime::Environment::new()).unwrap(),
         Value::JubjubScalar(EmbeddedFr::from(7u64))
     );
 
@@ -278,7 +278,7 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
     };
     // Independently calculated with Python int.from_bytes(bytes(range(31)), 'little').
     assert_eq!(
-        evaluate(&low31, &BTreeMap::new()).unwrap(),
+        evaluate(&low31, &noctium_runtime::Environment::new()).unwrap(),
         Value::Native(
             noctium_runtime::canonical_field(
                 "53206320320083115796502214552783413060461247639578808291150702859268522240"
@@ -292,7 +292,7 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
                 value: Box::new(digest.clone()),
                 index: 0
             },
-            &BTreeMap::new()
+            &noctium_runtime::Environment::new()
         )
         .unwrap(),
         Value::Native(Fr::from(31u64))
@@ -303,7 +303,7 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
                 value: Box::new(digest),
                 index: 2,
             },
-            &BTreeMap::new(),
+            &noctium_runtime::Environment::new(),
         ),
         "byte field index out of range",
     );

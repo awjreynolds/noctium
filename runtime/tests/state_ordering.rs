@@ -88,7 +88,8 @@ fn poseidon2(domain: &str, left: &str, right: &str) -> String {
         "right":{"tag":"constant","value":right}
     }))
     .unwrap();
-    let Value::Native(value) = evaluate(&expression, &BTreeMap::new()).unwrap() else {
+    let Value::Native(value) = evaluate(&expression, &noctium_runtime::Environment::new()).unwrap()
+    else {
         panic!("Poseidon2 returned a non-Native value")
     };
     field_decimal(value)

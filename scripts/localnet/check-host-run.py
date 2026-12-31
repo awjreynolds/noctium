@@ -13,7 +13,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "scripts/proofs"), str(ROOT / "scripts")]
+sys.path[:0] = [str(ROOT / "scripts/proofs"), str(ROOT / "scripts"), str(ROOT / "sdk/typescript/test")]
+from installed.archive import FILES
 from record_form import COMMIT, DIGEST, Each, Least, fit, read
 import development_chain
 from midnight_targets import CURRENT
@@ -22,8 +23,9 @@ RECOVERY = runpy.run_path(str(ROOT / "scripts/localnet/check-host-recovery.py"))
 CLIENT = "TypedWitness.ScalarWitness.claim"
 UNCONFIRMED = "unconfirmed"
 WORD = r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,79}"
-APP = {"broadcasts": 3, "submissionsAfterRefusal": 0, "privateUpdates": 1, "storeRetries": 2,
-       "staleWritesRefused": 3}
+FIRST_CALL = {"broadcasts": 3, "submissionsAfterRefusal": 0, "privateUpdates": 1, "storeRetries": 2,
+              "staleWritesRefused": 3}
+APP = FIRST_CALL | {"secondPrivateUpdates": 1}
 RESTART = {"broadcasts": 2, "submissionsAfterRefusal": 0, "privateUpdates": 1, "storeRetries": 1}
 RACE = {"broadcasts": 2, "privateUpdates": 1, "storeRetries": Least(1), "staleWritesRefused": 1,
         "writesAfterRecovery": 0}
@@ -36,7 +38,7 @@ SEEN = {f"{host}-{mode}": {"host": host, "phaseAtRestart": phase, "restarted": T
                            "lostStoreAnswerRecovered": mode == "lost"}
         for host in ("node", "chrome")
         for mode, phase in (("normal", "Committed"), ("lost", "Uncertain"))}
-EXTRA = dict.fromkeys(APP_CASES, ("app", "seen", "receipts")) | {
+EXTRA = dict.fromkeys(APP_CASES, ("app", "seen", "receipts", "privateRevisions", "loaded")) | {
     "chrome-two-workers": ("workers", "receipts")}
 WORKER = ("broadcasts", "privateCommits", "storeRetries")
 GENERATED = "the generated app"
@@ -54,10 +56,16 @@ TITLES = {
     "chrome-restart": "Chrome, new worker while the call is pending",
     "chrome-two-workers": "Two Chrome workers finish one call"}
 COLUMNS = {"broadcasts": "Broadcasts", "submissionsAfterRefusal": "Sent after a refusal",
-           "privateUpdates": "Private updates", "storeRetries": "Second attempts to store",
+           "privateUpdates": "First call private updates", "secondPrivateUpdates": "Second call private updates",
+           "storeRetries": "Second attempts to store",
            "staleWritesRefused": "Stale writes refused",
            "writesAfterRecovery": "Writes after the recovery"}
-COUNTED_BY = dict.fromkeys(COLUMNS, ITSELF) | {"broadcasts": OUTSIDE}
+COUNTED_BY = dict.fromkeys(COLUMNS, ITSELF) | {
+    "broadcasts": OUTSIDE, "secondPrivateUpdates": "the difference between private store revisions"}
+SHARED = {"typescript/dist/" + name + ".js" for name in ("index", "binding", "transaction", "transaction-host")}
+LOADED = {"node": SHARED | {"node/index.mjs", "node/transaction.mjs", "node/noctium_node.node"},
+          "chrome": SHARED | {"web/transaction.mjs", "web/noctium_witness.js", "web/noctium_witness_bg.wasm"}}
+
 EVENTS = ("ContractDeploy", "ContractCall", "ContractCall")
 STATES = ("deploymentSha256", "callSha256", "secondCallSha256")
 ROW = {"event": "Contract(Deploy|Call)", "outcome": "TxApplied", "height": Least(1),
@@ -69,12 +77,13 @@ RECEIPT = {"event": "event", "height": "height", "transactionId": "transactionId
 RECEIPTS = ("deployment", "call", "secondCall")
 MEASURED = {"bundleManifestSha256": "manifest", "bundleImpactSha256": "plan",
             "providerSha256": "provider", "browserWasmSha256": "wasm"}
+PACKAGE = dict.fromkeys(FILES, DIGEST)
 BUILD = dict.fromkeys((*MEASURED.values(), "archive", "addon", "runtime", "auditor"), DIGEST)
 MEANING = (
     "Rust runs the same compiled contract through our own Rust host. It does not run the generated "
     "app. Only Node and Chrome run that app.",
-    "The counter outside the hosts counted the broadcasts. Each host counted all other numbers "
-    "about itself.",
+    "The counter outside the hosts counted broadcasts. The app workers read private store revisions "
+    "after each call and its retries. The runner subtracts the first revision from the second.",
     "A second attempt to store is a repeat after the private value was stored. It changes nothing, "
     "and it counts neither as a private update nor as a broadcast.",
     "This is a local node with a public development wallet, not a public network.",
@@ -82,8 +91,8 @@ MEANING = (
     "worker finds it committed and must not store it a second time.",
     "In the two app cases with a lost answer the host program drops the answer after the node took "
     "the call. The connection stays up. The new process or worker finds the call uncertain.",
-    "The private updates of the four app cases are those of the first call. Each case then makes a "
-    "second call, which the broadcasts count.",
+    "Node records module and addon loads. Chrome lists resources from the restarted app worker. "
+    "The runner compares SHA-256 digests of the loaded Node files and served Chrome files with the archive.",
     "The run shows that it worked once. It proves nothing about other calls.")
 
 
@@ -142,6 +151,27 @@ def check_app(app, cases):
     require({"app.js", "recover.js", f"{CLIENT}.js"} <= app["files"].keys(), "an app file is missing")
     for name in APP_CASES:
         require(cases[name]["app"] == app["files"], f"{name} ran other app files")
+
+
+def check_store(name, revisions):
+    """Require one private store revision per call, including recovery and retries."""
+    first = 2 if name.startswith("node-") else 1
+    fit(revisions, {"first": first, "second": first + 1}, f"{name}.privateRevisions")
+
+
+def check_loaded(name, loaded, package):
+    """Require exactly the runtime files of this host with the digests of the installed archive."""
+    host = name.split("-")[0]
+    fit(loaded, {path: package[path] for path in LOADED[host]}, f"{name}.loaded")
+
+
+def check_package(build, cases):
+    """Bind both sets of loads to the archive inventory and the measured binaries."""
+    package = build["packageFiles"]
+    require(package["node/noctium_node.node"] == build["addon"], "the archive has another addon")
+    require(package["web/noctium_witness_bg.wasm"] == build["wasm"], "the archive has another wasm")
+    for name in APP_CASES:
+        check_loaded(name, cases[name]["loaded"], package)
 
 
 def check_seen(name, seen):
@@ -242,7 +272,7 @@ def check(record, commit):
     form = {"commit": COMMIT, "programs": exactly(PROGRAMS), "countedBy": exactly(COUNTED_BY),
             "target": exactly(target()),
             "node": {**exactly(published_node()), "reported": WORD},
-            "tools": Each(WORD, WORD), "build": BUILD,
+            "tools": Each(WORD, WORD), "build": {**BUILD, "packageFiles": PACKAGE},
             "app": {"compiled": DIGEST, "used": DIGEST, "files": Each(r"[\w.-]+\.js", DIGEST)}}
     require(record.keys() == {*form, "logs", "cases", "recovery"}, "the record has other fields")
     fit({name: record[name] for name in form}, form, "record")
@@ -252,6 +282,7 @@ def check(record, commit):
     check_app(record["app"], cases)
     check_recovery(record["recovery"], cases)
     check_measured(record, record["recovery"])
+    check_package(record["build"], cases)
 
 
 def check_cases(cases, commit):
@@ -265,6 +296,7 @@ def check_cases(cases, commit):
         check_chain(name, found, states)
         if name in SEEN:
             check_seen(name, found["seen"])
+            check_store(name, found["privateRevisions"])
         if name in EXTRA:
             check_receipts(name, found["receipts"], found["finalized"])
     check_workers(cases["chrome-two-workers"])

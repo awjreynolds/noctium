@@ -50,8 +50,9 @@ npm install --offline --ignore-scripts --no-audit --no-fund --cache "$work/cache
   --emit ledger --emit witness --emit control --bindings typescript --output "$app/compiled"
 cp "$app/compiled/bindings/typescript/$client.ts" "$sdk"/test/proof/{app,recover}.ts "$app/"
 cp sdk/node/tests/localnet-replay.mjs "$app/native.mjs"
-cp sdk/node/tests/replay-worker.mjs "$app/"
-cp sdk/web/tests/transaction-replay.mjs "$web/witness-smoke.js"
+cp scripts/localnet/loaded-package.mjs sdk/node/tests/replay-worker.mjs "$app/"
+cp sdk/web/tests/transaction-replay.mjs "$web/"
+echo 'await import("./transaction-replay.mjs")' >"$web/witness-smoke.js"
 cp sdk/web/tests/{witness-smoke.html,browser-localnet.ts} "$fixture"/web/{srs,client.json} "$web/"
 cp "$app"/node_modules/@noctium/sdk/web/noctium_witness* "$web/"
 cp -R "$fixture/bundle" "$web/bundle"
@@ -67,9 +68,12 @@ cp "$app/scalar-fixture.mjs" "$web/"
 (
   cd "$app"
   "$tools/esbuild" app.ts recover.ts "$client.ts" --bundle --splitting --platform=neutral \
-    --format=esm --target=es2022 --outdir=web
-  "$tools/esbuild" node_modules/@noctium/sdk/web/transaction.mjs --bundle --platform=browser \
-    --format=esm --outfile=web/transaction.mjs
+    --format=esm --target=es2022 --outdir=web '--external:./node_modules/@noctium/sdk/*'
+  package=node_modules/@noctium/sdk
+  mkdir -p "web/$package/web" "web/$package/typescript/dist"
+  cp "$package"/typescript/dist/*.js "web/$package/typescript/dist/"
+  cp "$package/web/transaction.mjs" "web/$package/web/"
+  echo 'export * from "./node_modules/@noctium/sdk/web/transaction.mjs"' >web/transaction.mjs
 )
 python3 -B scripts/localnet/run-hosts.py "$work" "$record" --chrome "$chrome" ${offline:+--offline}
 if [[ $offline ]]; then echo "NOT RUN: the hosts on a local node. Everything they need was built." >&2; fi

@@ -1,10 +1,10 @@
 # Whole-call checks for example entrypoints
 
 On 31 December 2026, [the whole-call check](../../scripts/proofs/entry-verdicts.sh)
-ran on macOS arm64 at commit `4931054221ab02adc02f6073ab80adcb245c2abb`.
-It accepted 22 of 56 entries. Each of the 34 refusals names the line, the statement and what the check does not know.
+ran on macOS arm64 at commit `e6ebbea73db77345c6865c107513d8a0448f89e8`.
+It accepted 24 of 58 entries. Each of the 34 refusals names the line, the statement and what the check does not know.
 The SHA-256 of the retained table, including the final newline, is
-`ac43bf70b92f2098a59d2faaf229ebe394f55d4a741b039b0ccc8f110ed0f53f`.
+`85fb494ecdbb17b9b69277098dc5abc1308016e9c8bd0b4212857211245e980b`.
 
 ## What a pass means
 
@@ -23,7 +23,7 @@ the deadline and `Escrow.refund` from the deadline onward.
 This is not a proof that the source text means what its author intended,
 nor is it an independent audit, a deployment or a proof about every contract.
 
-Lean's kernel confirms five of the 22 accepted entries with the original [`check`](../../proofs/EffectCallExact.lean#L81-L83):
+Lean's kernel confirms five of the 24 accepted entries with the original [`check`](../../proofs/EffectCallExact.lean#L81-L83):
 
 | Entry | Theorem | Local command |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Lean's kernel confirms five of the 22 accepted entries with the original [`check
 Pull requests run the kernel check for `Lamp.inspect`. The hosted
 [long checks](../development/long-checks.md) run `EitherKey.stop` in
 `stop-proof` and the two Mine operations and `TwoCodeRelease.approve` in
-`call-replays`. For the other 17 accepted entries, the verdict comes from
+`call-replays`. For the other 19 accepted entries, the verdict comes from
 the compiled Lean program.
 
 Contract-address reads still need [`checkIn`](../../proofs/EffectCallExact.lean#L67-L83)
@@ -109,6 +109,8 @@ independently proved false verdict.
 | examples/StandardEvents.lean | StandardEvents.Token | logHelperSpend | true |  | 0 |
 | examples/Token/Contract.lean | Token | debit | true |  | 0 |
 | examples/TwoPersonBlind/Contract.lean | TwoCodeRelease | approve | true |  | 0 |
+| examples/Vault/Contract.lean | Vault | deposit | true |  | 0 |
+| examples/Vault/Contract.lean | Vault | withdraw | true |  | 0 |
 | examples/midnight/Counter.lean | Counter | increment | true |  | 0 |
 | examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | registerWithKey | false | line 557, `name`: the comparison does not know an opaque string as state | 2 |
 | examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | mint | false | line 579, `entry mint`: the comparison does not know calls with arguments from another contract | 3 |
@@ -131,7 +133,7 @@ independently proved false verdict.
 | examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | subSupply | true |  | 0 |
 | examples/openzeppelin/ShieldedRoleGate.lean | OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate | protectedAction | false | line 75, `operatorRoles`: the comparison does not know a Merkle tree as state | 9 |
 
-56 entries: 22 true, 34 false.
+58 entries: 24 true, 34 false.
 
 | Kind of reason | Entries that have it | First reason | Only reason |
 | --- | --- | --- | --- |
