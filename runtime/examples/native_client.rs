@@ -929,7 +929,10 @@ mod tests {
         register_private_types(&control, &mut types)?;
         assert!(types.is_empty());
         assert_eq!(&**read_bounded(&b"123"[..], 3)?, b"123");
-        assert!(read_bounded(&b"1234"[..], 3).is_err());
+        assert_eq!(
+            read_bounded(&b"1234"[..], 3).unwrap_err().to_string(),
+            "host file exceeds configured bound"
+        );
         Ok(())
     }
 
