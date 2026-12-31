@@ -49,7 +49,7 @@ class Reading(unittest.TestCase):
         self.assertEqual(len(reading.steps), expected)
         self.assertEqual({step.job.split(":")[0] for step in reading.steps},
                          {"ci.yml", "evidence-pins.yml", "example-tests.yml", "links.yml", "midnight-versions.yml",
-                          "pages.yml", "rust-function-length.yml"})
+                          "pages.yml", "planted-faults.yml", "rust-function-length.yml"})
         commands = reader.commands(reading.steps, ROOT)
         for name in QUICK["SLOW"]:
             self.assertTrue(any(name in command.text for command in commands), name)
