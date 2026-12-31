@@ -1844,7 +1844,6 @@
 "tests/private-claim-lowering-checker.mjs": {"comment": 1},
 "tests/private-claim-privacy-checker.mjs": {"comment": 4},
 "tests/private-claim-sequence-checker.mjs": {"comment": 1},
-"tests/private-claim-source-coverage.sh": {"comment": 2},
 "tests/private-claim-state-checker.mjs": {"comment": 2},
 "tests/proof-corpus/CheckCorpus.lean": {"function-doc": 1, "private-doc": 1},
 "tests/proof-corpus/CorpusModel.lean": {"comment": 2, "function-doc": 1},

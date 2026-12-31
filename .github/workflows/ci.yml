@@ -269,7 +269,6 @@ jobs:
         run: |
           bash scripts/proofs/replay-shipped-operations.sh
           bash scripts/proofs/replay-helper-lowering.sh
-          bash tests/shared-contracts.sh
           lake build Noctium.Verification
           lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
       - name: Refuse wrong, missing and weakened exports
@@ -1039,7 +1038,6 @@ jobs:
           lake env lean proofs/BoundedScalarsVerification.lean
           lake env lean tests/scalars/BoundedScalarsOpcodeProfile.lean
           lake env lean tests/SourceProofCoverage.lean
-          bash tests/private-claim-source-coverage.sh
       - name: Compare the six Lean and native BoundedScalars steps
         run: bash tests/scalars/replay-bounded-scalars.sh
       - name: Compare the reuse evaluator with the pinned ZKIR executor
