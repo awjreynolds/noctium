@@ -55,8 +55,8 @@ COUNTS = {
     "no amount": ((53, 40, 5, 0), {ADDRESS: (2, 2), ARGUMENTS: (21, 21), DIRECT: (1, 1)}),
     "no clock": ((58, 44, 0, 1), {ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
     "clock": ((58, 48, 0, 0), {TIME: (4, 3), ADDRESS: (2, 2), ARGUMENTS: (26, 26), DIRECT: (1, 1)}),
-    "other stop": ((42, 33, 0, 1), {ARGUMENTS: (15, 15), DIRECT: (1, 1)}),
-    "other entry": ((43, 32, 0, 0), {ARGUMENTS: (16, 15), DIRECT: (1, 1)}),
+    "other stop": ((47, 38, 0, 1), {ARGUMENTS: (15, 15), DIRECT: (1, 1)}),
+    "other entry": ((48, 37, 0, 0), {ARGUMENTS: (16, 15), DIRECT: (1, 1)}),
     "late clock": ((97, 69, 0, 0), {TIME: (4, 4), ARGUMENTS: (35, 35), DIRECT: (2, 2)})}
 OTHER_STOP = ("parent.lot and child.lot (not judged: the source and the compiled call stop for different "
               "reasons or at different places)")

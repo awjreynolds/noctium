@@ -7,7 +7,7 @@ Most programs here belong to an evidence step and are started by [evidence-steps
 - EitherKey: [replay-either-key.sh](replay-either-key.sh) for the proofs, [replay-either-key-hostile.sh](replay-either-key-hostile.sh) for false values, [replay-either-key-localnet.sh](replay-either-key-localnet.sh) for a run in Docker.
 - Whole calls: [replay-effect-calls.sh](replay-effect-calls.sh) and [replay-cell-calls.sh](replay-cell-calls.sh).
 - A second kernel, nanoda: [check-either-key-second-kernel.py](check-either-key-second-kernel.py) and [check-two-code-second-kernel.py](check-two-code-second-kernel.py).
-- Records of live runs: [stop-trace.py](stop-trace.py) and [release-trace.py](release-trace.py). They cannot tell that the run happened. `python3 -B scripts/proofs/stop-trace.py stale` names the records to renew before the step from `next` to `main`.
+- Records of live runs: [stop-trace.py](stop-trace.py), [release-trace.py](release-trace.py) and [bounded-trace.py](bounded-trace.py). They cannot tell that the run happened. `python3 -B scripts/proofs/stop-trace.py stale` names the records to renew before the step from `next` to `main`.
 
 ## Where to start
 

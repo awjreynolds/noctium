@@ -575,6 +575,7 @@ class AssertCovers(unittest.TestCase):
             "runtime/src/lib.rs",
             "runtime/src/preparation.rs",
             "runtime/src/preparation/cursor/driver.rs",
+            "runtime/src/preparation/cursor/refused_tests.rs",
             "runtime/tests/refused_calls.rs",
         ])
 

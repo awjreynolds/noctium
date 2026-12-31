@@ -37,6 +37,7 @@ RESULT_LINK = "build/experiments/long-checks"
 RELEASE_RECORD = "release-live.json"
 STOP_RECORD = "either-key-live.json"
 HOST_RECORD = "host-run.json"
+BOUNDED_RECORD = "bounded-live.json"
 RESULT_FILES = ("result.json", "details.json")
 EVIDENCE = {
     "planted-faults": "faults.json",
@@ -44,8 +45,9 @@ EVIDENCE = {
     "release-network": RELEASE_RECORD,
     "stop-network": STOP_RECORD,
     "host-recovery": HOST_RECORD,
+    "bounded-network": BOUNDED_RECORD,
 }
-NAMES_COMMIT = {"release-network", "stop-network", "host-recovery"}
+NAMES_COMMIT = {"release-network", "stop-network", "host-recovery", "bounded-network"}
 IMAGES = (
     "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
@@ -58,6 +60,7 @@ DIVIDED = {"random-contracts", "planted-faults", "lean-files"}
 RELEASE_CHECK = "python3 -B scripts/proofs/release-trace.py try"
 STOP_CHECK = "python3 -B scripts/proofs/stop-trace.py try"
 HOST_CHECK = "python3 -B scripts/localnet/check-host-run.py try"
+BOUNDED_CHECK = "python3 -B scripts/proofs/bounded-trace.py try"
 PULL_IMAGES = f"bash scripts/proofs/pull-localnet-images.sh {' '.join(IMAGES)}"
 FETCH_PARAMETERS = "python3 -B scripts/proving_parameters.py --fetch build/verified-params"
 RECORDS = {
@@ -66,15 +69,17 @@ RECORDS = {
     "release-network": RELEASE_CHECK,
     "stop-network": STOP_CHECK,
     "host-recovery": HOST_CHECK,
+    "bounded-network": BOUNDED_CHECK,
 }
 LIVE_RUN = "bash scripts/proofs/replay-either-key-localnet.sh"
 
 
-def network_run(command, record):
+def network_run(command, record, *tools):
     """Return the commands that prepare a machine, make one live run and keep its record."""
     return [
         PULL_IMAGES,
         FETCH_PARAMETERS,
+        *tools,
         "cargo fetch --locked --manifest-path runtime/Cargo.toml",
         command,
         f"cp build/experiments/{record} {RESULT_LINK}/{record}",
@@ -112,6 +117,12 @@ SUITES = {
     ],
     "release-network": network_run(f"{LIVE_RUN} --release", RELEASE_RECORD),
     "stop-network": network_run(LIVE_RUN, STOP_RECORD),
+    "bounded-network": network_run(
+        "bash scripts/proofs/replay-bounded-localnet.sh",
+        BOUNDED_RECORD,
+        "node scripts/zkir/bootstrap-native.mjs build/zkir",
+        "python3 -B scripts/zkir/published_tool.py build/published",
+    ),
     "host-recovery": [
         PULL_IMAGES,
         FETCH_PARAMETERS,

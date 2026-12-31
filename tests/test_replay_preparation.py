@@ -219,6 +219,26 @@ def tests := [unit "wallet rules" do
                 self.assertTrue(REFUSED(result), result.stdout)
                 self.assertIn(f"[{code}]", result.stdout)
 
+    def test_transcripts(self):
+        with linked_repository("transcripts-") as work:
+            (work / "Contract.lean").write_text(CONTRACT)
+            (work / "Tests.lean").write_text(TESTS + CAPTURE)
+            result = shell("noctium compile Contract.lean --output out && noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            rows = next(json.loads(line[6:]) for line in result.stdout.splitlines() if line.startswith("TRACE "))
+            accepted, refused = rows[0], rows[1]
+            wrong = {**accepted, "after": accepted["before"]}
+            command = [ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out", "--transcripts"]
+            result = subprocess.run(command, input=json.dumps([accepted, refused, wrong]),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            program, nothing, failed = json.loads(result.stdout)
+            self.assertIn("ins", [name for step in program if isinstance(step, dict) for name in step])
+            self.assertIsNone(nothing)
+            self.assertEqual(list(failed), ["failed"])
+            empty = subprocess.run(command, input="[]", capture_output=True, text=True)
+            self.assertTrue(REFUSED(empty), empty.stdout)
+
     def test_cast_below_a_false_assert(self):
         with linked_repository("cast-") as work:
             (work / "Contract.lean").write_text("""import Noctium

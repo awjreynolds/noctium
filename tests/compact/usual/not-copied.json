@@ -1,0 +1,14 @@
+[
+  {
+    "name": "owner by `ownPublicKey()`",
+    "pattern": "ownPublicKey",
+    "compact": "An `assert` on `ownPublicKey()` compiles.",
+    "instead": "Both owner contracts store the hash of a secret, and each call proves that the caller knows the secret.",
+    "reason": "The caller chooses the value that `ownPublicKey()` returns, so it does not show who calls.",
+    "source": {
+      "text": "Midnight, smart contract security",
+      "link": "https://docs.midnight.network/compact/smart-contract-security#ownpublickey-is-a-witness-function"
+    },
+    "check": { "entry": "Mine.mint", "text": "not the owner" }
+  }
+]

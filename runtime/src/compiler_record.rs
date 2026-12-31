@@ -21,6 +21,8 @@ pub struct CompilerRecord {
     pub state_layout: StateLayout,
     #[serde(default)]
     pub assertion_diagnostics: Vec<AssertionDiagnostic>,
+    #[serde(skip)]
+    circuit_diagnostics: usize,
 }
 
 pub(crate) use crate::plan::diagnostics::AssertionSpan;
@@ -46,7 +48,15 @@ impl CompilerRecord {
                 .map(str::to_owned)
                 .with_context(|| format!("compiler metadata lacks {name}"))
         };
+        let circuit = only_named(
+            &metadata["circuits"],
+            entrypoint["circuit"].as_str().unwrap_or_default(),
+        );
         Ok(Self {
+            circuit_diagnostics: circuit
+                .ok()
+                .and_then(|circuit| circuit["assertionDiagnostics"].as_array())
+                .map_or(0, Vec::len),
             assertion_diagnostics: entrypoint
                 .get("assertionDiagnostics")
                 .cloned()
@@ -66,7 +76,8 @@ impl CompilerRecord {
         let mut parsed: Plan = serde_json::from_slice(plan).context("invalid source plan")?;
         if !self.assertion_diagnostics.is_empty() {
             let json = serde_json::from_slice(plan)?;
-            parsed.circuit.diagnostics = named_checks(&json, &self.assertion_diagnostics)?;
+            parsed.circuit.diagnostics =
+                named_checks(&json, self.circuit_diagnostics, &self.assertion_diagnostics)?;
         }
         let circuit = crate::load_circuit(circuit).context("invalid native circuit")?;
         Ok((parsed, circuit))
@@ -120,15 +131,19 @@ fn only_named<'a>(items: &'a Json, name: &str) -> Result<&'a Json> {
 /// Returns each condition with its text, or nothing when a text could belong to another one.
 fn named_checks(
     plan: &Json,
+    in_circuit: usize,
     messages: &[AssertionDiagnostic],
 ) -> Result<Vec<(crate::Expr, AssertionDiagnostic)>> {
     let rows = |value: &Json| value.as_array().cloned().unwrap_or_default();
     let mut checks = rows(&plan["circuit"]["constraints"]);
     checks.retain(|check| !keeps_a_value(check));
+    let same_circuit = checks.len() == in_circuit
+        && (in_circuit == 0 || assertions_in_expressions(&plan["circuit"]) == 0);
     checks.extend(rows(&plan["guards"]));
     let mut entry = plan.clone();
     entry["constructor"] = Json::Null;
-    if checks.len() != messages.len() || assertions_in_expressions(&entry) > 0 {
+    entry["circuit"] = Json::Null;
+    if !same_circuit || checks.len() != messages.len() || assertions_in_expressions(&entry) > 0 {
         return Ok(Vec::new());
     }
     let mut named = Vec::new();
@@ -151,7 +166,9 @@ fn keeps_a_value(check: &Json) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{AssertionDiagnostic, AssertionSpan, CompilerRecord, METADATA_VERSION};
+    use super::{
+        AssertionDiagnostic, AssertionSpan, CompilerRecord, METADATA_VERSION, named_checks,
+    };
     use crate::refusal::refused;
     use crate::sha256::digest;
     use crate::state_layout::{self, StateLayout};
@@ -193,6 +210,7 @@ mod tests {
     fn record(plan: &str, circuit: &str) -> CompilerRecord {
         CompilerRecord {
             assertion_diagnostics: Vec::new(),
+            circuit_diagnostics: 1,
             native_plan_sha256: digest(plan.as_bytes()),
             native_circuit_sha256: digest(circuit.as_bytes()),
             state_layout: StateLayout {
@@ -316,30 +334,34 @@ mod tests {
         let unnamed = json!({"tag": "eq", "left": reference("n"), "right": reference("m")});
         let inline = json!([{"name": "r", "expression": {
             "tag": "assertThen", "condition": reference("inline"), "body": reference("n")}}]);
-        let named = |constraints: Json, outputs: Json, constructor: Json, texts: &[&str]| {
-            let plan = json!({"circuit": {"constraints": constraints, "outputs": outputs},
-                "guards": [reference("open")], "constructor": constructor});
-            let messages = texts.iter().map(|text| AssertionDiagnostic {
-                message: (*text).into(),
-                span: AssertionSpan {
-                    file: "Claim.lean".into(),
-                    line: 1,
-                    column: 1,
-                },
-            });
+        let named = |circuit: Json, own: usize, constructor: Json, texts: &[&str]| {
+            let plan = json!({"circuit": circuit, "guards": [reference("open")],
+                "constructor": constructor});
+            let mut messages = Vec::new();
+            for text in texts {
+                messages.push(AssertionDiagnostic {
+                    message: (*text).into(),
+                    span: AssertionSpan {
+                        file: "Claim.lean".into(),
+                        line: 1,
+                        column: 1,
+                    },
+                });
+            }
             let mut rows = Vec::new();
-            for (check, message) in named_checks(&plan, &messages.collect::<Vec<_>>()).unwrap() {
-                let crate::Expr::Reference { name } = check else {
-                    panic!("{check:?}");
-                };
-                rows.push((name, message.message));
+            for (check, message) in named_checks(&plan, own, &messages).unwrap() {
+                rows.push(format!("{check:?} {}", message.message));
             }
             rows
         };
         let owner = reference("owner");
+        let expected = |name: &str, text: &str| {
+            let check: crate::Expr = serde_json::from_value(reference(name)).unwrap();
+            format!("{check:?} {text}")
+        };
         let both = [
-            ("owner".into(), "not the owner".into()),
-            ("open".into(), "closed".into()),
+            expected("owner", "not the owner"),
+            expected("open", "closed"),
         ];
         let texts = ["not the owner", "closed"];
         for constraints in [
@@ -347,16 +369,37 @@ mod tests {
             json!([kept, owner]),
             json!([owner, bytes, kept]),
         ] {
-            assert_eq!(named(constraints, json!([]), inline.clone(), &texts), both);
+            let circuit = json!({"constraints": constraints});
+            assert_eq!(named(circuit, 1, inline.clone(), &texts), both);
         }
-        assert_eq!(
-            named(json!([owner, unnamed]), json!([]), json!(null), &texts),
-            []
-        );
-        let texts = ["not the owner", "inline", "closed"];
+        let unknown = json!({"constraints": [owner, unnamed]});
+        assert!(named(unknown, 1, json!(null), &texts).is_empty());
         for constraints in [json!([kept, owner]), json!([owner, unnamed])] {
-            assert_eq!(named(constraints, inline.clone(), json!(null), &texts), []);
+            let circuit = json!({"constraints": constraints, "outputs": inline});
+            let texts = ["not the owner", "inline", "closed"];
+            assert!(named(circuit, 2, json!(null), &texts).is_empty());
         }
+        let witness = json!({"constraints": [kept], "outputs": inline});
+        assert_eq!(
+            named(witness.clone(), 0, json!(null), &["closed"]),
+            both[1..]
+        );
+        assert!(named(witness, 1, json!(null), &["inline"]).is_empty());
+    }
+
+    #[test]
+    fn the_record_counts_the_texts_of_its_own_circuit() {
+        let entry = json!({"name": "claim", "circuit": "circuit2", "nativePlanSha256": "p",
+            "nativeCircuitSha256": "c"});
+        let metadata = json!({
+            "schemaVersion": METADATA_VERSION, "stateLayout": state_layout::supported_json(),
+            "contracts": [{"name": "Claim", "entrypoints": [entry]}],
+            "circuits": [{"name": "circuit1", "assertionDiagnostics": [{}]},
+                {"name": "circuit2", "assertionDiagnostics": [{}, {}]}]
+        });
+        let record =
+            CompilerRecord::from_metadata(metadata.to_string().as_bytes(), "Claim", "claim");
+        assert_eq!(record.unwrap().circuit_diagnostics, 2);
     }
 
     #[test]
