@@ -24,12 +24,17 @@ def Call.publicAction (call : Call) : String := Id.run do
     | _, _ => continue
   return call.entry.name ++ "(" ++ String.intercalate ", " args.toList ++ ")"
 
+structure FailedRule where
+  message : String
+  span : SourceSpan
+  condition : Expr .bool
+
 def Call.failedRule (call : Call) (ctx : EvalContext) (sites : List RuleLocation) :
-    Option (String × SourceSpan) := do
+    Option FailedRule := do
   for (condition, i) in call.entry.circuit.constraints.zipIdx do
     unless ← (condition.eval ctx call.inputs).toOption do
       let [(_, message, file, line, column)] := sites.filter (·.1 == i) | return ← none
-      return (message, ⟨file, line, column⟩)
+      return ⟨message, ⟨file, line, column⟩, condition⟩
   none
 
 inductive FailureCode where

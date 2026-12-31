@@ -243,9 +243,10 @@ describes each statement.
 ## Value mapping
 
 The generator currently accepts `Bool`, `Native`, bounded unsigned integers,
-fixed bytes, and records of Bool or unsigned fields. Ledger state may use cells
-of these types and `Map<Native, Bool>`. Any other type stops compilation with an
-`unsupported` error. The remaining rows describe the planned mapping.
+fixed bytes, and records of Bool or unsigned fields. For ledger snapshots,
+the generator also accepts maps, sets and lists of supported scalars and
+records, plus counters and nested maps. Unsupported types stop compilation.
+The table includes planned mappings.
 
 | Lean value | Application value |
 | --- | --- |
@@ -254,8 +255,9 @@ of these types and `Map<Native, Bool>`. Any other type stops compilation with an
 | Fixed bytes, opaque bytes | Uint8Array copied at the boundary, exact width for fixed bytes |
 | Opaque string | string without normalization |
 | Record, tuple | readonly named fields, readonly positional tuple |
-| Vector, list | readonly array in source order, validate declared length or limit |
-| Map, set | readonly array of readonly key/value tuples, readonly array of values in ledger iteration order |
+| Vector | readonly array in source order |
+| Ledger list | iterable from head to tail, including duplicates |
+| Ledger map, set | read-only views in ledger iteration order for scalar and record entries |
 | Maybe | Optional with presence bit and payload, including the inactive payload |
 | Either | readonly record with a boolean isLeft and both left and right payloads |
 
@@ -384,7 +386,42 @@ Both hosts use the same generated client to read total from the finalized
 receipt. The checked cell getter takes pins for the Impact plan and state.
 The browser also exercises stale IndexedDB revisions and receipt mismatches.
 
-## Read a root map
+## Read a serialized ledger snapshot
+
+Pass the Compact runtime and the serialized `ContractState` to a generated
+client. Select the contract and verify the source of the bytes before reading.
+This local operation checks the encoding and field layouts. It gives no
+evidence of the address, network or finalization.
+
+```ts
+import * as runtime from "@midnightntwrk/compact-runtime-v2"
+import { client } from "./Token.debit.js"
+
+export function balances(bytes: Uint8Array) {
+  const { balances } = client.ledger(runtime, bytes)
+  return { count: balances.size(), owner: balances.get(7n), entries: [...balances] }
+}
+```
+
+Maps and sets expose `isEmpty()`, `size()` and `member(key)`. Map `get(key)`
+returns `undefined` on a miss and `lookup(key)` throws. Iterate over a map
+of scalars or records for key and value pairs. For nested collections and
+counters, look up the outer key first. A counter exposes `read()`.
+
+Lists expose `isEmpty()`, `length()` and `head()`. An empty list returns
+`{ is_some: false, value: ... }` with the element type's default value.
+Lengths and sizes use bigint. Each read copies byte arrays. The reader
+validates all entries up front, so memory use grows with the state.
+
+The [comparison](test/collection-client.mjs) checks the usual contracts
+and collection fixtures against Compact 0.38.0 with runtime 0.23.0. After
+building Noctium and the SDK, run from the repository root
+
+```sh
+node sdk/typescript/test/collection-client.mjs "$COMPACTC" "$COMPACT_RUNTIME"
+```
+
+## Read a root map after recovery
 
 A generated `Map<Native, Bool>` field exposes a point lookup. After
 recovery, use `const spent = (await client.read()).spent.get(key)` with

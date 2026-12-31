@@ -16,6 +16,9 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `release-network` | 1 | [replay-either-key-localnet.sh](../../scripts/proofs/replay-either-key-localnet.sh) with `--release`: a local Midnight node in Docker, on which the two-code release is installed twice and attacked. First it downloads two public images and compares the running node with [its pins](../../scripts/check-development-node.py). The pinned development chain belongs to the arm64 image, so QEMU runs the node. The money is the test money of the local node. The part also uploads `release-live.json`, the record of the run |
 | `stop-network` | 1 | The same script without `--release`, with the same images, parameters and node: the emergency stop is installed twice and stopped once with code A and once with code B. [What it shows](#the-record-of-stop-network). The part also uploads `either-key-live.json`, the record of the run |
 | `bounded-network` | 1 | [replay-bounded-localnet.sh](../../scripts/proofs/replay-bounded-localnet.sh): the three ledger runs of the evidence step R9d-Bounded, with the images and the node of `release-network`. [What it shows](#the-record-of-bounded-network). The part also uploads `bounded-live.json`, the record of the runs |
+| `usual-network` | 1 | [replay-usual-localnet.py](../../scripts/proofs/replay-usual-localnet.py) compiles six Noctium contracts and uses the development node of `bounded-network`. The part uploads [its record](#the-record-of-usual-network) as `usual-live.json` |
+| `client-network` | 1 | The same run with [generated TypeScript clients on Node](#the-record-of-client-network) for Token, Mine, Vault, Escrow and Ballot. The part uploads `client-live.json` |
+| `wallet-network` | 1 | [check-wallet.mjs](../../scripts/localnet/check-wallet.mjs) runs `noctium localnet` with a wallet callback. Six bad answers must stop before deployment. The accepted call must prove, finalize and read back 42. The test searches both output streams and all saved project files for the private answer. The job log holds the public receipt. The node uses the same images as `release-network` |
 | `host-recovery` | 1 | [run-hosts.sh](../../scripts/localnet/run-hosts.sh): one generated TypeScript app on Node and in Chrome, and the same contract from Rust, on fresh local nodes with the images of `release-network`. [What it counts](#the-record-of-host-recovery). The part also uploads `host-run.json` |
 | `call-replays` | 2 | Part 1: [replay-cell-calls.sh](../../scripts/proofs/replay-cell-calls.sh), with the kernel proofs of the two-code release. Part 2: [replay-effect-calls.sh](../../scripts/proofs/replay-effect-calls.sh), the whole-call check. Both with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
@@ -75,6 +78,42 @@ python3 -B scripts/pending_evidence.py --renew R9d-Bounded --run NUMBER
 The command asks GitHub for the run and downloads its artifact itself. It takes no file from you. It writes [the receipt of BoundedScalars](bounded-scalars-funded-receipt.json), [the receipt of EligibilityEscrow](eligibility-escrow-funded-receipt.json) and their digests, keeps the artifact in `docs/compatibility/hosted-runs/`, and records the run in `docs/compatibility/pin-runs.json`. The `GuardedWitness` run has no receipt of its own, so only the kept artifact holds it. [The refresh guide](evidence-refresh.md#a-run-on-github) says what the command checks and what it cannot see.
 
 The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2. The runs show nothing about the target ledger or a public network.
+
+## The record of usual-network
+
+The [call list](../../scripts/proofs/usual_plan.py) specifies seven deployments, twelve successful calls and two refusals. Two voters vote before the count. One escrow pays the seller before the deadline. The other keeps a proved release until the deadline, then tries those same bytes before the buyer asks for a refund. The second refusal sends the finalized mint again.
+
+The clock starts at the best block after key generation and wallet setup. The trial allows 1,200 seconds. The release must be sealed with more than 49 seconds left. A late trial fails and needs a fresh node. The delayed submission waits for both the best and finalized clocks. The check requires a guaranteed read mismatch on the same release across the boundary. A timeout or error 104 alone fails.
+
+The node runs ledger 10.1.0.0-rc.0. The proof producer uses ledger 10.1.0.0-rc.2 and ZKIR 4.0.0-rc.2. The target ledger is 10.1.0.0-rc.2. A green run covers only the listed calls on the development node. The host and proof supply the result type, atoms and committed words. The node supplies no plaintext return. The run replays finalized transactions to check for one empty `Paused` log at `pause` and no other contract log.
+
+With the proving parameters in `build/verified-params`, run these checks at the tested commit.
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-usual-localnet.py --offline
+python3 -B scripts/proofs/replay-usual-localnet.py --check usual-live.json
+```
+
+The first command after setup proves the planned calls without a node. The second rebuilds the keys, decodes saved transactions, states and logs and compares the transcripts and commitments. The part runs this native check before upload. The last job runs [usual-trace.py](../../scripts/proofs/usual-trace.py) on the downloaded record to compare the commit, sources, hashes, clocks and outcomes. Neither offline check authenticates finality or repeats the node's proof verification.
+
+## The record of client-network
+
+This suite uses the same transactions, deadlines, refusal checks and ledger versions as `usual-network`. The [Node host](../../scripts/proofs/usual-client.mjs) imports the nine TypeScript files from `noctium compile --bindings typescript` unchanged. Six deployments include two escrows. Ten calls include two votes. The native runner keeps the two refusal cases and the separate Pausable example.
+
+For each deployment or call the generated client sends the encoded arguments to Rust. Rust proves and submits the operation, checks the finalized receipt against the node and returns the receipt to Node. The client reads every map key and value from the serialized contract state. The record links each read to the address, entry, generated file digest, state digest and finalized block hash. The part checks the map against the native state from the receipt and transaction replay. The join checks the record against the same nine file digests and the call list.
+
+With Node 24 and the same parameters as `usual-network`, run the offline proofs or check a downloaded record at the tested commit.
+
+```sh
+source scripts/noctium-dev-env.sh
+npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+npm ci --prefix scripts/compact-reference --ignore-scripts --no-audit --no-fund
+python3 -B scripts/proofs/replay-usual-localnet.py --client --offline
+python3 -B scripts/proofs/replay-usual-localnet.py --client --check client-live.json
+```
+
+The offline run reads local execution states. Only the live run checks finality with the development node.
 
 ## The record of host-recovery
 

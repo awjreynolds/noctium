@@ -528,6 +528,55 @@ theorem mintAllowed {ctx : EvalContext} {before : LedgerState} {book : Book} {is
       accept_entry
     · accept_entry
 
+theorem mintRule {ctx : EvalContext} {before : LedgerState} {book : Book} {issued : Nat}
+    (secret owner to : Account) (quantity : Nat) (field : ctx.modulus = Field.modulus)
+    (sound : Sound before book issued)
+    (stored : before.cells.lookup "owner" = some (.bytes 32 owner))
+    (secretFits : Fits ctx key secret) (ownerFits : Fits ctx key owner) (toFits : Fits ctx key to) :
+    let call := mint.run ctx [("secret", .bytes 32 secret), ("to", .bytes 32 to),
+      ("amount", .uint 4294967295 quantity)] before
+    ((∃ result, call = .ok result) ↔
+      ctx.persistentHash32 secret = .ok owner ∧ issued + quantity ≤ 4294967295) ∧
+    ∀ outputs after, call = .ok (outputs, after) →
+      outputs = [] ∧ after = setCell (setMap before.resetCallEffects "balances"
+        (rows (updateAssoc to (balance book to + quantity) book)))
+        "supply" (.uint 4294967295 (issued + quantity)) := by
+  refine ⟨mintAllowed field sound stored secretFits ownerFits toFits, ?_⟩
+  intro outputs after ran
+  have maps := sound.balances
+  have cells := sound.supply
+  open_entry ran
+  cases (ref_ok to_given).1
+  cases (ref_ok amount_given).1
+  cases stored_balance old_stored old_skipped
+  exact ⟨outputs_are, by simpa only [updateRows] using after_is⟩
+
+theorem transferRule {ctx : EvalContext} {before : LedgerState} {book : Book} {issued : Nat}
+    (secret fromAccount toAccount : Account) (quantity : Nat)
+    (field : ctx.modulus = Field.modulus) (sound : Sound before book issued)
+    (secretFits : Fits ctx key secret) (toFits : Fits ctx key toAccount) :
+    let call := transfer.run ctx [("secret", .bytes 32 secret), ("sender", .bytes 32 fromAccount),
+      ("receiver", .bytes 32 toAccount), ("amount", .uint 4294967295 quantity)] before
+    ((∃ result, call = .ok result) ↔
+      ctx.persistentHash32 secret = .ok fromAccount ∧ fromAccount ≠ toAccount ∧
+      ∃ held, book.lookup fromAccount = some held ∧ quantity ≤ held) ∧
+    ∀ outputs after, call = .ok (outputs, after) →
+      let debited := updateAssoc fromAccount (balance book fromAccount - quantity) book
+      let credited := updateAssoc toAccount (balance book toAccount + quantity) debited
+      outputs = [] ∧ after = setMap before.resetCallEffects "balances" (rows credited) := by
+  refine ⟨transferAllowed field sound secretFits toFits, ?_⟩
+  intro outputs after ran
+  have maps := sound.balances
+  open_entry ran
+  cases (ref_ok sender_given).1
+  cases (ref_ok receiver_given).1
+  cases (ref_ok amount_given).1
+  cases stored_balance (fun _ => held_stored) (by simp [held_stored])
+  cases stored_balance into_stored into_skipped
+  refine ⟨outputs_are, ?_⟩
+  rw [after_is, updateRows, updateRows]
+  simp [setMap, updateAssoc, List.filter_filter]
+
 theorem firstState : Noctium.Verification.FirstState Mine fun (ownerHash : Account) => {
     allowed := ownerHash.length = 32 ∧ ∀ byte ∈ ownerHash, byte < 256
     ledger := {

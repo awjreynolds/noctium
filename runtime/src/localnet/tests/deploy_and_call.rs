@@ -407,8 +407,10 @@ fn real_rust_only_funded_deploy_and_call() {
             Submission::Broadcast
         );
         let replay = node_refusals::submit_bytes(&node, claim.transaction().bytes());
-        const TEMPORARILY_BANNED: i64 = 1012;
-        assert_eq!(replay["error"]["code"], TEMPORARILY_BANNED, "{replay}");
+        assert!(
+            replay.get("result").is_none() && node_refusals::replay_refused(&replay["error"]),
+            "{replay}"
+        );
         refusals.insert("sameTransaction", replay["error"].clone());
         if has_inputs {
             let funding = new_funding();

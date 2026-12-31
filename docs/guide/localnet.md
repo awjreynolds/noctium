@@ -12,7 +12,7 @@ noctium localnet . --save-evidence
 
 Disposable tests always lock the verifier. Each run creates a fresh chain. Omit `--save-evidence` on repeat runs.
 
-Localnet runs the last test in `Tests.lean` by default. To choose another one, add `--test "six claims"` with its full name, without `--save-evidence`. The node supplies block time and ignores `warp`. Start the chosen sequence at `deploy`. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
+Localnet runs the last test in `Tests.lean` by default. To choose another one, add `--test "six claims"` with its full name, without `--save-evidence`. The node supplies block time and ignores `warp`. Start the chosen sequence at `deploy`. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair out of this run.
 
 Private reads use the test wallet. The client stages writes and commits them after full acceptance. A refusal leaves both the wallet and ledger unchanged. The saved transcript omits private values. Keep secrets out of assertion messages, which appear in the transcript.
 
@@ -27,6 +27,16 @@ Keep the address, heights, transaction IDs and public values from `localnet.txt`
 To try another sequence, copy [the token contract](../../tests/LocalnetToken/Contract.lean) and [its tests](../../tests/LocalnetToken/Tests.lean) into a fresh project. Run the same command. Mint gives account 7 a balance of 100. Transfer moves 35 to account 8. The next transfer asks for 66 and prints `call 3 refused locally before submission, expected refusal: "insufficient balance"`. Call 4 uses an account without a balance and prints `"sender has no balance"`. Compare ledger steps 2, 3 and 4. All show balances of 65 and 35 and a supply of 100. The tests also check the private nonce stayed at 2.
 
 For a set and counter, use the first [Vault example](../../tests/guide-cases/language.md) as `Contract.lean` and copy [its sequence](../../tests/guide-cases/VaultTests.lean.in) to `Tests.lean`. The constructor sets the limit to 20. Deposits of 12 and 4 leave one member in `seen`, two deposits and a total of 16. A deposit of 21 prints `"deposit exceeds the limit"`.
+
+## Answer a witness from the wallet
+
+Add `--witnesses ./wallet.mjs` to the disposable command above. The path starts at your working directory. Use a trusted module and synthetic values. The module runs with your account’s access.
+
+Export a function named after the witness. In [Gate](../../tests/LocalnetWitness/Contract.lean), [findSecret](../../tests/LocalnetWitness/wallet.mjs) receives an object with a `minimum` field and returns a promise for an unsigned 32-bit integer. The test supplies a synthetic answer through `TEST_WALLET_VALUE`. Choose a value greater than 42.
+
+Use `bigint` for integers and native fields, `boolean` for flags and `Uint8Array` for fixed bytes. A second argument supplies `operation` and `capability`. Each request starts a fresh process with a five-second limit. A missing function, exception, timeout, wrong type or value outside the declared range stops the run before proving. Localnet discards the module’s standard output and error streams.
+
+[Tests.lean](../../tests/LocalnetWitness/Tests.lean) supplies a sample answer for Lean. The callback replaces the sample in the private circuit input before native replay. Keep the same request arguments, expected ledger, wallet updates and outcomes. Replay checks those expectations before deployment. The callback receives no live ledger, address or wallet snapshot. Those require running the callback after deployment against each finalized state. Keep private answers out of public contract fields and messages.
 
 ## Keep one deployment
 

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import {openRecoveryHost} from "@noctium/sdk/transaction-host"
 import {test} from "node:test"
-import {entrypoint, nativeBoolMap, noResult, protocolVersions, record, recoveryTransport} from "@noctium/sdk"
+import {boolean, entrypoint, ledgerList, ledgerMap, ledgerSet, nativeBoolMap, noResult, protocolVersions, record, recoveryTransport,
+  structBoolean, structInteger, structure} from "@noctium/sdk"
 
 const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "Test.MapRecovery", entrypoint: "read"}
 const capabilities = ["recover", "read"]
@@ -126,6 +127,37 @@ test("map lookups never dispatch through readCell", async () => {
   const recovered = await app.read()
   assert.equal(recovered.spent.get(7n), true)
   assert.equal(mapReads, 1)
+})
+
+test("recovery still decodes tagged record cells and rejects an untagged reply", async () => {
+  const pair = structure("Pair", {enabled: structBoolean, amount: structInteger(65535n)})
+  const stored = record({flat: pair, nested: structure("Envelope", {item: pair})})
+  const client = entrypoint(binding, {
+    public: record({}), private: record({}), witnesses: {}, constructor: record({}), result: noResult, state: stored
+  })
+  const values = {flat: {enabled: true, amount: 65535n}, nested: {item: {enabled: false, amount: 513n}}}
+  const encoded = stored.encode(values)
+  const {source} = makeApp({readCell({name}) {
+    return {abiVersion: protocolVersions.abiVersion, kind: "cell", value: encoded[name]}
+  }})
+  const app = client(host, capabilities, recoveryTransport(stored, source))
+  await app.recover(attemptId)
+  assert.deepEqual(await app.read(), values)
+  encoded.nested = values.nested
+  await assert.rejects(app.read(), {code: "invalid_reply"})
+})
+
+test("snapshot collections refuse point recovery before the provider sees a request", async () => {
+  for (const field of [ledgerMap(boolean, boolean), ledgerSet(boolean), ledgerList(boolean)]) {
+    let requests = 0
+    const {source} = makeApp({readMap() { requests++ }, readCell() { requests++ }})
+    const stored = record({items: field})
+    const transport = recoveryTransport(stored, source)
+    await transport.recover(attemptId)
+    await assert.rejects(transport.read(), {code: "unavailable_capability"})
+    assert.equal(requests, 0)
+    assert.throws(() => stored.decode({items: []}), {code: "invalid_value"})
+  }
 })
 
 test("transaction host forwards the map reader and revokes the view on close", async () => {

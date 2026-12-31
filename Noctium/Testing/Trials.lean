@@ -41,6 +41,24 @@ def Call.failureSite (call : Call) (ctx : EvalContext) (before : LedgerState) :
       state := nextState
   return («entry».span, none)
 
+/-- Evaluates only bindings available without a witness before the failing effect. -/
+def Call.publicBefore (call : Call) (ctx : EvalContext) (before : LedgerState) (index : Nat) : EvalEnv := Id.run do
+  let circuit := call.entry.circuit
+  let .ok origins := Disclosure.inputEnvironment circuit | return []
+  let inputs := call.inputs.filter fun (name, _) => origins.lookup name == some []
+  let outputs := circuit.outputs.filterMap fun output => do
+    let value ← (output.value.eval ctx inputs).toOption
+    return (output.name, Value.pack output.ty value)
+  let mut env := outputs ++ inputs
+  let mut state := before.resetCallEffects
+  for effect in call.entry.effects.take index, i in [:index] do
+    if effect matches .require _ then continue
+    let guards := call.entry.effectGuards[i]?.toList
+    let .ok (nextEnv, nextState) := runEffect ctx effect guards env state | break
+    env := nextEnv
+    state := nextState
+  return env
+
 def Call.failureSpan (call : Call) (ctx : EvalContext) (before : LedgerState) : SourceSpan :=
   (call.failureSite ctx before).1
 

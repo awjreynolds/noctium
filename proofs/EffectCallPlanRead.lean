@@ -61,6 +61,22 @@ def readExpr (common : List (String × Json) := []) :
       let length ← naturalField raw "length"
       return ⟨.bytes length, .bytesLiteral length
         (← (← arrayField raw "values").toList.mapM Json.getNat?)⟩
+    | "toBytes32" =>
+      exactFields raw ["tag", "value"]
+      return ⟨_, .toBytes32 (← typed .native (← here (← raw.getObjVal? "value")))⟩
+    | "sliceBytes" =>
+      exactFields raw ["tag", "length", "value", "start", "end"]
+      let length ← naturalField raw "length"
+      let start ← naturalField raw "start"
+      let stop ← naturalField raw "end"
+      ensure (start ≤ stop && stop ≤ length) "invalid byte slice"
+      let value ← typed (.bytes length) (← here (← raw.getObjVal? "value"))
+      return ⟨_, .sliceBytes value start stop⟩
+    | "concatBytes" =>
+      exactFields raw ["tag", "leftLength", "rightLength", "left", "right"]
+      let left ← typed (.bytes (← naturalField raw "leftLength")) (← here (← raw.getObjVal? "left"))
+      let right ← typed (.bytes (← naturalField raw "rightLength")) (← here (← raw.getObjVal? "right"))
+      return ⟨_, .concatBytes left right⟩
     | "bytesField" =>
       exactFields raw ["tag", "index", "value"]
       return ⟨_, .bytesField (← typed (.bytes 32) (← here (← raw.getObjVal? "value")))
@@ -77,6 +93,11 @@ def readExpr (common : List (String × Json) := []) :
     | "persistentHash32" =>
       exactFields raw ["tag", "value"]
       return ⟨_, .persistentHash32 (← typed (.bytes 32) (← here (← raw.getObjVal? "value")))⟩
+    | "persistentHashVector32" =>
+      exactFields raw ["tag", "values"]
+      let values ← (← arrayField raw "values").toList.mapM fun v => do
+        typed (.bytes 32) (← here v)
+      return ⟨_, .persistentHashVector32 values⟩
     | _ => match ← ImpactExpressionNode.decode raw with
       | .native text => return ⟨_, .native (← decimal text)⟩
       | .bool b => return ⟨_, .bool b⟩
@@ -169,6 +190,10 @@ def readBare (types : Types) (raw : Json) : Except String Backend.Impact.Op := d
   | "dup" => exactFields raw ["op"]; return .dup
   | "new" => exactFields raw ["op"]; return .newMap
   | "member" => exactFields raw ["op"]; return .member
+  | "blockTimeCompare" =>
+    exactFields raw ["op", "destination", "before", "deadline"]
+    return .blockTimeCompare (← stringField raw "destination")
+      (← raw.getObjValAs? _root_.Bool "before") (← readCount types raw "deadline")
   | "insert" => exactFields raw ["op", "n"]; return .insert (← small raw "n" 16)
   | "index" => match raw.getObjVal? "key" with
     | .ok key =>

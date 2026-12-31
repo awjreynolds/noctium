@@ -14,7 +14,7 @@ private def pkb : Nat × Nat := (18094430770326694639137269700832128873034578611
 private def account := List.replicate 32 7
 
 #guard match (ConfidentialToken.deploy "Crédit\x00" "CRD" 6 (Wallet_accountSecret := account) (Wallet_encryptionSecret := List.replicate 32 19)).run' #[] with
-  | .error reason => reason == "invalid opaque text"
+  | .error reason => reason == "constructor input 1 'name_': Midnight refuses a text that ends with a zero byte. Remove the zero byte at the end."
   | .ok _ => false
 
 def tests : List Test := [
