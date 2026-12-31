@@ -218,11 +218,13 @@ pub fn ledger_fields(plan: &Plan, data: &ChargedState<Db>) -> Result<BTreeMap<St
     let slots = root_layout::split_root(data.get_ref(), plan.state.len())?;
     let mut fields = BTreeMap::new();
     for (field, slot) in plan.state.iter().zip(slots) {
-        let value = if let Some(ty) = field.kind.get("cell") {
+        let value = if field.kind.get("cell").is_some()
+            || field.kind == serde_json::json!({"opaqueString": true})
+        {
             let StateValue::Cell(value) = &slot else {
                 bail!("expected replay cell")
             };
-            scalar_json(value, ty.as_str().context("expected scalar cell type")?)?
+            scalar_json(value, constructor::cell_type(field)?)?
         } else if let Some(schema) = field.kind.get("tree") {
             tree_json(schema, &slot, 0)?
         } else if field.kind.get("map").is_some() {
@@ -254,6 +256,10 @@ mod tests {
             "entrypoint": "inspect",
             "circuit": {"inputs": [], "sharedBindings": [], "outputs": []},
             "state": [
+                {"name":"title", "kind":{"opaqueString":true}, "sealed":true},
+                {"name":"note", "kind":{"cell":"OpaqueString"}},
+                {"name":"notes", "kind":{"tree":{"map":["Bytes<32>", {"scalar":"OpaqueString"}]}}},
+                {"name":"amounts", "kind":{"map":["OpaqueString", "UIntRange<256>"]}},
                 {"name":"balance", "kind":{"map":["Bytes<32>", "UIntRange<18446744073709551616>"]}},
                 {"name":"members", "kind":{"tree":{"set":"Bytes<32>"}}},
                 {"name":"supply", "kind":{"tree":{"counter":true}}}
@@ -261,7 +267,12 @@ mod tests {
             "operations": [],
             "reads": []
         }))?;
+        let text = json!({"kind":"opaqueString", "value":"é\0😀"});
         let fields = BTreeMap::from([
+            ("title".into(), text.clone()),
+            ("note".into(), text.clone()),
+            ("notes".into(), json!([[bytes(1), text]])),
+            ("amounts".into(), json!([[text, "7"]])),
             ("balance".into(), json!([[bytes(1), "5"], [bytes(2), "12"]])),
             (
                 "members".into(),

@@ -58,6 +58,48 @@ export const nativeField = integer(524358751751261904794477405081859658376905525
 atoms.set(nativeField, {...atoms.get(nativeField)!, width: undefined})
 layouts.set(nativeField, {token: "Native", scalar: nativeField, nested: false})
 
+declare const TextEncoder: new () => {encode(text: string): Uint8Array}
+declare const TextDecoder: new (label: string, options: {fatal: boolean, ignoreBOM: boolean}) =>
+  {decode(raw: Uint8Array): string}
+
+const textLimit = 32764
+
+function textError(reason: string, code: "invalid_value" | "invalid_reply" = "invalid_value") {
+  const error = new SdkError(code)
+  error.message = "OpaqueString " + reason
+  return error
+}
+
+function textLength(bytes: number, code: "invalid_value" | "invalid_reply") {
+  if (bytes > textLimit) throw textError(`has ${bytes} bytes, the limit is ${textLimit} bytes`, code)
+}
+
+function checkedText(value: unknown) {
+  if (typeof value !== "string") invalid()
+  if (/[\ud800-\udfff]/u.test(value)) throw textError("contains a lone surrogate")
+  textLength(new TextEncoder().encode(value).length, "invalid_value")
+  if (value.endsWith("\0")) throw textError("ends in a zero byte")
+  return value
+}
+
+export const constructorString: Codec<string> = {encode: checkedText, decode: checkedText}
+
+export const opaqueString: Codec<string> = {
+  encode: value => ({kind: "opaqueString", value: checkedText(value)}),
+  decode(raw) {
+    const data = object(raw)
+    if (Object.keys(data).length !== 2 || data.kind !== "opaqueString") invalid()
+    return checkedText(data.value)
+  }
+}
+
+function storedText(raw: Uint8Array) {
+  textLength(raw.length, "invalid_reply")
+  if (raw.at(-1) === 0) throw textError("ends in a zero byte", "invalid_reply")
+  try { return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(raw) }
+  catch { throw textError("contains invalid UTF-8", "invalid_reply") }
+}
+
 export function fixedBytes(length: number): Codec<Uint8Array> {
   const codec: Codec<Uint8Array> = {
     encode: value => ({ kind: "bytes", values: Array.from(bytes(value, length)) }),
@@ -141,6 +183,13 @@ function readAligned<T>(codec: Codec<T>, cell?: Aligned): T {
     if ("names" in field) {
       const fields = field as RecordCodec<Record<string, unknown>>
       return Object.fromEntries(fields.names.map(name => [name, next(fields.field(name))]))
+    }
+    if (field === opaqueString) {
+      if (!cell) return ""
+      const segment = cell.alignment[offset]
+      const raw = cell.value[offset++]
+      if (segment?.tag !== "atom" || Array.isArray(segment.value) || segment.value.tag !== "compress" || !raw) invalid()
+      return storedText(raw)
     }
     const layout = "decode" in field ? layouts.get(field) : field
     if (!layout) invalid()
@@ -307,7 +356,10 @@ function ledger<S>(runtime: LedgerRuntime, raw: Uint8Array, state: Codec<unknown
     const fields = slots(snapshot.data.state, schema.names.length)
     return Object.fromEntries(schema.names.map((name, i) =>
       [name, readSlot(schema.field(name), fields[i]!)])) as LedgerState<S>
-  } catch { throw new SdkError("invalid_reply") }
+  } catch (error) {
+    if (error instanceof SdkError && error.code === "invalid_reply") throw error
+    throw new SdkError("invalid_reply")
+  }
 }
 
 /** A point lookup on a single authenticated snapshot. Missing keys return undefined. */

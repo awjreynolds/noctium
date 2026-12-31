@@ -413,6 +413,22 @@ Lists expose `isEmpty()`, `length()` and `head()`. An empty list returns
 Lengths and sizes use bigint. Each read copies byte arrays. The reader
 validates all entries up front, so memory use grows with the state.
 
+For [CallerText](../../tests/CallerText.lean), pass JavaScript strings to
+the constructor and to `store`. Read `view.note`, look up a slot with
+`view.notes.lookup(slot)` or iterate over `view.notes` for pairs of
+`Uint8Array` and `string`. The `amounts` map uses text keys. The client
+preserves the byte order mark, embedded zero bytes and distinct Unicode
+spellings. A lone surrogate, a final zero byte or more than 32,764 UTF-8
+bytes stops the call before proof. Invalid UTF-8 in a snapshot raises
+`invalid_reply`.
+
+For the [local commands](../../docs/guide/localnet.md), send the JSON
+encoding of `schema.constructor.encode({name})` to `noctium deploy`
+on descriptor 3. Send `schema.public.encode({slot, text})` as JSON to
+`noctium call store` on the same descriptor. The constructor takes a
+plain string. The call uses `{"kind":"opaqueString","value":"é"}`
+for the text field.
+
 The [comparison](test/collection-client.mjs) checks the usual contracts
 and collection fixtures against Compact 0.38.0 with runtime 0.23.0. After
 building Noctium and the SDK, run from the repository root

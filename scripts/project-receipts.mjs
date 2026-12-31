@@ -2,6 +2,12 @@ import { isDeepStrictEqual } from "node:util"
 
 const scalar = type => typeof type === "string" && /^(Native|Bool|(UIntRange|Bytes)<[0-9]+>)$/.test(type)
 
+function textStorage(kind) {
+  if (kind.opaqueString === true || kind.cell === "OpaqueString") return true
+  if (isDeepStrictEqual(kind.tree, { map: ["Bytes<32>", { scalar: "OpaqueString" }] })) return true
+  return Array.isArray(kind.map) && kind.map.length === 2 && kind.map[0] === "OpaqueString" && scalar(kind.map[1])
+}
+
 export function supported(metadata, readArtifact, callbacks = false) {
   const { contracts, hostWitnessPlans = [] } = metadata
   if (contracts.length !== 1) throw Error("localnet expects one contract, found " + contracts.map(c => c.name).join(", "))
@@ -13,7 +19,7 @@ export function supported(metadata, readArtifact, callbacks = false) {
     const unsupported = reason => { throw Error("localnet unsupported " + label + ": " + reason) }
     const plan = readArtifact(entry.nativePlanFile)
     for (const { name, kind } of plan.state) {
-      if (scalar(kind.cell) || scalar(kind.tree?.set) || kind.tree?.counter === true) continue
+      if (textStorage(kind) || scalar(kind.cell) || scalar(kind.tree?.set) || kind.tree?.counter === true) continue
       if (Array.isArray(kind.map) && kind.map.length === 2 && kind.map.every(scalar)) continue
       unsupported("state " + name + " " + JSON.stringify(kind))
     }
