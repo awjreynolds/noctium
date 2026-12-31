@@ -91,17 +91,16 @@ def suite_nodes(root, suites):
     return found
 
 
-def check_node_routes(root, files, routed):
+def check_node_routes(specialized, routed):
     """Refuse imports of node:test outside the automatic runner and named suite commands."""
-    missing = [name for name in files if name not in routed and NODE_SOURCE.search(name)
-               and NODE_IMPORT.search((root / name).read_text())]
+    missing = sorted(set(specialized) - routed)
     if missing:
         raise ValueError("No runner for node:test. Use *.test.mjs or name a Node command in a long suite: "
                          + ", ".join(missing))
 
 
-def chosen(root=ROOT):
-    """Return the test files that no pull request step names."""
+def selection(root=ROOT):
+    """Separate automatic tests from Node imports needing a suite command."""
     steps = [(step.job, "\n".join(step.blocks)) for step in pull_request_steps.read(root, []).every]
     scripts = LISTER["SUITES"]["called_scripts"](root, steps)
     texts = [("", text) for _, text in steps]
@@ -112,14 +111,23 @@ def chosen(root=ROOT):
     found = [name for kind in KINDS for name in files
              if re.search(LISTER["KINDS"][kind], name) and name not in paused and not paused_hosts.paused(name)
              and not any(fnmatch(name, pattern) for pattern in patterns)]
-    suites = runpy.run_path(str(root / "scripts/long-checks.py"))["SUITES"]
-    routed = suite_nodes(root, suites) | set(found)
+    routed = set(found)
     routed.update(name for name in files if re.search(LISTER["KINDS"]["node"], name)
                   and any(fnmatch(name, pattern) for pattern in patterns))
-    check_node_routes(root, files, routed)
     if not found:
         raise ValueError("every test file has a step. Remove this program and its step")
-    return found
+    return found, node_imports(root, files, routed)
+
+
+def node_imports(root, files, routed):
+    """Find Node tests outside automatic discovery and pull request commands."""
+    return [name for name in files if name not in routed and NODE_SOURCE.search(name)
+            and NODE_IMPORT.search((root / name).read_text())]
+
+
+def chosen(root=ROOT):
+    """Return the tests run without suite-specific arguments."""
+    return selection(root)[0]
 
 
 def other_jobs(root, name):
@@ -439,7 +447,10 @@ def main():
     parser.add_argument("--list", action="store_true", help="print the files and stop")
     parser.add_argument("--built", action="store_true", help="after a build, run all files without a base")
     arguments = parser.parse_args()
-    names = chosen()
+    names, specialized = selection()
+    if not arguments.list:
+        for name in specialized:
+            print(f"SUITE {name}")
     if arguments.list:
         print("".join(f"{name}\n" for name in names), end="")
         return 0
