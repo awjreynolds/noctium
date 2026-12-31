@@ -4468,13 +4468,13 @@
       "record": "tests/proof-corpus/corpus.json",
       "step": "R6-f",
       "reason": "The escrow source differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
-      "digest": "04af3a7608758898599e5326ee2f8b5693eef5f6813362a07f5e4e1b0ec49deb"
+      "digest": "074fbaf50a07b3b4715fc18d7e618dddbd882be3557bd8c7404b97c759853a99"
     },
     {
       "record": "tests/proof-corpus/corpus.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "03de23fece10fa315e7f45a0d4ec34682de7ea4f2e3a2ed6a1669dac7224c77a"
+      "digest": "7588459c5273b2b66d3677228adbfbb825e7b8a4ba6b8e544e9bf964c5fb0aac"
     },
     {
       "record": "tests/standard-event-catalog-localnet-evidence.json",
@@ -6838,6 +6838,12 @@
       "record": "pin:tests/check-private-claim-current.py#docs/development/private-claim-ledger-review-2026-12-18.json@000000000000",
       "step": "R9d-deployment",
       "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:tests/proof-corpus/corpus.py#tests/proof-corpus/corpus.json@000000000000",
+      "step": "R6-f",
+      "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
