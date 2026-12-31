@@ -12,6 +12,19 @@ expect_failure() {
 }
 
 "$cli" --version
+
+for project in Token Ballot; do
+  cp "examples/$project/Contract.lean" "$scratch/$project.lean"
+  cat >>"$scratch/$project.lean" <<'LEAN'
+
+run_cmd do
+  let count := (← Lean.getEnv).header.moduleNames.size
+  if count > 1500 then throwError "frontend loaded {count} modules, expected at most 1500"
+LEAN
+done
+"$cli" check "$scratch/Token.lean"
+"$cli" compile "$scratch/Ballot.lean" --output "$scratch/ballot"
+
 "$cli" check examples/PrivateClaim.lean
 
 # The workspace already owns the Noctium namespace. A nested lake env

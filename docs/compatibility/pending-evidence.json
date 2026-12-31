@@ -5311,6 +5311,12 @@
       "digest": "3800f61b5f8a3db2d7d136349c366ff9e66e29ea719d74a34051b8b8e15fc5dc"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Target.lean@026e1acf94b6",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "026e1acf94b6939d15c6ff6b0012c4b88013d5feec46b97ec24fb9ba8776fa46"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/TypeScriptBinding.lean@f09a150c3c92",
       "step": "R6-core",
       "reason": "Collection readers and pure function bindings changed the TypeScript generator. Independent review and R6-core refresh are pending.",
@@ -5611,6 +5617,12 @@
       "digest": "1b9406d346c8c3c0564570c8a48b508bd4eb388cdf90f052b99d0660c6e05883"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Merkle.lean@37573b3c7319",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "37573b3c7319bb0287d03fad1b5c6ed3d905fb2d6d6aab04e4d73d26efea9369"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Semantics.lean@dca2a9a96305",
       "step": "R6-core",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
@@ -5645,6 +5657,12 @@
       "step": "R6-core",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
       "digest": "22a65503778d485bf8de33983a0c31e2a800ec8fe0e03cf7a71d2c32e23cf9b8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Types/ValueSchema.lean@a07a10d83b47",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "a07a10d83b47cfcb37c7df46909ab80226c3d41bd36d417e13094685747c7127"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Verification/ImpactOpcodeSchedule.lean@2f60d2749056",
@@ -7279,6 +7297,18 @@
       "digest": "c153e2da5370f86c12b12e4a65ae664e1dd2604ac44a7e3ea7daf9753df36db4"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Evaluation.lean@15898d621f74",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "15898d621f742c714ea1d5ad5c137ee61ccdcfd228660390c6d4fcc6601ed72c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Field.lean@f51d2c6a5337",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "f51d2c6a53375f7111885e41b7ceb7a238435e650bbd90f6f971257c5bbd70cb"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/CallArguments.lean@05de138f2034",
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
@@ -7769,6 +7799,18 @@
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "731f3bcae149b7afbb47f0828149030eb796e3d03c22c6f649489d5618a1f387"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/RustBinding.lean@b17d1e65e0d0",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "b17d1e65e0d0f6cc7700bf62cffa07b35979c2d65a8ee79fe453549e3fdb9ae8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/ScalarPolicy.lean@b25512117dd2",
+      "step": "R6-core",
+      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
+      "digest": "b25512117dd2c4c8e5ede34d3a040f490623061d63269920ec4e2c8a1b5a998f"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Zkir/Row/Operand.lean@02ca416b5d0c",

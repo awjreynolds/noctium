@@ -1,4 +1,4 @@
-import Lean
+import Lean.Data.Json
 
 namespace Noctium.Verification.ArtifactBytes
 open Lean
