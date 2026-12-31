@@ -827,7 +827,7 @@ fn judge_refused(
     let message = refused.assertion_message().map(str::to_owned);
     Ok(Replayed::RefusedByCircuit {
         message,
-        alone: refused.fails_one_assertion() && !call.any_constraint,
+        alone: refused.fails_one_assertion(),
     })
 }
 

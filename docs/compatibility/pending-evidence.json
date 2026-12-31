@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "fdfc84d0ba909dcb60ec7fbd288473df7f980d03a573df6107205089f504dc12",
-    "docs/ROADMAP.md": "c8e90c2006d6aa4e2d41b4f70dde97e302e111f0b0349663de300953a6e58408",
+    "docs/ROADMAP.md": "26efccefab1b404ad9260a43cf65190b8ae6c1cb80d0bba65fa51bac21aeaebd",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -170,20 +170,20 @@
     "docs/guide/allowance.md": "3bb1f8df541b0f44835aed0553a3801498471351b32d7d5766ea513d3bb19872",
     "docs/guide/audit.md": "cd7c592a42eb1f3e2134550cb5abb9155313363a9af21e8f25321fb13c7eaf6b",
     "docs/guide/ballot.md": "49ede5d94a11c2defda29bd719acc4edaeb641f6534200a153344cf2d411e3e9",
-    "docs/guide/calls.md": "b98a3242c2aacc9bd0f5b9b2248ef8cd739a7cd8918178b1284c3baeecd70061",
-    "docs/guide/cheat-sheet.md": "e44f0ce0e451122a3f81492349f4a796ddac30103d83de54ae06f9609bbae532",
-    "docs/guide/checks.md": "fd387e25d4ea38afbf052d75c24e76c17fbec4f073453ac75b883588a83b4959",
+    "docs/guide/calls.md": "5ae82f334ebb7bcfe5e871f58dc62f33aca8bb67894e38b98abe20ccf640c2fd",
+    "docs/guide/cheat-sheet.md": "a118bfa303af035de0442e4e53880b028ac26aeed1b599999854cb6dbb080671",
+    "docs/guide/checks.md": "87f9b11bb2e3030baa7ef4a8583dd69db98ab57f3d72446b7d0f52e16fd840dc",
     "docs/guide/first.md": "f0e5080ddd856e334ac56c3a22f2baefbc5cb4413f8336a22fa231529b090b1f",
     "docs/guide/from-compact.md": "1f79cbacf5e2a244f136b99a049337c039c006a5a716e628da4111a3ec3e3dd8",
     "docs/guide/from-solidity.md": "b39201ef85c885f5821c6d1e92c420a0fe0344b181400a880a208ee83b3c667d",
     "docs/guide/limits.md": "268ad0f0d040dc1d0d3d08d0dc73d1a40862f4d250dd803f8a9409e428c18c6b",
     "docs/guide/localnet.md": "fa05eefe4e19586569d046b29dd667df51054556636a51555d3fa94a48a03e43",
-    "docs/guide/owner.md": "fb6efbd9bc8411180f79946580ce7726af5e80b80a3b8c5a634bae02b0690234",
-    "docs/guide/pairs.md": "84500812139d8b9f37344467ce247e53f9c467f15b0decafeb3a4ce74fa8811d",
+    "docs/guide/owner.md": "cd3fa6d9a878889f9a8e343173ba3e720e35baaf782085ac87d7a09d1a51ed38",
+    "docs/guide/pairs.md": "bfc0a216dcda2bd3eaf84c09c5a9a9b341759e497f96dbbda405f3fbc678b0fe",
     "docs/guide/privacy.md": "570034668357ba4173e15b619cb3a659c9e4b934646cf84bc7ac03c07a1da83a",
-    "docs/guide/proof.md": "f56abbb796e567ce7d2940a65f2eab0eef5908f802c1a20e83203b4182d31f8a",
+    "docs/guide/proof.md": "456c8ad7bc0d3e5ad828c63acd3f8fff27e350d352cce20ff28651d24a34896f",
     "docs/guide/state.md": "2e7f093bce8e64916a1837fe3d992122831aa3e34dfc3b6c7a834b38b41f6fae",
-    "docs/guide/testing.md": "e37104d57f40ac9751b6be7a3c18657ccc7f03a64cea58ac43f91c7409e9fd83",
+    "docs/guide/testing.md": "0758d7c3e15afaab04a362a7487243e0588910b7b5b5618e456af733508076e0",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -791,7 +791,7 @@
     "tests/operation-sequences/Sequences.lean": "a39eba8a37ed257034165c366efd9ceb3f1771a81c703929eea6b282ccf3a94b",
     "tests/operation-sequences/sequences.json": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "tests/operation-sequences/sequences.py": "37206e2b2aa9f6c47a742b2f8f74d44b224a002bbcaa109d5b5f369c4977c47e",
-    "tests/project-dishonest.json": "9b307bf43193c95f591da943740b04ac20a3c7ff73be6502d643622ccef9fef2",
+    "tests/project-dishonest.json": "f264ec38e45205f7245aab56a4475c593e747ccb220ff4ec74dab8f5aa0817fa",
     "tests/scalars/constraint-cases.json": "8689fd97abe317a5edffcea6782b496f633f9662b5e33fd1579fae36f35419eb",
     "tests/scalars/cse-cases.json": "e71562df129089a4b36955d6e1caac850db183e82ef809ca3aa85046f6548731",
     "tests/standard-event-catalog-compact.json": "0d73060c14d32c05dc5b9d6d8238885c3fb483cc2e6e0e0c48ca62d96ff90beb",
@@ -2207,7 +2207,7 @@
       "record": "runtime/src/control/operations.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "47b58e343f94d08f4293f92eaa434acbdf05a335d25b407c9c0acacbbf9c09b3"
+      "digest": "213f968621e4f9f4c6e8c3fc94ccc0d4106ea07cb1dbae54231fab27747e8eb1"
     },
     {
       "record": "runtime/src/control/plan/expressions.rs",
@@ -2729,7 +2729,7 @@
       "record": "runtime/tests/checked_enum_casts.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "82a3e6bb65e66014b2b8d1f9be79b22827be2c1aec28b2cbad7e39c39e755788"
+      "digest": "ea29a0f7dc0f1bbdc5839f6c334092ff1c3953b45713faba06d93954eb31dc72"
     },
     {
       "record": "runtime/tests/common/pair_matrix_prover.rs",
@@ -2783,7 +2783,7 @@
       "record": "runtime/tests/derived_crypto.rs",
       "step": "R7-c2",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "aed1431193f6a92adbc09044bc81f410026401fc9010f24a2c1b32e0f43d4ef2"
+      "digest": "8c944107bcb9059931c92d3c305be1b3fc716977a46650d49fe6c3abb78c90f0"
     },
     {
       "record": "runtime/tests/disclosure_verification.rs",
@@ -2885,7 +2885,7 @@
       "record": "runtime/tests/hash_preimages.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "e7ba9ece8989a78655bf62a017581f7fdd03c839469ba65d63e54bae355859da"
+      "digest": "f3484a9f35e009f4c804b8eed3c10efbacf4c91b3d6450786bb20790d32a3f92"
     },
     {
       "record": "runtime/tests/historic_merkle_capacity_32.rs",
@@ -2939,7 +2939,7 @@
       "record": "runtime/tests/mixed_fab_persistent_hash.rs",
       "step": "R7-c2",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "f4a3dd327a00ff47d6096477943f7854d0bc46b71916b926d10bf974bdd345b4"
+      "digest": "ec01124b8c42153138f84a31e2f52c8c9ae7f4279f708d720cf125e6e7d9f37b"
     },
     {
       "record": "runtime/tests/named_enum_members.rs",
@@ -3149,7 +3149,7 @@
       "record": "runtime/tests/sha512_fab.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "7dcab068356ee9a58868afbdd0cea99433b5acf4dea935e377e4e7a3f0c8cdde"
+      "digest": "634389a7835f7376e0e9f7879489b980ae610c9cc4643f52e34b18c74362d1af"
     },
     {
       "record": "runtime/tests/shielded_burn_address.rs",
@@ -3161,7 +3161,7 @@
       "record": "runtime/tests/shielded_role_gate.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "bfe4d373ac6467bd5368c43b13e981de299ad83e18983b3069a24c4de4aec494"
+      "digest": "8a05dbd34c3ff0b51177b1e8c13c98ab9479ecd31c4e2caf5956a7147814b954"
     },
     {
       "record": "runtime/tests/shielded_send_result.rs",
@@ -6814,7 +6814,7 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "f4caa0e560af57d22defedfbfc98e42912254c7e06a84224c9287139c9e03ab4"
+      "digest": "b62dd782622d36a48d46640ea842eb1ff00d7c2d38161885473a1fb9cb16815c"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
