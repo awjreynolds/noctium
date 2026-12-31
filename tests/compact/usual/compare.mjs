@@ -1,0 +1,71 @@
+import { isDeepStrictEqual } from 'node:util';
+
+const MEASURED = ['returned', 'state', 'actions'];
+const PUBLISHED = 'published arguments';
+
+function listed(differences, compact, noctium) {
+  return differences.find(row => row.compact &&
+    new RegExp(row.compact).test(compact) && new RegExp(row.noctium).test(noctium))?.name;
+}
+
+function difference(compact, noctium, differences) {
+  if (compact === undefined || noctium === undefined) return { parts: ['number of answers'] };
+  if (compact.accepted !== noctium.accepted) return { parts: ['verdict'] };
+  const parts = MEASURED.filter(part => !isDeepStrictEqual(compact[part], noctium[part]));
+  if (noctium.published) return { parts, name: PUBLISHED };
+  if (compact.text === noctium.text) return { parts };
+  const name = listed(differences, compact.text, noctium.text);
+  return name ? { parts, name } : { parts: ['text', ...parts] };
+}
+
+function describe(contract, sequence, index, parts, [compact, noctium]) {
+  const step = sequence.steps[index - 1];
+  const call = step ? `${step.entry} (call ${index})` : 'deployment';
+  const tell = answer => JSON.stringify(answer && Object.fromEntries(
+    ['accepted', 'text', ...parts].map(part => [part, answer[part]])));
+  return `${contract.name} ${call}, list "${sequence.rule}": ${parts.join(', ')}\n` +
+    `  Compact ${tell(compact)}\n  Noctium ${tell(noctium)}`;
+}
+
+/** Compares all answers of both sides and returns counts for each entry and what is unlisted. */
+export function compare(contract, sequences, compact, noctium, differences) {
+  const counts = Object.fromEntries(['constructor', ...Object.keys(contract.entries)]
+    .map(name => [name, { calls: 0, accepted: 0,
+      refused: { circuit: 0, host: 0, source: 0 }, listed: {}, texts: [] }]));
+  const unlisted = [];
+  for (const [place, sequence] of sequences.entries()) {
+    const sides = [compact[place], noctium[place]];
+    for (let index = 0; index < Math.max(sides[0].length, sides[1].length); index += 1) {
+      const answers = sides.map(side => side[index]);
+      const entry = sequence.steps[index - 1]?.entry ?? 'constructor';
+      const { parts, name } = difference(...answers, differences);
+      const count = counts[entry];
+      count.calls += 1;
+      if (answers[1]?.accepted) count.accepted += 1;
+      else if (answers[1]) count.refused[answers[1].by] += 1;
+      if (name) count.listed[name] = (count.listed[name] ?? 0) + 1;
+      else if (answers[1]?.text) count.texts.push(answers[1].text);
+      if (parts.length) {
+        unlisted.push({ entry, parts, text: describe(contract, sequence, index, parts, answers) });
+      }
+    }
+  }
+  for (const count of Object.values(counts)) count.texts = [...new Set(count.texts)].sort();
+  return { counts, unlisted };
+}
+
+/** Returns the calls that were made to break one check and were refused with another text. */
+export function missedChecks(contract, sequences, answers) {
+  return sequences.flatMap(({ expected }, place) => {
+    if (!expected || answers[place][expected.answer]?.text === expected.text) return [];
+    const found = answers[place][expected.answer]?.text ?? 'accepted';
+    return [`${contract.name}: the call for "${expected.text}" gave "${found}"`];
+  });
+}
+
+const STATED = /^\s*assert\b.*,\s*"([^"]+)"\s*$|^\s*assert\(.*,\s*"([^"]+)"\);\s*$/;
+
+/** Returns the texts of all checks in a source, in their order. */
+export const statedChecks = source =>
+  source.split('\n').map(line => line.match(STATED)).filter(Boolean)
+    .map(([, noctium, compact]) => noctium ?? compact);
