@@ -151,11 +151,23 @@ def write_record(root, base, sides):
     (root / RECORD).write_text(json.dumps({"theorems": rows}, ensure_ascii=False, indent=2) + "\n")
 
 
+def ancestor(root, sides):
+    """Return the common ancestor of both sides, or a commit that joins them all when there are more."""
+    base, *others = git(root, "merge-base", "--all", *sides).split()
+    for other in others:
+        tree, _, conflicts = git(root, "merge-tree", "--write-tree", "--name-only", "--no-messages", base, other,
+                                 check=False).partition("\n")
+        if conflicts:
+            raise Refused(f"the common ancestors of both sides conflict in {', '.join(conflicts.split())}: join by hand")
+        base = git(root, "commit-tree", tree, "-p", base, "-p", other, "-m", "Common ancestor").strip()
+    return base
+
+
 def join(root, revision):
     if git(root, "status", "--porcelain", "--untracked-files=no"):
         raise Refused("commit your changes first")
     sides = [git(root, "rev-parse", name).strip() for name in ("HEAD", f"{revision}^{{commit}}")]
-    base = git(root, "merge-base", *sides).strip()
+    base = ancestor(root, sides)
     if base == sides[1]:
         return f"{revision} is already in this branch"
     faults = [f"{name}: nobody read this: {fault}" for side, name in zip(sides, ("this branch", revision))
