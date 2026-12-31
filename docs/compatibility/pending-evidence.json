@@ -3215,7 +3215,7 @@
       "record": "runtime/tests/witness_control.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "856bcd2e74ba7925f4292532f5d1822c97b11cdd5aad842405e1a8d8093ed3d6"
+      "digest": "05456b4733fda0eb62a700b8e59f3c21608f4d6c03425fd9356c674cc70f26c6"
     },
     {
       "record": "runtime/tests/zkir_constraint_proofs.rs",
