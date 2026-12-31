@@ -198,6 +198,10 @@ def byteRun (find : FindUnsigned) : Nat → {n : Nat} → Expr (.bytes n) → Op
     guard (start ≤ stop ∧ stop ≤ length)
     let run ← byteRun find fuel value
     return {run with args := (run.args.drop start).take (stop - start)}
+  | fuel + 1, _, .concatBytes left right => do
+    let a ← byteRun find fuel left
+    let b ← byteRun find fuel right
+    return ⟨a.args ++ b.args, a.rows ++ b.rows, a.bits ++ b.bits⟩
   | _ + 1, _, _ => none
 
 def locateRun (steps : List Constraint) (find : FindUnsigned) (fuel : Nat) {n : Nat}
@@ -208,6 +212,7 @@ def locateBytes (steps : List Constraint) (find : FindUnsigned) (fuel : Nat) :
     {ty : Ty} → Expr ty → Option Found
   | _, e@(.bytesLiteral ..) => locateRun steps find fuel e
   | _, e@(.sliceBytes ..) => locateRun steps find fuel e
+  | _, e@(.concatBytes ..) => locateRun steps find fuel e
   | _, _ => none
 
 def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found

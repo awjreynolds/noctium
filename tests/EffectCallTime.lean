@@ -29,8 +29,8 @@ private def verdict (contract : Contract) (name : String) (expected : List Strin
 
 #guard verdict Escrow "release" []
 #guard verdict Escrow "refund" []
-#guard verdict Ballot "vote" ["expression concatBytes"]
-#guard verdict Ballot "tally" ["expression concatBytes"]
+#guard verdict Ballot "vote" []
+#guard verdict Ballot "tally" []
 #guard verdict NativeBlockTime "checkTime" []
 #guard verdict Door "conditionOnly" []
 #guard verdict Door "operandOnly" []
@@ -146,6 +146,13 @@ open OpenZeppelinPort.ConfidentialTokenNative in
 open OpenZeppelinPort.ConfidentialTokenNative in
 #guard (locate [] 8 [] (.sliceBytes (.toBytes32 (.cast .native (.uint 256 1))) 0 32)).isNone
 
+private def padded (name : String) : Expr (.bytes 32) :=
+  .concatBytes (.sliceBytes (.toBytes32 (.cast .native (.ref (ty := .uint 255) name))) 0 1)
+    (.bytesLiteral 31 (List.replicate 31 0))
+
+private def joined : Expr (.bytes 32) :=
+  .concatBytes (.bytesLiteral 3 [1, 2, 0]) (.bytesLiteral 29 ([0, 3] ++ List.replicate 26 0 ++ [4]))
+
 private def checkRows (state : List StateDecl) (call : Entrypoint) (choice : String)
     (words : Nat := 1) :
     Except String Unit := do
@@ -171,6 +178,9 @@ private def checkRows (state : List StateDecl) (call : Entrypoint) (choice : Str
   let lo := args.size - 1
   refuse "changed high byte" (change (args.set! hi (.str "0x05"))) .missing
   refuse "swapped limbs" (change ((args.set! hi args[lo]!).set! lo args[hi]!)) .missing
+  if words == 3 then
+    let other := if choice == "choiceA" then "%input_choiceB" else "0x00"
+    refuse "wrong choice" (change (args.set! lo (.str other))) .missing
   refuse "short hash input" (change args.pop) .circuitFile
   let some range := rows.findIdx? (fun r =>
     (r.getObjValAs? String "op").toOption == some "constrain_bits" &&
@@ -183,7 +193,13 @@ private def checkRows (state : List StateDecl) (call : Entrypoint) (choice : Str
     refuse "changed packed byte" (rows.set! i (rows[i]!.setObjVal! "b" (.str "0x06"))) .missing
 
 run_cmd
-  for word in [literal, sliced] do
+  for word in [literal, sliced, padded "b", joined] do
     if let .error message := checkRows [] (sample word) "b" then throwError message
+
+run_cmd
+  for call in Ballot.entrypoints do
+    let names := if call.name == "vote" then ["choice"] else ["choiceA", "choiceB"]
+    for name in names do
+      if let .error message := checkRows Ballot.state call name 3 then throwError message
 
 end ByteComparison

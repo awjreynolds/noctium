@@ -321,6 +321,17 @@ private theorem byteRun_sound (modulus : ctx.modulus = Field.modulus)
       rw [List.length_drop, valid.size]; omega
     · exact fun b mem => valid.small b (List.mem_of_mem_drop (List.mem_of_mem_take mem))
     · simp only [readBytes, List.map_take, List.map_drop, ← valid.value]
+  case case5 =>
+    rename_i left right first second
+    obtain ⟨a, one, found⟩ := bind_some found
+    obtain ⟨b, two, eq⟩ := bind_some found
+    cases eq
+    rw [Expr.eval] at good ⊢
+    obtain ⟨x, ok, u⟩ := first one good.bind
+    obtain ⟨y, ok', v⟩ := second two (good.after ok).bind
+    exact ⟨x ++ y, then_ok ok (then_ok ok' rfl), by rw [List.length_append, u.size, v.size],
+      List.forall_mem_append.mpr ⟨u.small, v.small⟩, by simp [readBytes, ← u.value, ← v.value],
+      List.forall_mem_append.mpr ⟨u.rows, v.rows⟩, List.forall_mem_append.mpr ⟨u.bits, v.bits⟩⟩
   all_goals contradiction
 
 theorem sound_run (defined : ∀ step ∈ steps, Defines ctx w step)

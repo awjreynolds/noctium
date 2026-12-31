@@ -1383,6 +1383,7 @@ theorem locate_sound (modulus : ctx.modulus = Field.modulus)
       case uint => exact sound_uint modulus
       case bytesLiteral => exact sound_run defined modulus ih (by intro Γ; rfl)
       case sliceBytes => exact sound_run defined modulus ih (by intro Γ; rfl)
+      case concatBytes => exact sound_run defined modulus ih (by intro Γ; rfl)
       case bytes32Literal => exact sound_bytes32Literal
       case ref => exact sound_ref modulus
       case disclose => exact sound_disclose ih

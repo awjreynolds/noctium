@@ -79,7 +79,7 @@ def refusedForm {ty : Ty} : Expr ty → Option String
   | .native n => if n < Field.modulus then none else some "native of an oversized literal"
   | .bool _ | .ref _ | .disclose .. | .letE .. | .assertE .. => none
   | .uint maximum _ => limited "uint" maximum
-  | .bytesLiteral .. | .sliceBytes .. => none
+  | .bytesLiteral .. | .sliceBytes .. | .concatBytes .. => none
   | .bytes32Literal _ | .persistentHash32 _ | .persistentHashNative _ => none
   | .bytesField (length := length) _ _ =>
     if length = 32 then none else some s!"bytesField of {typeName (.bytes length)}"
