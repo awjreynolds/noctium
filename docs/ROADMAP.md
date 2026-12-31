@@ -40,7 +40,21 @@ This says nothing about another contract or a public network.
 
 ## Where Compact is better today
 
-We wrote a vault, a token and an owner contract in both languages. We measured them with Compact 0.38.0, on one Mac. We used no proof and no ledger, for either language. The Compact versions and the vault are not in this repository yet. The escrow and the vote are not measured.
+The most common need of a contract comes first. Compact means 0.38.0.
+
+| You want to | Compact | Noctium today |
+| --- | --- | --- |
+| Check a rule once | One `assert` protects the lines below it. If you forget it before a subtraction, the call is refused. | You repeat the check on those lines, or the test run stops. In that form of the vault we forgot it before a subtraction. The call was accepted and changed nothing. Our tests passed, because none asked for this refusal. |
+| Call and read a contract from an app | The compiler writes a JavaScript client. It reads and lists maps, sets and lists. | The generated client takes a map only from `Native` to `Bool`. It looks up one key and lists nothing. It refuses other maps, sets and lists. |
+| Install it and reach a public network | Midnight publishes an installer, and names an older Compact version for its public networks. | You build it yourself. |
+| Store text from a caller | In a field, a map or a list. | It compiles for a field and for a `tree` with `Bytes32` keys. The test command, the generated client and the local network refuse it. |
+| Ask the wallet for a value | A typed callback. It also gets the public and private state. | A typed callback. It gets only its arguments. The generated client runs it, but the local network commands refuse it. |
+| Test several wallets with real proofs | Midnight's tutorials do this on a local network. | Several wallets work only in a test without a proof. A local network run takes one contract and one wallet. |
+| Hash a record | `persistentHash<Bid>(bid)` | You write the layout of the record a second time, and list its fields. |
+| Use a contract's function in the app | A `pure` circuit is also a JavaScript function. | You write it again in the app. |
+| Format, debug and update source | A formatter, a source map and a version updater. | None of the three. Errors name the file and the line. |
+
+We also wrote a vault, a token and an owner contract in both languages, and measured them on one Mac. We used no proof and no ledger, for either language. The Compact versions and the vault are not in this repository yet. The escrow and the vote are not measured.
 
 | Measure | Compact | Noctium |
 | --- | --- | --- |
@@ -52,10 +66,7 @@ We wrote a vault, a token and an owner contract in both languages. We measured t
 | Seconds to compile, without keys | 0.25 to 0.41 | 1.7 to 3.6 |
 | Lines: vault, token, owner | 26, 14, 31 | 39, 19, 42 |
 
-- The circuit size class `k` is the same for each operation.
-- In Compact you write a check once. In Noctium you must repeat it on the lines below, or the test run stops.
-- If you forget the check before a subtraction, Compact refuses the call. In the form that Noctium asks for, the call is accepted and changes nothing, and our tests still passed.
-- Compact writes a JavaScript client for each of these contracts. Noctium's generator refuses all of them, because they store a map.
+The circuit size class `k` is the same for each operation.
 
 ## Next
 
