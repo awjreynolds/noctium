@@ -97,6 +97,7 @@ def summary(results, forms):
         "refusedCalls": sum(len(entry["refused"]) for _, entry in entries),
         "refusedByHost": direct["host"],
         "refusedByCircuit": direct["circuit"],
+        "refusedByLedger": direct["ledger"],
         "callsAtCircuitPerEntry": {str(n): c for n, c in sorted(Counter(at_circuit).items())},
         "callsInLean": sum(result["attempts"] for result in judged),
         "decidedByText": sum(result["decided"] for result in judged),

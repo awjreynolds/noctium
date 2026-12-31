@@ -2,9 +2,13 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 import unittest
 
 from test_guide_examples import CAPTURE, REFUSED, ROOT, check, linked_repository, shell
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import random_contracts
 
 CONTRACT = """import Noctium
 open scoped Noctium
@@ -229,6 +233,13 @@ def tests := [unit "wallet rules" do
             accepted, refused = rows[0], rows[1]
             wrong = {**accepted, "after": accepted["before"]}
             command = [ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out", "--transcripts"]
+            summary = subprocess.run([*command[:-1], "--summary"],
+                                     input=json.dumps([accepted, refused]),
+                                     capture_output=True, text=True)
+            self.assertEqual(summary.returncode, 0, summary.stdout + summary.stderr)
+            report = random_contracts.read_summary(summary.stderr)
+            self.assertEqual(report["changes"], {})
+            self.assertEqual((report["host"], report["ledger"]), (1, 0))
             result = subprocess.run(command, input=json.dumps([accepted, refused, wrong]),
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

@@ -57,7 +57,9 @@ private def lowerConcat (visit : Visit) (site : Syntax) (left right : Tree) :
   if length > Noctium.maxByteSequenceOperationLength then
     throwErrorAt site s!"concatenated byte string length exceeds the maximum of {
       Noctium.maxByteSequenceOperationLength}"
-  pure (bytes length (← `(Noctium.Expr.concatBytes $(left.term) $(right.term)))
+  pure (bytes length (← `(Noctium.Expr.concatBytes
+    (leftLength := $(quote leftLength)) (rightLength := $(quote rightLength))
+    $(left.term) $(right.term)))
     (left.trace.append leftLength rightLength right.trace))
 
 private def lowerConversion (visit : Visit) (site : Syntax)

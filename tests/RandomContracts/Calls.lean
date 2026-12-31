@@ -18,6 +18,35 @@ structure Attempt where
 
 def Attempt.accepted (attempt : Attempt) : Bool := attempt.refusal.isNone
 
+private def ledgerSite : Noctium.Effect → Option (String × String × String)
+  | .counterAdjust name _ false _ => some ("counterOverflow", name, "Counter addition overflow")
+  | .mapSize name _ (_ :: _) =>
+    some ("missingSizeParent", name, s!"size path does not address a map or set '{name}'")
+  | .removePath name (_ :: _ :: _) =>
+    some ("missingRemoveParent", name, s!"nested map or set parent is missing or not a map '{name}'")
+  | _ => none
+
+private def ledgerRefusal (call : Noctium.Testing.Call) (start : LedgerState)
+    (reason : String) : Option Json := do
+  let index ← (call.failureSite Noctium.Testing.context start).2
+  let (kind, field, expected) ← ledgerSite (← call.entry.effects[index]?)
+  guard (reason == expected)
+  let prior := (call.entry.effects.take index).filterMap ledgerSite
+  let number := (prior.filter (·.1 == kind)).length + 1
+  let site := Json.mkObj [("field", .str field), ("number", toJson number)]
+  return Json.mkObj [("kind", .str kind), ("site", site)]
+
+private def events (start after : LedgerState) : Json :=
+  toJson ((after.events.drop start.events.length).map fun (kind, payload) =>
+    Json.mkObj [("tag", toJson kind.tag), ("payload", toJson payload)])
+
+private def changedCall (operation : Entrypoint) (trial : Noctium.Testing.Trial) : Option Json := do
+  let result := Noctium.Testing.Entrypoint.evaluate operation Noctium.Testing.context
+    trial.inputs trial.start
+  let record ← (trial.json result).toOption
+  let .ok (_, after, _) := result | return record
+  return record.setObjVal! "events" (events trial.start after)
+
 def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
     Except String Attempt := do
   let result := operation.run Noctium.Testing.context inputs start
@@ -27,9 +56,13 @@ def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
   let refusal := match result with
     | .ok _ => none
     | .error reason => some reason
-  let changes := (call.trials start).filterMap fun trial => (trial.json
-    (Noctium.Testing.Entrypoint.evaluate operation Noctium.Testing.context trial.inputs trial.start)).toOption
-  return {start, inputs, after, refusal, record := record.json, changes
+  let changes := (call.trials start).filterMap (changedCall operation)
+  let record := match refusal with
+    | none => record.json.setObjVal! "events" (events start after)
+    | some reason => match ledgerRefusal call start reason with
+      | some found => record.json.setObjVal! "ledgerRefusal" found
+      | none => record.json
+  return {start, inputs, after, refusal, record, changes
           outputs := (result.toOption.map (·.1)).getD []}
 
 private def recorded (attempt : Attempt) (name : String) : Json :=
@@ -45,7 +78,8 @@ private def offeredFrom (honest other : Attempt) : Option Json := do
   return Json.mkObj [("names", toJson names),
     ("state", if same then .null else .str "state"), ("inputs", recorded other "inputs"),
     ("before", recorded other "before"), ("after", recorded other "after"),
-    ("outputs", recorded other "outputs"), ("refused", refused)]
+    ("outputs", recorded other "outputs"), ("events", recorded other "events"),
+    ("refused", refused)]
 
 private def sample (limit : Nat) (values : List α) : List α :=
   if values.length ≤ limit then values else

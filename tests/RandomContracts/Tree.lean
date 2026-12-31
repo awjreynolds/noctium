@@ -5,6 +5,7 @@ namespace RandomContracts
 open Noctium.Surface
 
 inductive Tree where
+  | unequal (left right : Tree)
   | node (form : Noctium.Surface.Form Tree)
 
 instance : Inhabited Tree := ⟨.node (.number (.boolean false))⟩
@@ -113,6 +114,7 @@ private def controlText (text : α → String) : Control α → String
     unprinted "control"
 
 partial def Tree.text : Tree → String
+  | .unequal left right => s!"({left.text}) != ({right.text})"
   | .node (.number form) => numberText text form
   | .node (.bytes form) => bytesText text form
   | .node (.hash form) => hashText text form
