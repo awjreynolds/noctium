@@ -154,7 +154,7 @@ unsafe def main (args : List String) : IO Unit := do
   let artifacts : NameMap ImportArtifacts := modules.foldl (init := {}) fun found name =>
     found.insert name.toName ⟨#[#[System.FilePath.mk directory / (name.replace "." "/" ++ ".olean")]]⟩
   let module := name.toName
-  let env ← importModules #[`Noctium.Compiler, `Noctium.Verification, module] {} (arts := artifacts)
+  let env ← importModules #[`Noctium.Compiler, `Noctium.Verification, module] {} (loadExts := Bool.false) (arts := artifacts)
   let facts : Facts := ⟨module, env, ← IO.ofExcept (registrations env)⟩
   IO.println (Json.mkObj [("axioms", ← inModule env (theorems env module)),
     ("imports", toJson (env.header.moduleNames.map Name.toString))]).compress
