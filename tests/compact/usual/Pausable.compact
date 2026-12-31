@@ -1,0 +1,26 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export sealed ledger guardian: Bytes<32>;
+export ledger paused: Boolean;
+export ledger balances: Map<Uint<8>, Uint<32>>;
+
+constructor(guardianHash: Bytes<32>, holder: Uint<8>, supply: Uint<32>) {
+  guardian = disclose(guardianHash);
+  paused = false;
+  balances.insert(disclose(holder), disclose(supply));
+}
+
+export circuit balanceOf(account: Uint<8>): Uint<32> {
+  const who = disclose(account);
+  assert(balances.member(who), "unknown account");
+  return balances.lookup(who);
+}
+
+export circuit pause(secret: Bytes<32>): [] {
+  const expected = guardian;
+  assert(disclose(persistentHash<Bytes<32>>(secret) == expected), "not the guardian");
+  assert(!paused, "already paused");
+  paused = true;
+  emit(Paused {});
+}

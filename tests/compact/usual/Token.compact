@@ -1,0 +1,17 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger balances: Map<Field, Uint<32>>;
+
+constructor(owner: Field, supply: Uint<32>) {
+  balances.insert(disclose(owner), disclose(supply));
+}
+
+export circuit debit(account: Field, amount: Uint<32>): [] {
+  const who = disclose(account);
+  const paid = disclose(amount);
+  assert(balances.member(who), "unknown account");
+  const available = balances.lookup(who);
+  assert(paid <= available, "insufficient balance");
+  balances.insert(who, available - paid);
+}

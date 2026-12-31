@@ -1,0 +1,13 @@
+{
+  "Token.debit": ["account", "amount"],
+  "Mine.mint": ["to", "amount"],
+  "Mine.transfer": ["sender", "receiver", "amount"],
+  "Vault.deposit": ["account", "amount"],
+  "Vault.withdraw": ["account", "amount"],
+  "Escrow.release": [],
+  "Escrow.refund": [],
+  "Ballot.vote": ["voter", "sibling", "commitment"],
+  "Ballot.tally": ["left", "right", "total"],
+  "Pausable.balanceOf": ["account"],
+  "Pausable.pause": []
+}
