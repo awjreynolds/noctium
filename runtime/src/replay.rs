@@ -190,7 +190,7 @@ pub fn replay_state(plan: &Plan, fields: &BTreeMap<String, Json>) -> Result<Char
         if schema == &serde_json::json!({"opaqueString": true}) {
             slots.push(StateValue::Cell(Sp::new(in_field(
                 &decl.name,
-                crate::value::encoding::opaque_string(data),
+                scalar(&serde_json::json!("OpaqueString"), data),
             )?)));
         } else if let Some(ty) = schema.get("cell") {
             validate_storage_scalar_type(&ScalarType::parse(ty.as_str().context("cell type")?)?)?;

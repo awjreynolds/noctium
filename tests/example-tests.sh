@@ -27,5 +27,6 @@ python3 -B scripts/run-python-tests.py tests/test_replay_preparation.py tests/te
   tests/test_replay_metadata.py tests/test_replay_points.py &
 first=$!
 python3 -B scripts/run-python-tests.py tests/test_replay_arguments.py tests/test_replay_hash.py \
-  tests/test_replay_review.py tests/test_replay_steps.py tests/test_replay_wallet.py
+  tests/test_replay_review.py tests/test_replay_steps.py tests/test_replay_texts.py \
+  tests/test_replay_wallet.py
 wait "$first"

@@ -1,4 +1,6 @@
-use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, AlignmentSegment};
+use base_crypto::fab::{
+    AlignedValue, Alignment, AlignmentAtom, AlignmentSegment, Value as FabValue, ValueAtom,
+};
 use noctium_runtime::{Db, Program};
 use onchain_runtime::{
     context::QueryContext,
@@ -6,6 +8,8 @@ use onchain_runtime::{
     result_mode::{GatherEvent, ResultModeGather, ResultModeVerify},
     state::StateValue,
 };
+use serde_json::Value as Json;
+use std::collections::BTreeMap;
 use storage::arena::Sp;
 use transient_crypto::{
     curve::Fr,
@@ -27,7 +31,54 @@ pub(super) enum Verdict {
 
 type Read<T> = Result<T, Unread>;
 
-struct Fields<'a>(&'a [Fr]);
+#[derive(Default)]
+pub(super) struct Texts(BTreeMap<Vec<u8>, ValueAtom>);
+
+impl Texts {
+    /// Returns every text in the values, and the empty text, by the field element that stands for it.
+    pub(super) fn of<'a>(values: impl Iterator<Item = &'a Json>) -> Self {
+        let mut texts = Self::default();
+        texts.insert("");
+        for value in values {
+            texts.collect(value);
+        }
+        texts
+    }
+
+    fn collect(&mut self, value: &Json) {
+        match value {
+            Json::Object(fields) => {
+                let text = fields.get("value").and_then(Json::as_str);
+                match text.filter(|_| fields.get("kind") == Some(&"opaqueString".into())) {
+                    Some(text) => self.insert(text),
+                    None => fields.values().for_each(|field| self.collect(field)),
+                }
+            }
+            Json::Array(items) => items.iter().for_each(|item| self.collect(item)),
+            Json::Null | Json::Bool(_) | Json::Number(_) | Json::String(_) => (),
+        }
+    }
+
+    fn insert(&mut self, text: &str) {
+        let atom = ValueAtom(text.as_bytes().to_vec());
+        let stored = AlignedValue {
+            value: FabValue(vec![atom.clone()]),
+            alignment: Alignment::singleton(AlignmentAtom::Compress),
+        };
+        let mut fields = Vec::new();
+        stored.value_only_field_repr(&mut fields);
+        for field in fields {
+            self.0.insert(field.as_le_bytes(), atom.clone());
+        }
+    }
+
+    fn get(&self, field: Fr) -> Read<ValueAtom> {
+        let atom = self.0.get(&field.as_le_bytes());
+        atom.cloned().ok_or(Unread::Unsupported)
+    }
+}
+
+struct Fields<'a>(&'a [Fr], &'a Texts);
 
 impl Fields<'_> {
     fn next(&mut self) -> Read<Fr> {
@@ -50,7 +101,9 @@ impl Fields<'_> {
             let tag = self.next()?;
             alignment.push(AlignmentSegment::Atom(if tag == (-2).into() {
                 AlignmentAtom::Field
-            } else if tag == (-1).into() || tag == (-3).into() {
+            } else if tag == (-1).into() {
+                AlignmentAtom::Compress
+            } else if tag == (-3).into() {
                 return Err(Unread::Unsupported);
             } else {
                 AlignmentAtom::Bytes {
@@ -63,13 +116,22 @@ impl Fields<'_> {
         if width > self.0.len() {
             return Err(Unread::Malformed);
         }
-        let (value, rest) = self.0.split_at(width);
-        self.0 = rest;
-        let mut parsed = alignment.parse_field_repr(value).ok_or(Unread::Malformed)?;
-        for atom in &mut parsed.value.0 {
-            *atom = std::mem::take(atom).normalize();
+        let mut atoms = Vec::new();
+        for segment in &alignment.0 {
+            if *segment == AlignmentSegment::Atom(AlignmentAtom::Compress) {
+                atoms.push(self.1.get(self.next()?)?);
+                continue;
+            }
+            let part = Alignment(vec![segment.clone()]);
+            let (value, rest) = self.0.split_at(part.field_len());
+            self.0 = rest;
+            let parsed = part.parse_field_repr(value).ok_or(Unread::Malformed)?;
+            atoms.extend(parsed.value.0.into_iter().map(ValueAtom::normalize));
         }
-        Ok(parsed)
+        Ok(AlignedValue {
+            value: FabValue(atoms),
+            alignment,
+        })
     }
 
     fn state(&mut self) -> Read<StateValue<Db>> {
@@ -182,8 +244,8 @@ impl Fields<'_> {
     }
 }
 
-pub(super) fn program(statement: &[Fr]) -> Read<Program> {
-    let mut fields = Fields(statement);
+pub(super) fn program(statement: &[Fr], texts: &Texts) -> Read<Program> {
+    let mut fields = Fields(statement, texts);
     let mut program = Program::new();
     while !fields.0.is_empty() {
         program.push(fields.op()?);
@@ -199,8 +261,8 @@ pub(super) fn program(statement: &[Fr]) -> Read<Program> {
     }
 }
 
-pub(super) fn run(statement: &[Fr], before: &QueryContext<Db>) -> Verdict {
-    let program = match program(statement) {
+pub(super) fn run(statement: &[Fr], texts: &Texts, before: &QueryContext<Db>) -> Verdict {
+    let program = match program(statement, texts) {
         Ok(program) => program,
         Err(Unread::Malformed) => return Verdict::Refused,
         Err(Unread::Unsupported) => return Verdict::Unsupported,
@@ -212,8 +274,8 @@ pub(super) fn run(statement: &[Fr], before: &QueryContext<Db>) -> Verdict {
     }
 }
 
-pub(super) fn reads(statement: &[Fr], before: &QueryContext<Db>) -> Option<Vec<Fr>> {
-    let program = program(statement).ok()?;
+pub(super) fn reads(statement: &[Fr], texts: &Texts, before: &QueryContext<Db>) -> Option<Vec<Fr>> {
+    let program = program(statement, texts).ok()?;
     let mut length = program.len();
     let cost = &crate::offline_parameters().cost_model.runtime_cost_model;
     loop {
