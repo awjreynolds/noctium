@@ -94,7 +94,7 @@ async function exchange(client, request, answers) {
   function finish() {
     if (deadline) return
     child.stdin.end()
-    deadline = setTimeout(() => child.kill("SIGKILL"), 1000)
+    deadline = setTimeout(() => child.kill("SIGKILL"), 10_000)
   }
   const [conversation, end] = await Promise.allSettled([talk(child, request, answers, ended, finish), ended])
   clearTimeout(deadline)

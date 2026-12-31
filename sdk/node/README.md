@@ -41,7 +41,7 @@ Only `true` from `approve` sends the transaction. `deploy` also takes `authority
 `noctium-bundle assemble` wrote, and `archive: true` for a new deployment.
 Keep the transaction ID from the quote. If the child exits during approval,
 the client stops waiting for your answer. After a final reply the client
-closes input and allows one second for exit. A view requires a successful
+closes input and allows ten seconds for exit. A view requires a successful
 exit. If you lose a reply after approval, do not repeat the call. Use
 `read` to observe the original transaction. A later transaction in the
 view leaves the outcome of your call open.

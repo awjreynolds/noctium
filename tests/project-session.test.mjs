@@ -2,7 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { spawnSync } from "node:child_process"
+import { ChildProcess, spawnSync } from "node:child_process"
 import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
 mkdirSync("build/experiments", { recursive: true })
 const source = file => readFileSync(new URL("../" + file, import.meta.url), "utf8")
@@ -394,8 +394,28 @@ test("a terminal view closes input before waiting for child exit", {timeout: 200
   finally { rmSync(folder, { recursive: true }) }
 })
 
-test("a terminal view requires a timely successful child exit", {timeout: 2000}, async () => {
+test("a terminal view requires a timely successful child exit", {timeout: 5000}, async t => {
   const { folder, open } = scriptedClient("await next();say({view:{}});setTimeout(()=>process.exit(0),3000)")
-  try { await assert.rejects(open().read(), /stopped without a result.*Run read/) }
-  finally { rmSync(folder, { recursive: true }) }
+  const kill = t.mock.method(ChildProcess.prototype, "kill")
+  const armed = Promise.withResolvers()
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const schedule = globalThis.setTimeout
+  const start = t.mock.method(globalThis, "setTimeout", (...args) => {
+    const timer = schedule(...args)
+    armed.resolve()
+    return timer
+  })
+  try {
+    const stopped = assert.rejects(open().read(), /stopped without a result.*Run read/)
+    await armed.promise
+    t.mock.timers.tick(9999)
+    const early = kill.mock.callCount()
+    t.mock.timers.tick(1)
+    await stopped
+    assert.equal(early, 0)
+    assert.deepEqual(kill.mock.calls.map(call => call.arguments), [["SIGKILL"]])
+  } finally {
+    start.mock.restore()
+    rmSync(folder, { recursive: true })
+  }
 })
