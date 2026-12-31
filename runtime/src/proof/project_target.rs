@@ -145,10 +145,13 @@ impl ContractOperationTarget {
         context.call_context.tblock_err = snapshot.block.tblock_err;
         context.call_context.parent_block_hash = snapshot.block.parent_block_hash;
         context.call_context.last_block_time = snapshot.block.last_block_time;
-        let execution =
-            crate::prepare_with_context(&plan, inputs, context, &snapshot.state.parameters).ok()?;
-        crate::check(&execution, &circuit).err()?;
-        execution.failed_assertion_message()
+        crate::preparation::refused_assertion(
+            &plan,
+            inputs,
+            context,
+            &snapshot.state.parameters,
+            &circuit,
+        )
     }
 }
 
