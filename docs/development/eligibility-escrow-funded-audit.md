@@ -1,7 +1,5 @@
 # Funded registry and vault public audit
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
-
 Run `python3 scripts/proofs/replay-eligibility-escrow-funded.py` from the
 roadmap worktree. The script builds both pinned relations, creates a disposable
 development node, funds and finalizes the registry deployment, vault deployment,
@@ -73,8 +71,10 @@ outside the selected node.
 
 ## Owner and installed-state checks
 
-The [Ledger 10 receipt](eligibility-escrow-funded-receipt.json) records a
-synthetic intent finalized at height 11. Both owners matched their snapshots
+The [Ledger 10 receipt](eligibility-escrow-funded-receipt.json) comes from a
+hosted run of the suite [`bounded-network`](long-checks.md#the-record-of-bounded-network) at commit
+`56c92f7f06a7d808c5c3b56c86c90ca338ee4446`. The node had ledger 10.1.0.0-rc.0, not our
+target 10.1.0.0-rc.2. The receipt records a synthetic intent finalized at height 11. Both owners matched their snapshots
 to the finalized deployments. A separate process checked both ledgers before
 and after payment, rejected the substituted verifier, wrong beneficiary and
 wrong locked amount, and verified both included proofs. Both native checks

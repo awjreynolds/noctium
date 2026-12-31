@@ -1,0 +1,15 @@
+{
+  "R9d-Bounded": {
+    "commit": "56c92f7f06a7d808c5c3b56c86c90ca338ee4446",
+    "hosted": {
+      "suite": "bounded-network",
+      "run": 52878858593,
+      "attempt": 1,
+      "workflow": ".github/workflows/long-checks.yml",
+      "workflowCommit": "56c92f7f06a7d808c5c3b56c86c90ca338ee4446",
+      "artifact": 18295929312,
+      "sha256": "126df7cb726526049ee89a7c22a533692977dd5655e888977ba26eaf9998b5c9"
+    },
+    "pins": "a11a28d44291c75c0ebbb5539b6c571b9392824e201e8b13b184d2a5dcea4e0b"
+  }
+}

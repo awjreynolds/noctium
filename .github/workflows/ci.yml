@@ -91,8 +91,7 @@ jobs:
         run: |
           python3 -B tests/test_pending_evidence.py
           python3 -B tests/test_evidence_pins.py
-          [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
-          python3 -B scripts/pending_evidence.py "$@"
+          python3 -B scripts/pending_evidence.py
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
           python3 -B tests/test_statement_inventory.py
@@ -174,8 +173,8 @@ jobs:
           node --test tests/localnet10-bundle.test.mjs scripts/localnet10/coin-receipt.test.mjs sdk/web/tests/fresh-reply.test.mjs
           npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
           node --test scripts/preview/funding.test.mjs
-      - name: Check finalized calls of the Compact comparisons
-        run: node --test tests/compact/support/finalized-call.test.mjs
+      - name: Check the Compact comparisons
+        run: node --test tests/compact/{support/finalized-call,usual/usual}.test.mjs
       - name: Compare the SDK bundle pins with a fresh build
         run: |
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund

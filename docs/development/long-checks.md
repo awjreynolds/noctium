@@ -15,6 +15,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) and [check-either-key-plan.sh](../../scripts/proofs/check-either-key-plan.sh), both with `--kernel`. Together they are the eight parts of [the check of the emergency stop](../guide/emergency-stop.md). Then [replay-either-key-hostile.sh](../../scripts/proofs/replay-either-key-hostile.sh) puts false values before its constraints |
 | `release-network` | 1 | [replay-either-key-localnet.sh](../../scripts/proofs/replay-either-key-localnet.sh) with `--release`: a local Midnight node in Docker, on which the two-code release is installed twice and attacked. First it downloads two public images and compares the running node with [its pins](../../scripts/check-development-node.py). The pinned development chain belongs to the arm64 image, so QEMU runs the node. The money is the test money of the local node. The part also uploads `release-live.json`, the record of the run |
 | `stop-network` | 1 | The same script without `--release`, with the same images, parameters and node: the emergency stop is installed twice and stopped once with code A and once with code B. [What it shows](#the-record-of-stop-network). The part also uploads `either-key-live.json`, the record of the run |
+| `bounded-network` | 1 | [replay-bounded-localnet.sh](../../scripts/proofs/replay-bounded-localnet.sh): the three ledger runs of the evidence step R9d-Bounded, with the images and the node of `release-network`. [What it shows](#the-record-of-bounded-network). The part also uploads `bounded-live.json`, the record of the runs |
 | `host-recovery` | 1 | [run-hosts.sh](../../scripts/localnet/run-hosts.sh): one generated TypeScript app on Node and in Chrome, and the same contract from Rust, on fresh local nodes with the images of `release-network`. [What it counts](#the-record-of-host-recovery). The part also uploads `host-run.json` |
 | `call-replays` | 2 | Part 1: [replay-cell-calls.sh](../../scripts/proofs/replay-cell-calls.sh), with the kernel proofs of the two-code release. Part 2: [replay-effect-calls.sh](../../scripts/proofs/replay-effect-calls.sh), the whole-call check. Both with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
@@ -42,6 +43,37 @@ The run compiles the contract of the tested commit and installs it at two new ad
 - It shows that the stop worked once with each code on a local node with ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2. No node with the target ledger took part.
 - It shows nothing about a public network or other calls, and it proves no theorem. `stop-proof` runs the proofs.
 - The run writes nothing into the repository. To renew [stop-trace.json](stop-trace.json), download the record within 3 days and give it to `stop-trace.py write` in a checkout with the same contract, circuit and plan.
+
+## The record of bounded-network
+
+Each run compiles its contract from the tested commit, proves its calls and sends them to a new local node. The money is the test money of that node.
+
+| Contract | What is finalized | What is refused |
+| --- | --- | --- |
+| `BoundedScalars` | One call of `apply` that changes the total from 0 to 510 | A call that expects 509, before it is sent |
+| `GuardedWitness` | One call for each branch of `claim`. The client of the first call is dropped before it gets the answer, and a new one finishes the call | Nothing |
+| `EligibilityEscrow` | One transaction that calls the registry and the vault | Both calls again, by our check, after they are final |
+
+[bounded-trace.py](../../scripts/proofs/bounded-trace.py) `try` checks the record twice: at the end of the runs and in the last job. It refuses a commit outside the history of the checkout, another node, source, circuit, plan or compiler, one digest that stands for two things, one state with two lengths, and calls in another order. The last job also compares the commit with the tested one. A `PASS` says only that the record fits this checkout. It cannot tell that the runs happened or that a call is final, and it names what it does not check.
+
+These limits stay:
+
+- A tested commit with changed programs can write a good record without a run. Read the change before you test a foreign commit.
+- The test of the run requires that the first `GuardedWitness` client is dropped and that a new one finishes the call. The record does not hold this.
+- The audit of `BoundedScalars` checks the receipt, the installed key and the state. It does not verify the proof again. The node did that when it took the call.
+- The refused calls are checks before sending. No node refused them.
+- After a second attempt of a run, GitHub names the last attempt. An artifact of a part that passed in the first attempt keeps its place.
+
+The runs write nothing into the repository. To keep them, take the number of the run within 3 days. In a checkout of a branch that has the tested commit and the commit of the workflow, run:
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 -B scripts/pending_evidence.py --renew R9d-Bounded --run NUMBER
+```
+
+The command asks GitHub for the run and downloads its artifact itself. It takes no file from you. It writes [the receipt of BoundedScalars](bounded-scalars-funded-receipt.json), [the receipt of EligibilityEscrow](eligibility-escrow-funded-receipt.json) and their digests, keeps the artifact in `docs/compatibility/hosted-runs/`, and records the run in `docs/compatibility/pin-runs.json`. The `GuardedWitness` run has no receipt of its own, so only the kept artifact holds it. [The refresh guide](evidence-refresh.md#a-run-on-github) says what the command checks and what it cannot see.
+
+The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2. The runs show nothing about the target ledger or a public network.
 
 ## The record of host-recovery
 
