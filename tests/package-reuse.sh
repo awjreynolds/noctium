@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source tests/refused.sh
-unset LEAN_PATH
+unset LEAN_PATH LD_LIBRARY_PATH DYLD_LIBRARY_PATH
 cli=.lake/build/bin/noctium
 mkdir -p build/experiments
 work=$(mktemp -d "$PWD/build/experiments/package.XXXXXXXX")
@@ -41,6 +41,15 @@ commit_change() {
 
 pin_package "$rev"
 awk '/^```lean$/ {show=1; next} /^```$/ {show=0} show' examples/Token/README.md > "$shop/Rules.lean"
+cat >>"$shop/Tests.lean" <<'LEAN'
+
+#eval show IO Unit from do
+  let key := if System.Platform.isOSX then "DYLD_LIBRARY_PATH" else "LD_LIBRARY_PATH"
+  let paths := System.SearchPath.parse ((← IO.getEnv key).getD "")
+  let library := (← Lean.findSysroot) / "lib" / "lean"
+  unless paths.contains library do
+    throw (IO.userError s!"{key} is missing {library}")
+LEAN
 "$cli" test "$shop" | tee "$out"
 grep -Fq "PASS package Token at $rev and Rules.lean" "$out"
 grep -Fq "'neverMoreThanHeld' depends on axioms:" "$out"
