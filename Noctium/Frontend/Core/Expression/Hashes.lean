@@ -160,24 +160,50 @@ private def leafLayout (operation : String) (site : Source) (type : Ty) :
   | .opaqueBytes | .opaqueString => throwErrorAt site (Surface.opaqueHashMessage operation)
   | _ => `(Noctium.Types.CompositeType.scalar $(← tyTerm type))
 
+private partial def persistentPayload (operation : String) (lower : Lower) (source : Source) :
+    CommandElabM (TSyntax `term × List Operand) := do
+  match source.form with
+  | .aggregate (.sequence .tuple items) =>
+    if items.isEmpty then throwErrorAt source s!"{operation} needs at least one tuple member"
+    let parts ← items.mapM fun item => do
+      if item.spread then
+        throwErrorAt item.value s!"{operation} needs explicit tuple members here. Use tupleAt for one member."
+      persistentPayload operation lower item.value
+    let layouts := (parts.map Prod.fst).toArray
+    pure (← `(Noctium.Types.CompositeType.tuple [$layouts,*]), parts.flatMap Prod.snd)
+  | _ =>
+    let (type, value) ← leafOperand lower source
+    pure (← leafLayout operation source type, [(type, value)])
+
+private def persistentOperands (site : Source) (values : List Operand) :
+    CommandElabM (TSyntax `term) := do
+  let limit := Types.defaultLimits.maxExpandedNodes
+  unless values.length ≤ limit do
+    throwErrorAt site s!"a persistent hash or commitment accepts at most {limit} values"
+  typedListTerm (← values.mapM fun (type, value) => `(Sigma.mk $(← tyTerm type) $value))
+
 private def lowerPersistentValue (lower : Lower) (source : Source) : CommandElabM Operand := do
-  let (type, value) ← leafOperand lower source
-  match type with
-  | .bytes 32 => pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $value))
-  | .native => pure (.bytes 32, ← `(Noctium.Expr.persistentHashNative $value))
+  let (layout, values) ← persistentPayload "persistentHash" lower source
+  if let .aggregate (.sequence .tuple _) := source.form then
+    if values.length ≤ 32 && values.all (·.1 == .bytes 32) then
+      let words ← bytesListTerm (values.map Prod.snd)
+      return (.bytes 32, ← `(Noctium.Expr.persistentHashVector32 $words))
+    let terms ← persistentOperands source values
+    return (.bytes 32, ← `(Noctium.Expr.persistentHashFab {} $layout $terms))
+  match values with
+  | [(.bytes 32, value)] => pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $value))
+  | [(.native, value)] => pure (.bytes 32, ← `(Noctium.Expr.persistentHashNative $value))
   | _ => do
-    let layout ← leafLayout "persistentHash" source type
-    let values ← typedListTerm [← `(Sigma.mk $(← tyTerm type) $value)]
+    let terms ← persistentOperands source values
     pure (.bytes 32, ← `(Noctium.Expr.persistentHashFab {}
-      (Noctium.Types.CompositeType.tuple [$layout]) $values))
+      (Noctium.Types.CompositeType.tuple [$layout]) $terms))
 
 private def lowerPersistentValueCommit (strict lower : Lower) (source opening : Source) :
     CommandElabM Operand := do
-  let (type, value) ← leafOperand lower source
+  let (layout, values) ← persistentPayload "persistentCommit" lower source
   let opening ← lowerAs strict opening (.bytes 32)
-  let layout ← leafLayout "persistentCommit" source type
-  let values ← typedListTerm [← `(Sigma.mk $(← tyTerm type) $value)]
-  pure (.bytes 32, ← `(Noctium.Expr.persistentCommitFab {} $layout $opening $values))
+  let terms ← persistentOperands source values
+  pure (.bytes 32, ← `(Noctium.Expr.persistentCommitFab {} $layout $opening $terms))
 
 private def lowerPersistentPoint (lower : Lower) (value : Source) : CommandElabM Operand := do
   let point ← lowerAs lower value .jubjubPoint

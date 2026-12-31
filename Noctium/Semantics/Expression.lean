@@ -656,6 +656,24 @@ decreasing_by
     | omega
 end
 
+/-- Returns the checked bytes of the fields in tuple or record declaration order. -/
+def persistentHashPreimage (ctx : EvalContext) (env : EvalEnv) (environment : Types.CompositeEnv)
+    (type : Types.CompositeType) (values : List (Sigma Expr)) : Except String (List Nat) := do
+  let layout ← validateFabHashLayout environment type values
+  let fields ← fabHashLayoutFields layout
+  fabHashFieldsPreimage ctx env (fields.map Prod.snd) values
+
+theorem Expr.eval_persistentHashFab (ctx : EvalContext) (env : EvalEnv)
+    (environment : Types.CompositeEnv) (type : Types.CompositeType) (values : List (Sigma Expr)) :
+    (Expr.persistentHashFab environment type values).eval ctx env =
+      (persistentHashPreimage ctx env environment type values >>= evaluatePersistentHash ctx) := by
+  rw [Expr.eval, persistentHashPreimage]
+  cases validateFabHashLayout environment type values with
+  | error => rfl
+  | ok layout =>
+    dsimp only [Bind.bind, Except.bind]
+    cases fabHashLayoutFields layout <;> rfl
+
 private theorem fabHashFieldPreimage_env_congr (ctx : EvalContext) (left right : EvalEnv)
     (layout : Types.Layout) (item : Sigma Expr)
     (same : item.2.eval ctx left = item.2.eval ctx right) :

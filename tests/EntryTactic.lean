@@ -182,6 +182,14 @@ example (h : spendUnchecked.run ctx inputs before = .ok (outputs, after)) : True
   · trivial
   · trivial
 
+theorem typed_hash_bytes {env : EvalEnv} {environment : Types.CompositeEnv}
+    {type : Types.CompositeType} {values : List (Sigma Expr)} {bytes digest : List Nat}
+    (encoded : persistentHashPreimage ctx env environment type values = .ok bytes)
+    (hashed : (Expr.persistentHashFab environment type values).eval ctx env = .ok digest) :
+    ctx.persistentHash32 bytes = .ok digest := by
+  open_value hashed
+  assumption
+
 theorem sum_below_modulus {x y value : Nat} {env : EvalEnv}
     (first : (Expr.ref (ty := .uint limit) "x").eval ctx env = .ok x)
     (second : (Expr.ref (ty := .uint limit) "y").eval ctx env = .ok y)
@@ -461,7 +469,6 @@ info: values [bytesField,
  poseidon2,
  transientHash,
  transientHashFab,
- persistentHashFab,
  sha512Fab,
  keccak256Fab,
  persistentCommitFab,
@@ -477,7 +484,7 @@ run_cmd do
 run_cmd do
   for root in [``spend_takes, ``spendTwice_takes, ``unlock_needs_ticket,
       ``unchecked_has_two_cases, ``unchecked_does_not_need_enough, ``siblings_stay_apart,
-      ``cases_keep_the_sibling, ``sum_below_modulus, ``product_below_modulus] do
+      ``cases_keep_the_sibling, ``typed_hash_bytes, ``sum_below_modulus, ``product_below_modulus] do
     for used in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"
