@@ -342,6 +342,9 @@ Your application must show the user those values from a source it trusts.
 The development wallet uses a public test seed. No custom JavaScript wallet
 or production signing provider qualifies through this check.
 
+If a call stops before the runtime binds the transaction, start the call again.
+The wallet asks for each private value again.
+
 After preparation, each adapter saves a recovery context before broadcasting.
 The replay covers both a normal submission and a lost acknowledgement.
 Another process or worker restores the original transaction. The recovery path only observes and
