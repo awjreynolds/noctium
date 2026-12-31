@@ -506,10 +506,10 @@ private def testProject (install : Option Installation) (path : System.FilePath)
         cmd := (install.map (·.lean.toString)).getD "lean", args := #["-D", "Elab.async=false", "--stdin", tests.toString]
         env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
       } (some s!"{source}\n{runner}\n")
-      (← IO.getStdout).putStr (result.stdout.replace input display)
-      (← IO.getStderr).putStr (result.stderr.replace input display)
       let answers ← IO.wait compared
       if let .ok lines := answers then lines.forM (IO.println ·)
+      (← IO.getStdout).putStr (result.stdout.replace input display)
+      (← IO.getStderr).putStr (result.stderr.replace input display)
       if result.exitCode != 0 then return ← error s!"tests failed in {tests} (Lean exit {result.exitCode})"
       unless ← doneFile.pathExists do return ← error s!"{tests} exited before completing the suite"
       if let .error e := answers then return ← error s!"the comparison gave no answer: {e}"

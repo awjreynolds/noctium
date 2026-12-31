@@ -98,7 +98,7 @@ In this part, `FAIL` means that a change passed which the source does not allow,
 
 ## Was the circuit compared with the contract?
 
-After the tests, `noctium test` prints one line for each entry. This needs a source checkout. Build the comparison once with `lake build +proofs.EffectCallLine`. The first build took two to three minutes on our computer.
+Before the test results, `noctium test` prints one line for each entry. This needs a source checkout. Build the comparison once with `lake build +proofs.EffectCallLine`. The first build took two to three minutes on our computer.
 
 | Line | Meaning |
 | --- | --- |
