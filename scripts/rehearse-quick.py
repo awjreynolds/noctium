@@ -29,6 +29,7 @@ SLOW = {
     "scripts/required-checks.py links", "tests/test_evidence_pins.py", "tests/test_evidence_overlap.py",
     "tests/test_replay_native_220.py", "tests/test_compact_capability_register.py", "tests/test_run_native_checks.py",
     "sdk/typescript/test/check-bundle-pins.py", "tests/test_code_rules.py", "tests/test_rehearse_quick.py", "tests/test_runtime_suites.py",
+    "scripts/planted-faults-early.py",
     "tests/test_internal_modules.py", "tests/test_evidence_refresh.py", "tests/test_localnet10_runtime.py",
     "tests/test_proof_source_closure.py", "tests/test_list_source_pin_consumers.py", "tests/test_replay_live_receipts.py",
 }

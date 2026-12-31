@@ -1,0 +1,31 @@
+name: Planted faults of a change
+
+on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**/*.svg'
+      - '.agents/**'
+      - '.claude/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: planted-faults-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  touched:
+    name: Planted faults that this change touches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
+      - name: Plant the faults that this change can lose
+        run: python3 -B scripts/planted-faults-early.py --base HEAD^1 --minutes 14

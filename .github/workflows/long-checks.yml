@@ -1,5 +1,5 @@
 name: Long checks
-run-name: long-checks ${{ inputs.suite }} ${{ inputs.commit }}
+run-name: long-checks ${{ inputs.suite }} ${{ inputs.commit }}${{ inputs.request && format(' {0}', inputs.request) }}
 
 on:
   workflow_dispatch:
@@ -13,6 +13,10 @@ on:
         type: choice
         required: true
         options: [build, random-contracts, stop-proof, call-replays, release-network, stop-network, bounded-network, host-recovery, published-theorems, all-tests, planted-faults, lean-files]
+      request:
+        description: The number by which a program finds the run that it started
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -20,7 +24,7 @@ permissions:
 cache-mode: none
 
 concurrency:
-  group: long-checks-${{ fromJSON('{"published-theorems":1,"build":1,"stop-proof":2,"release-network":2,"bounded-network":2,"call-replays":3,"stop-network":3,"all-tests":4,"host-recovery":4,"random-contracts":"wide","planted-faults":"wide","lean-files":"wide"}')[inputs.suite] }}
+  group: long-checks-${{ inputs.suite }}-${{ inputs.commit }}
   cancel-in-progress: false
   queue: max
 
@@ -31,6 +35,7 @@ defaults:
 jobs:
   plan:
     name: Accept the request
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -52,6 +57,7 @@ jobs:
         run: python3 -B scripts/long-checks.py plan "$COMMIT" "$SUITE" | tee -a "$GITHUB_OUTPUT"
   part:
     name: ${{ inputs.suite }} ${{ matrix.part }} of ${{ needs.plan.outputs.count }}
+    if: github.event.repository.private == false
     needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -113,7 +119,7 @@ jobs:
   join:
     name: Every part ran and passed
     needs: [plan, part]
-    if: always()
+    if: always() && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

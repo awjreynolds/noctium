@@ -559,3 +559,27 @@ test("submit holds the transaction until completion and then releases recovery",
   await attempt.recover(transactionId)
   assert.deepEqual(host.calls.slice(5), ["restore", "observe", "commit"])
 })
+
+test("abort stops a pending checkpoint and cancels before submission", {timeout: 1000}, async () => {
+  const io = driver()
+  const controller = new AbortController()
+  io.checkpoint = async () => {
+    io.calls.push("checkpoint")
+    queueMicrotask(() => controller.abort())
+    return new Promise(() => {})
+  }
+  await assert.rejects(transact(io, undefined, {signal: controller.signal}), {code: "cancelled"})
+  assert.deepEqual(io.calls, ["prepare", "checkpoint", "cancel"])
+  assert.equal(getEventListeners(controller.signal, "abort").length, 0)
+})
+
+test("abort stops the wait between observations", {timeout: 1000}, async () => {
+  const io = driver({observe: {phase: "Submitted", receipt: undefined}})
+  const controller = new AbortController()
+  io.wait = () => {
+    queueMicrotask(() => controller.abort())
+    return new Promise(() => {})
+  }
+  await assert.rejects(transact(io, transactionId, {signal: controller.signal}), {code: "uncertain", attemptId})
+  assert.deepEqual(io.calls, ["restore", "observe"])
+})
