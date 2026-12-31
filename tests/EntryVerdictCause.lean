@@ -27,6 +27,9 @@ def uncovered : Option (List Constraint) :=
   (compileParts steps decls advance).map fun p =>
     steps.filter fun step => !covered steps p.rows p.bits step
 
+def kinds (decls : List StateDecl) (call : Entrypoint) (bytes : List UInt8) : List String :=
+  (Reason.reasons decls call bytes).map (·.kind)
+
 def widening : List Constraint := comparisons steps (.reference "%input_expected") 257 9
 
 def changedLimit : List UInt8 := Id.run do
@@ -42,27 +45,24 @@ def changedLimit : List UInt8 := Id.run do
 partial def casts (e : Sigma Expr) : List (Ty × String) :=
   (match e.2 with
     | .cast target (.ref name) => [(target, name)]
-    | _ => []) ++ (EntryVerdicts.children e.2).flatMap casts
+    | _ => []) ++ (Reason.children e.2).flatMap casts
 
-#guard (advance.effects.flatMap fun effect => (EntryVerdicts.describe effect).2.flatMap casts) ==
+#guard (advance.effects.flatMap fun effect => (Reason.parts effect).flatMap casts) ==
   [(.uint 256, "expected")]
-#guard (EntryVerdicts.reasons decls advance bytes).toOption == some []
-#guard EntryVerdicts.stopsAt decls advance bytes == none
+#guard kinds decls advance bytes == []
 #guard widening.length == 1 && uncovered == some []
 #guard check decls advance bytes
 #guard (circuitRows changedLimit).toOption.isSome
-#guard EntryVerdicts.stopsAt decls advance changedLimit == some "unaccounted rows"
+#guard kinds decls advance changedLimit == ["unexplained check"]
 #guard !check decls advance changedLimit
 
-def verdict (contract : Noctium.Contract) (name : String) : Option (List String × Option String) := do
+def verdict (contract : Noctium.Contract) (name : String) : Option (List String) := do
   let call ← contract.entrypoints.find? (·.name == name)
   let json ← (Backend.Zkir.lowerEntrypoint contract.state call .rangeAndAssertions).toOption
   let bytes := (json.pretty ++ "\n").toUTF8.data.toList
-  return (← (EntryVerdicts.reasons contract.state call bytes).toOption,
-    EntryVerdicts.stopsAt contract.state call bytes)
+  return kinds contract.state call bytes
 
-#guard verdict EitherKey "stop" == some ([], none)
-#guard verdict DoubleBooking "bookAlice" ==
-  some ([], none)
+#guard verdict EitherKey "stop" == some []
+#guard verdict DoubleBooking "bookAlice" == some []
 
 end EntryVerdictCause

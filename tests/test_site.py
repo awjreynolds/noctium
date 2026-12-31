@@ -104,7 +104,7 @@ class Site(unittest.TestCase):
         self.assertIn("noctium_circuit boundedRelation", text["index.html"])
         self.assertIn('<img src="../assets/compiler.svg"', files["how-it-works/index.html"])
         for name in ("how-it-works/index.html", "guarantees/index.html"):
-            self.assertIn("The compiler does not run this check today.", text[name])
+            self.assertIn("noctium compile does not run this check. noctium test runs it.", text[name])
         self.assertIn("One row is one requirement for a contract or its host", text["guarantees/index.html"])
         for name in ("index.html", "guarantees/index.html"):
             self.assertIn(f"{SITE['native_counts']()['accepted']} of 220", text[name])

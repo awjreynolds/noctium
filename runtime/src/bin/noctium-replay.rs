@@ -800,13 +800,14 @@ fn run() -> Result<()> {
     };
     let prove = command == "prove-one";
     let summary = rest == ["--summary"];
+    let transcripts = rest == ["--transcripts"];
     ensure!(
         match command.as_str() {
             "cost" =>
                 rest.is_empty()
                     || matches!(rest, [flag, _] if flag == "--save" || flag == "--baseline"),
             "check-replay" | "check-tests" | "replay-pairs" | "prove-one" => rest.is_empty(),
-            "replay" => rest.is_empty() || summary,
+            "replay" => rest.is_empty() || summary || transcripts,
             _ => false,
         },
         Failure::Usage
@@ -840,6 +841,7 @@ fn run() -> Result<()> {
     match command.as_str() {
         "check-replay" | "check-tests" => Ok(()),
         "replay-pairs" => pair::run(&ops),
+        "replay" if transcripts => print_transcripts(&ops),
         _ => replay_calls(&ops, &pair_only, prove, summary),
     }
 }
@@ -904,6 +906,79 @@ fn read_calls() -> Result<Vec<Record>> {
             error.column()
         )
     })
+}
+
+/// Prints what the ledger gets from each row, null for a refusal, or why it was not judged.
+fn print_transcripts(ops: &Operations) -> Result<()> {
+    PHASE.set(("reading test calls", 0));
+    let records = read_calls()?;
+    ensure!(!records.is_empty(), "empty replay");
+    let mut rows = Vec::new();
+    for (index, record) in records.iter().enumerate() {
+        PHASE.set(("replay", index + 1));
+        rows.push(match judged_program(ops, record, index + 1) {
+            Ok(execution) => match execution {
+                Some(execution) => what_the_ledger_gets(&execution)?,
+                None => Json::Null,
+            },
+            Err(error) => serde_json::json!({ "failed": refusal_reason(&error).to_string() }),
+        });
+    }
+    println!("{}", serde_json::to_string(&rows)?);
+    Ok(())
+}
+
+/// Returns the type of a result as Midnight aligns it, or refuses a type without a name here.
+fn aligned_type(value: &noctium_runtime::Value) -> Result<String> {
+    use noctium_runtime::Value;
+    Ok(match value {
+        Value::Native(_) => "field".to_owned(),
+        Value::Bool(_) => "Bytes 1".to_owned(),
+        Value::UInt { maximum, .. } => format!("Bytes {}", maximum.bits().div_ceil(8)),
+        Value::Bytes(bytes) => format!("Bytes {}", bytes.len()),
+        Value::OpaqueBytes(_)
+        | Value::BinaryKey(_)
+        | Value::OpaqueString(_)
+        | Value::JubjubScalar(_)
+        | Value::JubjubPoint(_)
+        | Value::Foreign(_) => bail!("a result of this type has no name in the comparison"),
+    })
+}
+
+/// Returns the public operations, the result with its types and the decoded events of a call.
+fn what_the_ledger_gets(execution: &noctium_runtime::Execution) -> Result<Json> {
+    let mut types = Vec::new();
+    for (_, value) in execution.returns() {
+        types.push(aligned_type(value)?);
+    }
+    Ok(serde_json::json!({
+        "program": execution.program,
+        "types": types,
+        "output": execution.call_output()?,
+        "events": execution.logs,
+    }))
+}
+
+/// Judges one row and returns the execution of an accepted call.
+fn judged_program(
+    ops: &Operations,
+    record: &Record,
+    row: usize,
+) -> Result<Option<noctium_runtime::Execution>> {
+    let call = match record {
+        Record::Call(call) => call,
+        Record::Deployment(deployment) => {
+            deployment.check(ops, row)?;
+            return Ok(None);
+        }
+    };
+    ensure!(
+        call.changes.is_none(),
+        "changed values have no transcript here"
+    );
+    let (_, operation) = find_operation(ops, call)?;
+    check_wallet(call, operation, &"0".repeat(64), row)?;
+    replay(call, &operation.plan, &operation.circuit)
 }
 
 fn print_counts(records: usize, deployed: usize, deployments: usize, before_circuit: usize) {

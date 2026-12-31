@@ -9,8 +9,8 @@ import unittest
 EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/compatibility/whole-call-entries.md"
-HEADER = "| Source | Contract | Entry | Check | First detected reason | Reasons | Check stops at |"
-TABLE_SHA256 = "a661b6cf1afaad23279d0f76425fa1eb4bc183631ef5ad71e540692bca771c54"
+HEADER = "| Source | Contract | Entry | Check | First reason | Reasons |"
+TABLE_SHA256 = "ac43bf70b92f2098a59d2faaf229ebe394f55d4a741b039b0ccc8f110ed0f53f"
 NAME = r"(?:«[^»\n]+»|[\w.']+)"
 
 
@@ -97,8 +97,8 @@ def reported_table(page):
 
 
 def cells(line):
-    result = [item.strip() for item in line.split("|")[1:-1]]
-    if not line.startswith("|") or not line.endswith("|") or len(result) != 7:
+    result = [item.strip() for item in re.split(r"(?<!\\)\|", line)[1:-1]]
+    if not line.startswith("|") or not line.endswith("|") or len(result) != 6:
         raise ValueError("invalid example table row")
     return result
 
@@ -118,14 +118,12 @@ def verify(root, page):
     for row in rows:
         if row[3] not in ("true", "false") or not row[5].isdigit():
             raise ValueError("invalid verdict or reason count")
-        if row[3] == "true" and (row[4] or int(row[5]) or row[6]):
+        if row[3] == "true" and (row[4] or int(row[5])):
             raise ValueError("true verdict carries refusal evidence")
-        if row[3] == "false" and (not row[4] or not row[6]):
+        if row[3] == "false" and (not row[4] or not int(row[5])):
             raise ValueError("false verdict is missing its explanation")
     counts = Counter(row[3] for row in rows)
-    unexplained = sum(row[3] == "false" and int(row[5]) == 0 for row in rows)
-    summary = (f"{len(rows)} entries: {counts['true']} true, {counts['false']} false, "
-               f"{unexplained} of them unexplained.")
+    summary = f"{len(rows)} entries: {counts['true']} true, {counts['false']} false."
     if lines[end + 1] != summary:
         raise ValueError("reported totals disagree with example table")
     if hashlib.sha256(table.encode("utf-8")).hexdigest() != TABLE_SHA256:
@@ -160,7 +158,7 @@ class WholeCallEntries(unittest.TestCase):
         self.reject(self.page.replace(self.row, changed, 1), "true verdict carries refusal evidence")
 
     def test_changed_verdict_with_consistent_totals(self):
-        changed = "| " + " | ".join([*cells(self.row)[:3], "true", "", "0", ""]) + " |"
+        changed = "| " + " | ".join([*cells(self.row)[:3], "true", "", "0"]) + " |"
         page = self.page.replace(self.row, changed, 1)
         _, passed, refused = verify(ROOT, self.page)
         page = page.replace(f"{passed} true, {refused} false",
@@ -186,9 +184,9 @@ class WholeCallEntries(unittest.TestCase):
             self.reject(self.page, r"example entries differ: missing .*extra", root)
 
     def test_refusal_without_its_explanation(self):
-        for place in (4, 6):
+        for place, value in ((4, ""), (5, "0")):
             row = cells(self.row)
-            row[place] = ""
+            row[place] = value
             with self.subTest(column=place):
                 self.reject(self.page.replace(self.row, "| " + " | ".join(row) + " |", 1),
                             "false verdict is missing its explanation")

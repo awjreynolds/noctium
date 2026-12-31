@@ -16,17 +16,21 @@ private def emit (state : List StateDecl) (call : Entrypoint) : Lean.Json :=
 /-- Serializes a circuit as the compiler writes it. -/
 private def bytes (file : Lean.Json) : List UInt8 := (file.pretty ++ "\n").toUTF8.data.toList
 
+/-- Returns the kind of each reason against a circuit. -/
+private def kinds (decls : List StateDecl) (call : Entrypoint) (file : List UInt8) : List String :=
+  (Reason.reasons decls call file).map (·.kind)
+
 /-- Checks the actual entry and all its reported reasons. -/
 private def verdict (contract : Contract) (name : String) (expected : List String) : _root_.Bool :=
   contract.entrypoints.any fun call =>
     let file := bytes (emit contract.state call)
     call.name == name && checkAt contract.state call file == expected.isEmpty &&
-      (EntryVerdicts.reasons contract.state call file).toOption == some expected
+      kinds contract.state call file == expected
 
 #guard verdict Escrow "release" []
 #guard verdict Escrow "refund" []
-#guard verdict Ballot "vote" ["expression concatBytes", "expression sliceBytes", "expression bytesLiteral"]
-#guard verdict Ballot "tally" ["expression concatBytes", "expression sliceBytes", "expression bytesLiteral"]
+#guard verdict Ballot "vote" ["expression concatBytes", "expression sliceBytes", "expression bytes"]
+#guard verdict Ballot "tally" ["expression concatBytes", "expression sliceBytes", "expression bytes"]
 #guard verdict NativeBlockTime "checkTime" []
 #guard verdict Door "conditionOnly" []
 #guard verdict Door "operandOnly" []
@@ -77,7 +81,7 @@ private def refused (other : Entrypoint) (indices : List Nat) : _root_.Bool :=
 private def unused : Entrypoint := { original with effects := original.effects.take 2 }
 
 #guard onlyContext cells unused
-#guard EntryVerdicts.stopsAt cells unused (bytes (emit cells unused)) == some "unused block time comparison"
+#guard kinds cells unused (bytes (emit cells unused)) == ["unused block time comparison"]
 #guard !checkAt cells original (bytes (emit cells unused))
 
 /-- Wires the caller's bit to the ledger comparison and leaves the asserted bit free of replay. -/
