@@ -1,0 +1,20 @@
+{
+  "sdk/node/tests/proof-replay.sh": "Needs the prepared SDK archive and ScalarWitness proof fixture. Only sdk-linux-qualification.yml, started by hand, prepares them.",
+  "sdk/typescript/test/check-caller-inspect-processors.sh": "Needs a prepared SDK directory and K9 parameters. Started by hand after prepare-replay-build.sh.",
+  "sdk/typescript/test/check-pair-processors.sh": "Needs a prepared SDK directory and the pair deployment bundles of R9d-Pairs. Started by hand.",
+  "sdk/typescript/test/check-qualification-package.sh": "Needs the prepared SDK archive and ScalarWitness proof fixture. It starts tests/typescript-bindings.sh, which is red. Only sdk-linux-qualification.yml, started by hand, prepares them.",
+  "sdk/typescript/test/describe-replay-build.sh": "Prepares a build description for sdk/typescript/test/pair_builds.py. It needs the ScalarWitness proof fixture.",
+  "sdk/typescript/test/installed.sh": "Needs the prepared SDK archive and ScalarWitness proof fixture. Only sdk-linux-qualification.yml, started by hand, prepares them.",
+  "sdk/typescript/test/journal.sh": "Green without a browser. It takes 7 minutes, more than the time left in all-tests. It belongs in the build suite.",
+  "sdk/typescript/test/localnet.sh": "Needs the local node in Docker. Belongs in client-network of scripts/long-checks.py. It also needs the ScalarWitness proof fixture and Chrome.",
+  "sdk/typescript/test/prepare-localnet.sh": "Prepares the input of localnet.sh. It needs the ScalarWitness proof fixture.",
+  "sdk/typescript/test/prepare-replay-build.sh": "Prepares the SDK build of evidence step R14 and of prepare-localnet.sh. It needs the ScalarWitness proof fixture.",
+  "sdk/typescript/test/qualify.sh": "Needs the local node in Docker. Belongs in client-network of scripts/long-checks.py. It also needs the ScalarWitness proof fixture and Chrome.",
+  "sdk/web/tests/proof-replay.sh": "Needs the prepared SDK archive and ScalarWitness proof fixture. It also needs Chrome. Only sdk-linux-qualification.yml, started by hand, prepares them.",
+  "sdk/web/tests/qualify-maintenance.sh": "Needs the local node in Docker. Belongs in client-network of scripts/long-checks.py. Its input is the finished SDK qualification directory.",
+  "tests/check-sdk-scalar-privacy-vacuity.sh": "Needs the export directory that scripts/proofs/replay-sdk-scalar.sh makes. That script calls it.",
+  "tests/private-claim-source-coverage.sh": "The lean-files suite compiles the same four Lean files. ci.yml calls it only when started by hand.",
+  "tests/scalars/bounded-history.sh": "Writes the Lean history for a single run of bounded_scalars_replay. replay-bounded-scalars.sh makes and checks the same history.",
+  "tests/shared-contracts.sh": "The lean-files suite compiles the same Lean files and compares their warnings. ci.yml calls it only when started by hand.",
+  "tests/typescript-bindings.sh": "Red: the SDK fixture identity in check-sdk-operation-registry.py is out of date and needs a review of all declarations. Its client schedule and read epoch checks run nowhere else."
+}

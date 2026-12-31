@@ -72,6 +72,11 @@ ASKED = re.compile(r"Command '?\['git', (.*)\]'? returned non-zero exit status 1
 COMMIT_ID = re.compile(r"\b[0-9a-f]{40}\b")
 NODE_IMPORT = re.compile(r"""\b(?:from\s*|import\s*|(?:require|import)\s*\(\s*)["']node:test["']""")
 NODE_SOURCE = re.compile(r"\.(?:[cm]?[jt]s|[jt]sx)$")
+SHELL_TEST = re.compile(r"(?:^|/)tests?/.*\.sh$")
+SHELL_CALL = re.compile(
+    r"""(?:^|[;&|(!{]|\b(?:then|do|else|if|while|time)\s)\s*(?:\w+=\S*\s+)*(?:(?:bash|sh|source|\.)\s+(?:-(?!n\b)\w+\s+)*)?"""
+    r"""["']?(?:\./|\$\{?\w+\}?/)?([\w./-]+\.sh)(?=["'\s;&|)]|$)""", re.MULTILINE)
+UNCALLED = "tests/uncalled-shell-tests.json"
 
 
 def suite_nodes(root, suites):
@@ -97,6 +102,32 @@ def check_node_routes(specialized, routed):
     if missing:
         raise ValueError("No runner for node:test. Use *.test.mjs or name a Node command in a long suite: "
                          + ", ".join(missing))
+
+
+def called_shell(root, texts):
+    """Return the shell scripts that these commands start, directly or through another shell script."""
+    files, found, waiting = set(LISTER["tracked_files"](root)), set(), list(texts)
+    while waiting:
+        text = LISTER["SUITES"]["unfolded"](LISTER["SUITES"]["joined"](waiting.pop()))
+        for name in SHELL_CALL.findall(re.sub(r"\s#.*", "", text)):
+            if name in files and name not in found:
+                found.add(name)
+                waiting.append((root / name).read_text())
+    return found
+
+
+def check_shell_routes(root, suites, listed):
+    """Refuse a shell test below a folder test or tests that nothing calls and no list explains."""
+    texts = ["\n".join(step.blocks) for step in pull_request_steps.read(root, []).every]
+    called = called_shell(root, [*texts, *(command for commands in suites.values() for command in commands)])
+    paused = " ".join(paused_hosts.GROUP["commands"]).split()
+    tests = {name for name in LISTER["tracked_files"](root) if SHELL_TEST.search(name)
+             and name not in paused and not paused_hosts.paused(name)}
+    if missing := sorted(tests - called - listed.keys()):
+        raise ValueError(f"No caller for shell tests. Call each from a suite of scripts/long-checks.py, or give {UNCALLED} "
+                         f"the reason: {', '.join(missing)}")
+    if stale := sorted(listed.keys() - (tests - called)):
+        raise ValueError(f"Called, paused or gone. Take these off {UNCALLED}: {', '.join(stale)}")
 
 
 def selection(root=ROOT):

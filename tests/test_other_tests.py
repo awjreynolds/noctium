@@ -542,6 +542,51 @@ class OtherTests(unittest.TestCase):
         self.assertIn("sdk/typescript/test/transaction-host.mjs",
                       CHECK["suite_nodes"](ROOT, {"all-tests": suites["all-tests"]}))
 
+    def shell_project(self):
+        (self.root / ".github/workflows").mkdir(parents=True)
+        (self.root / ".github/workflows/ci.yml").write_text(
+            "on:\n  pull_request:\njobs:\n  quick:\n    runs-on: ubuntu-24.04\n    steps:\n"
+            "      - run: true\n  hand:\n    if: github.event_name == 'workflow_dispatch'\n"
+            "    runs-on: ubuntu-24.04\n    steps:\n      - run: bash tests/zz.sh\n")
+        (self.root / "tests/zz.sh").write_text("bash tests/zz.sh\n")
+        self.git("add", "-A")
+
+    def routes(self, *commands, listed=()):
+        CHECK["check_shell_routes"](self.root, {"all-tests": commands}, dict.fromkeys(listed, "reason"))
+
+    def test_a_shell_test_without_a_caller_is_refused_by_name(self):
+        self.shell_project()
+        for command in ("true", "echo tests/zz.sh", "bash -n tests/zz.sh", "true # or; bash tests/zz.sh"):
+            with self.subTest(command=command), self.assertRaisesRegex(ValueError, "No caller.*tests/zz.sh"):
+                self.routes(command)
+        self.routes(listed=["tests/zz.sh"])
+
+    def test_a_pull_request_step_a_suite_or_a_script_behind_it_calls_a_shell_test(self):
+        self.shell_project()
+        (self.root / "scripts/outer.sh").write_text("if true; then\n  bash -e \"$root/tests/zz.sh\" one\nfi\n")
+        self.git("add", "-A")
+        for command in ("bash tests/zz.sh", "env true && ./tests/zz.sh", "bash scripts/outer.sh"):
+            with self.subTest(command=command):
+                self.routes(command)
+        self.shell_project_step("bash tests/zz.sh")
+        self.routes()
+
+    def shell_project_step(self, step):
+        path = self.root / ".github/workflows/ci.yml"
+        path.write_text(path.read_text().replace("run: true", f"run: {step}"))
+
+    def test_the_shell_list_holds_no_called_or_missing_file(self):
+        self.shell_project()
+        for command, listed in (("bash tests/zz.sh", ["tests/zz.sh"]), ("true", ["tests/zz.sh", "tests/gone.sh"])):
+            with self.subTest(listed=listed), self.assertRaisesRegex(ValueError, f"Take these off.*: {listed[-1]}$"):
+                self.routes(command, listed=listed)
+
+    def test_every_shell_test_has_a_caller_or_a_reason(self):
+        listed = json.loads((ROOT / CHECK["UNCALLED"]).read_text())
+        self.assertTrue(all(isinstance(reason, str) and reason.strip() for reason in listed.values()))
+        suites = runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]
+        CHECK["check_shell_routes"](ROOT, suites, listed)
+
     def test_every_test_file_is_named_by_a_step_or_chosen(self):
         chosen, specialized = CHECK["selection"]()
         suites = runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]
