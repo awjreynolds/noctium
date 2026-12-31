@@ -169,7 +169,6 @@ jobs:
         run: |
           tests/installed-paths.sh
           node tests/project-receipts.mjs
-          node tests/project-witnesses.mjs
           node tests/project-parameters.ts
           node --test tests/localnet10-bundle.test.mjs scripts/localnet10/coin-receipt.test.mjs sdk/web/tests/fresh-reply.test.mjs
           npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund

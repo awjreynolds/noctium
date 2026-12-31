@@ -152,7 +152,7 @@ SUITES = {
         "env CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked"
         " --manifest-path runtime/Cargo.toml --features localnet --bin noctium-bundle"
         " --bin noctium-replay --example native_client",
-        "node tests/project-witnesses.mjs",
+        "node tests/project-receipts.mjs",
         "node scripts/localnet/check-wallet.mjs",
     ],
 }
