@@ -6,6 +6,9 @@ sides changed in different paragraphs was read in every part. The join is undone
 when a page was not read, when both sides changed the same paragraph in two ways, when another file
 conflicts, or when the join lost a test of one side or the workflow step of a test file.
 
+When the digest of the files below the published theorems conflicts, the join takes the other side's line and
+says in its last line that the record is stale. The list of these theorems may then conflict in fingerprints.
+
   join-next.py --lost REV [--since BASE]
 
 This looks for lost tests only, for a join by hand: in REV when it is a join, and in each join between BASE and
@@ -31,6 +34,10 @@ LIST = pending_evidence.LIST
 SITE = "site/reviewed.json"
 BUILD = "scripts/build-site.py"
 SHOWN = ("site/", "docs/assets/", BUILD, "tests/guide-cases/")
+RECORD = "docs/review/published-statements.json"
+SOURCES = "docs/review/published-sources.txt"
+STALE = (f"STALE RECORD {SOURCES}: before you push, run "
+         "python3 -B scripts/proofs/published-statements.py --write and commit what it writes")
 
 
 class Refused(Exception):
@@ -121,6 +128,29 @@ def write_list(root, base, sides):
     (root / LIST).write_text(json.dumps(table, ensure_ascii=False, indent=2) + "\n")
 
 
+def write_record(root, base, sides):
+    """Join the published theorems, taking their fingerprint and refusing two changes of anything else."""
+    old, ours, theirs = ({row["name"]: row for row in json.loads(git(root, "show", f"{side}:{RECORD}"))["theorems"]}
+                         for side in (base, *sides))
+    rows, faults = [], []
+    for name in [*theirs, *(name for name in ours if name not in theirs)]:
+        before, here, there = (table.get(name) for table in (old, ours, theirs))
+        was, mine, other = (row and {**row, "fingerprint": None} for row in (before, here, there))
+        if mine != other and was not in (mine, other):
+            fields = [key for key in ("statement", "axioms", "premises")
+                      if (mine or {}).get(key) != (other or {}).get(key)]
+            faults.append(f"{RECORD}: both sides changed {name}: {', '.join(fields)}")
+            continue
+        row = there if mine in (was, other) else here
+        if row and here and there:
+            kept = here if before and there["fingerprint"] == before["fingerprint"] else there
+            row = {**row, "fingerprint": kept["fingerprint"]}
+        rows += [row] if row else []
+    if faults:
+        raise Refused("\n".join(faults))
+    (root / RECORD).write_text(json.dumps({"theorems": rows}, ensure_ascii=False, indent=2) + "\n")
+
+
 def join(root, revision):
     if git(root, "status", "--porcelain", "--untracked-files=no"):
         raise Refused("commit your changes first")
@@ -135,8 +165,14 @@ def join(root, revision):
     git(root, "merge", "--no-ff", "--no-commit", sides[1], check=False)
     try:
         conflicts = set(git(root, "diff", "--name-only", "--diff-filter=U", "-z").split("\0")) - {""}
-        if other := sorted(conflicts - {LIST, SITE}):
+        stale = conflicts & {SOURCES, RECORD} if SOURCES in conflicts else set()
+        if other := sorted(conflicts - {LIST, SITE} - stale):
             raise Refused(f"these files conflict: {', '.join(other)}")
+        if RECORD in stale:
+            write_record(root, base, sides)
+        if stale:
+            git(root, "checkout", "--theirs", "--", SOURCES)
+            git(root, "add", *stale)
         write_list(root, base, sides)
         site = runpy.run_path(str(root / BUILD))
         (root / SITE).write_text(json.dumps(site["digests"](site["render"]()), indent=2) + "\n")
@@ -149,7 +185,8 @@ def join(root, revision):
     except BaseException:
         git(root, "merge", "--abort", check=False)
         raise
-    return f"joined {revision}: {git(root, 'rev-parse', 'HEAD').strip()}"
+    done = f"joined {revision}: {git(root, 'rev-parse', 'HEAD').strip()}"
+    return f"{done}\n{STALE}" if stale else done
 
 
 def only_lost(root, revision, base):
