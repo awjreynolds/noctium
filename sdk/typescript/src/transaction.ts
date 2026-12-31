@@ -42,7 +42,7 @@ interface RecoveryDriver {
   readonly profile: string
   readonly attemptId: string
   readonly contractAddress: string
-  step(command: RecoveryCommand, signal?: undefined): Promise<Status>
+  step(command: RecoveryCommand, signal?: Cancellation): Promise<Status>
   wait(): Promise<void>
 }
 
@@ -311,11 +311,15 @@ export function transactions(driver: SubmittingDriver): Recovery & {submit(optio
 export function transactions(driver: MaintenanceRecoveryDriver): Recovery
 export function transactions(driver: SubmittingDriver | MaintenanceRecoveryDriver) {
   let busy = false
+  let uncertain = false
   async function run(start: () => Promise<Receipt>) {
     if (busy) throw new SdkError("transaction_busy")
     busy = true
     try {
       return await start()
+    } catch (error) {
+      if (error instanceof SdkError && error.code === "uncertain") uncertain = true
+      throw error
     } finally {
       busy = false
     }
@@ -327,7 +331,11 @@ export function transactions(driver: SubmittingDriver | MaintenanceRecoveryDrive
     })
   }
   if (!submits(driver)) return {recover}
-  return {submit: (options?: Options) => run(() => transact(driver, undefined, options)), recover}
+  const submit = (options?: Options) => run(() => {
+    if (uncertain) throw new SdkError("uncertain", driver.attemptId)
+    return transact(driver, undefined, options)
+  })
+  return {submit, recover}
 }
 
 /** Broadcast a signed maintenance attempt through the host-authorized native driver.
@@ -468,34 +476,32 @@ export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDri
       if (status.phase !== "Prepared") invalid()
       try {
         await progress("Prepared")
-        checkCancellation()
-        try {
-          await freshDriver.checkpoint(status.transactionId)
-        } catch {
-          throw new SdkError("provider_failed")
-        }
+        await interruptible(options.signal, async () => {
+          try { await freshDriver.checkpoint(status.transactionId) }
+          catch { throw new SdkError("provider_failed") }
+        })
         checkCancellation()
       } catch (error) {
         await cancelPrepared(freshDriver)
         throw error
       }
       exposed = true
-      submittedStep(await freshDriver.step("submit", undefined))
+      submittedStep(await freshDriver.step("submit", options.signal))
       await progress("Submitted")
     } else {
-      status = completeStep("restore", await driver.step("restore", undefined))
+      status = completeStep("restore", await driver.step("restore", options.signal))
       if (!["Submitted", "Uncertain", "AwaitingCas", "Committed"].includes(status.phase) ||
           status.durableAcknowledged !== true) throw uncertain()
     }
     for (let count = 0; count < 240; count++) {
       checkCancellation()
-      status = completeStep("observe", await driver.step("observe", undefined))
+      status = completeStep("observe", await driver.step("observe", options.signal))
       if (status.receipt) {
         if (!["AwaitingCas", "Committed"].includes(status.phase) || status.durableAcknowledged !== true) invalid()
         const finalized = receipt(status)
         await progress("Accepted")
         checkCancellation()
-        const committed = completeStep("commit", await driver.step("commit", undefined))
+        const committed = completeStep("commit", await driver.step("commit", options.signal))
         if (committed.phase !== "Committed" || committed.privateCommitted !== true ||
             committed.privateAcknowledged !== true || committed.durableAcknowledged !== true) throw uncertain()
         const result = receipt(committed)
@@ -510,7 +516,7 @@ export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDri
       }
       if (!["Submitted", "Uncertain"].includes(status.phase)) invalid()
       checkCancellation()
-      await driver.wait()
+      await interruptible(options.signal, () => driver.wait())
     }
     throw uncertain()
   } catch (error) {

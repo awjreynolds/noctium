@@ -3,7 +3,6 @@ import { assemble, cache, client, compile, profile } from "./project-build.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { setTimeout as delay } from "node:timers/promises"
 import { buildForComparison, inScratch } from "./project-session.ts"
 
 const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex")
@@ -31,8 +30,9 @@ export function projectHost(project, approve, session = openProject({ project, c
         approvals.delete(callId)
         return { ...view, approvedTransaction }
       } catch (error) {
-        if (error.message.startsWith("Unsettled attempt.")) await delay(1000)
-        else approvals.delete(callId)
+        const transaction = approvals.get(callId)
+        if (!error.message.startsWith("Unsettled attempt.")) approvals.delete(callId)
+        if (transaction) throw Error(error.message + " Transaction " + transaction + ".")
         throw error
       }
     }
@@ -57,7 +57,11 @@ export function projectHost(project, approve, session = openProject({ project, c
         approvals.set(callId, quote.transaction)
         return true
       }
-    }))
+    })).catch(error => {
+      const transaction = approvals.get(callId)
+      if (transaction) throw Error("Transaction " + transaction + ". " + error.message)
+      throw error
+    })
   }
 }
 

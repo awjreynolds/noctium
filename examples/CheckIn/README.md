@@ -19,7 +19,10 @@ Keep the public address from deployment. Check the project address before
 a call and on every returned view. After a lost reply, read only. Rust
 checks the original attempt against finalized history and finishes pending
 work. The client compares the approved transaction with the last committed
-transaction and checks visitor 42. A fresh process reads public state
+transaction and checks visitor 42. If a later transaction appears, the
+approved call might also have landed. Keep the approved transaction ID
+and do not repeat the call. The client pauses one second between unsettled
+reads and stops recovery after five minutes. A fresh process reads public state
 without claiming who approved the transaction. Pending reads carry the
 same random call ID. The host keeps up to 64 approvals in memory and
 consumes the matching approval on recovery. Plain reads carry none.
