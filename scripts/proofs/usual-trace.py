@@ -160,6 +160,14 @@ def check_refusal(row, blocks, tip, end, deadline, prior):
                 "wrong replay cause")
 
 
+def check_state(step, row):
+    expected = step["state"]
+    for value in expected.values():
+        if isinstance(value, list):
+            value.sort(key=lambda pair: json.dumps(pair[0], separators=(",", ":")))
+    require(json.dumps(row["state"], sort_keys=True) == json.dumps(expected, sort_keys=True), f"{step['id']} state")
+
+
 def check_rows(capture):
     blocks, lanes, seen = {}, {}, set()
     clock(blocks, capture["start"])
@@ -172,11 +180,7 @@ def check_rows(capture):
     for step, row in zip(steps, rows, strict=True):
         name, lane = step["id"], step["lane"]
         require(row["id"] == name, f"expected {name}")
-        expected = dict(step["state"])
-        for value in expected.values():
-            if isinstance(value, list):
-                value.sort(key=lambda pair: json.dumps(pair[0], separators=(",", ":")))
-        require(json.dumps(row["state"], sort_keys=True) == json.dumps(expected, sort_keys=True), f"{name} state")
+        check_state(step, row)
         sealed = row["sealed"]
         address = sealed["address"]
         require(all(re.fullmatch(DIGEST, sealed[k]) for k in ("address", "id", "intent")), "identity")

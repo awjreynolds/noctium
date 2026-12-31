@@ -108,7 +108,7 @@ pub(super) fn event(step: &Step, address: &str, logs: &[FinalizedContractLog]) -
             && item.event_type == LogEventType::Paused,
         "wrong log identity"
     );
-    let StateValue::Cell(data) = item.data else {
+    let StateValue::Cell(data) = &item.data else {
         anyhow::bail!("expected byte payload")
     };
     ensure!(

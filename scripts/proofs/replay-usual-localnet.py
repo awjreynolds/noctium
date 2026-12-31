@@ -19,12 +19,11 @@ CARGO = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path"
          "runtime/Cargo.toml", "--features", "localnet", "--lib"]
 
 
-def run_test(name, env):
-    full = "localnet::tests::usual::" + name
+def run_test(full, env):
     result = subprocess.run([*CARGO, full, "--", "--ignored", "--exact", "--nocapture"],
                             cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE)
     print(result.stdout, end="", flush=True)
-    if result.returncode or f"test {full} ... ok" not in result.stdout.splitlines():
+    if result.returncode or result.stdout.count("test result: ok. 1 passed;") != 1:
         sys.exit(f"usual contracts: {full} did not pass")
 
 
@@ -61,7 +60,15 @@ def main():
         work = Path(name)
         env = prepare(work)
         if args.offline:
-            run_test("check_calls", env)
+            run_test("localnet::tests::usual::check_calls", env)
+            rows = TRACE["read"](work / "calls.json")
+            steps = (s for s in TRACE["plan"](1_900_000_000) if s["id"] != "R.replay")
+            for step, row in zip(steps, rows, strict=True):
+                TRACE["require"](step["id"] == row["id"], "wrong offline step")
+                TRACE["check_state"](step, row)
+                TRACE["check_host"](step, row["host"])
+                TRACE["check_event"](row, row["address"])
+            print("PASS offline calls, state encodings, host returns and local logs")
             return
         expected = TRACE["pins"]()
         capture = work / "capture.json"
@@ -71,8 +78,8 @@ def main():
             capture.write_text(json.dumps(record["capture"]))
         else:
             with BOUNDED["disposable_node"]("noctium-usual-") as endpoint:
-                run_test("live::network", dict(env, NOCTIUM_LOCALNET_RPC=endpoint))
-        run_test("verify::audit", env)
+                run_test("localnet::tests::usual::live::network", dict(env, NOCTIUM_LOCALNET_RPC=endpoint))
+        run_test("localnet::tests::usual::verify::audit", env)
         data = TRACE["read"](capture)
         checksum = TRACE["sha"](json.dumps(data, sort_keys=True, separators=(",", ":")).encode())
         record = expected | {"capture": data, "captureSha256": checksum}

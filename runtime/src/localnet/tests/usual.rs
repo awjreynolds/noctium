@@ -194,6 +194,7 @@ struct Prepared {
     intent: NativeIntent,
     host: Json,
     after: ContractState<Db>,
+    event: Json,
 }
 
 fn prepare(
@@ -211,6 +212,7 @@ fn prepare(
             after: deployment.initial_state.clone(),
             intent: NativeIntent::empty(&mut rng, Timestamp::from_secs(ttl)).add_deploy(deployment),
             host: Json::Null,
+            event: Json::Null,
         });
     }
     let (address, state) = before.context("missing deployment")?;
@@ -231,7 +233,7 @@ fn prepare(
             item: item.clone(),
         })
         .collect::<Vec<_>>();
-    verify::event(step, &hex::encode(address.0.0), &local_logs)?;
+    let event = verify::event(step, &hex::encode(address.0.0), &local_logs)?;
     let checked = CheckedNativeCall {
         execution: &execution,
         circuit: &relation.circuit,
@@ -253,6 +255,7 @@ fn prepare(
     Ok(Prepared {
         intent,
         host,
+        event,
         after,
     })
 }
@@ -298,6 +301,7 @@ fn check_calls() -> Result<()> {
     block_on(async {
         let all = relations(&cache()?).await?;
         let mut states = BTreeMap::new();
+        let mut rows: Vec<Json> = Vec::new();
         let deadline = 1_900_000_000;
         let parameters = &ledger::structure::INITIAL_PARAMETERS;
         let mut block = BlockContext {
@@ -325,9 +329,16 @@ fn check_calls() -> Result<()> {
                     deadline,
                 )?;
             } else {
-                states.insert(step.lane, (address, prepared.after));
+                states.insert(step.lane.clone(), (address, prepared.after));
             }
+            let state = &states[&step.lane].1;
+            rows.push(
+                json!({"id":step.id,"host":prepared.host,"event":prepared.event,
+                "address":hex::encode(address.0.0),
+                "state":crate::ledger_fields(&relation(&all, &step).plan, &state.data)?}),
+            );
         }
+        fs::write(root()?.join("calls.json"), serde_json::to_vec(&rows)?)?;
         Ok(())
     })
 }
