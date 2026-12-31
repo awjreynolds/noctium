@@ -6841,10 +6841,10 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
-      "record": "pin:tests/proof-corpus/corpus.py#tests/proof-corpus/corpus.json@000000000000",
+      "record": "pin:tests/proof-corpus/corpus.py#tests/proof-corpus/corpus.json@074fbaf50a07",
       "step": "R6-f",
       "reason": "The pins follow an AI review of 30 December 2026. The step needs a complete run with them.",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "074fbaf50a07b3b4715fc18d7e618dddbd882be3557bd8c7404b97c759853a99"
     },
     {
       "record": "docs/compatibility/compositions.md",
