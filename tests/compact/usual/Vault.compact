@@ -1,0 +1,33 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger limit: Uint<16>;
+export ledger total: Uint<32>;
+export ledger balances: Map<Uint<8>, Uint<16>>;
+
+constructor(cap: Uint<16>) {
+  limit = disclose(cap);
+  total = 0;
+}
+
+export circuit deposit(account: Uint<8>, amount: Uint<16>): [] {
+  const who = disclose(account);
+  const added = disclose(amount);
+  const cap = limit;
+  const sum = total;
+  assert(added > 0, "empty deposit");
+  assert(added <= cap, "deposit exceeds the limit");
+  const old = balances.member(who) ? balances.lookup(who) : 0;
+  balances.insert(who, (old + added) as Uint<16>);
+  total = (sum + added) as Uint<32>;
+}
+
+export circuit withdraw(account: Uint<8>, amount: Uint<16>): [] {
+  const who = disclose(account);
+  const taken = disclose(amount);
+  const held = balances.lookup(who);
+  const sum = total;
+  assert(taken <= held, "insufficient balance");
+  balances.insert(who, held - taken);
+  total = sum - taken;
+}
