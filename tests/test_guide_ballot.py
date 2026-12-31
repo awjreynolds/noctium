@@ -56,7 +56,7 @@ class BallotGuide(unittest.TestCase):
         path = page.split("## Check a two-leaf path")[1].split("## Seal and count")[0]
         excerpts = re.findall(r"`([^`\n]+)`", path)
         self.assertEqual(excerpts, ["acct 1", "digest (acct 1 ++ acct 2)",
-                                    "persistentHashVector32([left, right])", "firstVote",
+                                    "persistentHash(tuple(left, right))", "firstVote",
                                     "firstVote 3", "firstVote 2"])
         for excerpt in excerpts:
             self.assertIn(excerpt, contract if excerpt.startswith("persistent") else tests)
