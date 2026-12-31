@@ -25,7 +25,7 @@ Default target: " ++ manifest ++ "\n\
 Ordinary builds deduplicate range checks and repeated assertions.\n\
 The target is a release candidate and unqualified.\n\
        noctium report <project> (--output <new-file> | --check <file>)\n\
-       noctium localnet <project> [--test NAME | --save-evidence]\n\
+       noctium localnet <project> [--witnesses FILE] [--test NAME | --save-evidence]\n\
        noctium node start | stop | status\n\
        noctium deploy [--new] --authority locked | <threshold> <key>...\n\
        noctium preview <operation>\n\
