@@ -39,11 +39,12 @@ impl PreparationCursor {
             return None;
         };
         let stack = self.context.to_vm_stack();
-        let prefix = |end| run_program(&stack, &self.program[..end], None, cost);
         let index = target?
             .find(|&i| matches!(self.program[i], Op::Addi { .. } | Op::Size | Op::Rem { .. }))?;
-        let before = prefix(index).ok()?.stack;
-        if prefix(index + 1).err()? != error {
+        let before = run_program(&stack, &self.program[..index], None, cost)
+            .ok()?
+            .stack;
+        if run_program(&stack, &self.program[..=index], None, cost).err()? != error {
             return None;
         }
         let mut top = before.iter().rev().map(|item| &item.value);

@@ -1198,7 +1198,7 @@ fn replay_calls(
     let mut deployments = 0;
     let mut early = BTreeSet::new();
     let mut accepted = BTreeSet::new();
-    let (mut before_circuit, mut refused_by_ledger) = (0, 0);
+    let (mut before_circuit, mut refused_by_host, mut refused_by_ledger) = (0, 0, 0);
     for (index, record) in calls.iter().enumerate() {
         PHASE.set(("replay", index + 1));
         let call = match record {
@@ -1246,9 +1246,9 @@ fn replay_calls(
             return Ok(());
         }
         replayed.note_alone(name, &mut refused_alone);
-        if matches!(replayed, Replayed::RefusedByLedger) {
-            refused_by_ledger += 1;
-        } else if matches!(replayed, Replayed::RefusedEarly) {
+        refused_by_host += usize::from(matches!(replayed, Replayed::RefusedEarly));
+        refused_by_ledger += usize::from(matches!(replayed, Replayed::RefusedByLedger));
+        if call.preparation_refusal.is_some() {
             early.insert(name);
             before_circuit += 1;
         } else if !call.refused {
@@ -1279,7 +1279,7 @@ fn replay_calls(
         dishonest::report(alone, &tallies)?;
         if summary {
             let summary = Summary {
-                refused_by_host: before_circuit,
+                refused_by_host,
                 refused_by_ledger,
                 changed_values: &tallies,
                 refused_alone: &refused_alone,
