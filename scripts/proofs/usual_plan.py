@@ -1,10 +1,16 @@
-"""The inputs and complete expected application states of the usual contracts."""
+"""The inputs and complete expected application states of the usual contracts.
+
+Run as a program it prints the refusals and the counts of each entry that the plan expects.
+"""
 from hashlib import sha256
+import json
 
 SOURCES = {name: f"examples/{folder}/Contract.lean" for name, folder in (
     ("Token", "Token"), ("Mine", "Owned"), ("Vault", "Vault"),
     ("Escrow", "Escrow"), ("Ballot", "Ballot"))}
 SOURCES["Pausable"] = "tests/compact/usual/Pausable/Contract.lean"
+REFUSALS = {"R.delay": "release expired"}
+SENT_AGAIN = {"R.replay"}
 
 
 def secret(first):
@@ -81,3 +87,20 @@ def plan(deadline):
     step("P.balanceOf", dict(account=31), account)
     step("P.pause", dict(secret=secret(209)), account | dict(paused=True))
     return rows
+
+
+def counts():
+    """Return how many calls of each entry a ledger finalizes, refuses and gets a second time."""
+    entries = {}
+    for step in plan(1):
+        if step["entry"]:
+            count = entries.setdefault(f"{step['contract']}.{step['entry']}",
+                                       dict(accepted=0, refused=0, sentAgain=0))
+            kind = ("refused" if step["id"] in REFUSALS
+                    else "sentAgain" if step["id"] in SENT_AGAIN else "accepted")
+            count[kind] += 1
+    return entries
+
+
+if __name__ == "__main__":
+    print(json.dumps(dict(refusals=REFUSALS, counts=counts())))

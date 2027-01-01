@@ -1,0 +1,114 @@
+{
+ "schemaVersion": 1,
+ "commit": "9fa59a212e8f2df0c1c7ce3911ea3d0e3172542e",
+ "nodeLedger": "10.1.0.0-rc.0",
+ "targetLedger": "10.1.0.0-rc.2",
+ "captureSha256": "5ba73298b76739a81a5485b94e9e7d9048d65fe2666a2a301e2cc870d5cd65b9",
+ "inputs": {
+  "examples/Ballot/Contract.lean": "b31d903c4492d8fea0eb0b234864cf3b335935b51e495467f7c9897ad9191c32",
+  "examples/Escrow/Contract.lean": "3953d771af15a8f5938eb3ada2980a98860cd72dff39c4fb94136fb1e7ec1218",
+  "examples/Owned/Contract.lean": "83a6120b4bf0fc81e0bce632a7a916c38a7b1c6d979f246539589bd3aaabe77f",
+  "examples/Token/Contract.lean": "5bf2a47e0fb0fb856149c06a91c5b4b46dac60e1c4e09c7337956c95c5911f2b",
+  "examples/Vault/Contract.lean": "bf580b4efcf2ec705d2c202a9631ecdbf92e4c01c9b35f5ef17216dfa05657f0",
+  "runtime/src/localnet/tests/usual.rs": "73bce5b561a28fb3b7afc78769aae52da5bb25ce7b91641c11491c3b52295e8b",
+  "runtime/src/localnet/tests/usual/live.rs": "03d86764d5f239483ff675c3845b96d1b1f70d49e14699954d7d47cf817cab78",
+  "runtime/src/localnet/tests/usual/verify.rs": "0d41cfa3c881e735b94e0e57d489ec2d14ac9cd5044f41797e4b767ec77e8904",
+  "scripts/proofs/compare-usual-ledger.py": "b6a9fc881696498faff55a97b30d9d07af5fbd23255aa71a7c72b9f711481780",
+  "scripts/proofs/replay-usual-localnet.py": "6d37a31895fe8f49a79b4dcf23a438ee506b2e16870810e1e5eb8e1ccf2f6548",
+  "scripts/proofs/usual-trace.py": "fc56b923acd8f86f69c0b8c02b2d9c61385a6414396172a04d1bce169f910d9a",
+  "scripts/proofs/usual_plan.py": "2e2a72622c88f0f2b008aba1e259eeca37a16336afdc3f6a516d475f91ee90be",
+  "tests/compact/usual/Ballot.compact": "2779b7efcfe4166f308b118672b280e3f892572f099cd7f05639b5c59b8ba018",
+  "tests/compact/usual/Escrow.compact": "28dc79958b95afc89e0fc646e39b6b6d784d13c798448b04c1469c6376dfd96c",
+  "tests/compact/usual/Owned.compact": "44bbe64d41bf4b8763dacb964ae05b07a0eb2626a0b72e3edd59cd5912c67646",
+  "tests/compact/usual/Pausable.compact": "250b707f3b4c2533da2bc46c467703567414d6cbe5169b1f24045edd37fca5e7",
+  "tests/compact/usual/Pausable/Contract.lean": "d8eda6c20f3ae3779075dcd47b355bf8057e3919b4d24de456f3ca26fb71f7b7",
+  "tests/compact/usual/Token.compact": "a2fcc1064d2c086492c47279551e3ceac0fc417dfdbc8a26da3b326a2305afd9",
+  "tests/compact/usual/Vault.compact": "02a089711e6983b916e4acb10a6f3ec14376121da1de46a66d81cef57903a32d",
+  "tests/compact/usual/compact-side.mjs": "71d04bf78958887b82457f78171437e7e4ab616dd5a8766e6d298e7654acd435",
+  "tests/compact/usual/compare.mjs": "733a0389bbc4106896351658619578f9d26c8ed376ec27b08c52c463c3a603af",
+  "tests/compact/usual/contracts.mjs": "90a55741b3d87b07e6994f5fc92ac2215f11da41371769efef585ef40105615f",
+  "tests/compact/usual/ledger.mjs": "06be907fd2f9798e52c19fb5ef957f44ae8b8f78c8a5819eaff2c4a428624dbf",
+  "tests/compact/usual/noctium-side.mjs": "4132d15f2a92a4c383ab2090e2934f00b1e17d43adefbe4ea99eec3ad6375c3d",
+  "tests/compact/usual/public-actions.mjs": "21993f628681f4123a92c057f12ba37878408575f801b142fff0ece3357d482f",
+  "tests/compact/usual/public.json": "4634edb5509b31f29c9224ec82c3095c072d33655d24f04dc809fdbe27da6416"
+ },
+ "entries": {
+  "Token.debit": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Mine.mint": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 1,
+   "different": 0
+  },
+  "Mine.transfer": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Vault.deposit": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Vault.withdraw": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Escrow.release": {
+   "calls": 2,
+   "accepted": 1,
+   "refused": 1,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Escrow.refund": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Ballot.vote": {
+   "calls": 2,
+   "accepted": 2,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Ballot.tally": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Pausable.balanceOf": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  },
+  "Pausable.pause": {
+   "calls": 1,
+   "accepted": 1,
+   "refused": 0,
+   "sentAgain": 0,
+   "different": 0
+  }
+ }
+}

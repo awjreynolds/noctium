@@ -6,12 +6,12 @@ import { SEED, sequences } from './usual/calls.mjs';
 import { compare, missedChecks, statedChecks } from './usual/compare.mjs';
 import { compactAnswers, compileTwin } from './usual/compact-side.mjs';
 import { CONTRACTS, account, commit, key } from './usual/contracts.mjs';
-import { ROOT, inventory } from './usual/inventory.mjs';
+import { ROOT, changedInputs, inventory, ledgerInventory } from './usual/inventory.mjs';
 import { circuitSizes, compileNoctium, noctiumAnswers, prepareLean }
   from './usual/noctium-side.mjs';
 import { plants } from './usual/plants.mjs';
 import { entryNames, form, lines, writtenAt } from './usual/source-text.mjs';
-import { PAGE, RECORD, level, page } from './usual/table.mjs';
+import { LEDGER, PAGE, RECORD, level, page } from './usual/table.mjs';
 
 const [compiler, runtime] = process.argv.slice(2);
 const writes = process.argv.includes('--write');
@@ -177,7 +177,8 @@ try {
   }
   if (writes) {
     writeFileSync(RECORD, `${JSON.stringify(record, null, 1)}\n`);
-    writeFileSync(PAGE, page(record, []));
+    const ledger = JSON.parse(readFileSync(LEDGER, 'utf8'));
+    writeFileSync(PAGE, page(record, [], ledger, changedInputs(ledger, ledgerInventory())));
   } else {
     assert.deepEqual(timeless(record), timeless(JSON.parse(readFileSync(RECORD, 'utf8'))),
       'the record is old: read the difference, then run again with --write');
