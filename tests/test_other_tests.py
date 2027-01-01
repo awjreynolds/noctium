@@ -320,11 +320,11 @@ class OtherTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob("left-*")), [])
 
     def test_a_process_that_ignores_the_first_signal_ends_too(self):
-        ready = self.root / "ready"
-        command = ["sh", "-c", f"trap '' TERM; echo $$ > {ready}; while :; do sleep 0.1; done"]
+        ready, survived = self.root / "ready", self.root / "survived"
+        command = ["sh", "-c", f"trap '' TERM; touch {ready}; for _ in $(seq 50); do sleep 0.1; done; touch {survived}"]
         with patch.dict(CHECK["run"].__globals__, SECONDS=1, CLEANUP_SECONDS=0.2):
             self.assertIsNone(CHECK["finished"](command, self.root)[0])
-        self.assertTrue(self.gone(int(ready.read_text())))
+        self.assertEqual((ready.exists(), survived.exists()), (True, False))
 
     def gone(self, process):
         """Say whether a process ends without help. One that does not is stopped here."""
