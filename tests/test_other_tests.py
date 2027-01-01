@@ -108,7 +108,11 @@ class OtherTests(unittest.TestCase):
         """Return an expression that says when it runs and then never ends, and let that be the limit."""
         self.running = self.root.parent / "running"
 
-        def limited(process):
+        wait = CHECK["limited"]
+
+        def limited(process, deadline=None):
+            if deadline is not None:
+                return wait(process, deadline)
             while process.poll() is None:
                 if self.running.is_file():
                     self.running.unlink()
@@ -307,6 +311,20 @@ class OtherTests(unittest.TestCase):
             child = int(mark.read_text())
             mark.unlink()
             self.assertTrue(self.gone(child), body)
+
+    def test_a_stopped_test_removes_its_temporary_folder(self):
+        folder = "self.enterContext(__import__('tempfile').TemporaryDirectory(dir='.', prefix='left-'))"
+        self.write(".py", f"[{folder}, {self.slow()}]", 1)
+        found, output = self.outcome(".py", None)
+        self.assertEqual((found, CHECK["UNFINISHED"] in output), (False, True), output)
+        self.assertEqual(list(self.root.glob("left-*")), [])
+
+    def test_a_process_that_ignores_the_first_signal_ends_too(self):
+        ready = self.root / "ready"
+        command = ["sh", "-c", f"trap '' TERM; echo $$ > {ready}; while :; do sleep 0.1; done"]
+        with patch.dict(CHECK["run"].__globals__, SECONDS=1, CLEANUP_SECONDS=0.2):
+            self.assertIsNone(CHECK["finished"](command, self.root)[0])
+        self.assertTrue(self.gone(int(ready.read_text())))
 
     def gone(self, process):
         """Say whether a process ends without help. One that does not is stopped here."""

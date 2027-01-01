@@ -50,6 +50,7 @@ FAILED = re.compile(r"^(?:FAIL|ERROR): (.*?\))|^\s*not ok \d+ - (.*)$", re.MULTI
 WHOLE = "the whole file"
 SECONDS = 120
 BUILT_SECONDS = 1500
+CLEANUP_SECONDS = 5
 KNOWN = "tests/known-red-tests.json"
 OPEN = "docs/compatibility/pending-evidence.json"
 ANNOUNCED = re.compile(r"^Known-red: (\S+) (\S.*?) (\S+)\s*$", re.MULTILINE)
@@ -225,20 +226,29 @@ def descendants(process):
     return found[1:]
 
 
+def send(number, group, apart):
+    """Send a signal to a process group and to the processes that left it."""
+    for stop, target in [(os.killpg, group), *((os.kill, child) for child in apart)]:
+        try:
+            stop(target, number)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
 def finished(command, root, deadline=None):
     """Run a command with a limit. Return its exit code, or None at the limit, and its output.
 
+    At the limit it first gets a short time to remove its temporary folders.
     Everything that it started ends with it. A build that lives on would write into a folder that is removed.
     """
     with tempfile.TemporaryFile("w+") as log:
         process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         code = limited(process) if deadline is None else limited(process, deadline)
         apart = descendants(process.pid) if code is None else []
-        for stop, target in [(os.killpg, process.pid), *((os.kill, child) for child in apart)]:
-            try:
-                stop(target, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
+        if code is None:
+            send(signal.SIGTERM, process.pid, apart)
+            limited(process, time.monotonic() + CLEANUP_SECONDS)
+        send(signal.SIGKILL, process.pid, apart)
         process.wait()
         log.seek(0)
         return code, log.read()

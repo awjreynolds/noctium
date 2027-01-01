@@ -835,9 +835,9 @@ class Run(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.out = Path(directory.name) / "out"
+        self.out = Path(directory.name).resolve() / "out"
         self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(ROOT)
+        os.chdir(directory.name)
         mock.patch.object(checks, "environment", lambda: dict(os.environ)).start()
         self.addCleanup(mock.patch.stopall)
 
@@ -846,6 +846,7 @@ class Run(unittest.TestCase):
               mock.patch.object(sys, "argv", ["", "run", suite, "--", part, str(self.out)]),
               redirect_stdout(io.StringIO())):
             code = checks.main()
+        self.assertEqual((self.out.parent / checks.RESULT_LINK).resolve(), self.out)
         return code, *checks.read_part(self.out)
 
     def test_a_failure_stops_the_part_and_leaves_the_rest_not_run(self):
@@ -855,6 +856,7 @@ class Run(unittest.TestCase):
         self.assertIsNone(result["commands"][2]["minutes"])
 
     def test_the_commit_comes_from_the_checkout(self):
+        subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", ROOT, "."], check=True)
         code, result, details = self.run_part(["true"])
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         self.assertEqual((code, result["commit"], details["seeds"]), (0, head, None))
