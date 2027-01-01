@@ -101,6 +101,7 @@ ORDINARY = (
     "asserted less_than has an impossible zero bound",
 )
 UNJUDGED = "accepted by the circuit, NOT JUDGED"
+LEAN_MEGABYTES = 3000
 
 
 class Broken(RuntimeError):
@@ -172,23 +173,40 @@ def build():
     return env
 
 
-def command(env, module, text):
-    source = f"import tests.RandomContracts.{module}\n{text}\n"
-    return subprocess.run(
-        ["lean", f"--load-dynlib={library()}", "-D", "Elab.async=false", "--stdin"],
-        input=source,
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
+def megabytes(pid):
+    """Return the memory that a process holds, or zero when it has ended."""
+    run = subprocess.run(
+        ["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, check=False
     )
+    return int(run.stdout.strip() or 0) // 1024
+
+
+def command(env, module, text):
+    """Run one Lean process, stopped when it holds more than LEAN_MEGABYTES."""
+    arguments = ["lean", f"--load-dynlib={library()}", "-D", "Elab.async=false", "--stdin"]
+    source = f"import tests.RandomContracts.{module}\n{text}\n"
+    pipe = subprocess.PIPE
+    stopped = ""
+    with subprocess.Popen(
+        arguments, stdin=pipe, stdout=pipe, stderr=pipe, text=True, env=env
+    ) as process:
+        while True:
+            try:
+                output, errors = process.communicate(source, timeout=0.5)
+                break
+            except subprocess.TimeoutExpired:
+                source = None
+                if not stopped and megabytes(process.pid) > LEAN_MEGABYTES:
+                    stopped = f"Lean used more than {LEAN_MEGABYTES} MB of memory"
+                    process.kill()
+    return subprocess.CompletedProcess(arguments, process.returncode, output, errors), stopped
 
 
 def inventory(env):
     """Name every grammar form of the contract language."""
-    run = command(env, "Inventory", "open scoped Noctium\n#random_inventory")
+    run, stopped = command(env, "Inventory", "open scoped Noctium\n#random_inventory")
     if run.returncode:
-        raise Broken(f"no inventory of forms\n{run.stdout}{run.stderr}")
+        raise Broken(f"no inventory of forms\n{stopped}{run.stdout}{run.stderr}")
     return json.loads(run.stdout.split("inventory ", 1)[1].splitlines()[0])
 
 
@@ -200,7 +218,7 @@ def compile_jobs(env, jobs, directory):
         rest = jobs[len(results) :]
         listing = directory / "jobs.json"
         listing.write_text(json.dumps(rest))
-        run = command(
+        run, stopped = command(
             env,
             "Run",
             f"#random_contracts {json.dumps(listing.as_posix())} "
@@ -218,7 +236,7 @@ def compile_jobs(env, jobs, directory):
             {
                 "name": rest[len(lines)]["name"],
                 "stage": "crash",
-                "messages": [f"Lean ended with exit code {run.returncode}"],
+                "messages": [stopped or f"Lean ended with exit code {run.returncode}"],
             }
         )
     return results

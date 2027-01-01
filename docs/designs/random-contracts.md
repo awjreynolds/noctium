@@ -46,6 +46,8 @@ The report counts refusals by the host, circuit and ledger VM separately. Host r
 
 A refusal with a name that only the compiler makes, such as `$evaluated`, counts as an internal failure.
 
+A Lean process that holds more than 3000 MB is stopped. The contract it was working on is then named as a crash, and the run goes on with the next one. Four such processes fit in 16 GB. Lean's own option `-M` does not replace this limit, because only the kernel checks it.
+
 Agreement does not show that a circuit is constrained. For accepted calls the judge also changes each public field, each ledger read and each input, also to one above the maximum. The first accepted call of an entry carries changed calls from Lean: one change of each argument alone, then a sample of 24 others. The judge fails when an argument got no other valid value, unless its type has only one. It accepts such a change only when the Lean meaning has a call with the same public result. A call that Lean refuses is offered to the circuit from an accepted call of the same entry, with the values that the ledger holds.
 
 `check` of the `zkir` crate evaluates the rows. It makes no proof. A fault inside Midnight's own constraints stays unseen here.

@@ -516,10 +516,10 @@ mutual
           recordLocal name component
           bindings := bindings ++ [(name, component)]
           references := references ++ [⟨component.ty, .ref name⟩]
-      let reference := match parameterType with
-        | .composite type => aggregateValue type references
-        | .scalar _ => {actual with scalar := references.headD actual.scalar}
-        | .unit => unitValue
+      let reference ← match parameterType with
+        | .composite type => pure (aggregateValue type references)
+        | .scalar _ => namedScalar actual references
+        | .unit => pure unitValue
       env := (parameter.name, reference) :: env
     let argumentConstraints := values.flatMap (·.constraints)
     if (← get).ledgerMode then appendLedgerConstraints span argumentConstraints
@@ -641,10 +641,10 @@ mutual
           let localName ← freshTyped value.scalar.ty
           recordLocal localName value.scalar
           bindings := [(localName, value.scalar)]
-        let reference : Lowered := match ty with
-          | .unit => unitValue
-          | .scalar _ => {value with scalar := references.headD value.scalar}
-          | .composite type => aggregateValue type references
+        let reference ← match ty with
+          | .unit => pure unitValue
+          | .scalar _ => namedScalar value references
+          | .composite type => pure (aggregateValue type references)
         let body ← lowerBodyWith program declaration ((name, reference) :: env) rest continuation
         let body := {body with constraints := if (← get).ledgerMode then [] else value.constraints ++ body.constraints}
         let types := (← get).types

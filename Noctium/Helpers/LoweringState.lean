@@ -91,6 +91,8 @@ structure Internal.LowerState where
   localBindings : List LocalBinding := []
   callPath : List DeclarationId := []
   remaining : Nat
+  copied : Nat := 0
+  copyLimit : Nat := 1024
   deriving Inhabited
 
 abbrev Internal.LowerM := StateT LowerState (Except Diagnostic)
@@ -99,6 +101,21 @@ def Internal.spendLower (span : SourceSpan) : LowerM Unit := do
   let state ← get
   if state.remaining == 0 then liftM (resource span "lowering steps")
   set {state with remaining := state.remaining - 1}
+
+/-- Returns `value` under its name, with a copy of its assertions while the limit allows it. -/
+def Internal.namedScalar (value : Lowered) (names : List Scalar) : LowerM Lowered := do
+  modify fun state => {state with copied := state.copied + value.constraints.length}
+  let state ← get
+  pure {value with
+    scalar := names.headD value.scalar
+    constraints := if state.copied ≤ state.copyLimit then value.constraints else []}
+
+/-- Returns the result of `lower`, without any copied assertion when they pass the limit. -/
+def Internal.lowerFitting {α : Type} (lower : LowerM α) (state : LowerState) :
+    Except Diagnostic (α × LowerState) := do
+  let result ← lower.run state
+  if result.2.copied ≤ state.copyLimit then pure result
+  else lower.run {state with copyLimit := 0}
 
 def Internal.fresh : LowerM String := do
   let state ← get

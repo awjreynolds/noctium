@@ -2,6 +2,7 @@ import argparse
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -361,7 +362,7 @@ class Crashes(unittest.TestCase):
                 "".join(json.dumps({"name": name, "stage": "judge"}) + "\n" for name in done)
             )
             code = -11 if "b" in names else 0
-            return type("Run", (), {"returncode": code, "stdout": "", "stderr": ""})
+            return type("Run", (), {"returncode": code, "stdout": "", "stderr": ""}), ""
 
         with (
             tempfile.TemporaryDirectory() as root,
@@ -370,6 +371,37 @@ class Crashes(unittest.TestCase):
             results = random.compile_jobs({}, jobs, Path(root) / "part")
         self.assertEqual([row["stage"] for row in results], ["judge", "crash", "judge"])
         self.assertEqual(runs, [["a", "b", "c"], ["c"]])
+
+    def test_a_contract_that_takes_all_memory_is_named_and_the_run_goes_on(self):
+        lean = f"""#!{sys.executable}
+import json, sys, time
+directory = json.loads(sys.stdin.read().splitlines()[1].split(" ", 2)[2])
+held = []
+with open(directory + "/results.jsonl", "w") as results:
+    for job in json.load(open(directory + "/jobs.json")):
+        if job["name"] == "b":
+            held.append(b"x" * 300_000_000)
+        time.sleep({{"a": 1, "b": 4, "c": 0}}[job["name"]])
+        results.write(json.dumps({{"name": job["name"], "stage": "judge"}}) + "\\n")
+        results.flush()
+"""
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(random, "library", return_value="none"),
+            patch.object(random, "LEAN_MEGABYTES", 200),
+        ):
+            program = Path(root) / "lean"
+            program.write_text(lean)
+            program.chmod(0o755)
+            with patch.dict("os.environ", PATH=f"{root}:{os.environ['PATH']}"):
+                jobs = [{"name": name} for name in ("a", "b", "c")]
+                results = random.compile_jobs(dict(os.environ), jobs, Path(root) / "part")
+        self.assertEqual(
+            [(row["name"], row["stage"]) for row in results],
+            [("a", "judge"), ("b", "crash"), ("c", "judge")],
+        )
+        self.assertEqual(results[1]["messages"], ["Lean used more than 200 MB of memory"])
+        self.assertTrue(random.failure(results[1]).startswith("crash: "))
 
 
 class Workflow(unittest.TestCase):
