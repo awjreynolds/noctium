@@ -31,7 +31,8 @@ COMPILER = ("Noctium", "Noctium.lean", "NoctiumMain.lean", "lakefile.lean", "lak
 RUNTIME = ("runtime/src", "runtime/include", "runtime/Cargo.toml", "runtime/Cargo.lock",
            "runtime/rust-toolchain.toml", "profiles")
 PROGRAMS = (".py", ".sh", ".mjs")
-CATALOGUES = {"scripts/record_pins.py", "scripts/proofs/reviewed-inputs.json", "scripts/proofs/reviewed-emissions.json"}
+CATALOGUES = {"scripts/record_pins.py", "scripts/proofs/reviewed-inputs.json", "scripts/proofs/reviewed-emissions.json",
+              "scripts/evidence_pins.py"}
 PROGRAM = re.compile(r"[\w.-]+\.(?:py|sh|mjs)\b")
 IMPORTED = re.compile(r"^\s*(?:from|import) ([\w., ]+)", re.M)
 NAMED = re.compile(r"(?:[\w.-]+/)+[\w.-]+\.\w+")
@@ -50,7 +51,9 @@ class Hosted:
     maker: str
 
 
-STEPS = {"R9d-Bounded": Hosted("bounded-network", "scripts/proofs/bounded-trace.py", "join")}
+STEPS = {"R9d-Bounded": Hosted("bounded-network", "scripts/proofs/bounded-trace.py", "join"),
+         "R6-core": Hosted("core-promises", "scripts/proofs/step-run.py", "record"),
+         "R6-i0": Hosted("scalar-review", "scripts/proofs/step-run.py", "record")}
 
 
 def require(holds, reason):
@@ -118,7 +121,10 @@ def reached(name, text, files, named):
 
 
 def inputs(root, commands, outputs):
-    """Return every file that the commands of a suite read, except the outputs of its step and the catalogues of pins."""
+    """Return every file that the commands of a suite read, except the outputs of its step and the lists of pins.
+
+    The program that reads the pins is left out too. A record has the state that it gives, and that is compared.
+    """
     files = set(git(root, "ls-files", "-z").split("\0")) - {""}
     named = {}
     for name in files:
@@ -159,6 +165,23 @@ def check_history(root, *commits):
         done = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=root,
                               capture_output=True, check=False)
         require(done.returncode == 0, f"{commit} is not in the history of this checkout")
+
+
+def record_in(root, step, data):
+    """Return the record that the artifact of a step has."""
+    checks, suite = runpy.run_path(str(root / CHECKS)), STEPS[step].suite
+    return files_of(data, checks["files_of"](suite))[checks["EVIDENCE"][suite]]
+
+
+def tested_pins(root, step, data):
+    """Return the state of the pins that the run wrote down, or None when its record has none."""
+    return record_in(root, step, data).get("pins")
+
+
+def differing(root, record):
+    """Return the files that the run wrote down and that have another digest now."""
+    return {name for name, digest in record.get("files", {}).items()
+            if not (root / name).is_file() or hashlib.sha256((root / name).read_bytes()).hexdigest() != digest}
 
 
 def check_record(root, step, row, data, changed=()):
@@ -210,13 +233,15 @@ def commands_at(root, commit, suite):
         return runpy.run_path(str(path))["commands_of"](suite, 1)
 
 
-def changed_since(root, step, row):
+def changed_since(root, step, row, data):
     """Return the inputs of a run that changed after it. The program that checks its record is not one of them."""
+    record = record_in(root, step, data)
+    require(isinstance(record, dict), "the record is no object")
     suite = STEPS[step].suite
     commands = runpy.run_path(str(root / CHECKS))["commands_of"](suite, 1)
     graph = json.loads((root / "scripts/evidence-graph.json").read_bytes())
     changed = {name for name in changed_inputs(root, row["commit"], commands, graph[step]["outputs"])
-               if name != STEPS[step].checker}
+               if name != STEPS[step].checker} | differing(root, record)
     if commands != commands_at(root, row["hosted"]["workflowCommit"], suite):
         changed.add(CHECKS)
     return sorted(changed)
@@ -254,8 +279,10 @@ def judge(root, step, row):
         check_form(step, row)
         check_history(root, row["commit"], row["hosted"]["workflowCommit"])
         check_maker(root, step, row["commit"])
-        changed = changed_since(root, step, row)
-        record, receipts = check_record(root, step, row, kept(root, step).read_bytes(), changed)
+        data = kept(root, step).read_bytes()
+        changed = changed_since(root, step, row, data)
+        record, receipts = check_record(root, step, row, data, changed)
+        require(record.get("pins", row["pins"]) == row["pins"], "the recorded run has other pins than the artifact")
         for part, name in receipts.items():
             require(json.loads((root / name).read_bytes()) == record[part], f"{name} is not the record of the run")
     except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
@@ -327,10 +354,10 @@ def take(root, step, run):
         require(git(root, "for-each-ref", "--contains", name, "refs/remotes/origin").strip(),
                 f"{name} is on no branch of this repository")
     check_maker(root, step, commit)
-    changed = changed_since(root, step, row)
+    data = github(root, f"repos/{{owner}}/{{repo}}/actions/artifacts/{source['artifact']}/zip")
+    changed = changed_since(root, step, row, data)
     require(not changed, f"these inputs changed after the run: {', '.join(changed[:5])}"
             + (f" and {len(changed) - 5} more" if len(changed) > 5 else ""))
-    data = github(root, f"repos/{{owner}}/{{repo}}/actions/artifacts/{source['artifact']}/zip")
     record, _ = check_record(root, step, row, data)
     with tempfile.TemporaryDirectory() as folder:
         live = Path(folder) / "live.json"

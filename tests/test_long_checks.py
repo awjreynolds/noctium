@@ -64,7 +64,7 @@ JOBS = {
     },
     "join": {"timeout-minutes": 10, "needs": ["plan", "part"], "if": f"always() && {PUBLIC}"},
 }
-HISTORY = "${{ !contains(fromJSON('[\"all-tests\", \"stop-network\"]'), inputs.suite) && 1 || 0 }}"
+HISTORY = "${{ !contains(fromJSON('[\"all-tests\", \"stop-network\", \"core-promises\", \"scalar-review\"]'), inputs.suite) && 1 || 0 }}"
 ACTIONS = {
     "actions/checkout": [
         {"persist-credentials": False, "fetch-depth": 0},
@@ -113,7 +113,9 @@ ACTIONS = {
             "${{ runner.temp }}/result/host-run.json\n"
             "${{ runner.temp }}/result/bounded-live.json\n"
             "${{ runner.temp }}/result/usual-live.json\n"
-            "${{ runner.temp }}/result/client-live.json\n",
+            "${{ runner.temp }}/result/client-live.json\n"
+            "${{ runner.temp }}/result/core-promises.json\n"
+            "${{ runner.temp }}/result/scalar-review.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
             "overwrite": True,
@@ -228,7 +230,7 @@ class Workflow(unittest.TestCase):
                 r"\$\{\{ !contains\(fromJSON\('(.*)'\), inputs\.suite\) && (\d) \|\| (\d) \}\}",
                 checkout["fetch-depth"]).groups()
             self.assertEqual((json.loads(suites), others, own),
-                             (["all-tests", "stop-network"], "1", "0"))
+                             (["all-tests", "stop-network", *checks.STEPS], "1", "0"))
             self.assertLessEqual(set(json.loads(suites)), set(checks.SUITES))
 
     def test_the_script_starts_where_the_workflow_copies_it(self):
@@ -284,6 +286,14 @@ class Workflow(unittest.TestCase):
         self.assertEqual(checks.RECORDS[suite], "python3 -B scripts/proofs/usual-trace.py client")
         self.assertEqual(checks.EVIDENCE[suite], "client-live.json")
         self.assertIn(suite, checks.NAMES_COMMIT)
+
+    def test_a_suite_of_an_evidence_step_ends_with_the_record_of_this_step(self):
+        for suite, step in checks.STEPS.items():
+            with self.subTest(suite=suite):
+                self.assertEqual(checks.SUITES[suite][-1], f"python3 -B scripts/proofs/step-run.py record {step}"
+                                 f" {checks.RESULT_LINK}/{suite}.json")
+                self.assertEqual(checks.RECORDS[suite], f"python3 -B scripts/proofs/step-run.py try {step}")
+                self.assertEqual(checks.parts_of(suite), 1)
 
     def test_the_network_run_takes_the_pinned_images_first_and_keeps_its_record(self):
         pins = json.loads(subprocess.check_output(
@@ -688,7 +698,7 @@ class Join(unittest.TestCase):
                     self.assertEqual(self.problems(suite), [f"part {last}: no {own}"])
 
     def test_the_record_of_another_commit_is_refused(self):
-        for suite in ("release-network", "stop-network", "host-recovery", "bounded-network", "usual-network", "client-network"):
+        for suite in sorted(checks.EVIDENCE.keys() - checks.DIVIDED):
             with self.subTest(suite=suite), TemporaryDirectory() as name:
                 self.results = Path(name) / "results"
                 self.fill(suite)
