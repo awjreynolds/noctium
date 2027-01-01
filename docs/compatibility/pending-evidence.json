@@ -3862,7 +3862,7 @@
       "record": "scripts/proofs/replay-sdk-initializer-finality.py",
       "step": "R9d-Initializer",
       "reason": "held source awaits reading",
-      "digest": "6fa5a813f80907e924d7f1690f81fcdf43e286a842342a6163c392abdef7a99c"
+      "digest": "d823a76bb8e0fb373721c0f321cdc936df7521f0fe363328563cb0288a7d61c2"
     },
     {
       "record": "scripts/proofs/replay-sdk-pair-finality.py",
@@ -3934,7 +3934,7 @@
       "record": "scripts/proofs/sdk_named_readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "9518d3c65ad6b1597add66e6343e1eae40698350451c16a02b02db76f23c4b9f"
+      "digest": "1000516d977b80d22b680d021ee2b2fc620ba82af8a714b39720a83499b04980"
     },
     {
       "record": "scripts/proofs/sdk_pair_host_evidence.py",

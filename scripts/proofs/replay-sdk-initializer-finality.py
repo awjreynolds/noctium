@@ -35,7 +35,7 @@ GENERATED_PINS = {
     GENERATED_DRIVER: "7c84510f3ec37b4b6e852e8e4a5108f77e200703f2913557cb1e0a701d22e2e8",
     "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
     "node_modules/@noctium/sdk/dist/index.js": "b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee",
-    "node_modules/@noctium/sdk/dist/binding.js": "3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49",
+    "node_modules/@noctium/sdk/dist/binding.js": "0c8b8b81fc4fe24bd113c88f21e63e36355a76cf52973e1bf30749e5560e2f47",
 }
 # Tagged ContractState bytes decoded from the three pinned deploy actions before funding.
 STATES = {

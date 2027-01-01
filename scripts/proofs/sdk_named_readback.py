@@ -23,7 +23,7 @@ CLIENT = {
     "node_modules/@noctium/sdk/dist/index.js":
         "b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee",
     "node_modules/@noctium/sdk/dist/binding.js":
-        "3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49",
+        "0c8b8b81fc4fe24bd113c88f21e63e36355a76cf52973e1bf30749e5560e2f47",
 }
 
 
