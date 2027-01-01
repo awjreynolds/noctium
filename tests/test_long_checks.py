@@ -27,6 +27,7 @@ COMMIT = "a" * 40
 INPUTS = {
     "commit": {"type": "string", "required": True},
     "suite": {"type": "choice", "required": True, "options": list(checks.SUITES)},
+    "first_seed": {"type": "string", "required": False},
     "request": {"type": "string", "required": False},
 }
 NAME = ("long-checks ${{ inputs.suite }} ${{ inputs.commit }}"
@@ -54,7 +55,7 @@ JOBS = {
     },
     "part": {
         "if": PUBLIC,
-        "timeout-minutes": 90,
+        "timeout-minutes": "${{ inputs.first_seed && 59 || 90 }}",
         "needs": "plan",
         "strategy": {
             "fail-fast": False,
@@ -432,6 +433,12 @@ class PlantedFaults(unittest.TestCase):
             self.assertEqual(checks.commands_of("lean-files", part), [
                 f"{checks.LEAN_FILES} --jobs 1 --part {part}/4 --record {checks.RESULT_LINK}/lean-files.json"])
 
+    def test_first_seed_reaches_plan_part_and_join(self):
+        for job, field, value in (("plan", "id", "plan"), ("part", "name", "Run the part"),
+                                  ("join", "name", "Join the results")):
+            step, = [s for s in loaded()["jobs"][job]["steps"] if s.get(field) == value]
+            self.assertEqual(step["env"]["FIRST_SEED"], "${{ inputs.first_seed }}")
+
     def test_random_wrong_commit(self):
         self.refuse_build("random-contracts", "b" * 40)
 
@@ -609,6 +616,86 @@ class Join(unittest.TestCase):
     def folder(self, suite, part):
         return self.results if checks.parts_of(suite) == 1 else (
             self.results / checks.artifact(suite, part))
+
+    @mock.patch.dict(os.environ, FIRST_SEED="90001", RUNNER_TEMP=".", GITHUB_RUN_ID="1",
+                     LEAN_BUILD_DIGEST="digest")
+    def test_fresh_batches_continue_after_failure_and_discard_stale_reports(self):
+        report = self.results.parent / "report.json"
+
+        def execute(command, env):
+            start = int(command.split("--seed ")[1].split()[0])
+            if start == 90501:
+                return 2, 1
+            counts = dict.fromkeys(checks.COUNTS, 0)
+            failed = {"r90002": ["private result"]} if start == 90001 else {}
+            report.write_text(json.dumps({
+                **counts, "compiled": 500, "contracts": 500, "compilerRefusals": {},
+                "names": [f"r{n}" for n in range(start, start + 500)], "failed": failed,
+            }))
+            return int(bool(failed)), 1
+
+        args = mock.Mock(suite="random-contracts", part=1, out=self.results)
+        said = io.StringIO()
+        with (mock.patch.object(checks, "SEED_REPORT", str(report)),
+              mock.patch.object(checks, "restore_build"), mock.patch.object(checks, "link_results"),
+              mock.patch.object(checks, "environment", return_value={}),
+              mock.patch.object(checks, "execute", execute), redirect_stdout(said)):
+            self.assertEqual(checks.run(args), 1)
+        _, details = checks.read_part(self.results)
+        self.assertEqual(details["counts"]["contracts"], 4500)
+        self.assertEqual(details["judged"][-1], 95000)
+        self.assertIn("unjudged: 90501-91000", said.getvalue())
+        self.assertIn("90002", details["failing"])
+        self.assertNotIn("private result", json.dumps(details) + said.getvalue())
+
+    def test_fresh_limits(self):
+        for seed in ("3400", "-1", "1; false", "999999999999999999999"):
+            with mock.patch.dict(os.environ, FIRST_SEED=seed), self.assertRaises(SystemExit):
+                checks.machines_of("random-contracts")
+        with mock.patch.dict(os.environ, FIRST_SEED="90001"):
+            self.assertEqual(checks.machines_of("random-contracts"), 8)
+            self.assertEqual(checks.seeds_of(8), (125001, 5000))
+            self.assertIn("--seed 129501 --count 500", checks.commands_of("random-contracts", 8)[-1])
+
+    @mock.patch.dict(os.environ, FIRST_SEED="90001")
+    def test_fresh_verdicts(self):
+        suite = "random-contracts"
+        self.fill(suite)
+        for part in range(1, 9):
+            result, details = part_files(suite, part)
+            first, count = details["seeds"]
+            details["judged"] = list(range(first, first + count))
+            checks.write(self.folder(suite, part), result, details)
+
+        def summary(code):
+            said = io.StringIO()
+            with redirect_stdout(said):
+                self.assertEqual(checks.join(mock.Mock(commit=COMMIT, suite=suite,
+                                 results=self.results, outcome="success")), code)
+            return said.getvalue()
+
+        self.assertIn("40000 judged", summary(0))
+        self.assertIn("next first seed: 130001", summary(0))
+        details["judged"][0] -= 1
+        checks.write(self.folder(suite, 8), result, details)
+        self.assertIn("unjudged: 125001", summary(1))
+        details["judged"][0] += 1
+        details["judged"].append(125001)
+        checks.write(self.folder(suite, 8), result, details)
+        self.assertIn("duplicate", summary(1))
+        details["judged"].pop()
+        report = {**details["counts"], "compilerRefusals": {"refusal": 2},
+                  "failed": {"r125002": ["secret contract"]}}
+        details["counts"], details["failing"] = checks.seed_results(report)
+        checks.write(self.folder(suite, 8), result, details)
+        text = summary(1)
+        self.assertIn("125002", text)
+        self.assertIn(checks.digest("secret contract"), text)
+        self.assertNotIn("secret contract", text)
+        self.assertIn("40000 judged", text)
+        shutil.rmtree(self.folder(suite, 1))
+        self.assertIn("unjudged: 90001-95000", summary(1))
+        self.assertIn("35000 judged", summary(1))
 
     def fill(self, suite):
         for part in range(1, checks.parts_of(suite) + 1):
