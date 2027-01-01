@@ -4,7 +4,10 @@ mod proved;
 mod retained;
 
 use js_sys::Uint8Array;
-use noctium_runtime::{control::MAX_BYTES, control_ffi as ffi};
+use noctium_runtime::{
+    control::{MAX_BYTES, MAX_PLAN_TEXT_BYTES},
+    control_ffi as ffi,
+};
 use wasm_bindgen::prelude::*;
 use zeroize::Zeroizing;
 
@@ -81,7 +84,7 @@ pub struct WitnessSession {
 impl WitnessSession {
     #[wasm_bindgen(constructor)]
     pub fn open(begin: &Uint8Array) -> Result<WitnessSession, JsValue> {
-        let bytes = input(begin, MAX_BYTES)?;
+        let bytes = input(begin, MAX_PLAN_TEXT_BYTES)?;
         let mut handle = 0;
         status(unsafe { ffi::noctium_control_begin(bytes.as_ptr(), bytes.len(), &mut handle) })?;
         Ok(Self {

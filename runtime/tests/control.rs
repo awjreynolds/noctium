@@ -677,7 +677,7 @@ fn the_deepest_admitted_plans_fit_in_448_kib_of_stack() {
 #[test]
 fn a_host_context_just_above_a_limit_is_refused() {
     let many = |count: usize, row: fn(usize) -> Json| (0..count).map(row).collect::<Vec<_>>();
-    let capabilities = |count| {
+    let capabilities = |count: usize| {
         let mut source = context_json(&[]);
         source["capabilities"]
             .as_array_mut()
@@ -688,7 +688,7 @@ fn a_host_context_just_above_a_limit_is_refused() {
             }));
         source
     };
-    let granted = |count| {
+    let granted = |count: usize| {
         let mut source = context_json(&[]);
         let held = source["capabilities"][0]["operations"]
             .as_array_mut()
@@ -709,14 +709,17 @@ fn a_host_context_just_above_a_limit_is_refused() {
         let context = serde_json::from_value(source).unwrap();
         Session::from_json(plan(vec![ret(c(7))], vec![]), BTreeMap::new(), context)
     };
-    let cases: [(&dyn Fn(usize) -> Json, usize, &str); 3] = [
-        (&capabilities, 1_056, "host limit exceeded"),
-        (&granted, 34, "invalid host descriptor"),
-        (&arguments, 64, "invalid host descriptor"),
-    ];
-    for (source, limit, reason) in cases {
-        start(source(limit)).unwrap();
-        refused(start(source(limit + 1)), reason);
+    for (at, above, reason) in [
+        (
+            capabilities(1_056),
+            capabilities(1_057),
+            "host limit exceeded",
+        ),
+        (granted(34), granted(35), "invalid host descriptor"),
+        (arguments(64), arguments(65), "invalid host descriptor"),
+    ] {
+        start(at).unwrap();
+        refused(start(above), reason);
     }
 }
 /// Returns how many arrays and objects the deepest value of this JSON is in.

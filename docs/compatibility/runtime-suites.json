@@ -1066,6 +1066,7 @@
         "a_bundle_holds_only_the_plan_and_circuit_in_the_compiler_record",
         "a_bundle_needs_metadata_of_the_current_format_and_state_layout",
         "a_bundle_refuses_keys_made_from_another_circuit",
+        "a_control_text_of_8_mib_is_bundled",
         "a_deployed_key_in_an_older_slot_refuses_the_bundle",
         "a_git_commit_is_refused_as_the_compiler_digest",
         "a_manifest_is_checked_before_its_files_are_read",

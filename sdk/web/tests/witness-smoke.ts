@@ -221,6 +221,11 @@ async function run() {
         },
     }
     const begin = encode({ ...invocation, plan })
+    const long = new Uint8Array(8 * 1024 * 1024 + 1).fill(32)
+    long.set(begin)
+    new WitnessSession(long.subarray(0, -1)).free()
+    rejects(5, () => new WitnessSession(long))
+    long.fill(0)
 
     const witness = new WitnessSession(begin)
     try {
@@ -240,7 +245,6 @@ async function run() {
         cancelled.free()
         begin.fill(0)
     }
-    rejects(5, () => new WitnessSession(new Uint8Array(1024 * 1024 + 1)))
     const result = { passed: true, callbacks: 5, result: 14 }
     if (!query.has("proof") && !localnetRun) return result
     const source = encode(invocation)

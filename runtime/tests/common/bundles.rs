@@ -334,3 +334,63 @@ pub fn rewrite_manifest(root: &Path, manifest: &Manifest) {
     )
     .unwrap();
 }
+
+pub fn witness_recipe(fixture: &Fixture) -> Recipe {
+    write_witness_metadata(fixture);
+    witness_selections(fixture)
+}
+
+pub fn write_witness_metadata(fixture: &Fixture) {
+    let relation: serde_json::Value =
+        serde_json::from_slice(&fs::read(fixture.path("entry.zkir")).unwrap()).unwrap();
+    let binding = json!({
+        "schemaVersion":1,"kind":"typed-witness-bindings","circuitName":"relation","sourceExport":"main",
+        "target":{"kind":"entrypoint","contractName":"Contract","entrypoint":"call",
+            "nativeCircuitFile":"Contract.call.zkir","targetProfile":profile::NAME},
+        "types":[],"signatures":[],"inputBindings":[],"circuitInputs":[],"circuitOutputs":[],"calls":[],
+        "nativeRelation":relation
+    });
+    write_witness_pair(fixture, &binding);
+    let mut metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(fixture.path("noctium.json")).unwrap()).unwrap();
+    metadata["hostWitnessPlans"] = json!([{"circuit":"relation","bindingFile":"Contract.call.witness.json",
+        "controlFile":"Contract.call.witness.control.json","target":"entrypoint","contract":"Contract",
+        "entrypoint":"call","nativeWitnessQualified":false}]);
+    metadata["artifacts"] = fixture.inventory(&["call"]);
+    metadata["artifacts"].as_array_mut().unwrap().extend([
+        json!({"file":"Contract.call.witness.json","role":"witness"}),
+        json!({"file":"Contract.call.witness.control.json","role":"witness"}),
+    ]);
+    fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
+}
+
+pub fn witness_selections(fixture: &Fixture) -> Recipe {
+    let mut recipe = fixture.recipe();
+    recipe.files.push(fixture.selection(
+        Role::WitnessBinding,
+        "Contract.call.witness.json",
+        "call.witness.json",
+    ));
+    recipe.files.push(fixture.selection(
+        Role::WitnessControl,
+        "Contract.call.witness.control.json",
+        "call.witness.control.json",
+    ));
+    recipe
+}
+
+pub fn write_witness_pair(fixture: &Fixture, binding: &serde_json::Value) {
+    let text = serde_json::to_string(binding).unwrap();
+    fs::write(fixture.path("call.witness.json"), &text).unwrap();
+    fs::write(
+        fixture.path("call.witness.control.json"),
+        json!({
+            "schemaVersion":2,"kind":"host-control","mode":"native","binding":text,"name":"main",
+            "types":[],"witnesses":[],"inputs":[],"functions":[{"id":"f","name":"main",
+                "parameters":[],"resultType":"Unit","body":[{"tag":"return","value":null}]}],
+            "entry":"f","limits":{"maxSteps":1000}
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
