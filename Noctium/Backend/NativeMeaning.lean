@@ -284,9 +284,16 @@ def copyTerm : Term → Term
   | .constant 0 => .unary "copy" (.constant 0)
   | term => term
 
-/-- A selection with equal arms has the arm's exact source term. -/
+/-- Returns whether the term is a literal zero or a copied one. -/
+def isWrittenZero : Term → Bool
+  | .constant 0 | .unary "copy" (.constant 0) => true
+  | _ => false
+
+/-- A selection with equal arms has the arm's exact source term, one of written zeros a copied zero. -/
 def selectTerm (condition yes no : Term) : Term :=
-  if Term.equal yes no then yes else .select condition yes no
+  if Term.equal yes no then yes
+  else if isWrittenZero yes && isWrittenZero no then .unary "copy" (.constant 0)
+  else .select condition yes no
 
 /-- Canonical typed source term for persistent_hash(Bytes32). The operands are
 the exact FAB-aligned fields: the high byte, then the packed low 31 bytes. -/

@@ -21,6 +21,17 @@ def StateMeaning (hash : Hash) (inputs witness : Assignment) (state : State) : P
   ∀ identifier fact, (identifier, fact) ∈ state.definitions →
     FactMeaning hash inputs witness fact (witness identifier)
 
+theorem interpret_literalNumber (hash : Hash) (inputs : Assignment) {term : Term} {value : Nat}
+    (literal : Backend.Native.literalNumber? term = some value) :
+    ScalarTermMeaning.interpret? hash inputs term = some (scalar value) := by
+  unfold Backend.Native.literalNumber? at literal
+  split at literal
+  · cases literal
+    simp
+  · cases literal
+    simp [ScalarTermMeaning.interpret?]
+  · contradiction
+
 theorem bind_ok {α β : Type} {value : Except String α} {next : α → Except String β}
     {result : β} : (value >>= next) = .ok result ↔
       ∃ found, value = .ok found ∧ next found = .ok result := by
@@ -51,25 +62,6 @@ theorem empty_meaning (hash : Hash) (inputs witness : Assignment) :
   simp at found
 
 theorem scalar_le (number : Nat) : (scalar number).val ≤ number := Nat.mod_le _ _
-
-theorem knownNumber_bound {hash : Hash} {inputs : Assignment} {fact : Fact} {value : Scalar}
-    {number : Nat} (term : interpret hash inputs fact.term = some value)
-    (bound : value.val ≤ fact.maximum) (known : knownNumber? fact = some number) :
-    value.val ≤ number := by
-  unfold knownNumber? at known
-  split at known
-  · rename_i none
-    have zero : fact.maximum = 0 := by simpa using none
-    cases known
-    omega
-  · split at known
-    · rename_i literal
-      cases known
-      rw [literal] at term
-      have same : scalar number = value := by simpa [interpret, ScalarTermMeaning.interpret?] using term
-      rw [← same]
-      exact scalar_le number
-    · contradiction
 
 /-- Accepted producer operands retain scalar meaning through either a checked
 canonical immediate or an existing definition in the state. -/

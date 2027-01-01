@@ -75,6 +75,23 @@ noctium_contract SelectedBound where
   end
 end
 
+noctium_witness_circuit ZeroInput where
+  public amount : UIntRange 1
+  public flag : Bool
+end
+
+noctium_contract ZeroInputBound where
+  cell stored : UIntRange 1
+  entry same uses ZeroInput where
+    assert amount < amount, "amount is below itself"
+    write stored := amount
+  end
+  entry selected uses ZeroInput where
+    assert amount < select(flag, amount, cast(UIntRange 1, 0)), "amount is below zero"
+    write stored := amount
+  end
+end
+
 private def compiles (contract : Noctium.Contract) (entrypoint : Noctium.Entrypoint) :
     Except String Unit :=
   match Noctium.Backend.Zkir.lowerEntrypoint contract.state entrypoint with
@@ -91,3 +108,7 @@ private def compiles (contract : Noctium.Contract) (entrypoint : Noctium.Entrypo
 #guard SelectedBound.entrypoints.length == 1
 
 #guard SelectedBound.entrypoints.all fun store => (compiles SelectedBound store).isOk
+
+#guard ZeroInputBound.entrypoints.length == 2
+
+#guard ZeroInputBound.entrypoints.all fun store => (compiles ZeroInputBound store).isOk
