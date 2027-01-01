@@ -5743,6 +5743,12 @@
       "digest": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
     },
     {
+      "record": "pin:runtime/tests/bounded_scalars_proof_binding.rs#examples/BoundedScalars.lean@8f7e26b12626",
+      "step": "R16-quick",
+      "reason": "The BoundedScalars source digest changed. R16-quick awaits R5 review of the rebuilt SDK bundle manifest.",
+      "digest": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144"
+    },
+    {
       "record": "pin:runtime/tests/constructor_preflight.rs#contracts/ConstructorPreflight.lean@423a63326375",
       "step": "R6-i0",
       "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
