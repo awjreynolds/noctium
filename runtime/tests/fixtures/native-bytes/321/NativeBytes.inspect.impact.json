@@ -422,6 +422,20 @@
   "file": "byteValues.zkir",
   "constraints":
   [{"value":
+    {"tag": "concatBytes",
+     "rightLength": 33,
+     "right": {"tag": "reference", "name": "wide33"},
+     "leftLength": 31,
+     "left":
+     {"tag": "concatBytes",
+      "rightLength": 0,
+      "right": {"values": [], "tag": "bytesLiteral", "length": 0},
+      "leftLength": 31,
+      "left": {"tag": "reference", "name": "other31"}}},
+    "tag": "let",
+    "name": "$byteRetain",
+    "body": {"value": true, "tag": "bool"}},
+   {"value":
     {"value": {"tag": "reference", "name": "payload"},
      "tag": "sliceBytes",
      "start": 31,
