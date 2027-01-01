@@ -12,7 +12,7 @@ on:
         description: What to run
         type: choice
         required: true
-        options: [build, random-contracts, stop-proof, call-replays, release-network, stop-network, bounded-network, usual-network, client-network, host-recovery, published-theorems, all-tests, planted-faults, lean-files, wallet-network]
+        options: [build, random-contracts, stop-proof, call-replays, release-network, stop-network, bounded-network, usual-network, client-network, host-recovery, core-promises, scalar-review, published-theorems, all-tests, planted-faults, lean-files, wallet-network]
       first_seed:
         description: Optional first seed above 3400 for 40000 fresh random contracts
         type: string
@@ -123,7 +123,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.commit }}
-          fetch-depth: ${{ !contains(fromJSON('["all-tests", "stop-network"]'), inputs.suite) && 1 || 0 }}
+          fetch-depth: ${{ !contains(fromJSON('["all-tests", "stop-network", "core-promises", "scalar-review"]'), inputs.suite) && 1 || 0 }}
       - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
         with:
           auto-config: false
@@ -172,6 +172,8 @@ jobs:
             ${{ runner.temp }}/result/bounded-live.json
             ${{ runner.temp }}/result/usual-live.json
             ${{ runner.temp }}/result/client-live.json
+            ${{ runner.temp }}/result/core-promises.json
+            ${{ runner.temp }}/result/scalar-review.json
           if-no-files-found: error
           retention-days: 3
           overwrite: true
@@ -199,14 +201,14 @@ jobs:
           python3 -B scripts/long-checks.py join "$COMMIT" "$SUITE" "$RUNNER_TEMP/results" "$OUTCOME" |
             tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: always() && contains(fromJSON('["planted-faults", "lean-files", "release-network", "stop-network", "host-recovery", "bounded-network", "usual-network", "client-network"]'), inputs.suite)
+        if: always() && contains(fromJSON('["planted-faults", "lean-files", "release-network", "stop-network", "host-recovery", "bounded-network", "usual-network", "client-network", "core-promises", "scalar-review"]'), inputs.suite)
         with:
           persist-credentials: false
           ref: ${{ inputs.commit }}
           path: tested
-          fetch-depth: ${{ !contains(fromJSON('["all-tests", "stop-network"]'), inputs.suite) && 1 || 0 }}
+          fetch-depth: ${{ !contains(fromJSON('["all-tests", "stop-network", "core-promises", "scalar-review"]'), inputs.suite) && 1 || 0 }}
       - name: Name everything that did not run or gave a wrong result
-        if: always() && contains(fromJSON('["planted-faults", "lean-files", "release-network", "stop-network", "host-recovery", "bounded-network", "usual-network", "client-network"]'), inputs.suite)
+        if: always() && contains(fromJSON('["planted-faults", "lean-files", "release-network", "stop-network", "host-recovery", "bounded-network", "usual-network", "client-network", "core-promises", "scalar-review"]'), inputs.suite)
         working-directory: tested
         env:
           SUITE: ${{ inputs.suite }}

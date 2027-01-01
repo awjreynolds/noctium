@@ -197,6 +197,14 @@ class Taken(HostedRepository):
         with self.assertRaisesRegex(ValueError, "not in the history"):
             hosted.take(self.root, STEP, RUN)
 
+    def test_a_file_that_the_run_wrote_down_cannot_change_before_the_renewal(self):
+        self.parts["bounded-live.json"]["files"] = {"proofs/Other.lean": hashlib.sha256(b"def c := 1\n").hexdigest()}
+        self.publish()
+        self.write("proofs/Other.lean", "def c := 2\n")
+        with self.assertRaisesRegex(ValueError, "changed after the run: proofs/Other.lean"):
+            hosted.take(self.root, STEP, RUN)
+        self.assertFalse(hosted.kept(self.root, STEP).exists())
+
     def test_bytes_that_github_does_not_name_are_refused(self):
         self.data = self.data + b" "
         with self.assertRaisesRegex(ValueError, "another digest than the run"):
@@ -252,6 +260,30 @@ class Taken(HostedRepository):
             self.log = log
             with self.subTest(log=log), self.assertRaisesRegex(ValueError, "no single artifact"):
                 hosted.run_on_github(self.root, STEP, RUN)
+
+
+class Written(HostedRepository):
+    """What the run wrote down is compared on each later check, without a guess which files it read."""
+
+    def setUp(self):
+        super().setUp()
+        self.parts["bounded-live.json"] |= {
+            "pins": "tested", "files": {name: hashlib.sha256(FILES[name].encode()).hexdigest()
+                                        for name in ("proofs/Other.lean", "docs/page.md")}}
+        self.publish()
+        self.row = self.take() | {"pins": "tested"}
+
+    def test_a_changed_or_missing_file_of_the_record_opens_the_step(self):
+        self.assertEqual(self.judged(self.row), hosted.Judged())
+        self.write("proofs/Other.lean", "def c := 2\n")
+        (self.root / "docs/page.md").unlink()
+        self.assertEqual(self.judged(self.row), hosted.Judged(changed=("docs/page.md", "proofs/Other.lean")))
+        self.assertIn("first changed input docs/page.md", self.problem(self.row))
+
+    def test_a_row_with_other_pins_than_the_artifact_is_a_fault(self):
+        for pins in ("", "present"):
+            with self.subTest(pins=pins):
+                self.assertIn("other pins than the artifact", self.judged(self.row | {"pins": pins}).fault)
 
 
 class Kept(HostedRepository):
@@ -395,6 +427,11 @@ class Used(HostedRepository):
         self.pins.state = lambda step: "other"
         self.assertFalse(self.pins.verified(STEP))
         self.pins.state, self.pins.hosted = lambda step: "state", {}
+        self.pins.matches = lambda step, commit: (step, commit) != (STEP, self.base)
+        self.assertFalse(self.pins.verified(STEP))
+        self.pins.matches = lambda step, commit: True
+        self.assertTrue(self.pins.verified(STEP))
+        self.pins.hosted = {}
         self.write("examples/A.lean", "changed")
         self.assertFalse(self.pins.verified(STEP))
 
@@ -487,13 +524,16 @@ class Used(HostedRepository):
         graph = {STEP: {"after": [], "outputs": [RECEIPT], "port": 39944}}
         refresh = REFRESH["Refresh"](graph, (STEP,), {}, self.root, False, None)
         with patch.dict(REFRESH["Refresh"].decide.__globals__, ROOT=self.root, STATE=self.root / "state",
-                        fingerprint=lambda *_: "key", paths_digest=lambda _: "outputs"):
+                        fingerprint=lambda *_: "key", paths_digest=lambda _: "outputs", Pins=lambda _: self.pins):
             return refresh.decide(STEP), refresh.board
 
     def test_the_refresh_skips_the_step_until_an_input_changes(self):
         result, board = self.decision()
         self.assertEqual(result[:2], ("SKIP", f"hosted run {RUN} at {self.base}, no input changed since"))
         self.assertEqual(REFRESH["bounded_result"](board), {"hosted": self.row})
+        self.pins.state = lambda step: "other"
+        self.assertIsNone(self.decision()[0])
+        self.pins.state = lambda step: "state"
         self.write("examples/A.lean", "changed")
         result, board = self.decision()
         self.assertIsNone(result)
@@ -513,8 +553,10 @@ class Used(HostedRepository):
 class Renewed(HostedRepository):
     """The command writes the run and takes only the outputs of its step off the open list."""
 
-    def renew(self, wrong):
-        stub = SimpleNamespace(wrong=wrong, graph={STEP: {"outputs": [RECEIPT]}}, state=lambda step: f"pins of {step}")
+    def renew(self, unfit=(), matches=True):
+        stub = SimpleNamespace(unfit=lambda step: list(unfit), graph={STEP: {"outputs": [RECEIPT]}},
+                               state=lambda step: f"pins of {step}",
+                               matches=lambda step, commit: matches and (step, commit) == (STEP, self.base))
         with patch.object(evidence_pins, "Pins", return_value=stub):
             pending_evidence.renew_hosted(self.root, STEP, RUN)
 
@@ -526,7 +568,7 @@ class Renewed(HostedRepository):
         self.write(hosted.RUNS, json.dumps({"R5": {"log": "kept"}}))
 
     def test_the_run_is_recorded_and_the_outputs_are_reviewed(self):
-        self.renew({})
+        self.renew()
         runs = json.loads((self.root / hosted.RUNS).read_text())
         self.assertEqual(runs["R5"], {"log": "kept"})
         self.assertEqual((runs[STEP]["pins"], runs[STEP]["hosted"]["run"]), (f"pins of {STEP}", RUN))
@@ -534,15 +576,81 @@ class Renewed(HostedRepository):
         self.assertEqual(doc["pending"], [self.other])
         self.assertEqual(doc["reviewed"], {RECEIPT: hashlib.sha256((self.root / RECEIPT).read_bytes()).hexdigest()})
 
+    def test_a_run_leaves_a_record_open_that_waits_for_a_reader(self):
+        held = {"record": RECEIPT, "step": STEP, "reason": pending_evidence.UNREAD, "digest": "0"}
+        self.write(pending_evidence.LIST, json.dumps({"reviewed": {}, "pending": [held, self.other]}))
+        self.renew()
+        doc = json.loads((self.root / pending_evidence.LIST).read_text())
+        self.assertEqual(doc, {"reviewed": {}, "pending": [held, self.other]})
+        self.assertIn(STEP, json.loads((self.root / hosted.RUNS).read_text()))
+
     def test_a_pin_that_does_not_fit_is_no_renewal(self):
         with self.assertRaisesRegex(ValueError, "still has pins that do not fit"):
-            self.renew({"pin": SimpleNamespace(step=STEP)})
+            self.renew(["a pin"])
         self.assertNotIn(STEP, json.loads((self.root / hosted.RUNS).read_text()))
+
+    def test_a_run_that_did_not_test_the_present_pins_is_no_renewal(self):
+        before = (self.root / hosted.RUNS).read_text(), (self.root / pending_evidence.LIST).read_text()
+        for pins, matches in (("older pins", True), (f"pins of {STEP}", False), (None, False)):
+            self.parts["bounded-live.json"]["pins"] = pins
+            self.publish()
+            with self.subTest(pins=pins, matches=matches), self.assertRaisesRegex(ValueError, "did not test the present pins"):
+                self.renew(matches=matches)
+            self.assertEqual(before, ((self.root / hosted.RUNS).read_text(), (self.root / pending_evidence.LIST).read_text()))
+        self.parts["bounded-live.json"]["pins"] = f"pins of {STEP}"
+        self.publish()
+        self.renew()
+        self.assertEqual(json.loads((self.root / hosted.RUNS).read_text())[STEP]["pins"], f"pins of {STEP}")
 
     def test_a_check_with_a_base_asks_github(self):
         with patch.object(hosted, "check_new", side_effect=ValueError("asked")), \
                 self.assertRaisesRegex(ValueError, "asked"):
             pending_evidence.check_table(self.root, {"pending": []}, "HEAD")
+
+
+class EachStep(unittest.TestCase):
+    """Every step that a hosted suite can close refuses a run that is not its own green run of this history."""
+
+    def setUp(self):
+        self.head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+    def asked(self, suite, **changed):
+        row = {"id": RUN, "path": hosted.WORKFLOW, "event": "workflow_dispatch", "status": "completed",
+               "conclusion": "success", "display_title": f"long-checks {suite} {self.head}", "run_attempt": 1,
+               "head_sha": self.head, "repository": {"id": 1}, "head_repository": {"id": 1}} | changed
+        files = {"artifacts": [{"id": ARTIFACT, "name": f"long-checks-{suite}-1-of-1", "digest": "sha256:" + "0" * 64,
+                                "workflow_run": {"id": RUN}}]}
+        return lambda _root, path: json.dumps(files if "/artifacts" in path else row).encode()
+
+    def test_a_red_run_another_suite_and_another_commit_are_refused(self):
+        for step, rule in hosted.STEPS.items():
+            others = [other.suite for other in hosted.STEPS.values() if other != rule]
+            with self.subTest(step=step), patch.object(hosted, "github", self.asked(rule.suite)):
+                self.assertEqual(hosted.run_on_github(ROOT, step, RUN)[0], self.head)
+            for changed, reason in (({"conclusion": "failure"}, "did not pass"),
+                                    ({"display_title": f"long-checks {rule.suite} {'f' * 40}"}, "not in the history"),
+                                    *(({"display_title": f"long-checks {other} {self.head}"}, f"did not run {rule.suite}")
+                                      for other in others)):
+                with self.subTest(step=step, changed=changed), self.assertRaisesRegex(ValueError, reason), \
+                        patch.object(hosted, "github", self.asked(rule.suite, **changed)):
+                    hosted.take(ROOT, step, RUN)
+
+    def test_each_suite_runs_its_own_step(self):
+        checks = hosted.runpy.run_path(str(ROOT / hosted.CHECKS))
+        self.assertEqual({step: rule.suite for step, rule in hosted.STEPS.items() if step != STEP},
+                         {step: suite for suite, step in checks["STEPS"].items()})
+        for step, rule in hosted.STEPS.items():
+            checker = hosted.runpy.run_path(str(ROOT / rule.checker))
+            self.assertLessEqual({rule.maker, "check", "compiler_digest", "RECEIPTS"}, checker.keys())
+
+
+    def test_a_renewal_changes_no_input_of_its_own_step(self):
+        commands = hosted.runpy.run_path(str(ROOT / hosted.CHECKS))["commands_of"]
+        graph = json.loads((ROOT / "scripts/evidence-graph.json").read_text())
+        for step, rule in hosted.STEPS.items():
+            with self.subTest(step=step):
+                found = hosted.inputs(ROOT, commands(rule.suite, 1), graph[step]["outputs"])
+                self.assertEqual(found & {hosted.RUNS, pending_evidence.LIST}, set())
 
 
 class Asked(unittest.TestCase):

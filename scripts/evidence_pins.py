@@ -432,6 +432,10 @@ class Pins:
                 if self.steps.owner(holder, path) == step]
         return sha(json.dumps(sorted(rows)).encode())
 
+    def unfit(self, step):
+        """Return the text of each pin of a step that does not fit its file."""
+        return [str(pin) for pin in self.wrong.values() if pin.step == step]
+
     def judged(self, step):
         """Return what is wrong with the recorded hosted run of a step. A step without one has nothing wrong."""
         if step not in self.hosted:
@@ -445,7 +449,8 @@ class Pins:
             runs = parse(path.read_bytes())
             row = runs[step]
             if "hosted" in row:
-                return row["pins"] == self.state(step) and self.judged(step) == evidence_hosted.Judged()
+                return (row["pins"] == self.state(step) and self.judged(step) == evidence_hosted.Judged()
+                        and self.matches(step, row["commit"]))
             if set(row) != {"pins", "commit", "log"} or row["pins"] != self.state(step):
                 return False
             passed = parse(pass_path(self.root, step).read_bytes())

@@ -97,6 +97,21 @@ TEXT
 diff "$scratch/expected" "$scratch/escrow.out"
 echo 'PASS the premise about the block time is named'
 
+pausable=tests/compact/usual/Pausable/Contract.lean
+compiled "$pausable" "$scratch/pausable" --emit standalone
+{
+  printf 'import proofs.EffectCallLine '
+  cat "$pausable"
+  printf '#compare_circuits "%s"\n' "$scratch/pausable"
+} >"$scratch/pausable.lean"
+lake env lean -D Elab.async=false "$scratch/pausable.lean" >"$scratch/pausable.out"
+cat >"$scratch/expected" <<TEXT
+Pausable.balanceOf: $line $yes
+Pausable.pause: $line $yes
+TEXT
+diff "$scratch/expected" "$scratch/pausable.out"
+echo 'PASS both Pausable entries match their circuits'
+
 grep '^Vault.withdraw' "$scratch/faults.out" | head -1 >"$scratch/withdraw.out"
 cat >"$scratch/expected" <<TEXT
 Vault.withdraw: $line $yes

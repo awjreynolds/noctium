@@ -43,7 +43,8 @@ class Pins(Repository):
                     for pin in self.found():
                         for part in (path, pin.holder, pin.pinned, f"Step {pin.step} "):
                             self.assertIn(part, str(pin))
-                        self.assertIn("--base REV" if pin.step == "R9b" else f"--step {pin.step}", str(pin))
+                        command = {"R9b": "--base REV", "R6-core": "-f suite=core-promises"}
+                        self.assertIn(command.get(pin.step, f"--step {pin.step}"), str(pin))
                 self.write(path, before)
         self.assertEqual(self.wrong(), set())
 
@@ -294,7 +295,8 @@ class Renewed(Repository):
         self.write(pending_evidence.LIST, json.dumps({"sources": "old", "reviewed": {}, "pending": []}))
         self.commit()
         text = self.gate(self.base)
-        for part in ("Noctium/Base.lean", pins.CORE, "Step R6-core", "--touched HEAD --step R6-core",
+        for part in ("Noctium/Base.lean", pins.CORE, "Step R6-core", "-f suite=core-promises",
+                     "--renew R6-core --run NUMBER",
                      "remove ['sources']"):
             self.assertIn(part, text)
 

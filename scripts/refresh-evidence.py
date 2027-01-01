@@ -25,7 +25,7 @@ from live_inputs import LIVE_PIN, check_order
 from evidence_resources import inspect_graph, inventory
 from evidence_start import report, start, writer_of
 from evidence_hosted import problem as hosted_problem, row_of as hosted_row
-from evidence_pins import pass_receipt
+from evidence_pins import Pins, pass_receipt
 from evidence_touch import touched
 from paused_hosts import paused
 from record_pins import OWNERS as RECORDS, validate_producers, verify_products
@@ -454,7 +454,7 @@ class Refresh:
                 self.still_open[step] = sorted(set(self.still_open[step]) | {"R12", "R15"})
         elif failed:
             return "BLOCKED", ", ".join(failed), "-"
-        if (row := hosted_row(ROOT, name)) and not hosted_problem(ROOT, name, row):
+        if (row := hosted_row(ROOT, name)) and not hosted_problem(ROOT, name, row) and Pins(ROOT).verified(name):
             self.board.hosted[name] = row
             self.upstream[name] = paths_digest(node["outputs"])
             return "SKIP", f"hosted run {row['hosted']['run']} at {row['commit']}, no input changed since", "-"

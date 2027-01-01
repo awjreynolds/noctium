@@ -395,6 +395,16 @@ class RequiredChecks(unittest.TestCase):
         self.commit()
         self.expect(0, "PASS scripts/join-next.py --lost HEAD --since next", base="next")
 
+    def test_quick_runs_the_changed_part_without_an_explicit_base(self):
+        (self.root / "tests/known-red-tests.json").write_text("{}")
+        (self.root / "docs/compatibility").mkdir(parents=True)
+        (self.root / "docs/compatibility/pending-evidence.json").write_text('{"pending": []}')
+        (self.root / CHECKS["OTHERS"]).write_text(f"import runpy\nglobals().update(runpy.run_path({str(ROOT / CHECKS['OTHERS'])!r}))\n"
+                                                  "def selection(root): return ['tests/test_related.py'], []\n")
+        (self.root / "tests/test_related.py").write_text(CASE.format(mark="", value=2))
+        self.commit()
+        self.expect(1, "FAIL tests/test_related.py", jobs=["quick"])
+
     def test_files_without_a_step_run_without_the_build_of_this_computer(self):
         others = self.root / CHECKS["OTHERS"]
         others.write_text("""import os, pathlib, sys
