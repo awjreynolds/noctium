@@ -17,6 +17,7 @@ bash tests/modules/native-alias-wrapper-export.sh "$work/native-alias"
 bash tests/modules/selected-circuit-visibility.sh "$work/selected-circuit"
 bash tests/modules/check.sh
 bash tests/pair-private-caller.sh "$work/pair-private-caller"
+lake build +proofs.EffectCallLine
 bash tests/proof-workbench.sh .lake/build/bin/noctium
 bash tests/project-new.sh
 bash tests/project-test.sh --without-replay-tests

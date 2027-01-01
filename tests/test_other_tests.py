@@ -559,7 +559,9 @@ class OtherTests(unittest.TestCase):
         for command in ("true", "echo tests/zz.sh", "bash -n tests/zz.sh", "bash -en tests/zz.sh",
                         "bash -ne tests/zz.sh", "bash -u -en tests/zz.sh", "bash -eno pipefail tests/zz.sh",
                         "bash -o noexec tests/zz.sh", "true # or; bash tests/zz.sh", "true # see $(bash tests/zz.sh)",
-                        "echo 'example; bash tests/zz.sh'", 'echo "example; bash tests/zz.sh"',
+                        "echo 'example; bash tests/zz.sh'",
+                        "echo 'cd $(git rev-parse --show-toplevel) && bash tests/zz.sh'",
+                        'echo "example; bash tests/zz.sh"',
                         "printf '%s' 'one\nbash tests/zz.sh\n'"):
             with self.subTest(command=command), self.assertRaisesRegex(ValueError, "No caller.*tests/zz.sh"):
                 self.routes(command)
