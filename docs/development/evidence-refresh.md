@@ -36,7 +36,7 @@ The digest of an open record shows that nobody edited the retained result of a r
 
 ## A run on GitHub
 
-A step in `STEPS` of [evidence_hosted.py](../../scripts/evidence_hosted.py) can also be closed by a [long check](long-checks.md). At present that is R9d-Bounded with the suite `bounded-network`. `python3 -B scripts/pending_evidence.py --renew R9d-Bounded --run NUMBER` takes a run only if all of this holds:
+A step in `STEPS` of [evidence_hosted.py](../../scripts/evidence_hosted.py) can also be closed by a [long check](long-checks.md). These are R9d-Bounded with the suite `bounded-network`, R6-core with `core-promises`, R6-i0 with `scalar-review` and R6-i with `scalar-replay`. `python3 -B scripts/pending_evidence.py --renew STEP --run NUMBER` takes a run only if all of this holds:
 
 - GitHub names it as a passed run of `long-checks.yml` for this suite, started by hand in this repository.
 - The tested commit and the commit of the workflow are on a branch of the repository and in the history of the checkout.
@@ -44,12 +44,14 @@ A step in `STEPS` of [evidence_hosted.py](../../scripts/evidence_hosted.py) can 
 - The commands of the suite are the present ones. The digests of contracts, circuits, plans, compiler and node in the record fit this checkout.
 - No input changed since the tested commit: the compiler, the runtime, and each program, contract and test that the commands reach.
 
+A run does not read a source. An entry with the reason `held source awaits reading` stays open, and a pin that does not fit its file refuses the renewal.
+
 The artifact stays in `docs/compatibility/hosted-runs/`. Each later check reads it again without a network. After a change of an input the step counts as open again, and none of its records can be credited. What that means for a check depends on its target:
 
 - For a pull request into `main`, and for `--base origin/main`, it is a fault. Run the suite again, or list the step as open with a reason.
 - For `next` and for a local check it is no fault. The program prints one line: since which commit the step counts as open again, and the first changed input. A renewed pin of the step waits for the same run. `--hold` writes no entry for it.
 
-These faults are red for every target, also when an input changed or the step is listed as open: other bytes, a run that GitHub does not name, another suite, a commit outside the history, a changed receipt, and a changed function `join`, which made the record. Without a new run, remove the row from `pin-runs.json` and list the step as open.
+These faults are red for every target, also when an input changed or the step is listed as open: other bytes, a run that GitHub does not name, another suite, a commit outside the history, a changed receipt, and a changed function `join` or `record`, which made the record. Without a new run, remove the row from `pin-runs.json` and list the step as open.
 
 The rest of the program that checks the record may change. Its present version runs again each time on the kept artifact, as long as no input changed. `refresh-evidence.py` skips a step only while its hosted run fits the present inputs. A page that links a receipt of a hosted run names the tested commit, or has the notice of open evidence.
 

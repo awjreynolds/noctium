@@ -25,6 +25,7 @@ EXAMPLE = re.compile(r"--example[ =]([\w-]+)")
 SHARED = frozenset(("docs/compatibility/proof-export-pins.json", "docs/compatibility/runtime-suites.json",
                     "scripts/code_rules/known-hits.json"))
 OPEN = "needs evidence"
+UNREAD = "held source awaits reading"
 TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 NOTICE = "> Some results on this page are not confirmed for the current target,"
 
@@ -375,12 +376,15 @@ def renew_hosted(root, step, run):
     runs[step] = row | {"pins": pins.state(step)}
     path.write_text(json.dumps(dict(sorted(runs.items())), indent=2) + "\n")
     evidence_pins.pass_path(root, step).unlink(missing_ok=True)
-    outputs = pins.graph[step]["outputs"]
     doc = read(root / LIST)
+    unread = {item["record"] for item in doc["pending"] if item["reason"] == UNREAD}
+    outputs = [name for name in pins.graph[step]["outputs"] if name not in unread]
     doc["reviewed"] = dict(sorted({**doc["reviewed"], **{name: digest((root / name).read_bytes()) for name in outputs}}.items()))
     doc["pending"] = [item for item in doc["pending"] if item["record"] not in outputs]
     (root / LIST).write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
     print(f"{step} passed in hosted run {run} at {row['commit']}, recorded in {evidence_pins.RUNS}")
+    if left := sum(name in unread for name in pins.graph[step]["outputs"]):
+        print(f"{left} records stay open: a run does not read them")
 
 
 def growth(previous, waiting, unchanged_sources):

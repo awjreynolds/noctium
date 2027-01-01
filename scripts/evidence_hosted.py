@@ -50,7 +50,10 @@ class Hosted:
     maker: str
 
 
-STEPS = {"R9d-Bounded": Hosted("bounded-network", "scripts/proofs/bounded-trace.py", "join")}
+STEPS = {"R9d-Bounded": Hosted("bounded-network", "scripts/proofs/bounded-trace.py", "join"),
+         "R6-core": Hosted("core-promises", "scripts/proofs/step-run.py", "record"),
+         "R6-i0": Hosted("scalar-review", "scripts/proofs/step-run.py", "record"),
+         "R6-i": Hosted("scalar-replay", "scripts/proofs/step-run.py", "record")}
 
 
 def require(holds, reason):

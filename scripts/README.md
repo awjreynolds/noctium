@@ -40,7 +40,7 @@ A pull request also runs the test files in Python and Node. For automatic runs, 
 
 **[pending_evidence.py](pending_evidence.py)** decides whether each retained record and pin was read and fits, or is listed as open. Without `--hold` or `--renew` it writes nothing. Runs here and on each pull request.
 - `reviewed digest changed`: read the page or record, then write its new digest in `docs/compatibility/pending-evidence.json`.
-- `need a run and are not open`: run the step with `python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP`, then `pending_evidence.py --renew STEP`. That writes `docs/compatibility/pin-runs.json` and a receipt in `docs/compatibility/pin-passes/`. For R9d-Bounded a run on GitHub also counts: `pending_evidence.py --renew R9d-Bounded --run NUMBER`. It needs `gh`.
+- `need a run and are not open`: run the step with `python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP`, then `pending_evidence.py --renew STEP`. That writes `docs/compatibility/pin-runs.json` and a receipt in `docs/compatibility/pin-passes/`. For R9d-Bounded, R6-core, R6-i0 and R6-i a run on GitHub also counts: `pending_evidence.py --renew STEP --run NUMBER`. It needs `gh`.
 - `hosted run NUMBER of STEP: the step counts as open again since commit`: an input changed after the run. For `next` this is only a note. For `main` start the suite again for the new commit, or list the step as open.
 - `hosted run of STEP:` with another reason: the record itself is wrong, for every target. Repair it, or remove its row from `pin-runs.json` and list the step as open.
 - `GitHub did not answer`: the run is not checked. Sign in with `gh auth login`, or try again. `rehearse-quick.py` has no network, so it always says this for a run that the base does not have.

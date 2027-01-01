@@ -56,6 +56,7 @@ HOST_RECORD = "host-run.json"
 BOUNDED_RECORD = "bounded-live.json"
 USUAL_RECORD = "usual-live.json"
 CLIENT_RECORD = "client-live.json"
+STEPS = {"core-promises": "R6-core", "scalar-review": "R6-i0", "scalar-replay": "R6-i"}
 RESULT_FILES = ("result.json", "details.json")
 EVIDENCE = {
     "planted-faults": "faults.json",
@@ -66,9 +67,10 @@ EVIDENCE = {
     "bounded-network": BOUNDED_RECORD,
     "usual-network": USUAL_RECORD,
     "client-network": CLIENT_RECORD,
+    **{suite: f"{suite}.json" for suite in STEPS},
 }
 NAMES_COMMIT = {"release-network", "stop-network", "host-recovery", "bounded-network", "usual-network",
-                "client-network"}
+                "client-network", *STEPS}
 IMAGES = (
     "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
@@ -93,6 +95,7 @@ RECORDS = {
     "bounded-network": BOUNDED_CHECK,
     "usual-network": "python3 -B scripts/proofs/usual-trace.py try",
     "client-network": "python3 -B scripts/proofs/usual-trace.py client",
+    **{suite: f"python3 -B scripts/proofs/step-run.py try {step}" for suite, step in STEPS.items()},
 }
 LIVE_RUN = "bash scripts/proofs/replay-either-key-localnet.sh"
 
@@ -105,6 +108,12 @@ def network_run(command, record, *tools):
     if record in (USUAL_RECORD, CLIENT_RECORD):
         return [*setup, f"{command} --output {destination}"]
     return [*setup, command, f"cp build/experiments/{record} {destination}"]
+
+
+def step_run(suite, *commands):
+    """Return the commands that run an evidence step and then write its record."""
+    record = f"python3 -B scripts/proofs/step-run.py record {STEPS[suite]}"
+    return [*commands, f"{record} {RESULT_LINK}/{EVIDENCE[suite]}"]
 
 
 SUITES = {
@@ -164,6 +173,23 @@ SUITES = {
         "bash scripts/localnet/install-host-tools.sh",
         f"bash scripts/localnet/run-hosts.sh {RESULT_LINK}/{HOST_RECORD}",
     ],
+    "core-promises": step_run(
+        "core-promises",
+        "bash scripts/proofs/install-comparator-sandbox.sh",
+        "python3 -B scripts/proofs/check-core-promises.py",
+    ),
+    "scalar-review": step_run(
+        "scalar-review",
+        "env NOCTIUM_PIN_REVIEW=build/experiments/pin-review python3 -B scripts/proofs/pin_review.py R6-i0",
+        "python3 -B sdk/typescript/test/scalar_review.py",
+    ),
+    "scalar-replay": step_run(
+        "scalar-replay",
+        FETCH_PARAMETERS,
+        "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
+        "cargo fetch --locked --manifest-path runtime/Cargo.toml",
+        "python3 -B scripts/refresh-evidence.py --touched HEAD --step R6-i",
+    ),
     "published-theorems": [
         "lake build noctium",
         "python3 -B scripts/proofs/published-statements.py",

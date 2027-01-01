@@ -534,6 +534,14 @@ class Renewed(HostedRepository):
         self.assertEqual(doc["pending"], [self.other])
         self.assertEqual(doc["reviewed"], {RECEIPT: hashlib.sha256((self.root / RECEIPT).read_bytes()).hexdigest()})
 
+    def test_a_run_leaves_a_record_open_that_waits_for_a_reader(self):
+        held = {"record": RECEIPT, "step": STEP, "reason": pending_evidence.UNREAD, "digest": "0"}
+        self.write(pending_evidence.LIST, json.dumps({"reviewed": {}, "pending": [held, self.other]}))
+        self.renew({})
+        doc = json.loads((self.root / pending_evidence.LIST).read_text())
+        self.assertEqual(doc, {"reviewed": {}, "pending": [held, self.other]})
+        self.assertIn(STEP, json.loads((self.root / hosted.RUNS).read_text()))
+
     def test_a_pin_that_does_not_fit_is_no_renewal(self):
         with self.assertRaisesRegex(ValueError, "still has pins that do not fit"):
             self.renew({"pin": SimpleNamespace(step=STEP)})
@@ -543,6 +551,42 @@ class Renewed(HostedRepository):
         with patch.object(hosted, "check_new", side_effect=ValueError("asked")), \
                 self.assertRaisesRegex(ValueError, "asked"):
             pending_evidence.check_table(self.root, {"pending": []}, "HEAD")
+
+
+class EachStep(unittest.TestCase):
+    """Every step that a hosted suite can close refuses a run that is not its own green run of this history."""
+
+    def setUp(self):
+        self.head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+    def asked(self, suite, **changed):
+        row = {"id": RUN, "path": hosted.WORKFLOW, "event": "workflow_dispatch", "status": "completed",
+               "conclusion": "success", "display_title": f"long-checks {suite} {self.head}", "run_attempt": 1,
+               "head_sha": self.head, "repository": {"id": 1}, "head_repository": {"id": 1}} | changed
+        files = {"artifacts": [{"id": ARTIFACT, "name": f"long-checks-{suite}-1-of-1", "digest": "sha256:" + "0" * 64,
+                                "workflow_run": {"id": RUN}}]}
+        return lambda _root, path: json.dumps(files if "/artifacts" in path else row).encode()
+
+    def test_a_red_run_another_suite_and_another_commit_are_refused(self):
+        for step, rule in hosted.STEPS.items():
+            others = [other.suite for other in hosted.STEPS.values() if other != rule]
+            with self.subTest(step=step), patch.object(hosted, "github", self.asked(rule.suite)):
+                self.assertEqual(hosted.run_on_github(ROOT, step, RUN)[0], self.head)
+            for changed, reason in (({"conclusion": "failure"}, "did not pass"),
+                                    ({"display_title": f"long-checks {rule.suite} {'f' * 40}"}, "not in the history"),
+                                    *(({"display_title": f"long-checks {other} {self.head}"}, f"did not run {rule.suite}")
+                                      for other in others)):
+                with self.subTest(step=step, changed=changed), self.assertRaisesRegex(ValueError, reason), \
+                        patch.object(hosted, "github", self.asked(rule.suite, **changed)):
+                    hosted.take(ROOT, step, RUN)
+
+    def test_each_suite_runs_its_own_step(self):
+        checks = hosted.runpy.run_path(str(ROOT / hosted.CHECKS))
+        self.assertEqual({step: rule.suite for step, rule in hosted.STEPS.items() if step != STEP},
+                         {step: suite for suite, step in checks["STEPS"].items()})
+        for step, rule in hosted.STEPS.items():
+            checker = hosted.runpy.run_path(str(ROOT / rule.checker))
+            self.assertLessEqual({rule.maker, "check", "compiler_digest", "RECEIPTS"}, checker.keys())
 
 
 class Asked(unittest.TestCase):
