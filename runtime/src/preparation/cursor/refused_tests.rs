@@ -58,7 +58,7 @@ fn debit_case(
 
 fn refused_debit(plan: &Plan, account: &str, amount: &str) -> RefusedCall {
     let (inputs, context) = debit_case(plan, account, amount);
-    prepare_refused(plan, &inputs, context, &INITIAL_PARAMETERS, true, None).unwrap()
+    prepare_refused(plan, &inputs, context, &INITIAL_PARAMETERS, true).unwrap()
 }
 
 #[test]

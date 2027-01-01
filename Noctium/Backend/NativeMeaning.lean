@@ -256,11 +256,6 @@ def littleEndian : List Nat → Nat
   | [] => 0
   | first :: rest => first + 256 * littleEndian rest
 
-def packByteTermsRaw : List Term → Term
-  | [] => .constant 0
-  | [byte] => byte
-  | byte :: rest => .binary "add" byte (.binary "mul" (.constant 256) (packByteTermsRaw rest))
-
 def allLiteralZeroTerms : List Term → Bool
   | [] => true
   | .constant 0 :: rest => allLiteralZeroTerms rest
@@ -284,9 +279,16 @@ def packByteTermsRec : List Term → Term := packByteTermsRecAux 0
 def packByteTerms (values : List Term) : Term :=
   if allLiteralZeroTerms values then .constant 0 else packByteTermsRec values
 
-/-- A selection with equal arms has the arm's exact source term. -/
+/-- Marks a copied zero. -/
+def copyTerm : Term → Term
+  | .constant 0 => .unary "copy" (.constant 0)
+  | term => term
+
+/-- A selection with equal arms is that arm. -/
 def selectTerm (condition yes no : Term) : Term :=
-  if Term.equal yes no then yes else .select condition yes no
+  if Term.equal yes no then yes
+  else if Term.equal (copyTerm yes) (copyTerm no) then copyTerm yes
+  else .select condition yes no
 
 /-- Canonical typed source term for persistent_hash(Bytes32). The operands are
 the exact FAB-aligned fields: the high byte, then the packed low 31 bytes. -/
@@ -1052,10 +1054,8 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     pure (normalizeNativeAdd left right leftNormalized rightNormalized)
   | .mul left right => do pure (arithmetic ty "mul" (← normalize env left) (← normalize env right))
   | .sub left right => do pure (subtraction ty (← normalize env left) (← normalize env right))
-  | .uadd (m := m) (n := n) left right => do
-    let leftNormalized ← normalize env left
-    let rightNormalized ← normalize env right
-    pure (normalizeUIntAdd left right leftNormalized rightNormalized)
+  | .uadd left right => do
+    pure (normalizeUIntAdd left right (← normalize env left) (← normalize env right))
   | .umul left right => do pure (arithmetic ty "mul" (← normalize env left) (← normalize env right))
   | .usub left right => do pure (subtraction ty (← normalize env left) (← normalize env right))
   | .inv value => do
@@ -1089,7 +1089,10 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     pure {body with
       bounds := condition.bounds ++ body.bounds
       assertions := condition.assertions ++ [condition.term] ++ body.assertions}
-  | .copyValue value | .disclose _ value => normalize env value
+  | .copyValue value => do
+    let copied ← normalize env value
+    pure {copied with term := copyTerm copied.term}
+  | .disclose _ value => normalize env value
   | .select condition yes no => do
     let condition ← normalize env condition
     let yes ← normalize env yes

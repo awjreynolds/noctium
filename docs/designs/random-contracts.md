@@ -42,7 +42,7 @@ For each accepted random call, Lean records the events appended since the starti
 
 The generator samples up to four accepted and four refused calls per entry. Every sampled call goes to the judge, also when the entry has no accepted call. The run fails when an entry was never replayed, when Lean could not record a call, when a change was accepted and not judged, and when the judge stops without an answer. A complaint about the text hides none of these.
 
-The report counts refusals by the host, circuit and ledger VM separately. Host refusals stop before the circuit. For counter overflow and a missing parent during nested size or removal, Lean records the operation, field and occurrence. Replay checks the circuit and runs the plan's ledger instructions in the pinned VM. Only a matching VM error at the recorded operation satisfies the ledger refusal. Those calls also count toward circuit coverage.
+The report counts refusals by the host, circuit and ledger VM separately. Host refusals stop before the circuit. For counter overflow and a missing parent during nested size or removal, Lean records the operation, field and occurrence. Replay prepares the call up to that operation, as a caller does, and runs the plan's ledger instructions in the pinned VM. It prepares no later operation, because one of those can fail for a reason of its own. Only a matching VM error at the recorded operation satisfies the ledger refusal. Those calls stop before the circuit, so they do not count toward circuit coverage.
 
 A refusal with a name that only the compiler makes, such as `$evaluated`, counts as an internal failure.
 

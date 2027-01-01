@@ -136,21 +136,38 @@ theorem collect_eq (env : AliasEnvironment) (values : List (Expr ty)) :
 /-- The exact production normalizer call for one Impact operation. -/
 def collectOperation (span : SourceSpan) (aliases : AliasEnvironment)
     (operation : Impact.Op) :
-    Except Diagnostic (List (List Term) × List (Term × Nat) × List Term) := do
+    Except Diagnostic (List (List Term) × List (Term × Nat) × List (List Term)) := do
   let pieces ← operation.fieldGroups.mapM fun fields =>
     convert span (collect aliases fields)
-  pure (pieces.map (·.1), pieces.flatMap (·.2.1), pieces.flatMap (·.2.2))
+  pure (pieces.map (·.1), pieces.flatMap (·.2.1), pieces.map (·.2.2))
 
 /-- The production operation fold keeps each normalized Impact opcode in its
-own ordered native public-input group. It also retains field bounds and nested
-assertions in source order. -/
+own ordered native public-input group. It also retains field bounds and the nested
+assertions of each group in source order. -/
 def collectOperations (span : SourceSpan) (aliases : AliasEnvironment)
     (operations : List Impact.Op) (initialBounds : List (Term × Nat)) :
-    Except Diagnostic (List (List Term) × List (Term × Nat) × List Term) := do
+    Except Diagnostic (List (List Term) × List (Term × Nat) × List (List Term)) := do
   let pieces ← operations.mapM (collectOperation span aliases)
   pure (pieces.flatMap (fun piece => piece.1),
     initialBounds ++ pieces.flatMap (fun piece => piece.2.1),
     pieces.flatMap (fun piece => piece.2.2))
+
+/-- Returns the assertions of each group followed by those of its activity guard. -/
+def scheduledAssertions : List (List Term) → List (List Term) → List Term
+  | [], guards => guards.flatten
+  | fields, [] => fields.flatten
+  | field :: fields, guard :: guards => field ++ guard ++ scheduledAssertions fields guards
+
+@[simp] theorem mem_scheduledAssertions (term : Term) (fields guards : List (List Term)) :
+    term ∈ scheduledAssertions fields guards ↔ term ∈ fields.flatten ∨ term ∈ guards.flatten := by
+  induction fields generalizing guards with
+  | nil => simp [scheduledAssertions]
+  | cons field fields ih =>
+    cases guards with
+    | nil => simp [scheduledAssertions]
+    | cons guard guards =>
+      simp only [scheduledAssertions, List.mem_append, ih, List.flatten_cons]
+      grind
 
 def expectedCircuitWithCapabilities (caps : Capabilities) (value : Circuit) : Except Diagnostic Expected := do
   value.validate caps
@@ -276,7 +293,8 @@ def expectedEntrypointFromPlan (plan : Impact.Plan) (value : Entrypoint) :
     assertions := conditions.flatMap (fun result => result.assertions ++ [result.term]) ++
       outputAssertions ++ readAssertions ++
       guardConditions.flatMap (fun result => result.assertions ++ [result.term]) ++
-      operationAssertions ++ returnedAssertions ++ guardResults.flatMap (·.assertions)
+      scheduledAssertions operationAssertions (guardResults.map (·.assertions)) ++
+      returnedAssertions
     bounds := bounds ++ constraints ++ readBounds ++ guards ++ returnedBounds ++
       guardResults.flatMap (·.bounds)
   }

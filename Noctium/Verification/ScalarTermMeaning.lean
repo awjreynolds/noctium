@@ -48,6 +48,7 @@ def interpret? (hash : Hash) (inputs : Assignment) : Term → Option Scalar
     let value ← interpret? hash inputs value
     if opcode == "neg" then some (scalar (Field.modulus - value.val))
     else if opcode == "not" then some (bit (decide (value = zero)))
+    else if opcode == "copy" then some value
     else none
   | .binary opcode left right => do
     let left ← interpret? hash inputs left
@@ -96,6 +97,11 @@ theorem interpret?_conditionalSwapHash (hash : Hash) (inputs : Assignment)
         | some rightValue =>
           simp [interpret?, conditionEval, conditionIsOne, leftEval, rightEval]
 
+@[simp] theorem interpret_copyTerm (hash : Hash) (inputs : Assignment) (term : Term) :
+    interpret? hash inputs (Backend.Native.copyTerm term) = interpret? hash inputs term := by
+  unfold Backend.Native.copyTerm
+  split <;> simp [interpret?]
+
 /-- Folding a select with equal arms preserves its scalar meaning. -/
 theorem interpret_selectTerm (hash : Hash) (inputs : Assignment)
     (condition yes no : Term)
@@ -107,7 +113,12 @@ theorem interpret_selectTerm (hash : Hash) (inputs : Assignment)
   · have armsEqual : yes = no := (Term.equal_iff yes no).mp equal
     subst no
     simp [Backend.Native.selectTerm, equal, interpret?, conditionMeaning]
-  · simp [Backend.Native.selectTerm, equal, interpret?, conditionMeaning]
+  · by_cases copied : Term.equal (Backend.Native.copyTerm yes) (Backend.Native.copyTerm no)
+    · have sameMeaning : interpret? hash inputs yes = interpret? hash inputs no := by
+        rw [← interpret_copyTerm hash inputs yes, (Term.equal_iff _ _).mp copied,
+          interpret_copyTerm]
+      simp [Backend.Native.selectTerm, equal, copied, interpret?, conditionMeaning, sameMeaning]
+    · simp [Backend.Native.selectTerm, equal, copied, interpret?, conditionMeaning]
 
 /-- A term belongs to the scalar meaning domain only when evaluation succeeds. -/
 def Supported (hash : Hash) (inputs : Assignment) (term : Term) : Prop :=

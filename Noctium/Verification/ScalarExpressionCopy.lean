@@ -168,11 +168,14 @@ theorem complete_copyValue (value : Expr ty) (admission : ScalarExpression value
     text := copied.text
     finalState := copied.finalState
     finalWitness := copied.finalWitness
-    normalized := child.normalized
+    normalized := {child.normalized with
+      term := Backend.Native.copyTerm child.normalized.term}
     run := ?_
     normalization := ?_
-    represents := child.represents
-    operandMeaning := copied.operandMeaning
+    represents := by
+      simpa [Represents, ScalarTermMeaning.Requirements, interpret] using child.represents
+    operandMeaning := by
+      simpa [OperandMeaning, interpret] using copied.operandMeaning
     textScope := copied.textScope
     stateMeaning := copied.stateMeaning
     budget := copied.budget
@@ -182,7 +185,8 @@ theorem complete_copyValue (value : Expr ty) (admission : ScalarExpression value
   }⟩
   · rw [lowerExpr_copyValue, StateT.run_bind, child.run]
     exact copied.run
-  · simpa only [Backend.Native.normalize] using child.normalization
+  · simp only [Backend.Native.normalize, child.normalization]
+    rfl
   · rw [copied.aliasesPreserved]
     exact LowerAliasAgreement.of_frame hash inputs child.finalWitness copied.finalWitness
       child.finalState.next normalAliases child.finalState.aliases values child.aliasAgreement

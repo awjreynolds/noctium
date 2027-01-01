@@ -22,7 +22,8 @@ pub(super) fn refuses(
     }
 }
 
-fn enough_values(
+/// Refuses a circuit that reads more values than a call has.
+pub(super) fn enough_values(
     circuit: &CheckedCircuit,
     (ledger_values, private_values): (usize, usize),
 ) -> Result<()> {

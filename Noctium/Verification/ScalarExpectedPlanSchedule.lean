@@ -68,13 +68,13 @@ theorem expected_schedule_of_admitted_operations
     rw [boundsShape]
     simp only [List.mem_append]
     exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl member))))
-  have operationAssertionsChecked : ∀ assertion ∈ operationFrame.2.2,
+  have operationAssertionsChecked : ∀ assertion ∈ operationFrame.2.2.flatten,
       interpret hash witness assertion = some one := by
     intro assertion member
     apply assertionsChecked assertion
     rw [assertionsShape]
-    simp only [List.mem_append]
-    exact Or.inl (Or.inl (Or.inr member))
+    simp only [List.mem_append, Native.mem_scheduledAssertions]
+    exact Or.inl (Or.inr (Or.inl member))
   exact ScalarImpactOperationMeaning.collectPlan_scalar_schedule
     state entry plan planAccepted ctx hash implementation witness aliases values typed
     outputFrame.2.1 expected.groups operationFrame.2.1 operationFrame.2.2

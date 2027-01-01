@@ -356,7 +356,7 @@ enum Evaluation {
     #[default]
     Strict,
     Refused,
-    AfterLedgerRefusal,
+    RefusedByLedger,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -386,9 +386,17 @@ impl Environment {
         self
     }
 
-    /// Keeps evaluating the witness past inline assertions after a confirmed VM refusal.
-    pub(crate) fn after_ledger_refusal(&mut self) {
-        self.evaluation = Evaluation::AfterLedgerRefusal;
+    /// Lets the next step go on after a refused state read, but not after a failed cast.
+    pub(crate) fn at_ledger_refusal(&mut self) {
+        self.evaluation = Evaluation::RefusedByLedger;
+    }
+
+    fn goes_on_after(&self, error: &anyhow::Error) -> bool {
+        match self.evaluation {
+            Evaluation::Strict => false,
+            Evaluation::Refused => has_harmless_value(error),
+            Evaluation::RefusedByLedger => has_harmless_value(error) && !is_range_failure(error),
+        }
     }
 
     /// Replaces a failed subtraction, narrowing cast or state read, only for a refused call.
@@ -398,7 +406,7 @@ impl Environment {
         harmless: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
         match result {
-            Err(error) if self.evaluation != Evaluation::Strict && has_harmless_value(&error) => {
+            Err(error) if self.goes_on_after(&error) => {
                 if is_range_failure(&error) {
                     self.replacements.current.store(true, Relaxed);
                 }

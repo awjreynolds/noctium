@@ -53,6 +53,24 @@ impl Display for Failure {
 
 impl std::error::Error for Failure {}
 
+/// Returns the cause of an error when its text is fixed or comes from the source.
+pub(super) fn cause(error: &anyhow::Error) -> Option<String> {
+    if let Some(range) = error.downcast_ref::<noctium_runtime::CastRange>() {
+        return Some(cast_range(range));
+    }
+    let underflow = error.downcast_ref::<noctium_runtime::UnsignedUnderflow>();
+    let refusal = error.downcast_ref::<noctium_runtime::PreparationRefusal>();
+    let size = error.downcast_ref::<noctium_runtime::OversizedCell>();
+    let fixed = error.downcast_ref::<&'static str>();
+    let inline = error.root_cause().to_string() == "helper assertion failed";
+    underflow
+        .map(ToString::to_string)
+        .or(refusal.map(ToString::to_string))
+        .or(size.map(ToString::to_string))
+        .or(fixed.map(ToString::to_string))
+        .or(inline.then(|| "helper assertion failed".into()))
+}
+
 pub(super) fn cast_range(
     noctium_runtime::CastRange { maximum, .. }: &noctium_runtime::CastRange,
 ) -> String {
