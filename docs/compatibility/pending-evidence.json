@@ -408,8 +408,8 @@
     "runtime/tests/fixtures/native-byte-packing/321/NativeBytePacking.pack.zkir": "a0c1cfdd30e29217b8660974a8f85bad1ab88df92a0263eee111e742955beca4",
     "runtime/tests/fixtures/native-byte-reverse/321/NativeByteReverse.inspect.impact.json": "26471f7a3c8b264aafbe216d6f6c62e5f308bb89776a9a2b978c1155ee068e74",
     "runtime/tests/fixtures/native-byte-reverse/321/NativeByteReverse.inspect.zkir": "830f7f267723f58e8e9e9bdeae4c8a0a36ac096e8450855b33ddee47a8087b06",
-    "runtime/tests/fixtures/native-bytes/321/NativeBytes.inspect.impact.json": "c29d37aba36e924f8d8e33677a7f738dd3405c722f0d248c410e773e32a2e852",
-    "runtime/tests/fixtures/native-bytes/321/NativeBytes.inspect.zkir": "d6540f8d559ca94382a7bf03b5a8a768875609b69515241dbc2d9c00401a0862",
+    "runtime/tests/fixtures/native-bytes/321/NativeBytes.inspect.impact.json": "f70a04a9702cbb5c7f8bbfaaa88aaa8aef09851be34cd0f10be37e4493409dac",
+    "runtime/tests/fixtures/native-bytes/321/NativeBytes.inspect.zkir": "d8c0d99afe9bbb36ef4602c510fd91f45d4c6cd7c69aa4aa809537fe5ad6d617",
     "runtime/tests/fixtures/native-bytes/321/NativeEmptyBytes.inspect.impact.json": "05522e32f8764d9adb96c32ac86f8eaa8d1aa00cc458f4fde7dbb7ccab99e65a",
     "runtime/tests/fixtures/native-bytes/321/NativeEmptyBytes.inspect.zkir": "28186e4b7ad0dd1ad8c31825926e3be542a2ee9263215aa802e145389c32c1fe",
     "runtime/tests/fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.impact.json": "4bbce03ea6acee6a35830e3b0006434a6a3608c9546d54fd758cc69533d6dea3",
@@ -5741,6 +5741,12 @@
       "step": "R11",
       "reason": "The input is unchanged, but batch 24 changed the test file that holds this pin. No recorded run covers it.",
       "digest": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+    },
+    {
+      "record": "pin:runtime/tests/bounded_scalars_proof_binding.rs#examples/BoundedScalars.lean@8f7e26b12626",
+      "step": "R16-quick",
+      "reason": "The BoundedScalars source digest changed. R16-quick awaits R5 review of the rebuilt SDK bundle manifest.",
+      "digest": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144"
     },
     {
       "record": "pin:runtime/tests/constructor_preflight.rs#contracts/ConstructorPreflight.lean@423a63326375",

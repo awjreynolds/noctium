@@ -658,6 +658,7 @@
    "guard": null},
   {"val": "%input_chooseReverse", "op": "constrain_to_boolean"},
   {"op": "assert", "cond": "0x01"},
+  {"op": "assert", "cond": "0x01"},
   {"output": "%v0", "op": "mul", "b": "%input_payload_byte_30", "a": "0x0001"},
   {"output": "%v1", "op": "add", "b": "%v0", "a": "%input_payload_byte_29"},
   {"output": "%v2", "op": "mul", "b": "%v1", "a": "0x0001"},

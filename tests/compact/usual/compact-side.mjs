@@ -1,4 +1,4 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -117,15 +117,4 @@ export async function compactAnswers(twin, contract, sequences) {
   const answers = [];
   for (const sequence of sequences) answers.push(await play(twin, contract, sequence));
   return answers;
-}
-
-/** Returns k and rows of each entry of a twin, as Midnight's own tool counts them. */
-export function compactSizes(twin, compiler, entries) {
-  return Object.fromEntries(entries.map(entry => {
-    const circuit = join(twin.output, 'zkir', `${entry}.zkir`);
-    const said = spawnSync(join(compiler, '../zkir-v4'), ['mock-compile', circuit],
-      { encoding: 'utf8' });
-    const [, k, rows] = said.stderr.match(/\(k=(\d+), rows=(\d+)\)/);
-    return [entry, { k: Number(k), rows: Number(rows) }];
-  }));
 }
