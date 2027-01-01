@@ -4180,7 +4180,7 @@
       "record": "sdk/typescript/test/replay_evidence.py",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "feabcefce7426092509a84bc770fed90dcf65ccad8383ccd78ce1e62ecfc73c7"
+      "digest": "c9f89c98d5927156dcb4f4878ec7a602df8a182b1695a71a7d612cab716471cc"
     },
     {
       "record": "sdk/typescript/test/replay_graph.py",
