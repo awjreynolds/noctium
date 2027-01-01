@@ -75,9 +75,7 @@ mutual
     | .uint m n => pure (scalarValue (.uint m n))
     | .opaqueBytesEmpty => pure (scalarValue .opaqueBytesEmpty)
     | .opaqueStringEmpty => pure (scalarValue .opaqueStringEmpty)
-    | .ref name =>
-      let some value := env.lookup name | liftD (fail span s!"unbound helper value '{name}'")
-      pure value
+    | .ref name => readName env span name
     | .binary op left right =>
       let left ← lowerTerm program scope env span left
       let right ← lowerTerm program scope env span right
