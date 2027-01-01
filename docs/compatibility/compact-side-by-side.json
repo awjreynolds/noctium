@@ -112,7 +112,7 @@
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.1
+    "noctium": 0.8
    },
    "lines": {
     "compact": 14,
@@ -169,7 +169,7 @@
    "twin": "tests/compact/usual/Owned.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.1
+    "noctium": 0.9
    },
    "lines": {
     "compact": 32,
@@ -249,8 +249,8 @@
    "source": "examples/Vault/Contract.lean",
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 1.6
+    "compact": 0.2,
+    "noctium": 0.8
    },
    "lines": {
     "compact": 29,
@@ -344,8 +344,8 @@
    "source": "examples/Escrow/Contract.lean",
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 1.8
+    "compact": 0.2,
+    "noctium": 1.1
    },
    "lines": {
     "compact": 43,
@@ -448,7 +448,7 @@
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 1.7
+    "noctium": 1.1
    },
    "lines": {
     "compact": 52,
@@ -565,8 +565,8 @@
    "source": "tests/compact/usual/Pausable/Contract.lean",
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 1.8
+    "compact": 0.5,
+    "noctium": 0.8
    },
    "lines": {
     "compact": 22,
