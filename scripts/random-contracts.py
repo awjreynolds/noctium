@@ -257,6 +257,8 @@ def main():
     report = summary(results, random.inventory(env))
     failed = [result for result in results if random.failure(result)]
     if args.report:
+        if args.count:
+            report["names"] = [result["name"] for result in results]
         report["contractsThatFailed"] = failed
         args.report.write_text(json.dumps(report, indent=1) + "\n")
     if args.renew:

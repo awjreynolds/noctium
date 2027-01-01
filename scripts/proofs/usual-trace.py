@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from record_form import DIGEST, read
-from usual_plan import SOURCES, plan
+from usual_plan import REFUSALS, SENT_AGAIN, SOURCES, plan
 
 SRS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))["SRS"]
 CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
@@ -23,7 +23,7 @@ IDENTITY = {"networkId": "undeployed", "genesis": CHAIN["GENESIS"],
             "specVersion": CHAIN["SPEC_VERSION"], "transactionVersion": CHAIN["TRANSACTION_VERSION"],
             "profile": TARGET["name"]}
 PRE = {"ER", "EF", "B", "ER.release", "B.voteA", "B.voteB"}
-REFUSED = {"R.delay", "R.replay"}
+REFUSED = {*REFUSALS, *SENT_AGAIN}
 INTENT_ALREADY_EXISTS = "Custom error: 244"
 CLIENTS = {
     "Ballot.tally": "d913dfbb9c12f30a7e91e6ebc0b98cd0f9ab001789392bcff7498e5affbeabf5",

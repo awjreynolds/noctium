@@ -25,6 +25,7 @@ EXAMPLE = re.compile(r"--example[ =]([\w-]+)")
 SHARED = frozenset(("docs/compatibility/proof-export-pins.json", "docs/compatibility/runtime-suites.json",
                     "scripts/code_rules/known-hits.json"))
 OPEN = "needs evidence"
+UNREAD = "held source awaits reading"
 TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 NOTICE = "> Some results on this page are not confirmed for the current target,"
 
@@ -351,7 +352,7 @@ def renew(root, step):
     pins = evidence_pins.Pins(root)
     if step not in pins.graph:
         raise ValueError(f"unknown step {step}")
-    if stale := [str(pin) for pin in pins.wrong.values() if pin.step == step]:
+    if stale := pins.unfit(step):
         raise ValueError("\n".join([*stale, f"{step} still has pins that do not fit"]))
     saved = passed_run(pins, step)
     receipt = evidence_pins.pass_path(root, step)
@@ -368,19 +369,26 @@ def renew_hosted(root, step, run):
     """Record a hosted run of a step. Its artifact comes from GitHub and its receipts are read against it."""
     row = evidence_hosted.take(root, step, run)
     pins = evidence_pins.Pins(root)
-    if stale := [str(pin) for pin in pins.wrong.values() if pin.step == step]:
+    if stale := pins.unfit(step):
         raise ValueError("\n".join([*stale, f"{step} still has pins that do not fit"]))
+    tested = evidence_hosted.tested_pins(root, step, evidence_hosted.kept(root, step).read_bytes())
+    if tested not in (None, pins.state(step)) or not pins.matches(step, row["commit"]):
+        raise ValueError(f"run {run} did not test the present pins of {step}: a pin or a pinned file changed after "
+                         f"{row['commit']}. Start the suite again on this commit")
     path = root / evidence_pins.RUNS
     runs = read(path) if path.is_file() else {}
     runs[step] = row | {"pins": pins.state(step)}
     path.write_text(json.dumps(dict(sorted(runs.items())), indent=2) + "\n")
     evidence_pins.pass_path(root, step).unlink(missing_ok=True)
-    outputs = pins.graph[step]["outputs"]
     doc = read(root / LIST)
+    unread = {item["record"] for item in doc["pending"] if item["reason"] == UNREAD}
+    outputs = [name for name in pins.graph[step]["outputs"] if name not in unread]
     doc["reviewed"] = dict(sorted({**doc["reviewed"], **{name: digest((root / name).read_bytes()) for name in outputs}}.items()))
     doc["pending"] = [item for item in doc["pending"] if item["record"] not in outputs]
     (root / LIST).write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
     print(f"{step} passed in hosted run {run} at {row['commit']}, recorded in {evidence_pins.RUNS}")
+    if left := sum(name in unread for name in pins.graph[step]["outputs"]):
+        print(f"{left} records stay open: a run does not read them")
 
 
 def growth(previous, waiting, unchanged_sources):

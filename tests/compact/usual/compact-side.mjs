@@ -1,4 +1,4 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -70,44 +70,64 @@ function failure({ message }, { generated, source }, data) {
     read: names[keyBytes(place)[0] ?? 0], key: key && keyBytes(key).toString('hex') } };
 }
 
-const refusal = error => (
-  { accepted: false, text: error.message.replace(/^(Error|failed assert): /, '') });
+const refusal = ({ message }) => ({
+  accepted: false, asserted: message.startsWith('failed assert: '),
+  text: message.replace(/^(Error|failed assert): /, ''),
+});
+
+/** Returns the answer of a twin to a deployment and, when it accepts, the state that it stores. */
+export async function deployTwin({ generated, runtime }, contract, values) {
+  try {
+    const deployed = await new generated.Contract({}).initialState(
+      runtime.createConstructorContext(null, WALLET),
+      ...passed(contract.constructor.types, values));
+    const state = deployed.currentContractState.data;
+    return { state, answer: { accepted: true, state: stored({ generated }, state) } };
+  } catch (error) {
+    return { answer: refusal(error) };
+  }
+}
+
+/** Returns the answer of a twin to one call from a state, and the state after it. */
+export async function callTwin(twin, contract, state, step) {
+  const { generated, runtime } = twin;
+  const context = runtime.createCircuitContext({
+    circuitId: step.entry, contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: WALLET, contractState: state, privateState: null,
+    time: step.time,
+  });
+  failedQuery = undefined;
+  try {
+    const done = await new generated.Contract({}).circuits[step.entry](context,
+      ...passed(contract.entries[step.entry].types, step.inputs));
+    const after = done.context.callContext.currentQueryContext.state;
+    const [proof] = done.context.callProofDataTrace;
+    return { state: after, answer: {
+      accepted: true, returned: returned(done.result), state: stored(twin, after),
+      actions: publicActions(proof.publicTranscript),
+      ...ledgerValues({ ...proof, events: done.context.events }),
+    } };
+  } catch (error) {
+    return { state, answer: { ...refusal(error), ...failure(error, twin, state),
+      state: stored(twin, state) } };
+  }
+}
+
+/** Returns the state in the bytes of a contract that a ledger stored, and its fields. */
+export function installedState(twin, bytes) {
+  const state = twin.runtime.ContractState.deserialize(new Uint8Array(bytes)).data;
+  return { state, fields: stored(twin, state) };
+}
 
 async function play(twin, contract, sequence) {
-  const { generated, runtime } = twin;
-  const instance = new generated.Contract({});
-  let state;
-  const answers = [];
-  try {
-    const deployed = await instance.initialState(
-      runtime.createConstructorContext(null, WALLET),
-      ...passed(contract.constructor.types, sequence.deploy));
-    state = deployed.currentContractState.data;
-    answers.push({ accepted: true, state: stored(twin, state) });
-  } catch (error) {
-    return [refusal(error)];
-  }
+  const deployed = await deployTwin(twin, contract, sequence.deploy);
+  const answers = [deployed.answer];
+  let { state } = deployed;
+  if (!state) return answers;
   for (const step of sequence.steps) {
-    const context = runtime.createCircuitContext({
-      circuitId: step.entry, contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: WALLET, contractState: state, privateState: null,
-      time: step.time,
-    });
-    failedQuery = undefined;
-    try {
-      const done = await instance.circuits[step.entry](context,
-        ...passed(contract.entries[step.entry].types, step.inputs));
-      state = done.context.callContext.currentQueryContext.state;
-      const [proof] = done.context.callProofDataTrace;
-      answers.push({
-        accepted: true, returned: returned(done.result), state: stored(twin, state),
-        actions: publicActions(proof.publicTranscript),
-        ...ledgerValues({ ...proof, events: done.context.events }),
-      });
-    } catch (error) {
-      answers.push({ ...refusal(error), ...failure(error, twin, state),
-        state: stored(twin, state) });
-    }
+    const done = await callTwin(twin, contract, state, step);
+    answers.push(done.answer);
+    ({ state } = done);
   }
   return answers;
 }
@@ -117,15 +137,4 @@ export async function compactAnswers(twin, contract, sequences) {
   const answers = [];
   for (const sequence of sequences) answers.push(await play(twin, contract, sequence));
   return answers;
-}
-
-/** Returns k and rows of each entry of a twin, as Midnight's own tool counts them. */
-export function compactSizes(twin, compiler, entries) {
-  return Object.fromEntries(entries.map(entry => {
-    const circuit = join(twin.output, 'zkir', `${entry}.zkir`);
-    const said = spawnSync(join(compiler, '../zkir-v4'), ['mock-compile', circuit],
-      { encoding: 'utf8' });
-    const [, k, rows] = said.stderr.match(/\(k=(\d+), rows=(\d+)\)/);
-    return [entry, { k: Number(k), rows: Number(rows) }];
-  }));
 }

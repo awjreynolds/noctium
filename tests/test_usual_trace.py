@@ -4,7 +4,11 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 TRACE = runpy.run_path(str(ROOT / "scripts/proofs/usual-trace.py"))
@@ -260,6 +264,29 @@ class UsualTrace(unittest.TestCase):
         record = pins | dict(commit="0"*40, capture=self.data, captureSha256="")
         with self.assertRaisesRegex(ValueError, "wrong commit"):
             TRACE["check"](record, pins)
+
+    def test_the_ledger_comparison_refuses_another_commit_before_it_starts(self):
+        program = runpy.run_path(str(ROOT / "scripts/proofs/compare-usual-ledger.py"))
+        pins = TRACE["pins"]()
+        checksum = sha(json.dumps(self.data, sort_keys=True, separators=(",", ":")).encode())
+        with TemporaryDirectory() as name:
+            path = Path(name) / "usual-live.json"
+            for commit, reason in (("0" * 40, "wrong commit"), (pins["commit"], "expected native capture")):
+                record = pins | dict(commit=commit, capture=self.data, captureSha256=checksum)
+                path.write_text(json.dumps(record))
+                with (self.subTest(commit=commit), mock.patch.object(sys, "argv", ["compare", str(path)]),
+                      mock.patch.object(subprocess, "run", side_effect=AssertionError("started")),
+                      mock.patch.dict(program["TRACE"], pins=lambda: pins),
+                      self.assertRaisesRegex(SystemExit, f"usual ledger comparison: {reason}")):
+                    program["main"]()
+
+    def test_the_suite_ends_with_the_comparison_with_compact(self):
+        checks = runpy.run_path(str(ROOT / "scripts/long-checks.py"))
+        commands, link = checks["SUITES"]["usual-network"], checks["RESULT_LINK"]
+        self.assertIn("python3 -B scripts/compact_tools.py --install", commands[:-2])
+        self.assertEqual(commands[-2:], [
+            f"python3 -B scripts/proofs/replay-usual-localnet.py --output {link}/usual-live.json",
+            f"python3 -B scripts/proofs/compare-usual-ledger.py {link}/usual-live.json"])
 
     def test_no_synthetic_switch(self):
         pins = TRACE["pins"]()

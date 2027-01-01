@@ -52,6 +52,22 @@ class Programs(unittest.TestCase):
                 self.assertIsNone(found, output)
                 self.assertEqual(counts["compared"], 1 + counts["statusChecks"])
 
+    def test_promisified_compiler_counts_only_source_builds(self):
+        body = """import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const start = promisify(execFile);
+await start(compactc, ['--version']);
+await start('/bin/echo', ['B.compact']);
+"""
+        self.assertEqual(self.outcome(body + "assert.ok(true);\n" + PRINT).problem,
+                         "compiled no Compact source")
+        body += "const { stdout } = await start(compactc, ['A.compact', 'out']);\n"
+        self.assertEqual(self.outcome(body + PRINT).problem, "compared nothing")
+        result = self.outcome(body + "assert.match(stdout, /A.compact/);\n" + PRINT)
+        self.assertIsNone(result.problem, result.output)
+        self.assertEqual(result.counts, dict(compiled=1, compared=1, statusChecks=0,
+                                             sources=["A.compact"]))
+
     def test_a_program_without_a_comparison_fails(self):
         for body, message in (
                 (PRINT, "compiled no Compact source"),

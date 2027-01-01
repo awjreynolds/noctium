@@ -33,8 +33,8 @@ SUPPORT = {
     HOST["RETAINED"]: HOST["REPORT"],
     "scripts/proofs/SDKScalarFrames.lean": "c801fe491427aabe5922060b7c10aa6e2ea7704a2033f71bb8818d609ae5e931",
     "scripts/proofs/sdk-scalar-readback.mjs": "9a973687ad941a110f40cca425be297a1c5a62de6cabfd165ab0e1f64f567c37",
-    "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/tests/sdk_scalar_readback.rs": "ab69aae3b0d22efd17e63245abd3ab8a737b8655e686267f6bdfdf1efa3f338a",
+    "runtime/tests/common/cell_snapshot.rs": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7",
+    "runtime/tests/sdk_scalar_readback.rs": "b84cbb8e6bfcbecceb11de15d82d7862017c8a124ee504663bd6b3768cd4b6e8",
 }
 CLIENT = {
     **NAMED["CLIENT"],

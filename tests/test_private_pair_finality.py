@@ -357,7 +357,7 @@ class PrivatePairRetained(unittest.TestCase):
             {
                 "operation": CALLER, "contractName": "TypedWitness.PairPrivateCaller", "entrypoint": "forward",
                 "manifestSha256": "b600245b81e7599ffc1c2ea73ecb8267ec8b1d5f626ea9128d75ccecf5ac009e",
-                "sourceSha256": "1a346aabe50c53202430380777806c698326bbf0adf2b360c08f3012c11cae3f",
+                "sourceSha256": "82c05adb141e6803b413369c5940690d6ac053a0545cffb2a7137ebaa936f682",
                 "compilerManifestSha256": "951c6b0ecbe0decad1768fc50c8a8e8b3eb65ce0290366cb98231c5a09d0325b",
                 "circuitSha256": "ee5daa4e9c4baed62161a8cf747038b31a7b100e261491495b5a47cdf8854826",
                 "planSha256": "19d9d76a384ae2d84846289ad7f61b31ba774776b1905de220340565ec21985f",

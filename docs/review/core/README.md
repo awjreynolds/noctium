@@ -1,6 +1,6 @@
 # Core promise checks
 
-The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus three general properties (`guardsAligned`, `acceptedSchedule`, `instructionOrder`) and one event case (`pausedLog`). The 19 Lean statements comprise 6 properties, 9 body copies and 4 single cases. Python checks the nine text pins separately. No kernel checks those pins.
+The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body comparison checks agreement with the stated implementation. Most hold by definition. The comparator now checks the 15 original Lean statements plus three general properties (`guardsAligned`, `acceptedSchedule`, `instructionOrder`) and one event case (`pausedLog`). The 19 Lean statements comprise 6 properties, 9 body copies and 4 single cases. Python checks the nine text pins separately. No kernel checks those pins.
 
 Run `python3 scripts/proofs/check-core-promises.py` from a trusted checkout on Linux with bubblewrap. The command checks the source pins, builds a temporary project and invokes `lake comparator --paranoid`. The [challenge](Challenge.lean.in) is an input to review separately from the [solution](Solution.lean). The runner fills each `{{proof}}` in the challenge template with `by sorry` for CoreChallenge.lean. The runner copies the solution verbatim. No solution imports the challenge.
 
@@ -20,7 +20,7 @@ The [comparison test](../../../tests/LedgerInstructionChanges.lean) covers the i
 
 ## Coverage in inventory order
 
-The middle column quotes the [25 promises](../core-promises.txt). A text pin compares trimmed lines at fixed offsets from a unique declaration. Exact source hashes already reject every edit to a pinned file. The selections help readers locate the relevant lines. They establish no reachability, side effects, successful verification or behavior of compiled Rust.
+The middle column quotes the [26 promises](../core-promises.txt). A text pin compares trimmed lines at fixed offsets from a unique declaration. Exact source hashes already reject every edit to a pinned file. The selections help readers locate the relevant lines. They establish no reachability, side effects, successful verification or behavior of compiled Rust.
 
 | Function | Promise | Check and limit |
 | --- | --- | --- |
@@ -37,20 +37,21 @@ The middle column quotes the [25 promises](../core-promises.txt). A text pin com
 | bindPublicGuarded | Emit an impact row with the given guard expression and ordered input wires. | bindPublicGuardedBody copies guard lowering, ordered inputs and the printed row. |
 | lowerLedgerOperations | Reject an invalid operand or mismatched schedule, or bind each opcode group under its operation guard. | ledgerOperationsBody copies the schedule and operand checks and the group loop. Empty schedules and explicit absent guards mean true. |
 | lowerEntrypointBody | Emit the entry constraints and ledger transcript followed by the public return row. | entrypointBodyStages copies the lowering stages and the printed output row. |
-| lowerPrunedEntrypoint | Return the logical plan and checked ledger relation for a pruned entry or a diagnostic. | prunedEntrypointBody assumes a pruned entry and copies the pipeline through producer validation. |
+| lowerPrunedEntrypoint | Return the logical plan and checked ledger relation for a pruned entry or a diagnostic. | prunedEntrypointBody assumes a pruned entry. The proof uses optimizedRows_write to relate the emitted rows to optimizedInstructions before producer validation. |
 | validateProduced | Return the original program only if the producer accepts the supplied expectation. | acceptedOriginal proves both directions of the success equivalence. |
 | expectedEntrypoint | Derive the expected statement from the entry and its physical ledger plan or return a diagnostic. | expectedEntrypointBody copies expectation construction from the physical plan. |
 | validate | Reject a missing input, activity group or assertion required by the supplied statement. | acceptedBounds covers resource limits only. Alone this misses the promise. acceptedSchedule counts raw inputs, input instructions and impact rows, and proves the assertion cursor reaches the required length with at least as many assert rows. Auxiliary assertions need not advance the cursor. No independent payload or guard equality proof. |
 | operationJsonBare | Encode one unguarded operation with its operands in the plan format. | bareDup covers unguarded dup via nativeOperationJson. |
 | nativeOperationsJson | Encode operations in plan order with the guard at each matching index. | nativeOperationsBody copies indexed guard selection. |
 | nativePlanJsonChecked | Return the plan JSON only after checking constructor, state and return schemas. | nativePlanJsonCheckedText selects schema checks. |
-| compileArtifacts | Reject an unsupported target before writing the selected artifacts. | compileArtifactsText selects the target check, the compile step that accepts the files, and the one place that creates folders and writes files. |
-| execute_next | Advance one plan operation or report a preparation error. | execute_nextText selects the index and the one increment that the active and inactive branches share. The inactive branch return is absent. |
-| finish | Reject a poisoned or incomplete cursor and return an execution only after the ledger query succeeds. | finishText selects poison, completion, query and return. Activity count, read count and sealed-state checks are absent. |
+| compileArtifacts | Reject an unsupported target before writing the selected artifacts. | compileArtifactsText selects the target check, source evaluation, the accepted compile result and the loop which creates folders and writes files. |
+| execute_next | Advance one plan operation or report a preparation error. | execute_nextText selects the index, guarded dispatch and the increment and return shared by both paths. |
+| finish | Reject a poisoned or incomplete cursor and return an execution only after the ledger query succeeds. | finishText selects poison, completion, query and return. The selection omits the activity count, read count and sealed-state checks. |
 | advance | Resume pending ledger calls until the session yields a private result or an error. | advanceText selects pending, return, resume and failure cleanup. |
 | verify_service_response | Return a size-bounded V4 proof only if the supplied key verifies the statement. | verify_service_responseText selects size, V4, verifier and verification call. |
+| replay_pair | Checks pair cost and applied states at initial parameters with supplied balances and block, without proofs, keys, payment or inclusion. | No core comparator statement, text selection or source pin covers [replay_pair](../../../runtime/src/assembly/replay.rs). |
 
-Both sides import the same implementation. Body copies give the comparator no independent reference for shared helpers. The runner checks exact bytes before compilation, including the compiler import closure and three Rust files. Changing dup from 0x30 to 0x31 leaves fieldsBody true, fails the Impact source pin and breaks instructionOrder against the unchanged schedule. The checks cover neither the Rust dependency closure nor ledger behavior.
+Both sides import the same implementation. Body copies give the comparator no independent reference for shared helpers. The runner checks exact bytes before compilation, including the compiler import closure and four Rust files. Changing dup from 0x30 to 0x31 leaves fieldsBody true, fails the FieldGroups source pin and breaks instructionOrder against the unchanged schedule. The checks cover neither the Rust dependency closure nor ledger behavior.
 
 ## Qualification before this change
 
