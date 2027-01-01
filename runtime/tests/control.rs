@@ -647,7 +647,12 @@ fn the_deepest_admitted_plans_fit_in_448_kib_of_stack() {
     };
     let sum: fn(Json) -> Json =
         |value| json!({"tag":"binary","operation":"add","left":c(0),"right":value});
-    for (number, shape) in [cast, chosen, unknown, sum].into_iter().enumerate() {
+    for (shape, name, kib) in [
+        (cast, "cast", 256),
+        (chosen, "known condition", 320),
+        (sum, "sum", 320),
+        (unknown, "unknown condition", 448),
+    ] {
         let start = |outer| {
             Session::from_json(
                 deepest_plan(outer, 120, shape),
@@ -664,14 +669,14 @@ fn the_deepest_admitted_plans_fit_in_448_kib_of_stack() {
                     .is_some_and(too_deep)
             })
             .unwrap();
-        assert!(refused_at >= 38, "shape {number}: {refused_at}");
+        assert!(refused_at >= 38, "{name}: {refused_at}");
         let status = std::thread::Builder::new()
-            .stack_size(448 * 1024)
+            .stack_size(kib * 1024)
             .spawn(move || drive(&mut begin(deepest_plan(refused_at - 1, 120, shape))).0)
             .unwrap()
             .join()
             .unwrap();
-        assert_eq!(status["status"], "completed", "shape {number}: {status}");
+        assert_eq!(status["status"], "completed", "{name}: {status}");
     }
 }
 #[test]
