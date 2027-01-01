@@ -60,13 +60,13 @@ def run_child(file, report, left_out):
         "ok": result.wasSuccessful()}))
 
 
-def run_file(path, left_out):
+def run_file(path, left_out, env=None):
     """Return the counts of one file, or None when its process ended early, and its output."""
     with tempfile.TemporaryDirectory() as directory:
         report = Path(directory) / "report.json"
         done = subprocess.run(
             [sys.executable, "-B", __file__, "--child", str(path), str(report), *left_out],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT)
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT, env=env)
         complete = done.returncode == 0 and report.is_file()
         return (json.loads(report.read_text()) if complete else None), done.stdout
 

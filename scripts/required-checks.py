@@ -5,8 +5,9 @@
 
 `links` and `pins` are the jobs of links.yml and evidence-pins.yml, and both workflows only call
 this program. `quick` reads its commands from the jobs quick* of ci.yml. It names each command that
-stays out, with the reason. With a base it also names each test that a join of this branch lost, and it
-runs every test file without a step of its own in a clean clone, which has no build.
+stays out, with the reason. With a base it also names each test that a join of this branch lost, runs
+the Node commands and the slow tests, and runs every test file without a step of its own in a clean
+clone, which has no build. What needs npm packages runs in a second clean clone, which installs them.
 Named quick without --base runs changed and related files with one 90-second budget.
 Without a job it runs all three against origin/next, as before a push.
 A test file joins `links` with the line EVERY_PULL_REQUEST = True and needs no other change.
@@ -16,11 +17,13 @@ Exit status 0: everything passed. 1: a check failed. 2: nothing failed, but a pa
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -74,6 +77,7 @@ OWN_BUILD = ("LAKE_", "NOCTIUM_", "CARGO_TARGET_DIR", "ELAN_TOOLCHAIN", "PYTHONP
 UNSETTLED = ("NOT ", "RED BEFORE")
 BROKEN = ("FAIL ", "NO JOB ")
 WORKERS = 6
+NODE_LIMIT = 600
 SHOWN = 25
 
 
@@ -107,9 +111,9 @@ def lost_tests(root, base, marked):
     return [name for name in before if (root / name).is_file() and name not in marked]
 
 
-def run_script(root, *command):
+def run_script(root, *command, env=None):
     done = subprocess.run([sys.executable, "-B", *command], cwd=root, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True, check=False)
+                          stderr=subprocess.STDOUT, text=True, check=False, env=env)
     return ("FAIL" if done.returncode else "PASS"), " ".join(command), done.stdout
 
 
@@ -124,28 +128,43 @@ def run_git(root, *command):
     return ("FAIL" if done.returncode else "PASS"), f"git {' '.join(command)}", done.stdout + done.stderr
 
 
-def run_test(root, name):
+def run_test(root, name, env=None):
     runner = runpy.run_path(str(root / "scripts/run-python-tests.py"))
     reasons = runner["NOT_RUN"].get(name, {})
-    counts, output = runner["run_file"](root / name, [test for test in reasons if test != "*"])
+    counts, output = runner["run_file"](root / name, [test for test in reasons if test != "*"], env)
     if found := runner["problem"](counts, "*" in reasons):
         return "FAIL", f"{name} {found}", output
     return "PASS", f"{name}: {counts['passed']} passed, {counts['skipped']} skipped", output
 
 
-def run_uv(root, command):
+def run_uv(root, command, env=None):
     done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          check=False, env=os.environ | {"UV_LOCKED": "true", "PYTHONDONTWRITEBYTECODE": "1"})
+                          check=False, env=(env or os.environ) | {"UV_LOCKED": "true", "PYTHONDONTWRITEBYTECODE": "1"})
     return ("FAIL" if done.returncode else "PASS"), " ".join(command), done.stdout
 
 
-def run_command(root, command):
-    if command[0] == quick_commands.RUNNER:
-        outcome = run_test(root, command[1])
+def run_node(root, command, env=None):
+    """Run a command of Node or npm. At the limit stop it with every process that it started."""
+    label = " ".join(command)
+    with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
+                          start_new_session=True) as process:
+        try:
+            output, _ = process.communicate(timeout=NODE_LIMIT)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            return "FAIL", f"{label}: stopped after {NODE_LIMIT} s", process.communicate()[0]
+    return ("FAIL" if process.returncode else "PASS"), label, output
+
+
+def run_command(root, command, env=None):
+    if command[0] == "node":
+        outcome = run_node(root, command, env)
+    elif command[0] == quick_commands.RUNNER:
+        outcome = run_test(root, command[1], env)
     elif command[0] == "uv":
-        outcome = run_uv(root, command)
+        outcome = run_uv(root, command, env)
     else:
-        outcome = run_script(root, *command)
+        outcome = run_script(root, *command, env=env)
     if outcome[0] == "FAIL" and (tool := quick_commands.absent_tool(outcome[2])):
         file = quick_commands.file_of(command)
         return "NOT RUN", f"{file}: needs {tool}. Add it to NEEDS in scripts/quick_commands.py", ""
@@ -178,7 +197,7 @@ def changed_checks(root, base, jobs):
     """Return the extra guide, workflow and bundle checks for the changed files."""
     work = []
     if "pins" in jobs and changed_paths(root, base, *BUNDLE_INPUTS):
-        if "quick" not in jobs or not sdk_packages(root, base):
+        if "quick" not in jobs or not npm_here(base):
             work.append(lambda: bundle_pins(root))
     if "links" not in jobs:
         return work
@@ -233,6 +252,36 @@ def clean_environment(root):
     return {name: value for name, value in kept.items() if value or not os.environ[name]}
 
 
+@contextmanager
+def clean_clone(root):
+    """Give a new clone of the commit, without any build output, and what Git said if it failed."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        copy = Path(folder).resolve() / "clone"
+        cloned = git(root, "clone", "--quiet", "--shared", "--no-checkout", str(root), str(copy))
+        checked = git(copy, "checkout", "--quiet", "--detach", git(root, "rev-parse", "HEAD").stdout.strip()
+                      ) if not cloned.returncode else cloned
+        yield copy, checked.stderr if checked.returncode else ""
+
+
+def with_packages(root, commands):
+    """Install the npm packages that these commands need in a clean clone and run the commands there."""
+    folders = {quick_commands.LEFT_OUT[quick_commands.file_of(command)].removeprefix(quick_commands.NPM)
+               for command in commands}
+    env = clean_environment(root)
+    with clean_clone(root) as (copy, wrong):
+        if wrong:
+            return "FAIL", "a clean clone for the npm packages", wrong
+        for folder in sorted(folders):
+            install = ("npm", "ci", "--prefix", folder, "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline")
+            state, label, output = run_node(copy, install, env)
+            if state == "FAIL":
+                return "NOT RUN", f"{label}\n{output}", ""
+        outcomes = [run_command(copy, command, env) for command in commands]
+    worst = next((state for state in ("FAIL", "NOT RUN") if any(state == one[0] for one in outcomes)), "PASS")
+    chosen = [outcome for outcome in outcomes if outcome[0] == worst]
+    return worst, "; ".join(label for _, label, _ in chosen), "".join(output for _, _, output in chosen)
+
+
 def in_clean_clone(root, base):
     """Run every test file without a step of its own where no build output is, as a hosted job does."""
     command = [sys.executable, "-B", OTHERS, "--base", git(root, "rev-parse", base).stdout.strip()]
@@ -240,13 +289,9 @@ def in_clean_clone(root, base):
     label = f"{OTHERS} in a clean clone: {len(names.splitlines())} files"
     if state == "FAIL" or not names:
         return state, label, names
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        copy = Path(folder).resolve() / "clone"
-        cloned = git(root, "clone", "--quiet", "--shared", "--no-checkout", str(root), str(copy))
-        checked = git(copy, "checkout", "--quiet", "--detach", git(root, "rev-parse", "HEAD").stdout.strip()
-                      ) if not cloned.returncode else cloned
-        if checked.returncode:
-            return "FAIL", label, checked.stderr
+    with clean_clone(root) as (copy, wrong):
+        if wrong:
+            return "FAIL", label, wrong
         done = subprocess.run(command, cwd=copy, env=clean_environment(root), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, check=False)
     lines = done.stdout.splitlines(keepends=True)
@@ -256,10 +301,9 @@ def in_clean_clone(root, base):
     return ("NOTE" if unsettled else "PASS"), label, "".join(unsettled)
 
 
-def sdk_packages(root, base):
-    """Return whether the npm packages of the SDK are here and the change since the base touches sdk/."""
-    return bool(base) and (root / quick_commands.PACKAGES).is_dir() and git(
-        root, "diff", "--quiet", base, "HEAD", "--", "sdk").returncode == 1
+def npm_here(base):
+    """Return whether this run has a base and this computer can install npm packages."""
+    return bool(base and shutil.which("node") and shutil.which("npm"))
 
 
 def referenced(text):
@@ -319,25 +363,28 @@ def quick(root, base):
     if unknown := quick_commands.stale(commands):
         raise ValueError(f"no quick job of ci.yml runs {', '.join(unknown)}. Correct scripts/quick_commands.py")
     marked = {*marked_tests(root), "scripts/pending_evidence.py"}
-    work = [lambda line=line: ("LEFT OUT", f"{line}: not one Python command", "") for line in other]
+    packaged, slow = [], []
+    work = [lambda line=line: ("LEFT OUT", f"{line}: not one Python or Node command", "") for line in other]
     if base:
         work.append(lambda: run_git(root, "diff", "--check", base, "HEAD"))
     if base and (root / JOIN).is_file():
         work.append(lambda: lost_in_joins(root, base))
     if base and (root / OTHERS).is_file():
-        work.append(lambda: in_clean_clone(root, base))
+        slow.append(lambda: in_clean_clone(root, base))
     if (root / GUIDE).is_file():
         work.append(lambda: guide(root))
-    packages = sdk_packages(root, base)
     for command in commands:
         if quick_commands.file_of(command) in marked:
             continue
-        chosen, left = quick_commands.choose(command, packages)
+        chosen, left = quick_commands.choose(command, base, npm_here(base))
         if left:
             work.append(lambda left=left: ("LEFT OUT", left, ""))
-        if chosen:
-            work.append(lambda chosen=chosen: run_command(root, chosen))
-    return work
+        why = quick_commands.LEFT_OUT.get(quick_commands.file_of(command), "")
+        if chosen and why.startswith(quick_commands.NPM):
+            packaged.append(chosen)
+        elif chosen:
+            (slow if why else work).append(lambda chosen=chosen: run_command(root, chosen))
+    return slow + ([lambda: with_packages(root, packaged)] if packaged else []) + work
 
 
 def use_toolchain(root):

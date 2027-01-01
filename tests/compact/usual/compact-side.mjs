@@ -39,8 +39,13 @@ export async function compileTwin({ compiler, runtime }, source, output) {
 }
 
 const argument = value => typeof value === 'string' ? Buffer.from(value, 'hex') : value;
+function given(values, name) {
+  if (values[name] === undefined) throw new Error(`no value for ${name}`);
+  return values[name];
+}
+
 const passed = (types, values) => Object.keys(types)
-  .map(name => argument(values[name]))
+  .map(name => argument(given(values, name)))
   .map(value => Buffer.isBuffer(value) ? new Uint8Array(value) : value);
 
 function plain(value) {
@@ -70,6 +75,13 @@ function failure({ message }, { generated, source }, data) {
     read: names[keyBytes(place)[0] ?? 0], key: key && keyBytes(key).toString('hex') } };
 }
 
+const REFUSALS = [
+  /^failed assert: /, /^type error: /, /^Error: expected a cell, received null$/,
+  /\.compact line \d+ char \d+: cast from Field or Uint value to smaller Uint value failed: /,
+];
+const refuses = ({ name, message }) =>
+  name === 'CompactError' && REFUSALS.some(form => form.test(message));
+
 const refusal = ({ message }) => ({
   accepted: false, asserted: message.startsWith('failed assert: '),
   text: message.replace(/^(Error|failed assert): /, ''),
@@ -84,6 +96,7 @@ export async function deployTwin({ generated, runtime }, contract, values) {
     const state = deployed.currentContractState.data;
     return { state, answer: { accepted: true, state: stored({ generated }, state) } };
   } catch (error) {
+    if (!refuses(error)) throw error;
     return { answer: refusal(error) };
   }
 }
@@ -108,6 +121,7 @@ export async function callTwin(twin, contract, state, step) {
       ...ledgerValues({ ...proof, events: done.context.events }),
     } };
   } catch (error) {
+    if (!refuses(error)) throw error;
     return { state, answer: { ...refusal(error), ...failure(error, twin, state),
       state: stored(twin, state) } };
   }

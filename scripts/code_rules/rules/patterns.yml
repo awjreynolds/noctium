@@ -402,6 +402,37 @@ rule:
     - pattern: assert.ok($RUN.status > 0)
     - kind: template_string
       regex: '(?m)^\s*import\s*\{\s*refused\s*\}\s*from\s*["''][^"'']*refused\.mjs["'']'
+    - kind: catch_clause
+      all:
+        - has:
+            stopBy: end
+            regex: '^(refused|rejected|accepted|refusal)$'
+            any: [{kind: identifier}, {kind: property_identifier}, {kind: shorthand_property_identifier}, {kind: string_fragment}]
+        - not: {has: {stopBy: end, kind: throw_statement}}
+        - not:
+            all:
+              - has: {field: parameter, pattern: $E}
+              - has:
+                  stopBy: end
+                  any:
+                    - kind: binary_expression
+                      regex: '^\S+ instanceof \S+$'
+                      not: {regex: ' instanceof Error$'}
+                      has: {pattern: $E}
+                    - kind: binary_expression
+                      regex: '^\S+ [!=]==? '
+                      has:
+                        any:
+                          - pattern: $E
+                          - {kind: member_expression, regex: '\.(message|name|code)$', has: {pattern: $E}}
+                    - kind: call_expression
+                      all:
+                        - has: {field: function, regex: '(^|\.)(equal|strictEqual|match|test|includes|startsWith|endsWith)$'}
+                        - has:
+                            stopBy: end
+                            any:
+                              - {kind: member_expression, regex: '\.(message|name|code)$', has: {pattern: $E}}
+                              - {kind: arguments, has: {pattern: $E}}
 ---
 id: crash-as-refusal-typescript
 language: typescript
@@ -414,6 +445,37 @@ rule:
     - pattern: assert.ok($RUN.status > 0)
     - kind: template_string
       regex: '(?m)^\s*import\s*\{\s*refused\s*\}\s*from\s*["''][^"'']*refused\.mjs["'']'
+    - kind: catch_clause
+      all:
+        - has:
+            stopBy: end
+            regex: '^(refused|rejected|accepted|refusal)$'
+            any: [{kind: identifier}, {kind: property_identifier}, {kind: shorthand_property_identifier}, {kind: string_fragment}]
+        - not: {has: {stopBy: end, kind: throw_statement}}
+        - not:
+            all:
+              - has: {field: parameter, pattern: $E}
+              - has:
+                  stopBy: end
+                  any:
+                    - kind: binary_expression
+                      regex: '^\S+ instanceof \S+$'
+                      not: {regex: ' instanceof Error$'}
+                      has: {pattern: $E}
+                    - kind: binary_expression
+                      regex: '^\S+ [!=]==? '
+                      has:
+                        any:
+                          - pattern: $E
+                          - {kind: member_expression, regex: '\.(message|name|code)$', has: {pattern: $E}}
+                    - kind: call_expression
+                      all:
+                        - has: {field: function, regex: '(^|\.)(equal|strictEqual|match|test|includes|startsWith|endsWith)$'}
+                        - has:
+                            stopBy: end
+                            any:
+                              - {kind: member_expression, regex: '\.(message|name|code)$', has: {pattern: $E}}
+                              - {kind: arguments, has: {pattern: $E}}
 ---
 id: crash-as-refusal-bash
 language: bash
