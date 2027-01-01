@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgeLedger, ledgerCalls } from './ledger.mjs';
+import { claimProblems, judgeLedger, ledgerCalls } from './ledger.mjs';
 
 const HASH = '11'.repeat(32);
 const SECRET = { kind: 'bytes', values: Array(32).fill(0x22) };
@@ -148,4 +148,13 @@ test('a missing, added or renamed saved call is refused', () => {
   for (const saved of [rest, [...rows(), rows()[1]], [{ ...first, id: 'Q' }, ...rest]]) {
     assert.throws(() => judged(saved), /other saved calls/);
   }
+});
+
+test('a kept result of the same files must be the result of this run', () => {
+  const inputs = { 'a.mjs': '1' };
+  const entries = { 'Token.debit': { calls: 1, different: 0 } };
+  const other = { 'Token.debit': { calls: 1, different: 1 } };
+  assert.deepEqual(claimProblems({ inputs, entries }, inputs, entries), []);
+  assert.match(claimProblems({ inputs, entries }, inputs, other)[0], /claims another result$/);
+  assert.deepEqual(claimProblems({ inputs, entries }, { 'a.mjs': '2' }, other), []);
 });

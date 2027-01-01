@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
   from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { callTwin, compileTwin, deployTwin, installedState } from './compact-side.mjs';
 import { difference } from './compare.mjs';
 import { CONTRACTS } from './contracts.mjs';
@@ -108,6 +109,11 @@ export function judgeLedger(calls, answers) {
   return { entries, problems };
 }
 
+/** Returns the problem of a kept result that differs from this one with the same files, if any. */
+export const claimProblems = (kept, inputs, entries) =>
+  changedInputs(kept, inputs).length || isDeepStrictEqual(kept.entries, entries)
+    ? [] : ['docs/compatibility/compact-ledger.json claims another result'];
+
 async function compactAnswer(twin, call) {
   const contract = contractOf(call.contract);
   const installed = installedState(twin, call.bytes).fields;
@@ -150,10 +156,7 @@ async function main([compiler, runtime, plan, saved, mode]) {
         entries };
       writeFileSync(LEDGER, `${JSON.stringify(kept, null, 1)}\n`);
     } else {
-      const kept = JSON.parse(readFileSync(LEDGER, 'utf8'));
-      if (!changedInputs(kept, inputs).length) {
-        assert.deepEqual(entries, kept.entries, `${LEDGER} claims another result`);
-      }
+      problems.push(...claimProblems(JSON.parse(readFileSync(LEDGER, 'utf8')), inputs, entries));
     }
     for (const [place, { calls: compared, accepted, refused, sentAgain, different }]
       of Object.entries(entries)) {
