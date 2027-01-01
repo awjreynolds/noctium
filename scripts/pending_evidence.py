@@ -352,7 +352,7 @@ def renew(root, step):
     pins = evidence_pins.Pins(root)
     if step not in pins.graph:
         raise ValueError(f"unknown step {step}")
-    if stale := [str(pin) for pin in pins.wrong.values() if pin.step == step]:
+    if stale := pins.unfit(step):
         raise ValueError("\n".join([*stale, f"{step} still has pins that do not fit"]))
     saved = passed_run(pins, step)
     receipt = evidence_pins.pass_path(root, step)
@@ -369,8 +369,12 @@ def renew_hosted(root, step, run):
     """Record a hosted run of a step. Its artifact comes from GitHub and its receipts are read against it."""
     row = evidence_hosted.take(root, step, run)
     pins = evidence_pins.Pins(root)
-    if stale := [str(pin) for pin in pins.wrong.values() if pin.step == step]:
+    if stale := pins.unfit(step):
         raise ValueError("\n".join([*stale, f"{step} still has pins that do not fit"]))
+    tested = evidence_hosted.tested_pins(root, step, evidence_hosted.kept(root, step).read_bytes())
+    if tested not in (None, pins.state(step)) or not pins.matches(step, row["commit"]):
+        raise ValueError(f"run {run} did not test the present pins of {step}: a pin or a pinned file changed after "
+                         f"{row['commit']}. Start the suite again on this commit")
     path = root / evidence_pins.RUNS
     runs = read(path) if path.is_file() else {}
     runs[step] = row | {"pins": pins.state(step)}

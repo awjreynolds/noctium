@@ -56,7 +56,7 @@ HOST_RECORD = "host-run.json"
 BOUNDED_RECORD = "bounded-live.json"
 USUAL_RECORD = "usual-live.json"
 CLIENT_RECORD = "client-live.json"
-STEPS = {"core-promises": "R6-core", "scalar-review": "R6-i0", "scalar-replay": "R6-i"}
+STEPS = {"core-promises": "R6-core", "scalar-review": "R6-i0"}
 RESULT_FILES = ("result.json", "details.json")
 EVIDENCE = {
     "planted-faults": "faults.json",
@@ -182,13 +182,6 @@ SUITES = {
         "scalar-review",
         "env NOCTIUM_PIN_REVIEW=build/experiments/pin-review python3 -B scripts/proofs/pin_review.py R6-i0",
         "python3 -B sdk/typescript/test/scalar_review.py",
-    ),
-    "scalar-replay": step_run(
-        "scalar-replay",
-        FETCH_PARAMETERS,
-        "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
-        "cargo fetch --locked --manifest-path runtime/Cargo.toml",
-        "python3 -B scripts/refresh-evidence.py --touched HEAD --step R6-i",
     ),
     "published-theorems": [
         "lake build noctium",

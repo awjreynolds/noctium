@@ -64,7 +64,7 @@ JOBS = {
     },
     "join": {"timeout-minutes": 10, "needs": ["plan", "part"], "if": f"always() && {PUBLIC}"},
 }
-HISTORY = "${{ !contains(fromJSON('[\"all-tests\", \"stop-network\", \"scalar-replay\"]'), inputs.suite) && 1 || 0 }}"
+HISTORY = "${{ !contains(fromJSON('[\"all-tests\", \"stop-network\", \"core-promises\", \"scalar-review\"]'), inputs.suite) && 1 || 0 }}"
 ACTIONS = {
     "actions/checkout": [
         {"persist-credentials": False, "fetch-depth": 0},
@@ -115,8 +115,7 @@ ACTIONS = {
             "${{ runner.temp }}/result/usual-live.json\n"
             "${{ runner.temp }}/result/client-live.json\n"
             "${{ runner.temp }}/result/core-promises.json\n"
-            "${{ runner.temp }}/result/scalar-review.json\n"
-            "${{ runner.temp }}/result/scalar-replay.json\n",
+            "${{ runner.temp }}/result/scalar-review.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
             "overwrite": True,
@@ -231,7 +230,7 @@ class Workflow(unittest.TestCase):
                 r"\$\{\{ !contains\(fromJSON\('(.*)'\), inputs\.suite\) && (\d) \|\| (\d) \}\}",
                 checkout["fetch-depth"]).groups()
             self.assertEqual((json.loads(suites), others, own),
-                             (["all-tests", "stop-network", "scalar-replay"], "1", "0"))
+                             (["all-tests", "stop-network", *checks.STEPS], "1", "0"))
             self.assertLessEqual(set(json.loads(suites)), set(checks.SUITES))
 
     def test_the_script_starts_where_the_workflow_copies_it(self):
