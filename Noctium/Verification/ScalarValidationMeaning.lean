@@ -52,7 +52,6 @@ theorem empty_meaning (hash : Hash) (inputs witness : Assignment) :
 
 theorem scalar_le (number : Nat) : (scalar number).val ≤ number := Nat.mod_le _ _
 
-/-- A number that the producer knows for a fact bounds every value of that fact. -/
 theorem knownNumber_bound {hash : Hash} {inputs : Assignment} {fact : Fact} {value : Scalar}
     {number : Nat} (term : interpret hash inputs fact.term = some value)
     (bound : value.val ≤ fact.maximum) (known : knownNumber? fact = some number) :
