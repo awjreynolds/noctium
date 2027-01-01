@@ -27,6 +27,7 @@ cp "$project/Tests.lean" "$scratch/legacy"
 printf '\ndef bad := SharedPrice.entrypoints[0]?\n' >>"$scratch/legacy"
 if author_form "$scratch/legacy"; then exit 1; fi
 echo 'PASS example tests reject direct entrypoint indexing'
+lake build +proofs.EffectCallLine >"$scratch/comparison" || { cat "$scratch/comparison"; exit 1; }
 for suite in examples/EligibilityEscrow/Tests.lean examples/PrivateClaim/Tests.lean examples/NoctiumPrivateClaim/Tests.lean \
   examples/AggregateSerialization/Tests.lean examples/DirectedDisclosure/Tests.lean examples/PrivateStateCounter/Tests.lean; do
   "$cli" test "${suite%/Tests.lean}.lean" | tee "$report"
@@ -35,7 +36,6 @@ done
 suite=examples/openzeppelin/ShieldedRoleGate/Tests.lean
 refused "$report" "$report" "$cli" test "${suite%/Tests.lean}.lean"
 grep -Fq 'protectedAction: operation merkleTreeCheckRoot' "$report"
-lake build +proofs.EffectCallLine >"$scratch/comparison" || { cat "$scratch/comparison"; exit 1; }
 suite=examples/openzeppelin/ConfidentialToken/Tests.lean
 "$cli" test "${suite%/Tests.lean}.lean" >"$scratch/token" 2>&1 &
 token=$!
