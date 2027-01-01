@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
 
-from test_long_checks import COMMIT, checks, part_files
+from test_long_checks import COMMIT, checks, loaded, part_files
 
 EVERY_PULL_REQUEST = True
 
@@ -87,6 +87,12 @@ class FreshSeeds(unittest.TestCase):
 
     def folder(self, suite, part):
         return self.results / checks.artifact(suite, part)
+
+    def test_first_seed_reaches_plan_part_and_join(self):
+        for job, field, value in (("plan", "id", "plan"), ("part", "name", "Run the part"),
+                                  ("join", "name", "Join the results")):
+            step, = [s for s in loaded()["jobs"][job]["steps"] if s.get(field) == value]
+            self.assertEqual(step["env"]["FIRST_SEED"], "${{ inputs.first_seed }}")
 
     @mock.patch.dict(os.environ, FIRST_SEED="90001", RUNNER_TEMP=".", GITHUB_RUN_ID="1",
                      LEAN_BUILD_DIGEST="digest")

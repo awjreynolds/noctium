@@ -443,12 +443,6 @@ class PlantedFaults(unittest.TestCase):
             self.assertEqual(checks.commands_of("lean-files", part), [
                 f"{checks.LEAN_FILES} --jobs 1 --part {part}/4 --record {checks.RESULT_LINK}/lean-files.json"])
 
-    def test_first_seed_reaches_plan_part_and_join(self):
-        for job, field, value in (("plan", "id", "plan"), ("part", "name", "Run the part"),
-                                  ("join", "name", "Join the results")):
-            step, = [s for s in loaded()["jobs"][job]["steps"] if s.get(field) == value]
-            self.assertEqual(step["env"]["FIRST_SEED"], "${{ inputs.first_seed }}")
-
     def test_random_wrong_commit(self):
         self.refuse_build("random-contracts", "b" * 40)
 
