@@ -3610,7 +3610,7 @@
       "record": "scripts/proofs/check-sdk-pair-provider.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "6ee5bfb51908c4651ad868c2a0c573d52c837d7bfa0797036b2b69592141ab3f"
+      "digest": "66f66ae36b1d449d8a6dd74febda1bd41d6c8e51b992e084d1498eaa2e558da9"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-readback.py",
