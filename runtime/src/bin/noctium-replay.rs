@@ -1349,9 +1349,8 @@ fn replay_calls(
         }
         replayed.note_alone(name, &mut refused_alone);
         refused_by_host += usize::from(matches!(replayed, Replayed::RefusedEarly));
-        let by_ledger = matches!(replayed, Replayed::RefusedByLedger);
-        refused_by_ledger += usize::from(by_ledger);
-        if by_ledger || call.preparation_refusal.is_some() {
+        refused_by_ledger += usize::from(matches!(replayed, Replayed::RefusedByLedger));
+        if call.ledger_refusal.is_some() || call.preparation_refusal.is_some() {
             early.insert(name);
             before_circuit += 1;
         } else if !call.refused {
