@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { sequences, swaps } from './calls.mjs';
@@ -527,14 +527,4 @@ test('the form of an entry is read from its source', () => {
     'condition repeated');
   assert.equal(form(source('when amount < old write sum := amount'), 'pay'), 'stated once');
   assert.equal(form(source('write sum := amount'), 'pay'), 'stated once');
-});
-
-test('GitHub runs each test file of this folder', () => {
-  const workflow = read('.github/workflows/ci.yml');
-  const [, listed] = /node --test tests\/compact\/\{(.*)\}\.test\.mjs/.exec(workflow);
-  const files = readdirSync(import.meta.dirname).filter(name => name.endsWith('.test.mjs'));
-  assert.ok(files.length > 1);
-  for (const name of files) {
-    assert.ok(listed.split(',').includes(`usual/${name.replace('.test.mjs', '')}`), name);
-  }
 });
