@@ -3532,7 +3532,7 @@
       "record": "scripts/proofs/check-sdk-operation-registry.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "81fc38f4283c556652d7de5edb785d9b4de9ea650c4ffea5b431c5bd005801de"
+      "digest": "069dae12565706f354513477030dfa9fc962161ae8ab96514024edd1cebd63ce"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-abi.py",
@@ -4126,7 +4126,7 @@
       "record": "sdk/typescript/test/operation-profile.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "4b8dab3def8b6b42a6dfffebf6233ff565a1e993a4fa4e2e00132a85089b3be6"
+      "digest": "1f7f41a47eaa32fd1dfa02f1ae87379d8038616fa4aa95a632fd21e0549feb1c"
     },
     {
       "record": "sdk/typescript/test/pair-config.test.mjs",
@@ -4144,7 +4144,7 @@
       "record": "sdk/typescript/test/prepare-qualification.py",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "1068e0d7953653dcf14f8004ef1b6c0171896f434b3fa7f427eeb3d7647e6213"
+      "digest": "4816c4cf3e9b49e0e864b281d6b3d769df357e74d32ae9b05bf3b6b611d7e12e"
     },
     {
       "record": "sdk/typescript/test/proof/counter-config.mjs",
@@ -4168,7 +4168,7 @@
       "record": "sdk/typescript/test/proof/scalar-fixture.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "eddf4bb863ee8affcc078647c76913449fe5165ff7adac730282dfa0ed373bc4"
+      "digest": "117c65303a4f812655f95aff075375d0f3ffb43a891f16f0c26bbf96529172d1"
     },
     {
       "record": "sdk/typescript/test/replay_browser_inspect.py",
@@ -4179,8 +4179,8 @@
     {
       "record": "sdk/typescript/test/replay_corpus.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built fea3de1803bdfcd76df5dfc32c42c7be62c508f61b352ef3d4f06887e59e17ff",
-      "digest": "b631c47a62f843b96b9e2784298f6e1f4a4cbba69302de8f44e2c6d03f9a72f2"
+      "reason": "Reviewed inputs await a successful run of their step.",
+      "digest": "0cd65bcd9671bc8a043bf59ad70223704ba6f36fd90337e978662548feb52455"
     },
     {
       "record": "sdk/typescript/test/replay_evidence.py",
@@ -4191,8 +4191,8 @@
     {
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built 81a77d43dbbf8445079a64cd7b2c08507165290c0c72f4a748f5dc63d059a371\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built eaa9dd6f45b2e28c784ef715c9a63d1ed4a46eb8c99873ab48133ccb6b976f0b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-CKGWGART.js]: pinned nothing, built ecab82fbc98173a8ba54106ba34e31617db53ff1cd7b1c9166606fb036ed225b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-OMBV6YCZ.js]: pinned nothing, built f7694f8305e49ef4350e9b0baeb2e2222d92b95c1317437ae53eafc0e7ce10ac\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built 8beb74982270c039705de744be073320f731af0d06011a3b00e064b26c8c0ba9\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 0c8b8b81fc4fe24bd113c88f21e63e36355a76cf52973e1bf30749e5560e2f47",
-      "digest": "7d1f09238051d309e52857e30a812498bbd4a8434f37f03278ca7e8ce20dcc17"
+      "reason": "Reviewed inputs await a successful run of their step.",
+      "digest": "844180340e9a0bcc850b432feadb988e960af9cd8daee3d7e22d6678f62fa550"
     },
     {
       "record": "sdk/typescript/test/replay_pair_hosts.py",
@@ -4360,7 +4360,7 @@
       "record": "tests/fixtures/scalar-witness/states.json",
       "step": "R5",
       "reason": "No completed run of R5 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "d2d2fa835c2cdc82c51cce16980e8b960fff091eedea665e834759ccfc624a2c"
+      "digest": "940961c848f71333dfea2f18c4952a9adeafffae5c77f74907514ffabbf1d157"
     },
     {
       "record": "tests/helpers/helper-prove-evidence.json",
@@ -9157,6 +9157,12 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#sdk/typescript/test/proof/scalar-fixture.mjs@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "pin:scripts/proofs/reviewed-inputs.json#sdk/web/tests/transaction-replay.mjs@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
@@ -9209,6 +9215,12 @@
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
       "digest": "300c92503031851e9cb594bc8ea24ef62f41cfe75cf4586f2a74b24aa8c8ed50"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_graph.py#sdk/typescript/test/proof/scalar-fixture.mjs@117c65303a4f",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "117c65303a4f812655f95aff075375d0f3ffb43a891f16f0c26bbf96529172d1"
     },
     {
       "record": "pin:tests/check-private-claim-current.py#docs/development/private-claim-ledger-review-2026-12-18.json@000000000000",

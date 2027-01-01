@@ -39,7 +39,7 @@ Operation = namedtuple("Operation", "name source circuit_sha manifest_sha witnes
 SCALAR = Operation(
     "TypedWitness.ScalarWitness.claim", "contracts/WitnessSource.lean",
     "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
-    "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563", True,
+    "a00a21489156fa825ba7105a7dea64f5a69d0a5eace6ac8a076c65ae8d7e24a6", True,
     "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692",
     "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3")
 CLAIM = Operation(

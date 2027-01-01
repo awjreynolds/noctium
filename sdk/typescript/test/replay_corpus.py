@@ -59,7 +59,7 @@ def verify_replay_bootstrap(build):
         raise ValueError("unexpected browser restart controller")
 
 
-REPLAY_BROWSER_ADAPTER = "361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253"
+REPLAY_BROWSER_ADAPTER = "fea3de1803bdfcd76df5dfc32c42c7be62c508f61b352ef3d4f06887e59e17ff"
 REPLAY_NODE_ADAPTER = "a36afcf16d9a5b192ce274ad3e3ad473bf11b1c0c7a411156362ca36575101f0"
 
 
