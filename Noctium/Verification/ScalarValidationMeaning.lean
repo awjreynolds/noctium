@@ -21,6 +21,17 @@ def StateMeaning (hash : Hash) (inputs witness : Assignment) (state : State) : P
   ∀ identifier fact, (identifier, fact) ∈ state.definitions →
     FactMeaning hash inputs witness fact (witness identifier)
 
+theorem interpret_literalNumber (hash : Hash) (inputs : Assignment) {term : Term} {value : Nat}
+    (literal : Backend.Native.literalNumber? term = some value) :
+    ScalarTermMeaning.interpret? hash inputs term = some (scalar value) := by
+  unfold Backend.Native.literalNumber? at literal
+  split at literal
+  · cases literal
+    simp
+  · cases literal
+    simp [ScalarTermMeaning.interpret?]
+  · contradiction
+
 theorem bind_ok {α β : Type} {value : Except String α} {next : α → Except String β}
     {result : β} : (value >>= next) = .ok result ↔
       ∃ found, value = .ok found ∧ next found = .ok result := by

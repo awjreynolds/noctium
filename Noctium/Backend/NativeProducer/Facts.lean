@@ -68,6 +68,11 @@ def ensureGraphBudget (terms : List Term) : Except String Unit := do
   ensure (nodes ≤ maxSymbolicNodes && edges ≤ maxSymbolicEdges)
     s!"native symbolic graph resource limit exceeded ({nodes} nodes, {edges} edges)"
 
+/-- Returns the number of a literal term or of a copied zero. -/
+def literalNumber? : Term → Option Nat
+  | .constant value | .unary "copy" (.constant value) => some value
+  | _ => none
+
 def operand (state : State) (text : String) : Except String Fact := do
   if text.startsWith "0x" then
     let value ← immediate text

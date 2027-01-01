@@ -1,0 +1,155 @@
+{
+ "fault": null,
+ "cases": [
+  {
+   "before": {
+    "nested": [],
+    "queue": [],
+    "quotient": "7"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {},
+   "operation": "erase"
+  },
+  {
+   "before": {
+    "nested": [
+     [
+      "0",
+      [
+       [
+        "0",
+        "9"
+       ]
+      ]
+     ]
+    ],
+    "queue": [
+     [
+      "4"
+     ]
+    ],
+    "quotient": "7"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "nested": {
+      "entries": [
+       [
+        "0",
+        {
+         "entries": []
+        }
+       ]
+      ]
+     },
+     "queue": {
+      "rows": [
+       [
+        "4"
+       ]
+      ]
+     },
+     "quotient": {
+      "leaves": [
+       "7"
+      ]
+     }
+    }
+   },
+   "inputs": {},
+   "operation": "erase"
+  },
+  {
+   "before": {
+    "nested": [],
+    "queue": [],
+    "quotient": "7"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "divisor": "0"
+   },
+   "operation": "divide"
+  },
+  {
+   "before": {
+    "nested": [],
+    "queue": [],
+    "quotient": "7"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "divisor": "1"
+   },
+   "operation": "divide"
+  },
+  {
+   "before": {
+    "nested": [
+     [
+      "0",
+      [
+       [
+        "0",
+        "9"
+       ]
+      ]
+     ]
+    ],
+    "queue": [
+     [
+      "4"
+     ]
+    ],
+    "quotient": "7"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "nested": {
+      "entries": [
+       [
+        "0",
+        {
+         "entries": []
+        }
+       ]
+      ]
+     },
+     "queue": {
+      "rows": [
+       [
+        "4"
+       ]
+      ]
+     },
+     "quotient": {
+      "leaves": [
+       "26217937587563095239723870254092982918845276250263818911301829349969290592257"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "divisor": "2"
+   },
+   "operation": "divide"
+  }
+ ]
+}

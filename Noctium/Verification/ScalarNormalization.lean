@@ -797,27 +797,26 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
           simpa only [Expr.eval, ec, bind, Except.bind, Bool.not_true, Bool.false_eq_true,
             ↓reduceIte, Except.pure] using success
         obtain ⟨bn, nb, bc, br, bm⟩ := ib aliases values agreement value bodySuccess
-        refine ⟨{term := bn.term, bounds := cn.bounds ++ bn.bounds, assertions := cn.assertions ++ [cn.term] ++ bn.assertions}, by simp only [normalize, nc, nb]; rfl, bc, ?_, bm⟩
+        refine ⟨_, by simp only [normalize, nc, nb]; rfl, ?_⟩
+        refine ⟨bc, ?_, bm⟩
         constructor
         · intro requirement member
           rcases List.mem_append.mp member with member | member
           · exact cr.1 requirement member
           · exact br.1 requirement member
         · intro term member
-          rcases List.mem_append.mp member with member | member
-          · rcases List.mem_append.mp member with member | member
-            · exact cr.2 term member
-            · have same := List.mem_singleton.mp member
-              subst term
-              simpa [sourceScalar?, sourceNumber?, scalar_one, bit] using cm
+          simp only [List.mem_append, List.mem_singleton] at member
+          rcases member with (member | rfl) | member
+          · exact cr.2 term member
+          · simpa [sourceScalar?, sourceNumber?, scalar_one, bit] using cm
           · exact br.2 term member
   | copyValue expression supported ih =>
     simp only [Expr.eval] at success
-    simp only [normalize] at ⊢
-    exact ih aliases values agreement value success
+    obtain ⟨_, normal, closed, requirements, meaning⟩ := ih aliases values agreement value success
+    refine ⟨_, by simp only [normalize, normal]; rfl, ?_⟩
+    exact ⟨closed, requirements, by simpa using meaning⟩
   | disclose span expression supported ih =>
-    simp only [Expr.eval] at success
-    simp only [normalize] at ⊢
+    simp only [normalize, Expr.eval] at success ⊢
     exact ih aliases values agreement value success
   | @ult m n a b leftSupported rightSupported ia ib =>
     cases ea : a.eval ctx values with

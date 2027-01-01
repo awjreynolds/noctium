@@ -111,7 +111,7 @@ class Broken(RuntimeError):
 def library():
     found = LIBRARY if LIBRARY.exists() else LIBRARY.with_suffix(".so")
     if not found.exists():
-        raise Broken("run lake build first: the shared Noctium library is missing")
+        raise Broken("build the compiler with `lake build` first: the shared Noctium library is missing")
     return found
 
 
@@ -290,7 +290,10 @@ def judge(result, directory):
             if answer["host"]:
                 result["direct"]["host"] += 1
                 continue
-            result["direct"]["ledger" if answer["ledger"] else "circuit"] += 1
+            if answer["ledger"]:
+                result["direct"]["ledger"] += 1
+                continue
+            result["direct"]["circuit"] += 1
         result["atCircuit"][call["operation"]] += not answer["stopped"]
         result["replay"] += found
     return result

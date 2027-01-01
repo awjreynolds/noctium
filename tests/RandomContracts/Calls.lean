@@ -26,6 +26,10 @@ private def ledgerSite : Noctium.Effect → Option (String × String × String)
     some ("missingRemoveParent", name, s!"nested map or set parent is missing or not a map '{name}'")
   | _ => none
 
+private def asserts : Noctium.Effect → Bool
+  | .require .. | .requireAbsent .. => true
+  | _ => false
+
 private def ledgerRefusal (call : Noctium.Testing.Call) (start : LedgerState)
     (reason : String) : Option Json := do
   let index ← (call.failureSite Noctium.Testing.context start).2
@@ -34,7 +38,8 @@ private def ledgerRefusal (call : Noctium.Testing.Call) (start : LedgerState)
   let prior := (call.entry.effects.take index).filterMap ledgerSite
   let number := (prior.filter (·.1 == kind)).length + 1
   let site := Json.mkObj [("field", .str field), ("number", toJson number)]
-  return Json.mkObj [("kind", .str kind), ("site", site)]
+  let later := (call.entry.effects.drop (index + 1)).countP asserts
+  return Json.mkObj [("kind", .str kind), ("site", site), ("laterAssertions", toJson later)]
 
 private def events (start after : LedgerState) : Json :=
   toJson ((after.events.drop start.events.length).map fun (kind, payload) =>

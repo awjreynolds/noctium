@@ -64,8 +64,8 @@ The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2, and no no
 | `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 1.0 | 32 / 42 | 97 | 87 of 87 |
 | `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../examples/Vault/Contract.lean) | 0.2 / 0.9 | 29 / 36 | 79 | 79 of 81 |
 | `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 1.0 | 43 / 51 | 92 | 55 of 59 |
-| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 1.1 | 52 / 65 | 195 | 100 of 106 |
-| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.9 / 1.6 | 22 / 32 | 57 | 27 of 27 |
+| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.2 / 0.9 | 52 / 65 | 195 | 100 of 106 |
+| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.2 / 0.9 | 22 / 32 | 57 | 27 of 27 |
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
 

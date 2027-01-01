@@ -65,7 +65,7 @@ theorem expected_operation_groups (span : SourceSpan)
     (aliases : Native.AliasEnvironment) (operations : List Impact.Op)
     (initialBounds : List (Native.Term × Nat))
     (groups : List (List Native.Term)) (bounds : List (Native.Term × Nat))
-    (assertions : List Native.Term)
+    (assertions : List (List Native.Term))
     (accepted : Native.collectOperations span aliases operations initialBounds =
       .ok (groups, bounds, assertions)) :
     ∃ pieces,

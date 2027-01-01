@@ -73,7 +73,8 @@ private theorem list_mapM_length {α β ε} (items : List α)
 
 private theorem collectOperation_groupCount (span : SourceSpan)
     (aliases : Backend.Native.AliasEnvironment) (operation : Impact.Op)
-    (result : List (List Backend.Native.Term) × List (Backend.Native.Term × Nat) × List Backend.Native.Term)
+    (result : List (List Backend.Native.Term) × List (Backend.Native.Term × Nat) ×
+      List (List Backend.Native.Term))
     (accepted : Backend.Native.collectOperation span aliases operation = .ok result) :
     result.1.length = operation.fieldGroups.length := by
   unfold Backend.Native.collectOperation at accepted
@@ -88,7 +89,8 @@ private theorem collectOperation_groupCount (span : SourceSpan)
 private theorem collectOperations_groupCount (span : SourceSpan)
     (aliases : Backend.Native.AliasEnvironment) (operations : List Impact.Op)
     (initialBounds : List (Backend.Native.Term × Nat))
-    (result : List (List Backend.Native.Term) × List (Backend.Native.Term × Nat) × List Backend.Native.Term)
+    (result : List (List Backend.Native.Term) × List (Backend.Native.Term × Nat) ×
+      List (List Backend.Native.Term))
     (accepted : Backend.Native.collectOperations span aliases operations initialBounds = .ok result) :
     result.1.length = (operations.map fun operation => operation.fieldGroups.length).sum := by
   unfold Backend.Native.collectOperations at accepted

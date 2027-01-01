@@ -78,7 +78,7 @@ private theorem collectGroup_widths (span : SourceSpan) (aliases : Native.AliasE
 private theorem collectOperation_group_widths (span : SourceSpan)
     (aliases : Native.AliasEnvironment) (operation : Impact.Op)
     (groups : List (List Native.Term)) (bounds : List (Native.Term × Nat))
-    (assertions : List Native.Term)
+    (assertions : List (List Native.Term))
     (accepted : Native.collectOperation span aliases operation =
       .ok (groups, bounds, assertions)) :
     groups.map List.length = operation.fieldGroups.map List.length := by
@@ -98,7 +98,7 @@ and its order, independent of the scalar VM's admitted opcode fragment. -/
 theorem collectOperations_group_widths (span : SourceSpan)
     (aliases : Native.AliasEnvironment) (operations : List Impact.Op)
     (initialBounds : List (Native.Term × Nat)) (groups : List (List Native.Term))
-    (bounds : List (Native.Term × Nat)) (assertions : List Native.Term)
+    (bounds : List (Native.Term × Nat)) (assertions : List (List Native.Term))
     (accepted : Native.collectOperations span aliases operations initialBounds =
       .ok (groups, bounds, assertions)) :
     groups.map List.length = operations.flatMap
@@ -108,7 +108,8 @@ theorem collectOperations_group_widths (span : SourceSpan)
   obtain ⟨pieces, piecesAccepted, shape⟩ := accepted
   cases shape
   have collectedWidths : ∀ (operations : List Impact.Op)
-      (pieces : List (List (List Native.Term) × List (Native.Term × Nat) × List Native.Term)),
+      (pieces : List (List (List Native.Term) × List (Native.Term × Nat) ×
+        List (List Native.Term))),
       operations.mapM (Native.collectOperation span aliases) = .ok pieces →
       (pieces.flatMap (·.1)).map List.length =
         operations.flatMap (fun operation => operation.fieldGroups.map List.length) := by
@@ -182,13 +183,15 @@ private theorem collectOperation_scalar_fields
     (witness : Assignment) (aliases : Native.AliasEnvironment) (env : EvalEnv) (types : TypeEnv)
     (typed : TypedEnvironment hash witness aliases env types) (span : SourceSpan)
     (operation : Impact.Op)
-    (groups : List (List Native.Term)) (bounds : List (Native.Term × Nat)) (assertions : List Native.Term)
+    (groups : List (List Native.Term)) (bounds : List (Native.Term × Nat))
+    (assertions : List (List Native.Term))
     (supported : GenericStateOps.ScalarOperation operation)
     (expressions : ∀ field ∈ operation.fields, ScalarExpression field)
     (valid : ∀ field ∈ operation.fields, field.validate Capabilities.scalarFragment types = .ok ())
     (boundsChecked : ∀ requirement ∈ bounds,
       ∃ value, interpret hash witness requirement.1 = some value ∧ value.val ≤ requirement.2)
-    (assertionsChecked : ∀ assertion ∈ assertions, interpret hash witness assertion = some one)
+    (assertionsChecked : ∀ assertion ∈ assertions.flatten,
+      interpret hash witness assertion = some one)
     (collected : Native.collectOperation span aliases operation = .ok (groups, bounds, assertions)) :
     ∃ fields, GenericStateOps.evalFields ctx env operation.fields = .ok fields ∧
       groups.map (List.map (interpret hash witness)) = [fields.map some] := by
@@ -212,8 +215,7 @@ private theorem collectOperation_scalar_fields
       exact ⟨item, member, present⟩
     · intro term present
       apply assertionsChecked term
-      simp only [List.flatMap_singleton, List.mem_flatMap]
-      exact ⟨item, member, present⟩
+      simpa using ⟨item, member, present⟩
   have semantic := normalized_fields ctx hash implementation witness aliases env types typed
     operation.fields normalized expressions valid normal requirements
   cases evaluated : GenericStateOps.evalFields ctx env operation.fields with
@@ -229,14 +231,14 @@ private theorem collected_operation_payloads
     (witness : Assignment) (aliases : Native.AliasEnvironment) (env : EvalEnv) (types : TypeEnv)
     (typed : TypedEnvironment hash witness aliases env types) (span : SourceSpan)
     (operations : List Impact.Op)
-    (pieces : List (List (List Native.Term) × List (Native.Term × Nat) × List Native.Term))
+    (pieces : List (List (List Native.Term) × List (Native.Term × Nat) × List (List Native.Term)))
     (supported : ∀ operation ∈ operations, GenericStateOps.ScalarOperation operation)
     (expressions : ∀ operation ∈ operations, ∀ field ∈ operation.fields, ScalarExpression field)
     (valid : ∀ operation ∈ operations, ∀ field ∈ operation.fields,
       field.validate Capabilities.scalarFragment types = .ok ())
     (bounds : ∀ requirement ∈ pieces.flatMap (·.2.1),
       ∃ value, interpret hash witness requirement.1 = some value ∧ value.val ≤ requirement.2)
-    (assertions : ∀ assertion ∈ pieces.flatMap (·.2.2),
+    (assertions : ∀ assertion ∈ (pieces.flatMap (·.2.2)).flatten,
       interpret hash witness assertion = some one)
     (collected : operations.mapM (Native.collectOperation span aliases) = .ok pieces) :
     ∃ fields, operations.mapM (fun operation =>
@@ -257,13 +259,17 @@ private theorem collected_operation_payloads
       groups firstBounds firstAssertions
       (supported operation (by simp)) (expressions operation (by simp)) (valid operation (by simp))
       (fun bound member => bounds bound (by simp [member]))
-      (fun term member => assertions term (by simp [member])) firstCollected
+      (fun term member => assertions term (by
+        simp only [List.flatMap_cons, List.flatten_append, List.mem_append, member, true_or]))
+      firstCollected
     obtain ⟨tail, restEvaluated, restExact⟩ := ih remaining
       (fun op member => supported op (List.mem_cons_of_mem _ member))
       (fun op member => expressions op (List.mem_cons_of_mem _ member))
       (fun op member => valid op (List.mem_cons_of_mem _ member))
       (fun bound member => bounds bound (by simp [member]))
-      (fun term member => assertions term (by simp [member])) restCollected
+      (fun term member => assertions term (by
+        simp only [List.flatMap_cons, List.flatten_append, List.mem_append, member, or_true]))
+      restCollected
     refine ⟨first :: tail, ?_, ?_⟩
     · simp only [List.mapM_cons, firstEvaluated, restEvaluated]
       rfl
@@ -280,13 +286,14 @@ theorem collectPlan_scalar_schedule
     (witness : Assignment) (aliases : Native.AliasEnvironment) (env : EvalEnv)
     (typed : TypedEnvironment hash witness aliases env (plan.typeEnvironment entry))
     (initialBounds : List (Native.Term × Nat)) (groups : List (List Native.Term))
-    (bounds : List (Native.Term × Nat)) (assertions : List Native.Term)
+    (bounds : List (Native.Term × Nat)) (assertions : List (List Native.Term))
     (supported : ∀ operation ∈ plan.operations, GenericStateOps.ScalarOperation operation)
     (expressions : ∀ operation ∈ plan.operations, ∀ field ∈ operation.fields, ScalarExpression field)
     (fits : ∀ operation ∈ plan.operations, GenericStateOps.OperationFits ctx env operation)
     (boundsChecked : ∀ requirement ∈ bounds,
       ∃ value, interpret hash witness requirement.1 = some value ∧ value.val ≤ requirement.2)
-    (assertionsChecked : ∀ assertion ∈ assertions, interpret hash witness assertion = some one)
+    (assertionsChecked : ∀ assertion ∈ assertions.flatten,
+      interpret hash witness assertion = some one)
     (collected : Native.collectOperations entry.span aliases plan.operations initialBounds =
       .ok (groups, bounds, assertions)) :
     ∃ native, GenericStateOps.evalPlan ctx env plan = .ok native ∧

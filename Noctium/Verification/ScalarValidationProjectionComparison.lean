@@ -192,9 +192,9 @@ private theorem accepted_lessThan_components {expected : Expected} {state next :
       combine (.binary (toString "less_than:" ++ bits.repr) left.term right.term) 1
         [left, right] = .ok fact ∧
       defineResult state raw
-        {fact with assertedLessThan := match right.term with
-          | .constant bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
-          | _ => none} = .ok next := by
+        {fact with assertedLessThan := match literalNumber? right.term with
+          | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
+          | none => none} = .ok next := by
   unfold validateInstruction at accepted
   simp only [bind_ok] at accepted
   rcases accepted with ⟨opcodeName, opcodeParsed, descriptor, descriptorParsed,
@@ -399,9 +399,9 @@ theorem accepted_lessThan_projection_step
     · rw [oneValue]
       omega
   obtain ⟨termEq, maximumEq, _⟩ := combine_fields combined
-  let assumption := match rightFact.term with
-    | .constant bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
-    | _ => none
+  let assumption := match literalNumber? rightFact.term with
+    | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
+    | none => none
   have outputProjection : ScalarProjection hash inputs witness
       {fact with assertedLessThan := assumption} (witness output) := by
     refine ⟨?_, ?_, ?_⟩
@@ -410,11 +410,11 @@ theorem accepted_lessThan_projection_step
     · rw [maximumEq]
       exact resultBound
     · intro name exclusive tag nonzero
-      change (match rightFact.term with
-        | .constant bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
-        | _ => none) = some (name, exclusive) at tag
-      cases rightTerm : rightFact.term with
-      | constant bound =>
+      change (match literalNumber? rightFact.term with
+        | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
+        | none => none) = some (name, exclusive) at tag
+      cases rightTerm : literalNumber? rightFact.term with
+      | some bound =>
           rw [rightTerm] at tag
           by_cases leftPrefix : ['%'] <+: leftText.toList
           · simp only [leftPrefix] at tag
@@ -434,24 +434,16 @@ theorem accepted_lessThan_projection_step
                   simp [isLess, bit]
                 exact False.elim (nonzero outputZero)
             have rightBoundedByTag : (right.read witness).val ≤ bound := by
-              have rightTermMeaning := rightProjection.term
-              rw [rightTerm] at rightTermMeaning
-              have scalarValue : right.read witness = scalar bound := by
-                have same : some (scalar bound) = some (right.read witness) := by
-                  simpa only [interpret_constant] using rightTermMeaning
-                exact Option.some.inj same.symm
+              have scalarValue : right.read witness = scalar bound :=
+                Option.some.inj (rightProjection.term.symm.trans
+                  (ScalarValidationMeaning.interpret_literalNumber hash inputs rightTerm))
               rw [scalarValue]
               exact ScalarValidationMeaning.scalar_le bound
             have strictByReference : (witness leftText).val < (right.read witness).val := by
               simpa only [reference, Operand.read] using strict
             exact Nat.lt_of_lt_of_le strictByReference rightBoundedByTag
           · simp [leftPrefix] at tag
-      | input _ => simp [rightTerm] at tag
-      | unary _ _ => simp [rightTerm] at tag
-      | binary _ _ _ => simp [rightTerm] at tag
-      | select _ _ _ => simp [rightTerm] at tag
-      | hash _ => simp [rightTerm] at tag
-      | bytes _ => simp [rightTerm] at tag
+      | none => simp [rightTerm] at tag
   have outputMeaning : ∀ identifier,
       Backend.Native.stringField raw "output" = .ok identifier →
         ScalarProjection hash inputs witness {fact with assertedLessThan := assumption}

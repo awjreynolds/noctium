@@ -393,7 +393,7 @@ theorem expectedEntrypoint_parts (state : List StateDecl) [FlatRoot state] (entr
       (inputState : List InputRequirement × List Term × List (Term × Nat) × Nat)
       (conditions guards : List Normalized)
       (constraintCollection guardCollection : List Term × List (Term × Nat) × List Term)
-      (operationFrame : List (List Term) × List (Term × Nat) × List Term)
+      (operationFrame : List (List Term) × List (Term × Nat) × List (List Term))
       (returns : ReturnFrame) (activity : List Normalized),
       Backend.Impact.lower state entry = .ok plan ∧
       normalizeOutputs (entrypointSeedAliases entry plan) entry.circuit.outputs =
@@ -436,8 +436,9 @@ theorem expectedEntrypoint_parts (state : List StateDecl) [FlatRoot state] (entr
       expected.groupGuards = activity.map (·.term) ∧
       expected.assertions = conditions.flatMap (fun item => item.assertions ++ [item.term]) ++
         outputFrame.2.2 ++ inputState.2.1 ++
-        guards.flatMap (fun item => item.assertions ++ [item.term]) ++ operationFrame.2.2 ++
-        (returns.1 ++ returns.2).flatMap (·.assertions) ++ activity.flatMap (·.assertions) ∧
+        guards.flatMap (fun item => item.assertions ++ [item.term]) ++
+        scheduledAssertions operationFrame.2.2 (activity.map (·.assertions)) ++
+        (returns.1 ++ returns.2).flatMap (·.assertions) ∧
       expected.bounds = operationFrame.2.1 ++ constraintCollection.2.1 ++ inputState.2.2.1 ++
         guardCollection.2.1 ++ (returns.1 ++ returns.2).flatMap (·.bounds) ++
         activity.flatMap (·.bounds) := by
@@ -512,8 +513,8 @@ theorem expectedEntrypoint_parts (state : List StateDecl) [FlatRoot state] (entr
       assertions := conditions.flatMap (fun result => result.assertions ++ [result.term]) ++
         outputFrame.2.2 ++ inputState.2.1 ++
         guards.flatMap (fun result => result.assertions ++ [result.term]) ++
-        operationFrame.2.2 ++ (returns.1 ++ returns.2).flatMap (·.assertions) ++
-        activity.flatMap (·.assertions)
+        scheduledAssertions operationFrame.2.2 (activity.map (·.assertions)) ++
+        (returns.1 ++ returns.2).flatMap (·.assertions)
       bounds := operationFrame.2.1 ++ constraintCollection.2.1 ++ inputState.2.2.1 ++
         guardCollection.2.1 ++ (returns.1 ++ returns.2).flatMap (·.bounds) ++
         activity.flatMap (·.bounds)}
@@ -1077,16 +1078,12 @@ theorem expectedEntrypoint_activity (state : List StateDecl) [FlatRoot state] (e
   have expectedAssertionMembers :
       ∀ term ∈ activity.flatMap (·.assertions), term ∈ expected.assertions := by
     intro term member
-    rw [assertionsShape]
-    repeat apply List.mem_append_right
-    exact List.mem_flatMap.mpr (List.mem_flatMap.mp member)
+    rw [List.flatMap_def] at member
+    simp only [assertionsShape, List.mem_append, mem_scheduledAssertions, member, or_true, true_or]
   have expectedBoundMembers :
       ∀ bound ∈ activity.flatMap (·.bounds), bound ∈ expected.bounds := by
     intro bound member
-    obtain ⟨item, itemMember, boundMember⟩ := List.mem_flatMap.mp member
-    rw [boundsShape]
-    repeat apply List.mem_append_right
-    exact List.mem_flatMap.mpr ⟨item, itemMember, boundMember⟩
+    simp only [boundsShape, List.mem_append, member, or_true]
   exact ⟨outputFrame, activity, outputsAccepted, normalizedActivity,
     groupGuardsShape, expectedAssertionMembers, expectedBoundMembers⟩
 
@@ -1171,13 +1168,13 @@ theorem expectedEntrypoint_operations (state : List StateDecl) [FlatRoot state] 
       (plan.reads.drop (Backend.Impact.publicInputReadCount entry.circuit.inputs)).flatMap
         Backend.Impact.Read.scalarReads,
       scalarAliasReadType read.ty) :
-    ∃ (outputFrame : OutputFrame) (bounds : List (Term × Nat)) (assertions : List Term),
+    ∃ (outputFrame : OutputFrame) (bounds : List (Term × Nat)) (assertions : List (List Term)),
       normalizeOutputs (entrypointSeedAliases entry plan) entry.circuit.outputs =
         .ok outputFrame ∧
       collectOperations entry.span outputFrame.1 plan.operations outputFrame.2.1 =
         .ok (expected.groups, bounds, assertions) ∧
       (∀ bound ∈ bounds, bound ∈ expected.bounds) ∧
-      (∀ assertion ∈ assertions, assertion ∈ expected.assertions) := by
+      (∀ assertion ∈ assertions.flatten, assertion ∈ expected.assertions) := by
   obtain ⟨actualPlan, outputFrame, aliases, _, _, _, _, _, operationFrame, _, _,
     planAccepted, outputsAccepted, aliasesAccepted, _, _, _, _, _, operationAccepted, _, _,
     _, groupsShape, _, _, _, _, assertionsShape, boundsShape⟩ :=
@@ -1194,7 +1191,7 @@ theorem expectedEntrypoint_operations (state : List StateDecl) [FlatRoot state] 
     simp [member]
   · intro assertion member
     rw [assertionsShape]
-    simp [member]
+    simp only [List.mem_append, mem_scheduledAssertions, member, true_or, or_true]
 
 /-- Supported scalar reads leave the accepted expected entrypoint's normalized
 output frame unchanged in the production post-public read-alias fold. -/
