@@ -1,0 +1,17 @@
+{
+  "sdk/node/tests/proof-replay.sh": "Needs the ScalarWitness proof fixture and the native runtime library. It links the SDK of the checkout. The current code cannot make that fixture: its bundle manifest differs from the pin in prepare-qualification.py.",
+  "sdk/typescript/test/check-caller-inspect-processors.sh": "Needs a prepared SDK directory and K9 parameters. Started by hand after prepare-replay-build.sh.",
+  "sdk/typescript/test/check-pair-processors.sh": "Needs a prepared SDK directory and the pair deployment bundles of R9d-Pairs. Started by hand.",
+  "sdk/typescript/test/check-qualification-package.sh": "Needs the ScalarWitness proof fixture, wasm-bindgen and Chrome. It packs the SDK itself. It also starts tests/typescript-bindings.sh, which is red. The current code cannot make that fixture: its bundle manifest differs from the pin in prepare-qualification.py.",
+  "sdk/typescript/test/describe-replay-build.sh": "Prepares a build description for sdk/typescript/test/pair_builds.py. It needs the ScalarWitness proof fixture.",
+  "sdk/typescript/test/installed.sh": "Needs the ScalarWitness proof fixture, the native runtime library and Chrome. It packs the SDK itself when no archive is given. The current code cannot make that fixture: its bundle manifest differs from the pin in prepare-qualification.py.",
+  "sdk/typescript/test/localnet.sh": "Needs the local node in Docker. Belongs in client-network of scripts/long-checks.py. It also needs the ScalarWitness proof fixture and Chrome.",
+  "sdk/typescript/test/prepare-localnet.sh": "Prepares the input of localnet.sh. It needs the ScalarWitness proof fixture.",
+  "sdk/typescript/test/prepare-replay-build.sh": "Prepares the SDK build of evidence step R14 and of prepare-localnet.sh. It needs the ScalarWitness proof fixture.",
+  "sdk/typescript/test/qualify.sh": "Needs the local node in Docker. Belongs in client-network of scripts/long-checks.py. It also needs the ScalarWitness proof fixture and Chrome.",
+  "sdk/web/tests/proof-replay.sh": "Needs the ScalarWitness proof fixture, wasm-bindgen and Chrome. It links the SDK of the checkout. The current code cannot make that fixture: its bundle manifest differs from the pin in prepare-qualification.py.",
+  "sdk/web/tests/qualify-maintenance.sh": "Needs the local node in Docker. Belongs in client-network of scripts/long-checks.py. Its input is the finished SDK qualification directory.",
+  "tests/check-sdk-scalar-privacy-vacuity.sh": "Needs the export directory that scripts/proofs/replay-sdk-scalar.sh makes. That script calls it.",
+  "tests/scalars/bounded-history.sh": "Writes the Lean history for a single run of bounded_scalars_replay. replay-bounded-scalars.sh makes and checks the same history.",
+  "tests/typescript-bindings.sh": "Red: it stops at the recorded SDK fixture identity. A new identity needs a new policy review first, step R6-i4. Its client schedule and read epoch checks run nowhere else."
+}

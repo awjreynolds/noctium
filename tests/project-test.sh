@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[[ $# == 0 || ( $# == 1 && $1 == --without-replay-tests ) ]] || {
+  echo 'usage: bash tests/project-test.sh [--without-replay-tests]' >&2
+  exit 2
+}
 source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 mkdir -p build/experiments
@@ -23,6 +27,7 @@ cp "$project/Tests.lean" "$scratch/legacy"
 printf '\ndef bad := SharedPrice.entrypoints[0]?\n' >>"$scratch/legacy"
 if author_form "$scratch/legacy"; then exit 1; fi
 echo 'PASS example tests reject direct entrypoint indexing'
+lake build +proofs.EffectCallLine >"$scratch/comparison" || { cat "$scratch/comparison"; exit 1; }
 for suite in examples/EligibilityEscrow/Tests.lean examples/PrivateClaim/Tests.lean examples/NoctiumPrivateClaim/Tests.lean \
   examples/AggregateSerialization/Tests.lean examples/DirectedDisclosure/Tests.lean examples/PrivateStateCounter/Tests.lean; do
   "$cli" test "${suite%/Tests.lean}.lean" | tee "$report"
@@ -34,8 +39,10 @@ grep -Fq 'protectedAction: operation merkleTreeCheckRoot' "$report"
 suite=examples/openzeppelin/ConfidentialToken/Tests.lean
 "$cli" test "${suite%/Tests.lean}.lean" >"$scratch/token" 2>&1 &
 token=$!
-PYTHONPATH=tests python3 -B -m unittest -v tests/test_guide_asserts.py tests/test_replay_preparation.py tests/test_replay_steps.py \
-  tests/test_replay_hash.py tests/test_replay_arguments.py tests/test_replay_wallet.py tests/test_replay_points.py tests/test_replay_metadata.py tests/test_replay_review.py tests/test_replay_identity.py
+if [[ -z ${1:-} ]]; then
+  PYTHONPATH=tests python3 -B -m unittest -v tests/test_guide_asserts.py tests/test_replay_preparation.py tests/test_replay_steps.py \
+    tests/test_replay_hash.py tests/test_replay_arguments.py tests/test_replay_wallet.py tests/test_replay_points.py tests/test_replay_metadata.py tests/test_replay_review.py tests/test_replay_identity.py
+fi
 bash tests/owned.sh
 node tests/project-compile.ts
 bash tests/project-selection.sh
@@ -135,6 +142,6 @@ bash tests/compare-circuits.sh
 bash tests/project-compare.sh
 wait "$token" || { cat "$scratch/token"; exit 1; }
 token=
-grep -Fq 'PASS compiled circuit replay (' "$scratch/token"
-[[ $(grep -c '^OpenZeppelinPort.*: circuit compared with contract: no. Not compared: the comparison itself contains the name OpenZeppelinPort' "$scratch/token") == 16 ]]
+grep -Fq 'PASS compiled circuit replay (' "$scratch/token" &&
+  [[ $(grep -c '^OpenZeppelinPort.*: circuit compared with contract: no. Not compared: the comparison itself contains the name OpenZeppelinPort' "$scratch/token") == 16 ]] || { cat "$scratch/token"; exit 1; }
 printf '%s\n' 'Project tests passed for source execution, contract faults and broken projects.'

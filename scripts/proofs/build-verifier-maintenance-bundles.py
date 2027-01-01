@@ -36,8 +36,11 @@ def run(*args, env=None):
 
 
 def main():
-    current = sys.argv[1] == "--current"
-    destination = Path(sys.argv[-1])
+    current = sys.argv[1:2] == ["--current"]
+    directories = sys.argv[2:] if current else sys.argv[1:]
+    require(len(directories) == 1 and not directories[0].startswith("-"),
+            f"usage: {sys.argv[0]} [--current] /absolute/path/to/new-bundle-parent")
+    destination = Path(directories[0])
 
     def compare(condition, message):
         require(current or condition, message)
