@@ -32,6 +32,10 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 
 `RANDOM_PARTS` divides the estimated work of `random-contracts` into four contiguous ranges of 598, 628, 613 and 561 seeds. `SEED_SECONDS` lists the judging seconds in part order for runs 52687708433, 52702140667 and 52943006302. Each seed gets its share of the time for its part, averaged across the three runs. The boundaries fall nearest each quarter of the total time.
 
+Leave `first_seed` empty for the fixed comparison. To judge a new range, choose `random-contracts` and enter a decimal first seed above 3400 (up to 15 digits). Use the next first seed from the previous summary. The workflow keeps no history of ranges. Use a commit whose judge reports seed names.
+
+Eight machines each judge ten batches of 500. In [run 53045105748](https://github.com/awjreynolds/noctium/actions/runs/53045105748), the slowest part judged 561 seeds in 254 seconds. At this rate 5000 seeds take about 38 minutes. Each batch releases its contract results and scratch files before the next starts. The part saves counts, seed numbers and public failures after each batch. The last job lists missing ranges, counts distinct reported seeds and gives the first seed after all 40000. Repeat any missing ranges separately.
+
 The Lean split uses [seconds per file](../../scripts/lean-file-seconds.json) from runs [52998860452](https://github.com/awjreynolds/noctium/actions/runs/52998860452), [53009405632](https://github.com/awjreynolds/noctium/actions/runs/53009405632) and [53013590746](https://github.com/awjreynolds/noctium/actions/runs/53013590746). For files added in [53022615413](https://github.com/awjreynolds/noctium/actions/runs/53022615413), only times above two seconds enter the list. Each weight is the median of the logged compilation times rounded to whole seconds. Unlisted files cost one second by default. Each part counts shared imports once. The timing list never selects files.
 
 `build` runs the CLI and unsigned CLI checks, installs the pinned Compact tools and runs the event rollback and record lookup tests with Rust. It checks compilation of the other Rust targets. It does not run Clippy.
@@ -40,10 +44,10 @@ For a local run after building `noctium`, run `python3 -B scripts/compact_tools.
 
 ## Limits
 
-- `planted-faults` takes 12 machines. Each run of `random-contracts` or `lean-files` uses one builder, then four machines. Each other suite takes one, so the two parts of `call-replays` run one after another.
+- `planted-faults` takes 12 machines. Each run of `random-contracts` or `lean-files` uses one builder, then four machines (eight with `first_seed`). Each other suite takes one, so the two parts of `call-replays` run one after another.
 - Runs work side by side. Only a run of the same suite and commit waits for the earlier one. Nothing in the workflow limits the machines of all runs together: whoever starts runs counts them. GitHub lets the jobs wait that it has no machine for.
 - No job runs while the repository is private, because GitHub then charges for the machines.
-- A part ends after 90 minutes.
+- A part ends after 90 minutes. With `first_seed`, judging stops after 54 minutes to leave time for the upload.
 - The workflow has no secret, no write permission and no cache. The Lean build archive belongs to one run. Later runs build from source.
 
 ## The record of stop-network

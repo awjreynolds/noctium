@@ -30,6 +30,9 @@ import tomllib
 MACHINES = 12
 LEAN_PARTS = 4
 RANDOM_PARTS = 4
+FRESH_PARTS = 8
+PART_SIZE = 5000
+BATCH = 500
 SEED_SECONDS = (
     (36.2, 38.9, 68.3, 38.1, 35.3, 57.5, 42.7, 36.0, 50.0, 50.1, 32.0, 36.1, 55.2, 33.7, 46.4, 37.4),
     (42.3, 40.0, 44.0, 40.0, 49.5, 45.9, 44.8, 45.4, 49.8, 34.6, 65.0, 46.3, 43.0, 40.9, 47.7, 62.1),
@@ -238,12 +241,21 @@ COUNTS = (
 )
 
 
+def fresh_start():
+    value = os.environ.get("FIRST_SEED", "")
+    if not value:
+        return None
+    if not re.fullmatch(r"[1-9][0-9]{0,14}", value) or int(value) <= LAST_SEED:
+        raise SystemExit("first_seed must be a positive decimal above 3400 with at most 15 digits")
+    return int(value)
+
+
 def machines_of(suite):
     """Return the number of machines that one run of this suite takes at once."""
     if suite == "lean-files":
         return LEAN_PARTS
     if suite == "random-contracts":
-        return RANDOM_PARTS
+        return FRESH_PARTS if fresh_start() else RANDOM_PARTS
     return MACHINES if suite in DIVIDED else 1
 
 
@@ -269,6 +281,9 @@ SEED_TIMES = seed_times()
 
 def seeds_of(part):
     """Return the first seed of a part and the number of its seeds."""
+    if start := fresh_start():
+        return start + (part - 1) * PART_SIZE, PART_SIZE
+
     def boundary(edge):
         target = SEED_TIMES[-1] * edge / RANDOM_PARTS
         return min(range(len(SEED_TIMES)), key=lambda index: abs(SEED_TIMES[index] - target))
@@ -290,8 +305,11 @@ def commands_of(suite, part):
     if suite != "random-contracts":
         return SUITES[suite]
     first, count = seeds_of(part)
-    judged = f"python3 -B scripts/random-contracts.py --seed {first} --count {count} --jobs 4"
-    return [f"{judged} --report {SEED_REPORT}"]
+    size = BATCH if fresh_start() else count
+    return [
+        f"python3 -B scripts/random-contracts.py --seed {seed} --count {size} --jobs 4 --report {SEED_REPORT}"
+        for seed in range(first, first + count, size)
+    ]
 
 
 def git(*arguments):
@@ -302,6 +320,8 @@ def git(*arguments):
 
 def request_problem(commit, suite):
     """Say why a request is refused. A commit of a fork is on no branch of this repository."""
+    if fresh_start() and suite != "random-contracts":
+        return "first_seed requires random-contracts"
     if suite not in SUITES:
         return f"unknown suite {suite!r}, choose one of {', '.join(SUITES)}"
     if not COMMIT.fullmatch(commit):
@@ -455,6 +475,17 @@ def restore_build(archive, commit, run_id, expected):
     subprocess.run(["tar", "-xf", archive], check=True)
 
 
+def add_batch(details, report):
+    counts, failing = seed_results(report)
+    names = report["names"]
+    if any(not re.fullmatch(r"r[0-9]{1,16}", name) for name in names):
+        raise SystemExit("invalid seed name")
+    details["judged"].extend(int(name[1:]) for name in names)
+    for name, value in counts.items():
+        details["counts"][name] += value
+    details["failing"].update(failing)
+
+
 def run(args):
     """Run the commands of a part in order until one fails, and write after each one."""
     parts = parts_of(args.suite)
@@ -482,6 +513,9 @@ def run(args):
         "counts": None,
         "failing": None,
     }
+    fresh = seeds and fresh_start()
+    if fresh:
+        details.update(judged=[], counts=dict.fromkeys([*COUNTS, "refusedByCompiler"], 0), failing={})
     write(args.out, result, details)
     link_results(args.out)
     Path(SEED_REPORT).unlink(missing_ok=True)
@@ -492,6 +526,8 @@ def run(args):
         env["NOCTIUM_LEAN_PREBUILT"] = "1"
     with Peak() as peak:
         for row in commands:
+            if fresh:
+                Path(SEED_REPORT).unlink(missing_ok=True)
             print(f"== {row['command']}", flush=True)
             begun = time.monotonic()
             row["exitCode"], largest = execute(row["command"], env)
@@ -501,11 +537,19 @@ def run(args):
             result["peakMemoryMiB"] = peak.value
             if seeds and Path(SEED_REPORT).exists():
                 report = json.loads(Path(SEED_REPORT).read_text())
-                details["counts"], details["failing"] = seed_results(report)
+                if fresh:
+                    add_batch(details, report)
+                else:
+                    details["counts"], details["failing"] = seed_results(report)
             write(args.out, result, details)
             print(f"== exit {row['exitCode']} after {row['minutes']} minutes", flush=True)
-            if row["exitCode"]:
+            if row["exitCode"] and not fresh:
                 break
+    if fresh:
+        problems = fresh_problems(details, args.part)
+        for problem in problems:
+            print(problem)
+        return int(bool(problems or count_problems(details) or any(row["exitCode"] for row in commands)))
     print(json.dumps(result | details, indent=1))
     return int(any(row["exitCode"] != 0 for row in commands))
 
@@ -547,15 +591,49 @@ def count_problems(details):
         found.append("an entry was never replayed")
     if not isinstance(details["failing"], dict):
         return [*found, "it does not say which seeds failed"]
+    if details["failing"] and fresh_start():
+        return found + [f"seed {seed}: {', '.join(messages)}"
+                        for seed, messages in details["failing"].items()]
     if details["failing"]:
         kinds = sorted({str(kind) for kinds in details["failing"].values() for kind in kinds})
         found.append(f"seeds failed: {', '.join(details['failing'])} ({'; '.join(kinds)})")
     return found
 
 
+def ranges(numbers):
+    spans = []
+    for number in sorted(numbers):
+        if spans and spans[-1][1] + 1 == number:
+            spans[-1][1] = number
+        else:
+            spans.append([number, number])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in spans)
+
+
+def judged_seeds(details):
+    judged = details.get("judged")
+    return judged if isinstance(judged, list) and all(type(n) is int for n in judged) else []
+
+
+def fresh_problems(details, part):
+    first, count = seeds_of(part)
+    expected = set(range(first, first + count))
+    judged = judged_seeds(details)
+    found = []
+    if len(set(judged)) != len(judged):
+        found.append("duplicate seed")
+    if set(judged) - expected:
+        found.append("seed outside this part")
+    if missing := expected - set(judged):
+        found.append(f"unjudged: {ranges(missing)}")
+    return found
+
+
 def part_problems(result, details, commit, suite, part):
     """Say why one part did not pass."""
-    if set(result) != RESULT_FIELDS or set(details) != DETAIL_FIELDS:
+    fresh = suite == "random-contracts" and fresh_start()
+    fields = DETAIL_FIELDS | {"judged"} if fresh else DETAIL_FIELDS
+    if set(result) != RESULT_FIELDS or set(details) != fields:
         return ["its files have other fields"]
     expected = {"commit": commit, "suite": suite, "part": part, "parts": parts_of(suite)}
     found = [
@@ -579,6 +657,8 @@ def part_problems(result, details, commit, suite, part):
         return found if details["seeds"] is None else [*found, "it names seeds"]
     if not same(details["seeds"], seeds_of(part)):
         return [*found, f"it names the seeds {details['seeds']}"]
+    if fresh:
+        found += fresh_problems(details, part)
     return found + count_problems(details)
 
 
@@ -650,7 +730,17 @@ def joined(commit, suite, results, outcome):
         rows.append((part, *files, wrong))
         if not wrong and suite == "random-contracts":
             seeds.append(files[1]["seeds"])
-    if suite == "random-contracts":
+    if suite == "random-contracts" and (start := fresh_start()):
+        seen, overlaps = set(), set()
+        for _, _, details, _ in rows:
+            part_seeds = set(judged_seeds(details))
+            overlaps.update(seen & part_seeds)
+            seen.update(part_seeds)
+        if overlaps:
+            problems.append(f"seeds in multiple parts: {ranges(overlaps)}")
+        if missing := set(range(start, start + FRESH_PARTS * PART_SIZE)) - seen:
+            problems.append(f"unjudged: {ranges(missing)}")
+    elif suite == "random-contracts":
         problems += seed_problems(seeds)
     return rows, problems
 
@@ -665,6 +755,10 @@ def join(args):
     for part, result, details, wrong in rows:
         cells = [result.get("minutes"), result.get("peakMemoryMiB"), details.get("largestProcessMiB")]
         print(f"| {part} | {'failed' if wrong else 'passed'} | {' | '.join(map(str, cells))} |")
+    if args.suite == "random-contracts" and (start := fresh_start()):
+        end = start + FRESH_PARTS * PART_SIZE
+        judged = {n for _, _, details, _ in rows for n in judged_seeds(details) if start <= n < end}
+        print(f"\n{len(judged)} judged, next first seed: {end}")
     if args.suite == "random-contracts" and not problems:
         counts = [details["counts"] for _, _, details, _ in rows]
         print("\n" + "\n".join(f"- {name}: {sum(c[name] for c in counts)}" for name in counts[0]))
