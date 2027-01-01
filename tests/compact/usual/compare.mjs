@@ -32,7 +32,8 @@ function listed(differences, compact, noctium, context) {
     fits(row.compact, compact.text, context) && fits(row.noctium, noctium.text, context))?.name;
 }
 
-function difference(compact, noctium, differences, context) {
+/** Returns the parts in which two answers differ, and the name of a listed difference. */
+export function difference(compact, noctium, differences, context) {
   if (compact === undefined || noctium === undefined) return { parts: ['number of answers'] };
   if (compact.accepted !== noctium.accepted) return { parts: ['verdict'] };
   const parts = MEASURED.filter(part => !isDeepStrictEqual(compact[part], noctium[part]));

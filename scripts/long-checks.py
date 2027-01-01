@@ -162,9 +162,11 @@ SUITES = {
         "node scripts/zkir/bootstrap-native.mjs build/zkir",
         "python3 -B scripts/zkir/published_tool.py build/published",
     ),
-    "usual-network": network_run(
-        "python3 -B scripts/proofs/replay-usual-localnet.py", USUAL_RECORD,
-    ),
+    "usual-network": [
+        *network_run("python3 -B scripts/proofs/replay-usual-localnet.py", USUAL_RECORD,
+                     "python3 -B scripts/compact_tools.py --install"),
+        f"python3 -B scripts/proofs/compare-usual-ledger.py {RESULT_LINK}/{USUAL_RECORD}",
+    ],
     "client-network": network_run(
         "python3 -B scripts/proofs/replay-usual-localnet.py --client", CLIENT_RECORD,
         "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",

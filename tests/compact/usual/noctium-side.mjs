@@ -5,7 +5,8 @@ import { ROOT } from './inventory.mjs';
 import { ledgerValues, publicActions } from './public-actions.mjs';
 import { mapReads, writtenAt } from './source-text.mjs';
 
-const PUBLIC = JSON.parse(
+/** The arguments that each entry publishes, by a reviewed list. */
+export const PUBLIC = JSON.parse(
   readFileSync(join(import.meta.dirname, 'public.json'), 'utf8'));
 const NOCTIUM = join(ROOT, '.lake/build/bin/noctium');
 const TARGET = execFileSync('bash',
@@ -78,7 +79,8 @@ function plain(value) {
   return value.kind === 'bytes' ? Buffer.from(value.values).toString('hex') : String(value);
 }
 
-const stored = fields => Object.fromEntries(
+/** Returns the fields of a state that the native runtime decoded, in plain text. */
+export const stored = fields => Object.fromEntries(
   Object.keys(fields).sort().map(name => [name, plain(fields[name])]));
 
 const UNPREPARED = 'map key already present (source mismatch). The source stopped at an earlier assertion.';
