@@ -101,6 +101,7 @@ ORDINARY = (
     "asserted less_than has an impossible zero bound",
 )
 UNJUDGED = "accepted by the circuit, NOT JUDGED"
+LEAN_MEGABYTES = 3000
 
 
 class Broken(RuntimeError):
@@ -172,55 +173,80 @@ def build():
     return env
 
 
-def command(env, module, text):
-    source = f"import tests.RandomContracts.{module}\n{text}\n"
-    return subprocess.run(
-        ["lean", f"--load-dynlib={library()}", "-D", "Elab.async=false", "--stdin"],
-        input=source,
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
+def megabytes(pid):
+    """Return the memory that a process holds, or zero when it has ended."""
+    run = subprocess.run(
+        ["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, check=False
     )
+    return int(run.stdout.strip() or 0) // 1024
+
+
+def command(env, module, text):
+    """Run one Lean process, stopped when it holds more than LEAN_MEGABYTES."""
+    arguments = ["lean", f"--load-dynlib={library()}", "-D", "Elab.async=false", "--stdin"]
+    source = f"import tests.RandomContracts.{module}\n{text}\n"
+    pipe = subprocess.PIPE
+    stopped = ""
+    with subprocess.Popen(
+        arguments, stdin=pipe, stdout=pipe, stderr=pipe, text=True, env=env
+    ) as process:
+        while True:
+            try:
+                output, errors = process.communicate(source, timeout=0.5)
+                break
+            except subprocess.TimeoutExpired:
+                source = None
+                if not stopped and megabytes(process.pid) > LEAN_MEGABYTES:
+                    stopped = f"Lean used more than {LEAN_MEGABYTES} MB of memory"
+                    process.kill()
+    return subprocess.CompletedProcess(arguments, process.returncode, output, errors), stopped
 
 
 def inventory(env):
     """Name every grammar form of the contract language."""
-    run = command(env, "Inventory", "open scoped Noctium\n#random_inventory")
+    run, stopped = command(env, "Inventory", "open scoped Noctium\n#random_inventory")
     if run.returncode:
-        raise Broken(f"no inventory of forms\n{run.stdout}{run.stderr}")
+        raise Broken(f"no inventory of forms\n{stopped}{run.stdout}{run.stderr}")
     return json.loads(run.stdout.split("inventory ", 1)[1].splitlines()[0])
 
 
+def finished(answers):
+    """Return the whole lines of a result file, without a last line that was cut off."""
+    lines = answers.read_bytes().split(b"\n")[:-1] if answers.exists() else []
+    answers.unlink(missing_ok=True)
+    return [json.loads(line) for line in lines]
+
+
 def compile_jobs(env, jobs, directory):
-    """Run one Lean process. A crash belongs to the first job without a result."""
+    """Run the jobs in one Lean process. A job that gives no result there runs once more alone."""
     directory.mkdir(parents=True)
     results = []
+    alone = False
     while len(results) < len(jobs):
         rest = jobs[len(results) :]
+        if alone:
+            rest = rest[:1]
+            shutil.rmtree(directory / rest[0]["name"], ignore_errors=True)
         listing = directory / "jobs.json"
         listing.write_text(json.dumps(rest))
-        run = command(
+        run, stopped = command(
             env,
             "Run",
             f"#random_contracts {json.dumps(listing.as_posix())} "
             f"{json.dumps(directory.as_posix())}",
         )
-        answers = directory / "results.jsonl"
-        lines = answers.read_text().splitlines() if answers.exists() else []
-        answers.unlink(missing_ok=True)
-        results += [json.loads(line) for line in lines]
-        if len(lines) == len(rest) and run.returncode == 0:
-            continue
-        if len(lines) == len(rest) or not (lines or run.returncode not in (0, 1)):
-            raise Broken(f"Lean ended with exit code {run.returncode}\n{run.stdout}{run.stderr}")
-        results.append(
-            {
-                "name": rest[len(lines)]["name"],
-                "stage": "crash",
-                "messages": [f"Lean ended with exit code {run.returncode}"],
-            }
-        )
+        done = finished(directory / "results.jsonl")
+        results += done
+        reason = stopped or f"Lean ended with exit code {run.returncode}"
+        if len(done) == len(rest) and run.returncode == 0:
+            alone = False
+        elif len(done) == len(rest) or not (done or alone or run.returncode not in (0, 1)):
+            raise Broken(f"{reason}\n{run.stdout}{run.stderr}")
+        elif len(rest) == 1:
+            results.append({"name": rest[0]["name"], "stage": "crash", "messages": [reason]})
+            alone = False
+        else:
+            alone = True
     return results
 
 

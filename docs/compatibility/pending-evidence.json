@@ -1984,31 +1984,49 @@
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeExpected.lean@3f35a609d25a",
       "step": "R6-core",
-      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "reason": "the compiler changed for the random findings; R6-core runs once on the frozen commit",
       "digest": "3f35a609d25a2092daac96a6ddbd202ad93577b845b5831f784ea549944e357e"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeMeaning.lean@b1d527cf44ab",
       "step": "R6-core",
-      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "reason": "the compiler changed for the random findings; R6-core runs once on the frozen commit",
       "digest": "b1d527cf44ab51f3af5f847f1018f3e6d5c3221062c3fb53b1b57561f0079ca8"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/Facts.lean@fd917a20ed51",
       "step": "R6-core",
-      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "reason": "the compiler changed for the random findings; R6-core runs once on the frozen commit",
       "digest": "fd917a20ed51329eee0ac83af3ac78758bc8697ee0bde630563c01610d6ad5a4"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/Instruction.lean@4ebcf8822942",
       "step": "R6-core",
-      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "reason": "the compiler changed for the random findings; R6-core runs once on the frozen commit",
       "digest": "4ebcf882294277ea9131953fd33d8d6e2308f5d01333d9a58de7f5361bb7a446"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers.lean@8b14e48cc573",
+      "step": "R6-core",
+      "reason": "the compiler changed in #2992; R6-core runs once on the frozen commit",
+      "digest": "8b14e48cc5734154f22dccb786b68c3b0ffa7481826b0da84785ae0e8e22439a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoweringState.lean@7298d84be38c",
+      "step": "R6-core",
+      "reason": "the compiler changed in #2992; R6-core runs once on the frozen commit",
+      "digest": "7298d84be38cc28ad68f7d8bd38617bf83168f8bc5472ffeca2aa8d4e54214f3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/TermLowering.lean@0a35b9e0abf0",
+      "step": "R6-core",
+      "reason": "the compiler changed in #2992; R6-core runs once on the frozen commit",
+      "digest": "0a35b9e0abf02f3136cee1d00a555f3402c9936e4ab1c770331e636052d5250e"
     },
     {
       "record": "pin:docs/review/core/sources.json#runtime/src/preparation/cursor/finish.rs@c9305ded47ab",
       "step": "R6-core",
-      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "reason": "the compiler changed for the random findings; R6-core runs once on the frozen commit",
       "digest": "c9305ded47ab13e22116b8a149aa2923a6488251c13885a6bcfcbb85e16569c2"
     },
     {

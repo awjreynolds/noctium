@@ -57,7 +57,7 @@ private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (p
   unless scalarInputs.isEmpty && aggregateInputs.isEmpty do
     fail entry.span "helper entrypoint input signature mismatch"
   let returns ← scalarReturnLayout program declaration entry.scalarReturnBindings
-  let (body, lowering) ← (lowerCall program declaration values entry.span returns).run
+  let (body, lowering) ← lowerFitting (lowerCall program declaration values entry.span returns)
     {reserved := inputs.map (·.name), types := inputTypes,
       scalarOutputs := entry.scalarReturnBindings, allowGuardedWitnesses, recordSteps, remaining := limits.maxExecutionSteps}
   let inputs := inputs ++ lowering.witnessInputs
@@ -210,7 +210,7 @@ private def compileEntrypointForState (capabilities : Capabilities) (allowWitnes
   let action : LowerM Lowered := do
     appendLedgerConstraints exported.span inputConstraints
     lowerCall program declaration values exported.span
-  let (body, lowering) ← action.run initial
+  let (body, lowering) ← lowerFitting action initial
   unless allowWitnesses || (lowering.witnessInputs.isEmpty && lowering.witnessCalls.isEmpty) do
     fail exported.span "native ledger helper witness scheduling is unavailable"
   let readNames := lowering.ledgerEffects.filterMap fun

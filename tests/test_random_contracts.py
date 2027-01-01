@@ -2,6 +2,7 @@ import argparse
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -348,28 +349,100 @@ class Shrinking(unittest.TestCase):
 
 
 class Crashes(unittest.TestCase):
-    def test_a_crash_belongs_to_the_job_without_a_result(self):
-        jobs = [{"name": name} for name in ("a", "b", "c")]
+    def compiled(self, answer, names=("a", "b", "c")):
+        """Compile the jobs, where answer gives the text, exit code and stop of each process."""
         runs = []
 
         def lean(env, module, text):
             directory = Path(json.loads(text.split(" ", 2)[2]))
             names = [job["name"] for job in json.loads((directory / "jobs.json").read_text())]
             runs.append(names)
-            done = ["a"] if "b" in names else names
-            (directory / "results.jsonl").write_text(
-                "".join(json.dumps({"name": name, "stage": "judge"}) + "\n" for name in done)
-            )
-            code = -11 if "b" in names else 0
-            return type("Run", (), {"returncode": code, "stdout": "", "stderr": ""})
+            lines, code, stopped = answer(names)
+            for name in names[: lines.count("\n") + 1]:
+                (directory / name).mkdir()
+            (directory / "results.jsonl").write_text(lines)
+            return type("Run", (), {"returncode": code, "stdout": "", "stderr": ""}), stopped
 
         with (
             tempfile.TemporaryDirectory() as root,
             patch.object(random, "command", side_effect=lean),
         ):
+            jobs = [{"name": name} for name in names]
             results = random.compile_jobs({}, jobs, Path(root) / "part")
-        self.assertEqual([row["stage"] for row in results], ["judge", "crash", "judge"])
-        self.assertEqual(runs, [["a", "b", "c"], ["c"]])
+        return [(row["name"], row["stage"]) for row in results], runs
+
+    def lines(self, names):
+        return "".join(json.dumps({"name": name, "stage": "judge"}) + "\n" for name in names)
+
+    def test_a_crash_belongs_to_the_job_without_a_result(self):
+        for code in (-11, 1):
+            with self.subTest(code=code):
+                results, runs = self.compiled(
+                    lambda names, code=code: (
+                        (self.lines(names[: names.index("b")]), code, "")
+                        if "b" in names
+                        else (self.lines(names), 0, "")
+                    )
+                )
+                self.assertEqual(results, [("a", "judge"), ("b", "crash"), ("c", "judge")])
+                self.assertEqual(runs, [["a", "b", "c"], ["b"], ["c"]])
+
+    def test_a_result_that_was_cut_off_runs_again(self):
+        results, runs = self.compiled(
+            lambda names: (
+                (self.lines("a") + self.lines("b")[:15], -9, "too much")
+                if "a" in names
+                else (self.lines(names), 0, "")
+            )
+        )
+        self.assertEqual(results, [("a", "judge"), ("b", "judge"), ("c", "judge")])
+        self.assertEqual(runs, [["a", "b", "c"], ["b"], ["c"]])
+
+    def test_a_stop_after_the_last_result_keeps_its_reason(self):
+        with self.assertRaisesRegex(random.Broken, "^too much memory\n"):
+            self.compiled(lambda names: (self.lines(names), -9, "too much memory"))
+
+    def limited(self, held, seconds):
+        """Compile a, b and c in real processes that hold and sleep as told, with a small limit."""
+        lean = f"""#!{sys.executable}
+import json, sys, time
+directory = json.loads(sys.stdin.read().splitlines()[1].split(" ", 2)[2])
+held = []
+with open(directory + "/results.jsonl", "w") as results:
+    for job in json.load(open(directory + "/jobs.json")):
+        if job["name"] == {held!r}:
+            held.append(b"x" * 300_000_000)
+        time.sleep({seconds!r}[job["name"]])
+        results.write(json.dumps({{"name": job["name"], "stage": "judge"}}) + "\\n")
+        results.flush()
+"""
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(random, "library", return_value="none"),
+            patch.object(random, "LEAN_MEGABYTES", 200),
+        ):
+            program = Path(root) / "lean"
+            program.write_text(lean)
+            program.chmod(0o755)
+            with patch.dict("os.environ", PATH=f"{root}:{os.environ['PATH']}"):
+                jobs = [{"name": name} for name in ("a", "b", "c")]
+                return random.compile_jobs(dict(os.environ), jobs, Path(root) / "part")
+
+    def test_a_contract_that_takes_all_memory_is_named_and_the_run_goes_on(self):
+        results = self.limited("b", {"a": 1, "b": 4, "c": 0})
+        self.assertEqual(
+            [(row["name"], row["stage"]) for row in results],
+            [("a", "judge"), ("b", "crash"), ("c", "judge")],
+        )
+        self.assertEqual(results[1]["messages"], ["Lean used more than 200 MB of memory"])
+        self.assertTrue(random.failure(results[1]).startswith("crash: "))
+
+    def test_the_memory_of_an_earlier_contract_blames_no_other(self):
+        results = self.limited("a", {"a": 0, "b": 2, "c": 0})
+        self.assertEqual(
+            [(row["name"], row["stage"]) for row in results],
+            [("a", "judge"), ("b", "judge"), ("c", "judge")],
+        )
 
 
 class Workflow(unittest.TestCase):
