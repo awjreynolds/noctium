@@ -1158,24 +1158,19 @@ fn check_wallet(call: &Call, operation: &Operation, address: &str, index: usize)
         );
         return Ok(());
     };
-    let judged = (|| {
-        ensure!(
-            call.wallet_rule.is_none() || call.preparation_refusal.is_none() && !call.invalid_point,
-            "wallet assertion mismatch"
-        );
+    let judged = || -> Result<(), hosted::Stopped> {
+        let mismatch = hosted::WitnessFailure::WitnessCompletion;
+        if call.wallet_rule.is_some() && (call.preparation_refusal.is_some() || call.invalid_point)
+        {
+            return Err(mismatch.into());
+        }
         host.check(&call.wallet_call(), index, address)?;
         if call.wallet_rule.is_some() {
-            call.check_refusal()?;
+            call.check_refusal().map_err(|_| mismatch)?;
         }
         Ok(())
-    })();
-    judged.map_err(|error: anyhow::Error| {
-        let failure = error.downcast_ref::<hosted::WitnessFailure>().copied();
-        let failure = failure.unwrap_or(hosted::WitnessFailure::WitnessCompletion);
-        let step = error.downcast_ref::<hosted::WitnessStep>();
-        let step = step.map(|step| format!("{step}: ")).unwrap_or_default();
-        anyhow::anyhow!("{step}{failure}")
-    })
+    };
+    Ok(judged()?)
 }
 
 fn read_calls() -> Result<Vec<Record>> {

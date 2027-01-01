@@ -264,6 +264,11 @@ class Judge(unittest.TestCase):
         result = self.judged([self.answers("call 1 Subject.e0: [Inputs] Invalid arguments.")], 1, 0)
         self.assertEqual(len(result["replay"]), 1)
 
+    def test_a_plan_the_host_cannot_start_is_no_refusal_of_the_call(self):
+        for stop in ("[WitnessPlan] Plan", "[WitnessFiles] Files", "witness step 2: [WitnessFiles] Files"):
+            result = self.judged([self.answers(f"call 1 Subject.e0: {stop}")], 0, 1)
+            self.assertEqual((len(result["replay"]), result["direct"]["host"]), (1, 0), stop)
+
     def test_refused_calls_alone_are_replayed(self):
         result = self.judged([self.answers()] * 3, 0, 3)
         self.assertEqual(dict(result["replayed"]), {"e0": 3})

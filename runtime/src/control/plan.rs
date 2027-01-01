@@ -10,7 +10,7 @@ use super::types::{Type, parse_type, subtype, validate_private_type};
 use crate::{ScalarType, host, witness};
 use anyhow::{Result, anyhow, bail, ensure};
 use expressions::Parser;
-use loop_depth::flat_witness_run_depth_discount;
+use loop_depth::{MAX_EXPANDED_DEPTH, function_depth};
 use serde_json::Value as Json;
 use sha2::{Digest, Sha256};
 use statements::parse_parameters;
@@ -338,15 +338,11 @@ impl Declarations {
             let witness_sites = parser.witness_sites;
             let nodes = parser.nodes;
             let deepest = parser.deepest;
-            let depth_statements = body
-                .statements
-                .len()
-                .saturating_sub(flat_witness_run_depth_discount(&body.statements));
             functions.insert(
                 id,
                 Arc::new(Function {
                     nodes: 3 * (nodes + signature.parameters.len() + 2),
-                    depth: 3 * (depth_statements + deepest + signature.parameters.len() + 2),
+                    depth: function_depth(deepest, signature.parameters.len()),
                     signature,
                     body,
                     calls,
@@ -434,8 +430,11 @@ fn call_graph_cost(
         ensure!(nodes <= 65536, "control expanded node limit");
     }
     stack.remove(id);
-    depth = f.depth.saturating_add(depth).min(257);
-    ensure!(depth <= 256 && calls < 64, "control expanded depth limit");
+    depth = f.depth.saturating_add(depth).min(MAX_EXPANDED_DEPTH + 1);
+    ensure!(
+        depth <= MAX_EXPANDED_DEPTH && calls < 64,
+        "control expanded depth limit"
+    );
     let answer = (nodes, depth, calls + 1);
     cache.insert(id.into(), answer);
     Ok(answer)

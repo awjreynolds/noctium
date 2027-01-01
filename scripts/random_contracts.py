@@ -88,7 +88,8 @@ INSTRUCTIONS = [
 
 PRIVATE_STATE = r"(witness step \d+: )?\[(Witness|Wallet)\w+\]"
 HOST_REFUSAL = re.compile(
-    rf"^call 1 \S+: (preparation failed|\[(Inputs|Returns)\]|{PRIVATE_STATE})")
+    r"^call 1 \S+: (?!(witness step \d+: )?\[Witness(Files|Plan)\])"
+    rf"(preparation failed|\[(Inputs|Returns)\]|{PRIVATE_STATE})")
 
 
 OWN_FILES = re.compile(rf"witness binding does not match|: {PRIVATE_STATE}")

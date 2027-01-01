@@ -563,6 +563,43 @@ fn static_resource_limits_cover_shared_doubling_calls_and_raw_tree_depth() {
         "control source resource limit",
     );
 }
+/// Returns a plan whose functions call the next one from under the given number of casts.
+fn call_chain(functions: usize, casts: usize) -> Json {
+    let mut source = plan(vec![], vec![]);
+    let body = |n: usize| {
+        let mut value = if n + 1 == functions {
+            c(7)
+        } else {
+            json!({"tag":"call","function":format!("s0d{}", n + 1),"arguments":[]})
+        };
+        for _ in 0..casts {
+            value = json!({"tag":"cast","type":"Native","value":value});
+        }
+        vec![ret(value)]
+    };
+    source["functions"] = (0..functions)
+        .map(|n| json!({"id":format!("s0d{n}"),"name":format!("f{n}"),"parameters":[],"resultType":"Native","body":body(n)}))
+        .collect();
+    source
+}
+#[test]
+fn statements_in_turn_do_not_use_the_depth_limit() {
+    let mut body: Vec<_> = (0..1000).map(|n| expr(c(n))).collect();
+    body.push(ret(c(7)));
+    let (status, _) = drive(&mut begin(plan(body, vec![])));
+    assert_eq!(status["result"], "7");
+}
+#[test]
+fn nested_calls_stop_at_twice_the_compiler_depth() {
+    let (status, _) = drive(&mut begin(call_chain(10, 12)));
+    assert_eq!(status["result"], "7");
+    for chain in [call_chain(11, 12), call_chain(10, 14), call_chain(60, 1)] {
+        refused(
+            Session::from_json(chain, BTreeMap::new(), context(&[])),
+            "control expanded depth limit",
+        );
+    }
+}
 #[test]
 fn direct_stage_rejects_unauthorized_keys_and_cancelled_invocations() {
     let mut session = begin(plan(
