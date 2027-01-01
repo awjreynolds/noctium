@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, changedInputs } from './inventory.mjs';
+import { ROOT, changedInputs, ledgerInventory } from './inventory.mjs';
 
 export const RECORD = join(ROOT, 'docs/compatibility/compact-side-by-side.json');
+export const LEDGER = join(ROOT, 'docs/compatibility/compact-ledger.json');
 export const PAGE = join(ROOT, 'docs/compatibility/compact-side-by-side.md');
 
 /** Returns which changed inputs belong to a contract: its own files and the shared programs. */
@@ -35,18 +36,25 @@ export function missing(contract, entry, changed) {
   return null;
 }
 
+/** Returns whether every saved call of an entry matched and the ledger accepted one. */
+export function matchedOnLedger(contract, entry, ledger, changed) {
+  const { calls, accepted, refused, different } = ledger.entries[`${contract.name}.${entry}`] ?? {};
+  return !changed.length && accepted > 0 && different === 0 && calls === accepted + refused;
+}
+
 /** Returns the level that the evidence of an entry gives. */
-export function level(contract, entry, changed = []) {
+export function level(contract, entry, changed = [], onLedger = false) {
   const reason = missing(contract, entry, changed);
-  return reason ? `none: ${reason}` : 'same results, checker';
+  if (reason) return `none: ${reason}`;
+  return onLedger ? 'same results, ledger' : 'same results, checker';
 }
 
 const beside = pair => `${pair.compact} / ${pair.noctium}`;
 
-function row(contract, entry, changed) {
+function row(contract, entry, changed, onLedger) {
   const { calls, accepted, refused, k, rows, form } = contract.entries[entry];
   const { circuit, host, source } = refused;
-  return [`\`${contract.name}.${entry}\``, level(contract, entry, changed), calls, accepted, circuit, host,
+  return [`\`${contract.name}.${entry}\``, level(contract, entry, changed, onLedger), calls, accepted, circuit, host,
     source, beside(k), beside(rows), form];
 }
 
@@ -60,6 +68,17 @@ function contractRow(contract) {
 
 const table = (head, rows) =>
   [head, head.map(() => '---'), ...rows].map(cells => `| ${cells.join(' | ')} |`).join('\n');
+
+function ledgerSection(places, ledger) {
+  if (!places.length) return 'No entry has this level now.';
+  const rows = places.map(place => {
+    const { accepted, refused, sentAgain } = ledger.entries[place];
+    return [`\`${place}\``, accepted, refused, sentAgain];
+  });
+  return `The saved run is of commit \`${ledger.commit}\`.
+
+${table(['Entry', 'Finalized', 'Refused by ledger', 'Sent again'], rows)}`;
+}
 
 const escaped = text => text.replaceAll('|', '\\|');
 
@@ -78,11 +97,17 @@ function totals(contracts) {
   };
 }
 
-/** Returns the page that shows a record, with no level for a contract that changed since. */
-export function page(record, changed) {
+/** Returns the page that shows both records, with no level that rests on a file that changed. */
+export function page(record, changed, ledger, changedOnLedger) {
   const { contracts, differences, notCopied, compact, seed } = record;
-  const entries = contracts.flatMap(contract => Object.keys(contract.entries)
-    .map(entry => row(contract, entry, changedFor(contract, contracts, changed))));
+  const own = (contract, paths) => changedFor(contract, contracts, paths);
+  const places = [];
+  const entries = contracts.flatMap(contract => Object.keys(contract.entries).map(entry => {
+    const onLedger = matchedOnLedger(contract, entry, ledger, own(contract, changedOnLedger));
+    const shown = row(contract, entry, own(contract, changed), onLedger);
+    if (shown[1] === 'same results, ledger') places.push(`${contract.name}.${entry}`);
+    return shown;
+  }));
   const counts = differences.map(({ name }) => contracts.reduce((sum, contract) =>
     sum + [contract.constructor, ...Object.values(contract.entries)]
       .reduce((count, part) => count + (part.listed[name] ?? 0), 0), 0));
@@ -98,7 +123,9 @@ Five usual contracts and one small contract, each written in Compact and in Noct
 
 **Do not copy \`Token\` and \`Vault\` as they are.** They keep accounts only: they do not check who holds an account and they move no coins, so anyone can take from any account with \`Token.debit\` and \`Vault.withdraw\`.
 
-"Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact ${compact} ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
+"Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact ${compact} ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and this level has no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
+
+"Same results, ledger" means that the entry also has the level above, and that a local Midnight node with ledger ${ledger.nodeLedger} finalized or refused each saved Noctium call of it with the same outcome as Compact's JavaScript gave to that call from the same stored state. [What was compared](#on-a-ledger) is below.
 
 The run made ${all.deployments} deployments and ${all.calls} calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted ${all.accepted} in the circuit and refused ${all.circuit} in the circuit. The host refused ${all.host} before a circuit ran, and ${all.source} were refused by the source only. The program also planted ${all.planted} differences and noticed ${all.noticed}. ${all.unnoticed ? `No call noticed ${all.unnoticed} of them. ` : ''}${all.silent} cannot change an answer.
 
@@ -121,6 +148,22 @@ ${table(['Entry', 'Level', 'Calls', 'Accepted', 'Refused by circuit',
 
 \`Ballot.compact\` also exports \`opening\`. It is a helper for this test, which uses it to check that both sides hash a vote to the same bytes. It is a pure function: it reads and writes no state, so it is no entry and has no row here.
 
+## On a ledger
+
+${ledgerSection(places, ledger)}
+
+The suite [\`usual-network\`](../development/long-checks.md#the-record-of-usual-network) proves the Noctium calls and sends them to a local node. Then a program gives Compact's JavaScript the state that the node had stored before each call, the same inputs and the time of the block. It compares these parts:
+
+- Finalized or refused. The one refused call is a release that was proved before its deadline and sent after it. Compact must accept it at the first time and refuse it at the second.
+- Each public read and write and each event in the finalized transaction, in order. The published arguments are the [listed difference](#differences-on-purpose) of the same name.
+- Every stored field after the call, read from the bytes that the node stored. After a refusal they must not change.
+- The event that the finalized transaction emits, with its version, type and data.
+- The returned value and its type. The node does not show a returned value: it comes from the program that made the call, and the transaction commits to it.
+
+No Compact transaction was sent, so the node judged Noctium's calls only. These are one or two calls for each entry. "Sent again" counts a finalized transaction whose same bytes were sent a second time. The node must refuse it. Compact's JavaScript has no transactions, so there is nothing to compare there.
+
+The node has ledger ${ledger.nodeLedger}. Our target is ledger ${ledger.targetLedger}, and no node with it took part. A node gives no text with a refusal, so the texts are compared by the checker level only.
+
 ## The contracts
 
 ${table(['Contract', 'Sources', 'Seconds to compile', 'Lines', 'Deployments', 'Planted differences noticed'], contracts.map(contractRow))}
@@ -140,7 +183,7 @@ After each deployment and each call:
 - The returned value, its type in whole bytes, and the field elements that the call commitment hashes for it. The hash holds no type, so a wider type would not show there. Only \`Pausable.balanceOf\` returns one.
 - Each event with its kind and content, in its order among the reads and writes, and beside it the event as Midnight's own code decodes it, with its version, its type and its data. Only \`Pausable.pause\` emits one.
 
-"Same results, checker" leaves out what only a proof and a ledger can show: that the ledger accepts the call, how it orders calls and drops events that are too large, what remains when a later part of a transaction fails, and the call commitment itself, which in Compact holds every argument and in Noctium only those that \`arguments [...]\` selects, here none.
+"Same results, checker" leaves out what only a proof and a ledger can show: that the ledger accepts the call, which the other level adds for its saved calls, how it orders calls and drops events that are too large, what remains when a later part of a transaction fails, and the call commitment itself, which in Compact holds every argument and in Noctium only those that \`arguments [...]\` selects, here none.
 
 The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone, combinations of two such calls, one second around a deadline, each input changed by one and moved to the edge of its type, two inputs of one type swapped, and random calls from the seed ${seed}. A combination takes the inputs of both calls. Where both change the same input the second wins, so it does not always break two checks.
 
@@ -184,10 +227,13 @@ python3 -B scripts/run-compact-comparisons.py usual-contracts.mjs
 The run fails when its result differs from [the record](compact-side-by-side.json) in anything but the seconds. Then read the difference and write the new record and page with \`node tests/compact/usual-contracts.mjs $(python3 -B scripts/compact_tools.py) --write\`.
 
 A run takes a few minutes and needs the built compiler, so GitHub does not start it. GitHub checks that this page follows from the record and that the record names the present files, but it cannot prove that a full run took place. The record covers the contracts, the programs of this comparison and the replay program, not the Noctium compiler or the runtime library below them. When one of these files changed after the run, \`node tests/compact/usual/table.mjs\` writes the page again and takes the level away from the entries that depend on it, until the next run.
+
+The ledger level has [its own record](compact-ledger.json). The suite \`usual-network\` ends with the comparison and is red after any difference. To renew the record, download \`usual-live.json\` from a green run of the checked out commit and run \`python3 -B scripts/proofs/compare-usual-ledger.py --write usual-live.json\`, then \`node tests/compact/usual/table.mjs\`. The program refuses the record of another commit. When a file below the record changed after the run, the page gives the entries that depend on it the checker level again.
 `;
 }
 
 if (import.meta.main) {
-  const record = JSON.parse(readFileSync(RECORD, 'utf8'));
-  writeFileSync(PAGE, page(record, changedInputs(record)));
+  const [record, ledger] = [RECORD, LEDGER].map(path => JSON.parse(readFileSync(path, 'utf8')));
+  writeFileSync(PAGE, page(record, changedInputs(record),
+    ledger, changedInputs(ledger, ledgerInventory())));
 }

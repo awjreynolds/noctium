@@ -136,6 +136,20 @@ fn lifetime(tx: &SealedTransaction) -> Result<(u64, u64)> {
     Ok((ttl, ctime))
 }
 
+/// Returns the public operations of the call in a transaction, in order, or null for a deployment.
+fn public_program(tx: &SealedTransaction) -> Result<Json> {
+    let Some((_, call)) = tx.calls().next() else {
+        return Ok(Json::Null);
+    };
+    let program = call
+        .guaranteed_transcript
+        .iter()
+        .chain(call.fallible_transcript.iter())
+        .flat_map(|transcript| transcript.program.iter_deref())
+        .collect::<Vec<_>>();
+    Ok(serde_json::to_value(program)?)
+}
+
 pub(super) fn sealed(
     node: &Node,
     step: &Step,
@@ -176,7 +190,8 @@ pub(super) fn sealed(
     Ok(
         json!({"transaction":hex::encode(bytes), "sha256":hex::encode(sha2::Sha256::digest(bytes)),
         "extrinsic":hex::encode(node.metadata.extrinsic(bytes)?), "id":bound.transaction_id(),
-        "intent":bound.intent_id(), "address":bound.contract_address(), "ttl":ttl, "ctime":ctime}),
+        "intent":bound.intent_id(), "address":bound.contract_address(), "ttl":ttl, "ctime":ctime,
+        "program":public_program(&tx)?}),
     )
 }
 
@@ -346,6 +361,10 @@ fn audit_step(
     ensure!(
         sealed["ttl"] == ttl && sealed["ctime"] == ctime,
         "sealed lifetime"
+    );
+    ensure!(
+        sealed["program"] == public_program(&tx)?,
+        "public program differs from the sealed transaction"
     );
     if step.id == "R.delay" {
         return before.cloned().context("missing escrow");

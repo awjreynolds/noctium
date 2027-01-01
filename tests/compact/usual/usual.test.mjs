@@ -5,16 +5,21 @@ import { test } from 'node:test';
 import { sequences, swaps } from './calls.mjs';
 import { compare, missedChecks, statedChecks } from './compare.mjs';
 import { CONTRACTS } from './contracts.mjs';
-import { ROOT, changedInputs, inventory } from './inventory.mjs';
+import { ROOT, changedInputs, inventory, ledgerInventory } from './inventory.mjs';
 import { publishedText, withoutPublished } from './noctium-side.mjs';
 import { plants } from './plants.mjs';
 import { ledgerValues, publicActions } from './public-actions.mjs';
 import { entryNames, form, mapReads, publicArguments, writtenAt } from './source-text.mjs';
-import { PAGE, RECORD, changedFor, level, page } from './table.mjs';
+import { LEDGER, PAGE, RECORD, changedFor, level, matchedOnLedger, page as shownPage }
+  from './table.mjs';
 import { valuePlants } from './value-plants.mjs';
 
 const read = path => readFileSync(join(ROOT, path), 'utf8');
 const record = JSON.parse(readFileSync(RECORD, 'utf8'));
+const ledger = JSON.parse(readFileSync(LEDGER, 'utf8'));
+const changedOnLedger = changedInputs(ledger, ledgerInventory());
+const page = (shown, changed, ...onLedger) =>
+  shownPage(shown, changed, ...onLedger.length ? onLedger : [ledger, changedOnLedger]);
 const differences = JSON.parse(read('tests/compact/usual/differences.json'));
 const COMMAND = 'run node tests/compact/usual/table.mjs';
 
@@ -35,7 +40,8 @@ const found = (compact, noctium) =>
 
 test('the page follows from the record and the files of this checkout', () => {
   const changed = changedInputs(record);
-  const reason = changed.length ? ` after changes to ${changed.join(', ')}` : '';
+  const all = [...new Set([...changed, ...changedOnLedger])];
+  const reason = all.length ? ` after changes to ${all.join(', ')}` : '';
   assert.ok(readFileSync(PAGE, 'utf8') === page(record, changed),
     `${relative(ROOT, RECORD)}: ${relative(ROOT, PAGE)} is stale${reason}, ${COMMAND}`);
 });
@@ -49,6 +55,31 @@ test('a changed contract takes the level from its own entries only', () => {
   assert.equal(at(second, [first.source]), 'same results, checker');
   assert.equal(at(second, ['tests/compact/usual/calls.mjs']),
     'none: a file changed after the run');
+});
+
+test('the ledger level needs a match of every saved call and the files of its run', () => {
+  const [one] = record.contracts;
+  const [entry] = Object.keys(one.entries);
+  const place = `${one.name}.${entry}`;
+  const good = { calls: 2, accepted: 1, refused: 1, sentAgain: 0, different: 0 };
+  const shown = (counts, changed = [], checker = []) => page(record, checker,
+    { ...ledger, commit: 'c'.repeat(40), entries: counts && { [place]: counts } }, changed);
+  const levelOf = (text, name) => text.match(new RegExp(`^\\| \`${name}\` \\| ([^|]+) \\|`, 'm'))[1];
+  const whole = shown(good);
+  assert.equal(levelOf(whole, place), 'same results, ledger');
+  assert.equal(whole.match(/\| same results, ledger \|/g).length, 1);
+  assert.ok(whole.includes(`\`${'c'.repeat(40)}\``));
+  assert.equal(levelOf(shown(good, [record.contracts[1].source]), place), 'same results, ledger');
+  for (const changed of [[one.source], [one.twin], ['scripts/proofs/usual_plan.py']]) {
+    assert.equal(levelOf(shown(good, changed), place), 'same results, checker');
+  }
+  assert.match(levelOf(shown(good, [], [one.source]), place), /^none: /);
+  for (const counts of [{ ...good, different: 1 }, { ...good, accepted: 0, refused: 2 },
+    { ...good, calls: 3 }, {}]) {
+    assert.equal(matchedOnLedger(one, entry, { entries: { [place]: counts } }, []), false);
+    assert.doesNotMatch(shown(counts), /\| same results, ledger \|/);
+  }
+  assert.doesNotMatch(whole, /equivalent/i);
 });
 
 test('each missing part of the evidence takes the level away', () => {

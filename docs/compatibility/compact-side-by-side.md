@@ -4,7 +4,9 @@ Five usual contracts and one small contract, each written in Compact and in Noct
 
 **Do not copy `Token` and `Vault` as they are.** They keep accounts only: they do not check who holds an account and they move no coins, so anyone can take from any account with `Token.debit` and `Vault.withdraw`.
 
-"Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact 0.38.0 ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and there was no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
+"Same results, checker" means that both sides gave the same answer to every call in the list, apart from the differences named below. Compact 0.38.0 ran as the JavaScript that its compiler writes. Noctium ran its source and then its compiled circuit in Midnight's checker. No Compact circuit ran, and this level has no proof and no ledger. The calls are a chosen sample: they do not show that no other call differs.
+
+"Same results, ledger" means that the entry also has the level above, and that a local Midnight node with ledger 10.1.0.0-rc.0 finalized or refused each saved Noctium call of it with the same outcome as Compact's JavaScript gave to that call from the same stored state. [What was compared](#on-a-ledger) is below.
 
 The run made 576 deployments and 2352 calls on each side. Compact answered all of them in the generated JavaScript. Of the calls, Noctium's checker accepted 1179 in the circuit and refused 883 in the circuit. The host refused 223 before a circuit ran, and 67 were refused by the source only. The program also planted 392 differences and noticed 380. 12 cannot change an answer.
 
@@ -22,21 +24,37 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 | Entry | Level | Calls | Accepted | Refused by circuit | Refused before it | Refused by source only | k | Rows | Noctium form |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Token.debit` | same results, checker | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 67 / 68 | stated once |
-| `Mine.mint` | same results, checker | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 2137 / 2283 | stated once |
-| `Mine.transfer` | same results, checker | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 2226 / 2271 | stated once |
-| `Vault.deposit` | same results, checker | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 96 / 136 | stated once |
-| `Vault.withdraw` | same results, checker | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 75 / 72 | stated once |
-| `Escrow.release` | same results, checker | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 2015 / 2270 | stated once |
-| `Escrow.refund` | same results, checker | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 2008 / 2131 | stated once |
-| `Ballot.vote` | same results, checker | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 13771 / 13732 | stated once |
-| `Ballot.tally` | same results, checker | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 12000 / 11958 | stated once |
-| `Pausable.balanceOf` | same results, checker | 140 | 82 | 57 | 0 | 1 | 6 / 9 | 48 / 41 | stated once |
-| `Pausable.pause` | same results, checker | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 1999 / 2102 | stated once |
+| `Token.debit` | none: a file changed after the run | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 67 / 68 | stated once |
+| `Mine.mint` | none: a file changed after the run | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 2137 / 2283 | stated once |
+| `Mine.transfer` | none: a file changed after the run | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 2226 / 2271 | stated once |
+| `Vault.deposit` | none: a file changed after the run | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 96 / 136 | stated once |
+| `Vault.withdraw` | none: a file changed after the run | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 75 / 72 | stated once |
+| `Escrow.release` | none: a file changed after the run | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 2015 / 2270 | stated once |
+| `Escrow.refund` | none: a file changed after the run | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 2008 / 2131 | stated once |
+| `Ballot.vote` | none: a file changed after the run | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 13771 / 13732 | stated once |
+| `Ballot.tally` | none: a file changed after the run | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 12000 / 11958 | stated once |
+| `Pausable.balanceOf` | none: a file changed after the run | 140 | 82 | 57 | 0 | 1 | 6 / 9 | 48 / 41 | stated once |
+| `Pausable.pause` | none: a file changed after the run | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 1999 / 2102 | stated once |
 
 "Condition repeated" means that the Noctium contract states the condition of an `assert` again with `when` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
 
 `Ballot.compact` also exports `opening`. It is a helper for this test, which uses it to check that both sides hash a vote to the same bytes. It is a pure function: it reads and writes no state, so it is no entry and has no row here.
+
+## On a ledger
+
+No entry has this level now.
+
+The suite [`usual-network`](../development/long-checks.md#the-record-of-usual-network) proves the Noctium calls and sends them to a local node. Then a program gives Compact's JavaScript the state that the node had stored before each call, the same inputs and the time of the block. It compares these parts:
+
+- Finalized or refused. The one refused call is a release that was proved before its deadline and sent after it. Compact must accept it at the first time and refuse it at the second.
+- Each public read and write and each event in the finalized transaction, in order. The published arguments are the [listed difference](#differences-on-purpose) of the same name.
+- Every stored field after the call, read from the bytes that the node stored. After a refusal they must not change.
+- The event that the finalized transaction emits, with its version, type and data.
+- The returned value and its type. The node does not show a returned value: it comes from the program that made the call, and the transaction commits to it.
+
+No Compact transaction was sent, so the node judged Noctium's calls only. These are one or two calls for each entry. "Sent again" counts a finalized transaction whose same bytes were sent a second time. The node must refuse it. Compact's JavaScript has no transactions, so there is nothing to compare there.
+
+The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2, and no node with it took part. A node gives no text with a refusal, so the texts are compared by the checker level only.
 
 ## The contracts
 
@@ -64,7 +82,7 @@ After each deployment and each call:
 - The returned value, its type in whole bytes, and the field elements that the call commitment hashes for it. The hash holds no type, so a wider type would not show there. Only `Pausable.balanceOf` returns one.
 - Each event with its kind and content, in its order among the reads and writes, and beside it the event as Midnight's own code decodes it, with its version, its type and its data. Only `Pausable.pause` emits one.
 
-"Same results, checker" leaves out what only a proof and a ledger can show: that the ledger accepts the call, how it orders calls and drops events that are too large, what remains when a later part of a transaction fails, and the call commitment itself, which in Compact holds every argument and in Noctium only those that `arguments [...]` selects, here none.
+"Same results, checker" leaves out what only a proof and a ledger can show: that the ledger accepts the call, which the other level adds for its saved calls, how it orders calls and drops events that are too large, what remains when a later part of a transaction fails, and the call commitment itself, which in Compact holds every argument and in Noctium only those that `arguments [...]` selects, here none.
 
 The calls follow fixed rules: each limit, one below and one above it, a missing entry, a second call, each check broken alone, combinations of two such calls, one second around a deadline, each input changed by one and moved to the edge of its type, two inputs of one type swapped, and random calls from the seed 42. A combination takes the inputs of both calls. Where both change the same input the second wins, so it does not always break two checks.
 
@@ -130,3 +148,5 @@ python3 -B scripts/run-compact-comparisons.py usual-contracts.mjs
 The run fails when its result differs from [the record](compact-side-by-side.json) in anything but the seconds. Then read the difference and write the new record and page with `node tests/compact/usual-contracts.mjs $(python3 -B scripts/compact_tools.py) --write`.
 
 A run takes a few minutes and needs the built compiler, so GitHub does not start it. GitHub checks that this page follows from the record and that the record names the present files, but it cannot prove that a full run took place. The record covers the contracts, the programs of this comparison and the replay program, not the Noctium compiler or the runtime library below them. When one of these files changed after the run, `node tests/compact/usual/table.mjs` writes the page again and takes the level away from the entries that depend on it, until the next run.
+
+The ledger level has [its own record](compact-ledger.json). The suite `usual-network` ends with the comparison and is red after any difference. To renew the record, download `usual-live.json` from a green run of the checked out commit and run `python3 -B scripts/proofs/compare-usual-ledger.py --write usual-live.json`, then `node tests/compact/usual/table.mjs`. The program refuses the record of another commit. When a file below the record changed after the run, the page gives the entries that depend on it the checker level again.
