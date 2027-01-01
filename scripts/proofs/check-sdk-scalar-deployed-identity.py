@@ -32,7 +32,7 @@ LOCK = "runtime/Cargo.lock"
 STATES = FINALITY["STATE_FILES"]
 PINS = {
     TARGET: "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
-    SOURCE: "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
+    SOURCE: "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420",
     **runpy.run_path(str(ROOT / "scripts/record_pins.py"))["load"]("sdk-rebuild", (REBUILD, BUNDLE)),
     KEY_TEST: "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050",
     LOCK: "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",

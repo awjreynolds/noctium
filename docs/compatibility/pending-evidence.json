@@ -2753,7 +2753,7 @@
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "921cccdf0d2bf30b4a4247366af5d8b617f2af6868f02772c4736adc86a1c112"
+      "digest": "496efa2f098a898c0aab855ab8c8aceb1088e877cc983704e860c0eb38d3a7ad"
     },
     {
       "record": "runtime/tests/curve25519_reduce_64.rs",
@@ -3448,13 +3448,13 @@
       "record": "scripts/proofs/check-sdk-caller-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "363b95ec384409e832326aff346232620ba13bb3475eadb9983809d828608124"
+      "digest": "188c1ead9ba970954d82ff71501d4e420b0d7a11d12d5a049b7bae76a524192b"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
       "reason": "R6-i0 review pending for the split native FFI modules and their 16 candidate hashes.",
-      "digest": "2461a076d77dfb1dbdd24fa8d6637cd9328395042e4ba7038eba4a59d95b0dff"
+      "digest": "18587d6c3e376ebebb3bd0b131bc0d88ca0a6d46d3c31587f08986c1c0bbf199"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
@@ -3466,7 +3466,7 @@
       "record": "scripts/proofs/check-sdk-constructor-source.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "6bed0259dcfa9d7343312fc93ebf19b9937aa970fe0b30da29c726584daeb037"
+      "digest": "5d69b73deb5cc656f1a2b308f4371719a099b6b68a9510c863751b1ac4f034c0"
     },
     {
       "record": "scripts/proofs/check-sdk-dedicated.py",
@@ -3490,7 +3490,7 @@
       "record": "scripts/proofs/check-sdk-initializer-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "ff2805f5f1fc0c82ff401a224c860af429868ab71913ff98f75a086ef9889afc"
+      "digest": "d3970d393391801c009df248154b143c04b60780fc5065f1f699cd0502e580c1"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-deployment.py",
@@ -3502,7 +3502,7 @@
       "record": "scripts/proofs/check-sdk-initializer-elaboration.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "b0ccdb899904398496887693b5ad38e4b854317052cfbf9a1a74b998f6afa10f"
+      "digest": "355255c14ed3e21c1bce0e5befa031441ca3868d594529c6e890d1be9eb3dc25"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-inspection.py",
@@ -3514,7 +3514,7 @@
       "record": "scripts/proofs/check-sdk-inspect-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "92142ed0f6ca25a6ce40e39b6a32941beb17510b846b51cda2b8b7d6e0d86ced"
+      "digest": "f8dff54b402c0357cd9751adeb7bdb4f8e7fa06ecb0740a1fb81e6c45ea1c15d"
     },
     {
       "record": "scripts/proofs/check-sdk-inspect-readback.py",
@@ -3532,7 +3532,7 @@
       "record": "scripts/proofs/check-sdk-pair-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "a504ed4d337def449f15caf16097cb5ff7194d21fe00647b99a78fdd5720e04e"
+      "digest": "be19cc9a42b8c3e6f3e4ff141b042eeb98c9e19e1fc671d5246035aca53a7332"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-arguments.py",
@@ -3544,13 +3544,13 @@
       "record": "scripts/proofs/check-sdk-pair-elaboration.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "8f68f86dafd1ea7649fed13c7214498667dabf37866a865f2e7ee7b935e7db44"
+      "digest": "85367a2509087db10cddae4d0e3e5a166bca21b85f2eb8ab2c69884984f7b4ae"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-linked.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "a7bb351f0b620003635fa95ed693b022eaccfa7bf376bc28524c2c7ee9b09d16"
+      "digest": "450b00653e13c88c35a72f14e0663da3afb4820c11357cbcea45f6cb2c78875b"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-matrix.sh",
@@ -3562,13 +3562,13 @@
       "record": "scripts/proofs/check-sdk-pair-provider.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "1726f822ca5fec62666712242a34a8fd3bf1b18b1d80792f6d37ae1cff3f9df0"
+      "digest": "563a88be46759cb59245bc6489b5e0ac9630ccdb33e331a4714a9182ea2b31a7"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "e9a5afd081a364f0eb14c9e6d436f07be381c19d9040c4040d2984176547f3eb"
+      "digest": "9d6d0c642ce734d164a348b3fd83fdf4383621d03fd5275249e1949bec66cf0c"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-registration.py",
@@ -3592,25 +3592,25 @@
       "record": "scripts/proofs/check-sdk-rewrite-modes.py",
       "step": "R6-i",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "a044fcd6b0af296bd710bc130911b79606e7060d3eed4392764118947cc6c74a"
+      "digest": "95a5e766510a20722878d8b0aac1c3b727ffb714f586ea38b72af889b0efa9ea"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-body.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "27dcfb56e6223f022283d35ad6ac6dd8481cf9c84e5f21627cbd9f663befb295"
+      "digest": "312af52ab1e8d0b1032cf90288dc8a0d26b73dbd2611834d6f0295009c28d1e0"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-compiler-agreement.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "15c346751e6d03af28eacc0190b0ff4079be36a716c9196236a6bf81ab69fcf6"
+      "digest": "b6ce60f7fb276c73c0d7f99a5fe5e6729eece65fb64db842b5cfb9b8cbe8dfdc"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "34aa7344cc94749b1189372381b7b5e95e59b9b54e207e83ea0804feaae6dfb4"
+      "digest": "159d436deae6d7882f84ad8c04c60431ab8ceaadc0ffe92f7e8064a9a377a4e0"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-edition.py",
@@ -3628,13 +3628,13 @@
       "record": "scripts/proofs/check-sdk-scalar-general.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "202b96de6fd2187e8df7a3cef907d4bd4afada4d5ded512b591cbabd3eaa13ee"
+      "digest": "f7940812a1d7a4f4cdab4854f85917620f8d6a336337e4a8cf3b1e526ef5b522"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-host-inputs.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "cc4640cd381bd6de7db4da0b96e2a121b4c2147e20737af81785c101db5f03c2"
+      "digest": "1b6e72e278796b2168db857d8aadd47de3b521fe4b6545fc7142aaa35eecb567"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-independent-replies.py",
@@ -3652,7 +3652,7 @@
       "record": "scripts/proofs/check-sdk-scalar-pending-lookup.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "9aa824e2a607474f689460ba4faafdd0d2fe1d5f6e2e543254c0abf88b7b1bdb"
+      "digest": "705179bf240971f43089b1fcda9a87a98b589237e085de8e00383bc0c1b502a7"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-readback.py",
@@ -3664,25 +3664,25 @@
       "record": "scripts/proofs/check-sdk-scalar-registration.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "54f163999f618a0d3b05dc71b641fb14e74e743708da3c38b95ab8ec4e4d1aa7"
+      "digest": "6dccca568b193f0c1d782b5a570cf24f46add48e029b2d1831aaa00762cb326e"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-source-reconstruction.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "5b10c70cfa8acff4f5761e8c155da7de32860652b175dd84ec366d968788de45"
+      "digest": "56a07760775e3d68e683f13f11f3e748576079d2ab13bee7ed2d2305492841c7"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-staged-refusal.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "cdde59e42eedb6e5eeacb8827096eafae1d8cf51d555c57166c8f9021bf09238"
+      "digest": "573ec0e649b7fe819bac3502524aab19cc66415c4fd90ed456981ee9023f74eb"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-tape.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "c7e96861300e03f1547294144564e9d2441827f8d61aeb53f9b5c9442fdc6b1d"
+      "digest": "fd79fc0303da3187529bb41d1937f88f304e5fe5b5ea9131da4a8a7f7220400c"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar.py",
@@ -3694,7 +3694,7 @@
       "record": "scripts/proofs/check-sdk-source-agreement.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "9204293e6a7d0a578891a4461883de71e14a7d05ce094f018fcdb76b23605c3f"
+      "digest": "6405551d196d37ebffe3a2cec9083d188cdeb38a16b4cd0f6f8c37491ea4a1ea"
     },
     {
       "record": "scripts/proofs/check-sdk-supplement.py",
@@ -4510,7 +4510,7 @@
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "16a30cb6b361e0b507b41dc6fa1ac0e53632317097ef3fa98eb5e308685b7807"
+      "digest": "58a5d5bca411db23a7b0b53b339efe565c535b5feb09d2e752160f4438b7bd2c"
     },
     {
       "record": "tests/test_proof_profile_v1.py",
@@ -4705,6 +4705,12 @@
       "digest": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2"
     },
     {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#contracts/WitnessSource.lean@dee7474ddda1",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
+    },
+    {
       "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/src/collection_ffi.rs@5830dbfeea4a",
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
@@ -4723,16 +4729,28 @@
       "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKInitializerPolicy.lean@6e065e52cab2",
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#tests/WitnessSource.lean@000000000000",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "6e065e52cab24f81dc40e7cd0286c6845c06fe8fdde0d727f599215445c8a159"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKInitializerVerification.lean@728169a68c48",
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKConstructorInspectPolicy.lean@4d0510f4b4f6",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "728169a68c48caf91f87b33dedeb51d13f8bcb967457fcab981725866f7a6670"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "4d0510f4b4f6e70b599282c110df33b45bf6ac990632a6cf374dc9bb0d4bc348"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKInitializerPolicy.lean@8be2e5bfbdfd",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "8be2e5bfbdfd006f248f3feea72edc8e2b0abaaca021a25f9dd971fb3536beb7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKInitializerVerification.lean@ccaac9912192",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ccaac99121922d5e05e57a8125ff27c5410cd181ff8a1f18c8a3226fba61f1e5"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/collection_ffi.rs@5830dbfeea4a",
@@ -4765,40 +4783,58 @@
       "digest": "211dcb96155cf8ff6fdeec8967da09e8039bc35389282f558761f6a6d898cd95"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-constructor-source.py#contracts/ConstructorPreflight.lean@423a63326375",
+      "record": "pin:scripts/proofs/check-sdk-constructor-source.py#contracts/ConstructorPreflight.lean@dd5f231ee0c3",
       "step": "R6-i0",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dd5f231ee0c348e788dc4d69b1f3fe44de4d1d407eb362625a2819157e5c8681"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-constructor-source.py#proofs/SDKConstructorSource.lean@9ec85f968b71",
+      "record": "pin:scripts/proofs/check-sdk-constructor-source.py#proofs/SDKConstructorSource.lean@ee8dac5af08f",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "9ec85f968b7184b3f3bd815036ef9b51fdeeb2731e0eb2d719d436f3beddb718"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ee8dac5af08ff3a6f6dba1839e8ac169a0fa3c051fad71a2538762e9b0601467"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerElaboration.lean@ec1fca8dcd3d",
+      "record": "pin:scripts/proofs/check-sdk-constructor-source.py#scripts/proofs/SDKConstructorSource.lean@393a8df67269",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "ec1fca8dcd3d3968936bdb6de3cd8d901f320dee6a27059d3ac411e93a4da370"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "393a8df672697404f003e6449dca4f0c0c06183480ba096864e2b5e4ea7371ed"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerPolicy.lean@6e065e52cab2",
+      "record": "pin:scripts/proofs/check-sdk-initializer-abi.py#contracts/ConstructorPreflight.lean@dd5f231ee0c3",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "6e065e52cab24f81dc40e7cd0286c6845c06fe8fdde0d727f599215445c8a159"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dd5f231ee0c348e788dc4d69b1f3fe44de4d1d407eb362625a2819157e5c8681"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerVerification.lean@728169a68c48",
+      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#contracts/ConstructorPreflight.lean@dd5f231ee0c3",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "728169a68c48caf91f87b33dedeb51d13f8bcb967457fcab981725866f7a6670"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dd5f231ee0c348e788dc4d69b1f3fe44de4d1d407eb362625a2819157e5c8681"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#contracts/ConstructorPreflight.lean@423a63326375",
+      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerElaboration.lean@75b6a299314e",
       "step": "R6-i0",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "75b6a299314e2dfbfaa45b77cb2af971fc174b93251fb6112870c2ab05f729ac"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerPolicy.lean@8be2e5bfbdfd",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "8be2e5bfbdfd006f248f3feea72edc8e2b0abaaca021a25f9dd971fb3536beb7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerVerification.lean@ccaac9912192",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ccaac99121922d5e05e57a8125ff27c5410cd181ff8a1f18c8a3226fba61f1e5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#contracts/ConstructorPreflight.lean@dd5f231ee0c3",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dd5f231ee0c348e788dc4d69b1f3fe44de4d1d407eb362625a2819157e5c8681"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#runtime/tests/constructor_preflight.rs@66071f344c8b",
@@ -4819,6 +4855,12 @@
       "digest": "a66f1c1f1c0078d0884611240163e3ffc2ec5e47ece105a2ca006a56207d8902"
     },
     {
+      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#proofs/SDKPairABI.lean@6712cc329ff3",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "6712cc329ff3fd3ad36285d8b59f4f39739e5eca78489877e6ae6117231f2276"
+    },
+    {
       "record": "pin:scripts/proofs/check-sdk-pair-abi.py#runtime/tests/pair_callback_identity.rs@f2336dbd1aeb",
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
@@ -4831,6 +4873,180 @@
       "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
     },
     {
+      "record": "pin:scripts/proofs/check-sdk-pair-elaboration.py#proofs/SDKPairWitnessElaboration.lean@832082cd8648",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "832082cd864872e74749d6dcd80e1c9c28076de976d60488171e8b565d8c4e0f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-linked.py#proofs/SDKPairWitnessElaboration.lean@832082cd8648",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "832082cd864872e74749d6dcd80e1c9c28076de976d60488171e8b565d8c4e0f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/RecordReplay.lean@56bd7e240631",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "56bd7e240631f664cda757fc6b28a16be979f3e29acc967d6edc36c91b791cc8"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics.lean@244072955f6c",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "244072955f6c933e670d8d215078beae91d33eabbaf49146a2bc227466f41b14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/BoundaryExamples.lean@e676699dbd16",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e676699dbd16a793438ed48a7ea40ad6774a6813484a3ed56d24b5105a62cd5b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/ErasedProgram.lean@7bfd0773aa96",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "7bfd0773aa96d45536c35edf97e900bd51d18ce558a7e6ede9e3105442999d46"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/Evaluator.lean@1a9394978b91",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1a9394978b913606d2262ccc5cda79ad66beec372f69a74ec805c0d1ea20f547"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/FailedReplay/Body.lean@49d196681eeb",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "49d196681eebef771523db6dc697a70b7c785037a426d55df0a9095d57dc1421"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/FailedReplay/Evaluator.lean@8a0aa868d6a7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "8a0aa868d6a7f34f7cc5efba047ef3cb20051185ec8769768b97edab6672900d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/FailedReplay/HelperCall.lean@28ccfe7df1dc",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "28ccfe7df1dcc5ff3cfaa43eeaba4ae1fb14fcffa41aea9f31fe13e7eb84faed"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/FailedReplay/Relation.lean@342b02af0a1b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "342b02af0a1bd6cbfc46f50debcf44291d899e4685f05dfda9d03593609027d5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/FailedReplay/Term.lean@00b769bd256b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "00b769bd256b8d553c0a7f6ea632edbfa9eb13e3ce3ca331e54eca6d8e4339f9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/FailedReplay/WitnessCall.lean@c2ea543c1933",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "c2ea543c19332dd7e58be5d0825ff1f8b27757a66e705a90b7af01cdc6368cd6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/HostBoundary.lean@303924fed2e4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "303924fed2e40c4e3cc4bc3831efac621c9cd184bf5fa2834657261d7758a0cd"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/Machine.lean@52a627b9595a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "52a627b9595aaadb9c867808ff7e8052d8700e19728a23f94a5c15a65aeea55a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/NativeAdmission.lean@9a9d416995ac",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "9a9d416995ac09e04469fea47f85ac89a49ebcc49f9db0694ed69dd150a9ad0a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/OperationResults.lean@d95f1a70c55a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d95f1a70c55a36b7d636e7bfab18cdafb6d9309d723cc100a47a0251cad856d7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/RecordingRules.lean@10eed9ad475e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "10eed9ad475e5c9189d40dfa484ad517df36c37c5e7a232fe3690bfb09126874"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/RecordingSafety.lean@6a15e60af3ba",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "6a15e60af3ba325c5b72e2c22782b88a285c84b1ac8327db63a56a5b7c50f700"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/ReplayInputs.lean@44b8a8420197",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "44b8a84201973ca63630b9a63521071bf83bb4cc1780d9ce40cfb6df75c2bdde"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/RuntimeValues.lean@e26d5f6591a4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e26d5f6591a4c283d646e0c215fd20bcd259f2946ffb06caf2a83f57cd5456f4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/SuccessfulReplay/Body.lean@ba3c14252cd4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ba3c14252cd427e12053828f79875dabe593dabc5044d27a13b54d279be11c04"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/SuccessfulReplay/Evaluator.lean@eba08b26e5d7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "eba08b26e5d764038349df330d9691fa49ef50a2dd4d3728c9f930e36befd42d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/SuccessfulReplay/HelperCall.lean@5baca34274c9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "5baca34274c964db497549189f72b7949252941e589837441e6a451ad734a9f6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/SuccessfulReplay/Relation.lean@34111d71826d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "34111d71826dbab974237a99f887b08760cc71dc802b0f5af2f0affc7f1e409a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/SuccessfulReplay/Term.lean@fbfe4350842e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "fbfe4350842edc3c6665d3702480019d6330589be6cc8ff490080a28a09a2838"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics/SuccessfulReplay/WitnessCall.lean@f056adb745b4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f056adb745b4ca788b49963ddedb5983a4d24b97d706215852a7793bd7d9210e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/StageErasure.lean@37538f81f8bf",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "37538f81f8bf16d208ce903d27d7f51c481b15d3301bc944fa1a56f654456f14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#proofs/SDKPairABI.lean@6712cc329ff3",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "6712cc329ff3fd3ad36285d8b59f4f39739e5eca78489877e6ae6117231f2276"
+    },
+    {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control.rs@0773406b7efd",
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
@@ -4841,6 +5057,18 @@
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "f2336dbd1aeb0099dd6b3b6de1348f1c00f7402f9649453b87e0fa3928ff3da9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#scripts/proofs/SDKPairWitnessControl.lean@3de47d141ce8",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "3de47d141ce8793acbb8b0490931af255fdd91d872c0270514fbe6ae8a1209a3"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#contracts/WitnessSource.lean@dee7474ddda1",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/src/collection_ffi.rs@5830dbfeea4a",
@@ -4859,6 +5087,12 @@
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "cfb2740b3169ec8f9a0056d0ade37186a30b200682fcc3a3bac9510271385d34"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#tests/WitnessSource.lean@000000000000",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-registration.py#Noctium/Backend/Zkir.lean@e403457f2118",
@@ -5029,10 +5263,214 @@
       "digest": "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050"
     },
     {
+      "record": "pin:scripts/proofs/check-sdk-scalar-deployed-identity.py#tests/WitnessSource.lean@000000000000",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "pin:scripts/proofs/check-sdk-scalar-host-inputs.py#sdk/typescript/src/binding.ts@219d07431795",
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/RecordReplay.lean@56bd7e240631",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "56bd7e240631f664cda757fc6b28a16be979f3e29acc967d6edc36c91b791cc8"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics.lean@244072955f6c",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "244072955f6c933e670d8d215078beae91d33eabbaf49146a2bc227466f41b14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/BoundaryExamples.lean@e676699dbd16",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e676699dbd16a793438ed48a7ea40ad6774a6813484a3ed56d24b5105a62cd5b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/ErasedProgram.lean@7bfd0773aa96",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "7bfd0773aa96d45536c35edf97e900bd51d18ce558a7e6ede9e3105442999d46"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/Evaluator.lean@1a9394978b91",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1a9394978b913606d2262ccc5cda79ad66beec372f69a74ec805c0d1ea20f547"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/FailedReplay/Body.lean@49d196681eeb",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "49d196681eebef771523db6dc697a70b7c785037a426d55df0a9095d57dc1421"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/FailedReplay/Evaluator.lean@8a0aa868d6a7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "8a0aa868d6a7f34f7cc5efba047ef3cb20051185ec8769768b97edab6672900d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/FailedReplay/HelperCall.lean@28ccfe7df1dc",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "28ccfe7df1dcc5ff3cfaa43eeaba4ae1fb14fcffa41aea9f31fe13e7eb84faed"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/FailedReplay/Relation.lean@342b02af0a1b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "342b02af0a1bd6cbfc46f50debcf44291d899e4685f05dfda9d03593609027d5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/FailedReplay/Term.lean@00b769bd256b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "00b769bd256b8d553c0a7f6ea632edbfa9eb13e3ce3ca331e54eca6d8e4339f9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/FailedReplay/WitnessCall.lean@c2ea543c1933",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "c2ea543c19332dd7e58be5d0825ff1f8b27757a66e705a90b7af01cdc6368cd6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/HostBoundary.lean@303924fed2e4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "303924fed2e40c4e3cc4bc3831efac621c9cd184bf5fa2834657261d7758a0cd"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/Machine.lean@52a627b9595a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "52a627b9595aaadb9c867808ff7e8052d8700e19728a23f94a5c15a65aeea55a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/NativeAdmission.lean@9a9d416995ac",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "9a9d416995ac09e04469fea47f85ac89a49ebcc49f9db0694ed69dd150a9ad0a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/OperationResults.lean@d95f1a70c55a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d95f1a70c55a36b7d636e7bfab18cdafb6d9309d723cc100a47a0251cad856d7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/RecordingRules.lean@10eed9ad475e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "10eed9ad475e5c9189d40dfa484ad517df36c37c5e7a232fe3690bfb09126874"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/RecordingSafety.lean@6a15e60af3ba",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "6a15e60af3ba325c5b72e2c22782b88a285c84b1ac8327db63a56a5b7c50f700"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/ReplayInputs.lean@44b8a8420197",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "44b8a84201973ca63630b9a63521071bf83bb4cc1780d9ce40cfb6df75c2bdde"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/RuntimeValues.lean@e26d5f6591a4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e26d5f6591a4c283d646e0c215fd20bcd259f2946ffb06caf2a83f57cd5456f4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/SuccessfulReplay/Body.lean@ba3c14252cd4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ba3c14252cd427e12053828f79875dabe593dabc5044d27a13b54d279be11c04"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/SuccessfulReplay/Evaluator.lean@eba08b26e5d7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "eba08b26e5d764038349df330d9691fa49ef50a2dd4d3728c9f930e36befd42d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/SuccessfulReplay/HelperCall.lean@5baca34274c9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "5baca34274c964db497549189f72b7949252941e589837441e6a451ad734a9f6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/SuccessfulReplay/Relation.lean@34111d71826d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "34111d71826dbab974237a99f887b08760cc71dc802b0f5af2f0affc7f1e409a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/SuccessfulReplay/Term.lean@fbfe4350842e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "fbfe4350842edc3c6665d3702480019d6330589be6cc8ff490080a28a09a2838"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics/SuccessfulReplay/WitnessCall.lean@f056adb745b4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f056adb745b4ca788b49963ddedb5983a4d24b97d706215852a7793bd7d9210e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/StageErasure.lean@37538f81f8bf",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "37538f81f8bf16d208ce903d27d7f51c481b15d3301bc944fa1a56f654456f14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#contracts/WitnessSource.lean@dee7474ddda1",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarPendingLookup.lean@1f87d8460c16",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1f87d8460c16d710215ab9272003de0750a28842285cbabee67099e24f1dbfbb"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarRecording.lean@30d181720c63",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "30d181720c632e3d2e39dc97ffa6de67022220d6855dfad43e4e71725a27eedc"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarReplay.lean@72c48dbd4dc9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "72c48dbd4dc9dc038ca57d095265fd40499769d286cce015ab1afadf9cdf5789"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarStagedRefusal.lean@9cc3a2a2da52",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "9cc3a2a2da525ae8c2ee96967f1d79662a065b7ba411ffc8355c201e116b7d27"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#scripts/proofs/SDKScalarPendingLookup.lean@fc51cbf8e367",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "fc51cbf8e3672ed931b7239e8ae0385da6d3c62b82a1ce0a6cc2fa71eadb9854"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#tests/WitnessSource.lean@000000000000",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-readback.py#runtime/tests/sdk_scalar_readback.rs@ab69aae3b0d2",
@@ -5045,6 +5483,12 @@
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "e403457f2118424357f0547cc3b982125fbcbe3add43a57ba32c677362a25062"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-registration.py#proofs/SDKScalarRegistrationModel.lean@c8777c99487f",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "c8777c99487fd57f8a3d02cb63c4fa5d0f142977fe7e9a21f31fcca3be1d7f44"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core.lean@49744feb85ae",
@@ -5215,22 +5659,322 @@
       "digest": "31cf04655bbc03fdeeae60a639f7a8ce3f933a60d577fd7115c1c651f6ac30ad"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKConstructorElaborationAgreement.lean@140e219e2ac1",
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#contracts/WitnessSource.lean@dee7474ddda1",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "140e219e2ac18b759ce91c6cee347367b169df336a5571a7e00a597445474667"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKConstructorSource.lean@9ec85f968b71",
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarElaboration.lean@f4b1ddb0b204",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "9ec85f968b7184b3f3bd815036ef9b51fdeeb2731e0eb2d719d436f3beddb718"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f4b1ddb0b204986da64272f0838c5ebfec43be948d1fc6a56075f2f90c3529d0"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKInitializerElaboration.lean@ec1fca8dcd3d",
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarPolicy.lean@177269a425bd",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "ec1fca8dcd3d3968936bdb6de3cd8d901f320dee6a27059d3ac411e93a4da370"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "177269a425bd6e9c6c4ad4470a793f7d542a64f70fac19cc7ff210cde0a55866"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarSource.lean@d35fb0ac5001",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d35fb0ac50011c456db289dda357f07bc31e8fb56e94df029d5d156f424114b6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarSourceReconstruction.lean@18facc5af5ad",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "18facc5af5add5a7c5f2e61c3d4af7e294d73d06cf53d2df74c23919bc1c724e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#scripts/proofs/SDKScalarSourceReconstruction.lean@2fa614b99e84",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "2fa614b99e84dee0a49a4cbb7749ebbcd3e4d795f5c4fa600160d9921d34db4e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#tests/WitnessSource.lean@000000000000",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/RecordReplay.lean@56bd7e240631",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "56bd7e240631f664cda757fc6b28a16be979f3e29acc967d6edc36c91b791cc8"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics.lean@244072955f6c",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "244072955f6c933e670d8d215078beae91d33eabbaf49146a2bc227466f41b14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/BoundaryExamples.lean@e676699dbd16",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e676699dbd16a793438ed48a7ea40ad6774a6813484a3ed56d24b5105a62cd5b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/ErasedProgram.lean@7bfd0773aa96",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "7bfd0773aa96d45536c35edf97e900bd51d18ce558a7e6ede9e3105442999d46"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/Evaluator.lean@1a9394978b91",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1a9394978b913606d2262ccc5cda79ad66beec372f69a74ec805c0d1ea20f547"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/FailedReplay/Body.lean@49d196681eeb",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "49d196681eebef771523db6dc697a70b7c785037a426d55df0a9095d57dc1421"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/FailedReplay/Evaluator.lean@8a0aa868d6a7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "8a0aa868d6a7f34f7cc5efba047ef3cb20051185ec8769768b97edab6672900d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/FailedReplay/HelperCall.lean@28ccfe7df1dc",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "28ccfe7df1dcc5ff3cfaa43eeaba4ae1fb14fcffa41aea9f31fe13e7eb84faed"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/FailedReplay/Relation.lean@342b02af0a1b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "342b02af0a1bd6cbfc46f50debcf44291d899e4685f05dfda9d03593609027d5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/FailedReplay/Term.lean@00b769bd256b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "00b769bd256b8d553c0a7f6ea632edbfa9eb13e3ce3ca331e54eca6d8e4339f9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/FailedReplay/WitnessCall.lean@c2ea543c1933",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "c2ea543c19332dd7e58be5d0825ff1f8b27757a66e705a90b7af01cdc6368cd6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/HostBoundary.lean@303924fed2e4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "303924fed2e40c4e3cc4bc3831efac621c9cd184bf5fa2834657261d7758a0cd"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/Machine.lean@52a627b9595a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "52a627b9595aaadb9c867808ff7e8052d8700e19728a23f94a5c15a65aeea55a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/NativeAdmission.lean@9a9d416995ac",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "9a9d416995ac09e04469fea47f85ac89a49ebcc49f9db0694ed69dd150a9ad0a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/OperationResults.lean@d95f1a70c55a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d95f1a70c55a36b7d636e7bfab18cdafb6d9309d723cc100a47a0251cad856d7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/RecordingRules.lean@10eed9ad475e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "10eed9ad475e5c9189d40dfa484ad517df36c37c5e7a232fe3690bfb09126874"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/RecordingSafety.lean@6a15e60af3ba",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "6a15e60af3ba325c5b72e2c22782b88a285c84b1ac8327db63a56a5b7c50f700"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/ReplayInputs.lean@44b8a8420197",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "44b8a84201973ca63630b9a63521071bf83bb4cc1780d9ce40cfb6df75c2bdde"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/RuntimeValues.lean@e26d5f6591a4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e26d5f6591a4c283d646e0c215fd20bcd259f2946ffb06caf2a83f57cd5456f4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/SuccessfulReplay/Body.lean@ba3c14252cd4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ba3c14252cd427e12053828f79875dabe593dabc5044d27a13b54d279be11c04"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/SuccessfulReplay/Evaluator.lean@eba08b26e5d7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "eba08b26e5d764038349df330d9691fa49ef50a2dd4d3728c9f930e36befd42d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/SuccessfulReplay/HelperCall.lean@5baca34274c9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "5baca34274c964db497549189f72b7949252941e589837441e6a451ad734a9f6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/SuccessfulReplay/Relation.lean@34111d71826d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "34111d71826dbab974237a99f887b08760cc71dc802b0f5af2f0affc7f1e409a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/SuccessfulReplay/Term.lean@fbfe4350842e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "fbfe4350842edc3c6665d3702480019d6330589be6cc8ff490080a28a09a2838"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics/SuccessfulReplay/WitnessCall.lean@f056adb745b4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f056adb745b4ca788b49963ddedb5983a4d24b97d706215852a7793bd7d9210e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/StageErasure.lean@37538f81f8bf",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "37538f81f8bf16d208ce903d27d7f51c481b15d3301bc944fa1a56f654456f14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#contracts/WitnessSource.lean@dee7474ddda1",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarElaborationJoin.lean@1b084815117d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1b084815117d30692cb4c9880952f58830fb3048ff78747af955cbfbd7d26daf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarRecording.lean@30d181720c63",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "30d181720c632e3d2e39dc97ffa6de67022220d6855dfad43e4e71725a27eedc"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarRefusal.lean@2c7c9039f411",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "2c7c9039f4119ad34a6743f7bd0b4bc0d481dc2d0b95c3c97b49821165d75088"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarReplay.lean@72c48dbd4dc9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "72c48dbd4dc9dc038ca57d095265fd40499769d286cce015ab1afadf9cdf5789"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarStagedRefusal.lean@9cc3a2a2da52",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "9cc3a2a2da525ae8c2ee96967f1d79662a065b7ba411ffc8355c201e116b7d27"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#scripts/proofs/SDKScalarStagedRefusal.lean@1bf5712b028d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1bf5712b028d58f368f7b795d6f822730c1b2073c420863c88db67ce7713167b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#tests/WitnessSource.lean@000000000000",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarAssertionRecording.lean@e1510e0f56ef",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e1510e0f56efeea5e604cd9a29b5c9f12e601a28dc94cb6eb8f6e8f34485d736"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarElaborationJoin.lean@1b084815117d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1b084815117d30692cb4c9880952f58830fb3048ff78747af955cbfbd7d26daf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarRecording.lean@30d181720c63",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "30d181720c632e3d2e39dc97ffa6de67022220d6855dfad43e4e71725a27eedc"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarRefusal.lean@2c7c9039f411",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "2c7c9039f4119ad34a6743f7bd0b4bc0d481dc2d0b95c3c97b49821165d75088"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarReplay.lean@72c48dbd4dc9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "72c48dbd4dc9dc038ca57d095265fd40499769d286cce015ab1afadf9cdf5789"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarStagedRefusal.lean@9cc3a2a2da52",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "9cc3a2a2da525ae8c2ee96967f1d79662a065b7ba411ffc8355c201e116b7d27"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#contracts/ConstructorPreflight.lean@dd5f231ee0c3",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dd5f231ee0c348e788dc4d69b1f3fe44de4d1d407eb362625a2819157e5c8681"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#contracts/WitnessSource.lean@dee7474ddda1",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKCallerSource.lean@6a6caa4234b4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "6a6caa4234b467f8f449e584ada3e33d9c0d27d34c432a4d77abb35d2af9e685"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKConstructorElaborationAgreement.lean@b7c942e9599a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "b7c942e9599a86f7d01e5c674195bb81a899bbf3ac49c0ae5320595884f7a2c4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKConstructorSource.lean@ee8dac5af08f",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ee8dac5af08ff3a6f6dba1839e8ac169a0fa3c051fad71a2538762e9b0601467"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKInitializerElaboration.lean@75b6a299314e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "75b6a299314e2dfbfaa45b77cb2af971fc174b93251fb6112870c2ab05f729ac"
     },
     {
       "record": "pin:scripts/proofs/private-claim-host-conformance.py#runtime/Cargo.lock@f69f2fc71880",
@@ -5335,10 +6079,16 @@
       "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-rewrite-modes.py#examples/BoundedScalars.lean@5777e0bfef78",
+      "record": "pin:scripts/proofs/check-sdk-rewrite-modes.py#examples/BoundedScalars.lean@8f7e26b12626",
       "step": "R6-i0",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-body.py#scripts/proofs/SDKScalarBody.lean@d3f8de519d19",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d3f8de519d19429ae14b18a01ac90f2284f7ccc341df058b256368a66fe59184"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Helpers.lean@58d7c97a5433",
@@ -5353,6 +6103,204 @@
       "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
     },
     {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/RecordReplay.lean@56bd7e240631",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "56bd7e240631f664cda757fc6b28a16be979f3e29acc967d6edc36c91b791cc8"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics.lean@244072955f6c",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "244072955f6c933e670d8d215078beae91d33eabbaf49146a2bc227466f41b14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/BoundaryExamples.lean@e676699dbd16",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e676699dbd16a793438ed48a7ea40ad6774a6813484a3ed56d24b5105a62cd5b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/ErasedProgram.lean@7bfd0773aa96",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "7bfd0773aa96d45536c35edf97e900bd51d18ce558a7e6ede9e3105442999d46"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/Evaluator.lean@1a9394978b91",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1a9394978b913606d2262ccc5cda79ad66beec372f69a74ec805c0d1ea20f547"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/FailedReplay/Body.lean@49d196681eeb",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "49d196681eebef771523db6dc697a70b7c785037a426d55df0a9095d57dc1421"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/FailedReplay/Evaluator.lean@8a0aa868d6a7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "8a0aa868d6a7f34f7cc5efba047ef3cb20051185ec8769768b97edab6672900d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/FailedReplay/HelperCall.lean@28ccfe7df1dc",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "28ccfe7df1dcc5ff3cfaa43eeaba4ae1fb14fcffa41aea9f31fe13e7eb84faed"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/FailedReplay/Relation.lean@342b02af0a1b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "342b02af0a1bd6cbfc46f50debcf44291d899e4685f05dfda9d03593609027d5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/FailedReplay/Term.lean@00b769bd256b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "00b769bd256b8d553c0a7f6ea632edbfa9eb13e3ce3ca331e54eca6d8e4339f9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/FailedReplay/WitnessCall.lean@c2ea543c1933",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "c2ea543c19332dd7e58be5d0825ff1f8b27757a66e705a90b7af01cdc6368cd6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/HostBoundary.lean@303924fed2e4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "303924fed2e40c4e3cc4bc3831efac621c9cd184bf5fa2834657261d7758a0cd"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/Machine.lean@52a627b9595a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "52a627b9595aaadb9c867808ff7e8052d8700e19728a23f94a5c15a65aeea55a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/NativeAdmission.lean@9a9d416995ac",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "9a9d416995ac09e04469fea47f85ac89a49ebcc49f9db0694ed69dd150a9ad0a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/OperationResults.lean@d95f1a70c55a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d95f1a70c55a36b7d636e7bfab18cdafb6d9309d723cc100a47a0251cad856d7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/RecordingRules.lean@10eed9ad475e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "10eed9ad475e5c9189d40dfa484ad517df36c37c5e7a232fe3690bfb09126874"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/RecordingSafety.lean@6a15e60af3ba",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "6a15e60af3ba325c5b72e2c22782b88a285c84b1ac8327db63a56a5b7c50f700"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/ReplayInputs.lean@44b8a8420197",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "44b8a84201973ca63630b9a63521071bf83bb4cc1780d9ce40cfb6df75c2bdde"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/RuntimeValues.lean@e26d5f6591a4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e26d5f6591a4c283d646e0c215fd20bcd259f2946ffb06caf2a83f57cd5456f4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/SuccessfulReplay/Body.lean@ba3c14252cd4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ba3c14252cd427e12053828f79875dabe593dabc5044d27a13b54d279be11c04"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/SuccessfulReplay/Evaluator.lean@eba08b26e5d7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "eba08b26e5d764038349df330d9691fa49ef50a2dd4d3728c9f930e36befd42d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/SuccessfulReplay/HelperCall.lean@5baca34274c9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "5baca34274c964db497549189f72b7949252941e589837441e6a451ad734a9f6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/SuccessfulReplay/Relation.lean@34111d71826d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "34111d71826dbab974237a99f887b08760cc71dc802b0f5af2f0affc7f1e409a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/SuccessfulReplay/Term.lean@fbfe4350842e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "fbfe4350842edc3c6665d3702480019d6330589be6cc8ff490080a28a09a2838"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics/SuccessfulReplay/WitnessCall.lean@f056adb745b4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f056adb745b4ca788b49963ddedb5983a4d24b97d706215852a7793bd7d9210e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/StageErasure.lean@37538f81f8bf",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "37538f81f8bf16d208ce903d27d7f51c481b15d3301bc944fa1a56f654456f14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#contracts/WitnessSource.lean@dee7474ddda1",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarElaboration.lean@f4b1ddb0b204",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f4b1ddb0b204986da64272f0838c5ebfec43be948d1fc6a56075f2f90c3529d0"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarElaborationJoin.lean@1b084815117d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1b084815117d30692cb4c9880952f58830fb3048ff78747af955cbfbd7d26daf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarReplay.lean@72c48dbd4dc9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "72c48dbd4dc9dc038ca57d095265fd40499769d286cce015ab1afadf9cdf5789"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#scripts/proofs/SDKScalarElaborationJoin.lean@2b25fa917520",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "2b25fa917520234e622a58cd65085a91695d9f74a595f167ca236fc2e4f52c84"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#tests/WitnessSource.lean@000000000000",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-deployed-identity.py#contracts/WitnessSource.lean@dee7474ddda1",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
+    },
+    {
       "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Helpers.lean@58d7c97a5433",
       "step": "R6-i0",
       "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
@@ -5365,28 +6313,184 @@
       "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/RecordReplay.lean@56bd7e240631",
       "step": "R6-i0",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "56bd7e240631f664cda757fc6b28a16be979f3e29acc967d6edc36c91b791cc8"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics.lean@244072955f6c",
       "step": "R6-i0",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "244072955f6c933e670d8d215078beae91d33eabbaf49146a2bc227466f41b14"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/BoundaryExamples.lean@e676699dbd16",
       "step": "R6-i0",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e676699dbd16a793438ed48a7ea40ad6774a6813484a3ed56d24b5105a62cd5b"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/ErasedProgram.lean@7bfd0773aa96",
       "step": "R6-i0",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "7bfd0773aa96d45536c35edf97e900bd51d18ce558a7e6ede9e3105442999d46"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/Evaluator.lean@1a9394978b91",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "1a9394978b913606d2262ccc5cda79ad66beec372f69a74ec805c0d1ea20f547"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/FailedReplay/Body.lean@49d196681eeb",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "49d196681eebef771523db6dc697a70b7c785037a426d55df0a9095d57dc1421"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/FailedReplay/Evaluator.lean@8a0aa868d6a7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "8a0aa868d6a7f34f7cc5efba047ef3cb20051185ec8769768b97edab6672900d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/FailedReplay/HelperCall.lean@28ccfe7df1dc",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "28ccfe7df1dcc5ff3cfaa43eeaba4ae1fb14fcffa41aea9f31fe13e7eb84faed"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/FailedReplay/Relation.lean@342b02af0a1b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "342b02af0a1bd6cbfc46f50debcf44291d899e4685f05dfda9d03593609027d5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/FailedReplay/Term.lean@00b769bd256b",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "00b769bd256b8d553c0a7f6ea632edbfa9eb13e3ce3ca331e54eca6d8e4339f9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/FailedReplay/WitnessCall.lean@c2ea543c1933",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "c2ea543c19332dd7e58be5d0825ff1f8b27757a66e705a90b7af01cdc6368cd6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/HostBoundary.lean@303924fed2e4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "303924fed2e40c4e3cc4bc3831efac621c9cd184bf5fa2834657261d7758a0cd"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/Machine.lean@52a627b9595a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "52a627b9595aaadb9c867808ff7e8052d8700e19728a23f94a5c15a65aeea55a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/NativeAdmission.lean@9a9d416995ac",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "9a9d416995ac09e04469fea47f85ac89a49ebcc49f9db0694ed69dd150a9ad0a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/OperationResults.lean@d95f1a70c55a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d95f1a70c55a36b7d636e7bfab18cdafb6d9309d723cc100a47a0251cad856d7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/RecordingRules.lean@10eed9ad475e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "10eed9ad475e5c9189d40dfa484ad517df36c37c5e7a232fe3690bfb09126874"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/RecordingSafety.lean@6a15e60af3ba",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "6a15e60af3ba325c5b72e2c22782b88a285c84b1ac8327db63a56a5b7c50f700"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/ReplayInputs.lean@44b8a8420197",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "44b8a84201973ca63630b9a63521071bf83bb4cc1780d9ce40cfb6df75c2bdde"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/RuntimeValues.lean@e26d5f6591a4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "e26d5f6591a4c283d646e0c215fd20bcd259f2946ffb06caf2a83f57cd5456f4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/SuccessfulReplay/Body.lean@ba3c14252cd4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "ba3c14252cd427e12053828f79875dabe593dabc5044d27a13b54d279be11c04"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/SuccessfulReplay/Evaluator.lean@eba08b26e5d7",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "eba08b26e5d764038349df330d9691fa49ef50a2dd4d3728c9f930e36befd42d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/SuccessfulReplay/HelperCall.lean@5baca34274c9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "5baca34274c964db497549189f72b7949252941e589837441e6a451ad734a9f6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/SuccessfulReplay/Relation.lean@34111d71826d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "34111d71826dbab974237a99f887b08760cc71dc802b0f5af2f0affc7f1e409a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/SuccessfulReplay/Term.lean@fbfe4350842e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "fbfe4350842edc3c6665d3702480019d6330589be6cc8ff490080a28a09a2838"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics/SuccessfulReplay/WitnessCall.lean@f056adb745b4",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f056adb745b4ca788b49963ddedb5983a4d24b97d706215852a7793bd7d9210e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/StageErasure.lean@37538f81f8bf",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "37538f81f8bf16d208ce903d27d7f51c481b15d3301bc944fa1a56f654456f14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarGeneral.lean@f168ccf473fb",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f168ccf473fb0dbba2c4bee90a3811f8a11d051b54b696b096c96544301d1943"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarRecording.lean@30d181720c63",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "30d181720c632e3d2e39dc97ffa6de67022220d6855dfad43e4e71725a27eedc"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarReplay.lean@72c48dbd4dc9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "72c48dbd4dc9dc038ca57d095265fd40499769d286cce015ab1afadf9cdf5789"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-host-inputs.py#scripts/proofs/SDKScalarABI.lean@f5b1f15e0a8d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "f5b1f15e0a8de8d049c29a896c6fc63deef8de9ea0ca5c70763c3d3a3bbacbd2"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/AsciiNames.lean@9e6609d21500",
@@ -5743,16 +6847,16 @@
       "digest": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
     },
     {
-      "record": "pin:runtime/tests/constructor_preflight.rs#contracts/ConstructorPreflight.lean@423a63326375",
+      "record": "pin:runtime/tests/constructor_preflight.rs#contracts/ConstructorPreflight.lean@dd5f231ee0c3",
       "step": "R6-i0",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "dd5f231ee0c348e788dc4d69b1f3fe44de4d1d407eb362625a2819157e5c8681"
     },
     {
-      "record": "pin:runtime/tests/constructor_preflight.rs#tests/ConstructorPreflight.lean@423a63326375",
+      "record": "pin:runtime/tests/constructor_preflight.rs#tests/ConstructorPreflight.lean@000000000000",
       "step": "R6-i0",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "pin:runtime/tests/sdk_scalar_key.rs#tests/WitnessSource.lean@b4bda4b8f401",
@@ -5851,12 +6955,6 @@
       "digest": "e7e41a0a8fff9f0cea5a9019dd8742fb02db2b6688f42c2d76d0e67cc260e361"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#contracts/WitnessSource.lean@b4bda4b8f401",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/src/collection_ffi/opaque_marker_tests.rs@d3c103fd8c17",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
@@ -5873,12 +6971,6 @@
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
       "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKConstructorInspectPolicy.lean@789e6baa4afb",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "789e6baa4afba326ededaa950f4909ffcea4d6ec489ec82268623abaa906a615"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/abi_guard.rs@88d3bc23bb1d",
@@ -6253,36 +7345,6 @@
       "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-constructor-source.py#scripts/proofs/SDKConstructorSource.lean@64b34adcf65a",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-initializer-abi.py#contracts/ConstructorPreflight.lean@423a63326375",
-      "step": "R6-i0",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#contracts/ConstructorPreflight.lean@423a63326375",
-      "step": "R6-i0",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-pair-elaboration.py#proofs/SDKPairWitnessElaboration.lean@fbe19dbaddf8",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "fbe19dbaddf8b5df2b37fb76654a5a7e94a2dec9bbd8da2bb326641555100e6c"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-pair-linked.py#proofs/SDKPairWitnessElaboration.lean@fbe19dbaddf8",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "fbe19dbaddf8b5df2b37fb76654a5a7e94a2dec9bbd8da2bb326641555100e6c"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates.rs@63b09b129ea8",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
@@ -6637,12 +7699,6 @@
       "digest": "e3c266a73c26d9b960c84fc7b35ee7ffd82873e83d261f3dde5b2dab168a47ad"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#contracts/WitnessSource.lean@b4bda4b8f401",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/src/collection_ffi/opaque_marker_tests.rs@d3c103fd8c17",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
@@ -6661,118 +7717,10 @@
       "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-body.py#scripts/proofs/SDKScalarBody.lean@560c80475579",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "560c8047557923c94bdbce76965f44932ef8d660f3cfcf5b3c53c1c49f75c14c"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#contracts/WitnessSource.lean@b4bda4b8f401",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-deployed-identity.py#contracts/WitnessSource.lean@b4bda4b8f401",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarGeneral.lean@8b1e2bbba6d1",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "8b1e2bbba6d16f7ad29fc92216b194dd91a3d46539d2ebe448a2e5cbdaacfe14"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#contracts/WitnessSource.lean@b4bda4b8f401",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-scalar-readback.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
       "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-registration.py#proofs/SDKScalarRegistrationModel.lean@3d958725d0d6",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "3d958725d0d64bbf97fa389db682a7716ee833f899b73857774a4edb978a5d28"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#contracts/WitnessSource.lean@b4bda4b8f401",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarPolicy.lean@367e2c26dc38",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "367e2c26dc3869be7449d068a4cba59559094ef09ba77cc9696076e2cc0abfa2"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarSource.lean@3a3cc6b8cb6d",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "3a3cc6b8cb6dc71f08e59ee6aab41383679d777f97a55f7aba6dd009799153c9"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarSourceReconstruction.lean@d0c6ade5042e",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "d0c6ade5042e7c5f1dd18135101ff4f0ab3cc9a00a5f3ee0fab790f8e9e0e6c0"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#scripts/proofs/SDKScalarSourceReconstruction.lean@eb5b755772f0",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "eb5b755772f06829d464e062b57570aa23ba92e35d48d02bc249c4fd24e8616f"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#contracts/WitnessSource.lean@b4bda4b8f401",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#contracts/WitnessSource.lean@b4bda4b8f401",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKCallerSource.lean@74e9bb68c468",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "74e9bb68c468f8cbdd05479c3ac5603d700057a9ee0a9330e43b6b965eb11aa0"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKPairSource.lean@7dd282aaa44f",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "7dd282aaa44f8efeb9e992447a04c9b1f84f52593bee852c612c6f51452eb2ea"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKCallerSource.lean@1b112097eeaa",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "1b112097eeaa50d56ebcacdf81d7123d2de83a2d905ac9b0c4e963a1ca412ce9"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKConstructorSource.lean@64b34adcf65a",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKPairSource.lean@1e269b26ccbe",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "1e269b26ccbea8ccb9c4bb13903d6b05b10f3a69678b5e17ffc7be55e0f0c0e8"
     },
     {
       "record": "pin:scripts/proofs/replay-sdk-counter-finality.py#contracts/MapCounter.lean@97b9294cf37e",
@@ -6793,10 +7741,88 @@
       "digest": "8f7e26b12626c079a4b92c91af66817ddbeca4f3b10c4e40663eec2ee6238144"
     },
     {
-      "record": "pin:tests/test_private_pair_finality.py#tests/PairPrivateCaller.lean@1a346aabe50c",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "1a346aabe50c53202430380777806c698326bbf0adf2b360c08f3012c11cae3f"
+      "record": "pin:scripts/proofs/reviewed-inputs.json#Noctium/Witness/Semantics.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#contracts/ConstructorPreflight.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKCallerSource.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKConstructorSource.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKPairSource.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKScalarGeneral.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKScalarPendingLookup.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKScalarRecording.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKScalarRefusal.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKScalarSource.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKScalarSourceReconstruction.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#proofs/SDKScalarStagedRefusal.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#scripts/proofs/SDKCallerSource.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#scripts/proofs/SDKConstructorSource.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "pin:scripts/record-pins/compact-register.json#docs/compatibility/compact-feature-matrix.json@173eef39c67e",
@@ -7843,178 +8869,10 @@
       "digest": "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#proofs/SDKPairProvider.lean@66530eaa0548",
       "step": "R6-i0",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "66530eaa05489cd75e338385d5ecef46046ef19445c786ae03771e3997380982"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#scripts/proofs/SDKPairWitnessControl.lean@b6ec72636352",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "b6ec726363525c80e48190e3321a92cf096123611e80d8bae4ef86651be9596f"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarElaboration.lean@eb24682da8eb",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "eb24682da8ebc7c1c77454b731af65e39d91699e1305eefdb9c46ed43c44266d"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarElaborationJoin.lean@01a750602e34",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#scripts/proofs/SDKScalarElaborationJoin.lean@7f7ddd0c0c5c",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "7f7ddd0c0c5c59c042741d9993c82bb6957afa93372040b2b5784777816d2df2"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-host-inputs.py#scripts/proofs/SDKScalarABI.lean@57ca6c2ec290",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "57ca6c2ec290eb0562e5cb608924459f65ecb080a3dcd8ca55bd496688f12774"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarPendingLookup.lean@a201567b4d3d",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "a201567b4d3d2687ad0680c40496fdd5cf0cd8b0d9bce83bbb48f9d9d7ef79e4"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarStagedRefusal.lean@6e681058cd15",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "6e681058cd15fc9941215860a5efbf6dd4ff763d59ee1ccbee50d49240fbbe49"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#scripts/proofs/SDKScalarPendingLookup.lean@75978673808f",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "75978673808ff99415315ae354458a38cded6c8850226a3da5fd2b7946a2d977"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarElaboration.lean@eb24682da8eb",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "eb24682da8ebc7c1c77454b731af65e39d91699e1305eefdb9c46ed43c44266d"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarElaborationJoin.lean@01a750602e34",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarRefusal.lean@1ff1d73daae3",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "1ff1d73daae3870ca943f30061d1bc3d223abb78df741fc7c191f8bb8b8f38f4"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarStagedRefusal.lean@6e681058cd15",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "6e681058cd15fc9941215860a5efbf6dd4ff763d59ee1ccbee50d49240fbbe49"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#scripts/proofs/SDKScalarStagedRefusal.lean@b95bb8fbb267",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "b95bb8fbb267f5aa1b346b5d0736375abd05aaecc84372185777e46793d01c88"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarAssertionRecording.lean@2ff4ac32f297",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "2ff4ac32f297b8026282f1563e7a84a5fcde32eb6ff1386613eef49e98b930e3"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarElaborationJoin.lean@01a750602e34",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarRefusal.lean@1ff1d73daae3",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "1ff1d73daae3870ca943f30061d1bc3d223abb78df741fc7c191f8bb8b8f38f4"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarStagedRefusal.lean@6e681058cd15",
-      "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "6e681058cd15fc9941215860a5efbf6dd4ff763d59ee1ccbee50d49240fbbe49"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#contracts/ConstructorPreflight.lean@423a63326375",
-      "step": "R6-i0",
-      "reason": "The contracts and proofs spell equality and subtraction as operators. The circuits are byte for byte the same. The run is still to be repeated.",
-      "digest": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKPairProvider.lean@66530eaa0548",
@@ -8023,16 +8881,34 @@
       "digest": "66530eaa05489cd75e338385d5ecef46046ef19445c786ae03771e3997380982"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#proofs/SDKPairABI.lean@471e37d18e1e",
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKPairSource.lean@d15238beee9a",
       "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "471e37d18e1e6fc10b179cbd99edeebe6334edb68fb3f975e376c32279deaaf9"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d15238beee9adc85a12173e9e2b9b875670035fd293d1e77b1b1ba9c1aec88ba"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#proofs/SDKPairABI.lean@471e37d18e1e",
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKCallerSource.lean@d4e9e9bd1d2c",
       "step": "R6-i0",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "471e37d18e1e6fc10b179cbd99edeebe6334edb68fb3f975e376c32279deaaf9"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "d4e9e9bd1d2c240e7bfe72c6525f8a14fb83b2a8796ead316cdfb5a7f6ce3329"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKConstructorSource.lean@393a8df67269",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "393a8df672697404f003e6449dca4f0c0c06183480ba096864e2b5e4ea7371ed"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKPairSource.lean@93e7406236ad",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "93e7406236ad33cc6b4d227ff74bbe8221a233b5885b113ef437703b5190ffd8"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#tests/WitnessSource.lean@000000000000",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeBounds.lean@8196272c2a9e",
@@ -8141,6 +9017,12 @@
       "step": "R16-quick",
       "reason": "The program of R16-quick is new and has not run as an evidence step. Run it before renewing this pin.",
       "digest": "dcd145923c82ae153ab8d5992c7395979d84dd2e99b63e367a94ae0c52510dbf"
+    },
+    {
+      "record": "pin:tests/test_private_pair_finality.py#tests/PairPrivateCaller.lean@82c05adb141e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "82c05adb141e6803b413369c5940690d6ac053a0545cffb2a7137ebaa936f682"
     },
     {
       "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/node/tests/localnet-replay.mjs@abe9fc554acb",

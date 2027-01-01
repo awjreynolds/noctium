@@ -6,7 +6,7 @@ import sys
 VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
 MODEL = VERIFIER["MODEL"]
 SOURCE = "proofs/SDKPairABI.lean"
-SOURCE_SHA256 = "471e37d18e1e6fc10b179cbd99edeebe6334edb68fb3f975e376c32279deaaf9"
+SOURCE_SHA256 = "6712cc329ff3fd3ad36285d8b59f4f39739e5eca78489877e6ae6117231f2276"
 FRAME = "proofs/SDKPairArgumentsFrame.lean"
 FRAME_SHA256 = "6528bde7d9ee5e0c3679ef4ebdaa574ffe261e46c269d3e5f69eccf09d4e248f"
 SUPPORT = {

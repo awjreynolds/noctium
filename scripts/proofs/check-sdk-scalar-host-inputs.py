@@ -17,7 +17,7 @@ INPUTS = {
     "proofs/SDKScalarABI.lean":
         "eb61cd8480d4fcf73d74517fa614fc7f3ebf0b9619910122f314e171242ad077",
     "scripts/proofs/SDKScalarABI.lean":
-        "57ca6c2ec290eb0562e5cb608924459f65ecb080a3dcd8ca55bd496688f12774",
+        "f5b1f15e0a8de8d049c29a896c6fc63deef8de9ea0ca5c70763c3d3a3bbacbd2",
     "Noctium/Verification/ImpactDecimal.lean":
         "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "sdk/typescript/src/binding.ts":

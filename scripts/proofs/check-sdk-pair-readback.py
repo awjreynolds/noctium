@@ -43,7 +43,7 @@ def profile(tag, source_pin, report_pin, proofs_pin, readback_pin):
     return dict(OPERATION=OPERATIONS[tag], MODULE="proofs." + module, MODEL=VERIFY["MODEL"],
                 SOURCE=f"proofs/{module}.lean", SOURCE_SHA256=source_pin,
                 FRAME="contracts/WitnessSource.lean",
-                FRAME_SHA256="b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
+                FRAME_SHA256="dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420",
                 RETAINED=f"docs/development/sdk-pair-{tag}-conformance.json",
                 REPORT=report_pin, PROOFS=proofs_pin, SUPPORT=SUPPORT,
                 RUNTIME=f"docs/development/sdk-pair-{tag}-readback.json", READBACK=readback_pin,

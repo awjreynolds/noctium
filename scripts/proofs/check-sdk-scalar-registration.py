@@ -30,7 +30,7 @@ PARTS = runpy.run_path(str(Path(__file__).with_name("divided_inputs.py")))
 INPUTS = {
     RETAINED: REPORT,
     "proofs/SDKScalarRegistrationModel.lean":
-        "3d958725d0d64bbf97fa389db682a7716ee833f899b73857774a4edb978a5d28",
+        "c8777c99487fd57f8a3d02cb63c4fa5d0f142977fe7e9a21f31fcca3be1d7f44",
     "proofs/SDKScalarRegistration.lean":
         "ca81e7769d63295a6ed56a51149e23709f25a7458d7b4c78b6d02b758e3f3e1c",
     "scripts/proofs/SDKScalarRegistration.lean":
