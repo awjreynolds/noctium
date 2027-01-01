@@ -7,6 +7,7 @@
 this program. `quick` reads its commands from the jobs quick* of ci.yml. It names each command that
 stays out, with the reason. With a base it also names each test that a join of this branch lost, and it
 runs every test file without a step of its own in a clean clone, which has no build.
+Named quick without --base runs changed and related files with one 90-second budget.
 Without a job it runs all three against origin/next, as before a push.
 A test file joins `links` with the line EVERY_PULL_REQUEST = True and needs no other change.
 It takes Rust from this project's own toolchain when no other is here. Without the code rules the last
@@ -23,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import quick_commands
 
@@ -260,6 +262,57 @@ def sdk_packages(root, base):
         root, "diff", "--quiet", base, "HEAD", "--", "sdk").returncode == 1
 
 
+def referenced(text):
+    """Return literal file names and module names in Python imports."""
+    names = set(re.findall(r"[\w-]+(?:\.[\w-]+)*", text))
+    for line in re.findall(r"^\s*(?:from|import)\s+((?:[^#;(\n]|\([^)]*\))+)", text, re.M):
+        names.update(word + ".py" for word in re.findall(r"\w+", line))
+    return names
+
+
+def changed_tests(root, runner, paths, seconds=90):
+    """Run the changed part of the other tests under one deadline."""
+    if all(path.startswith("docs/") for path in paths):
+        return []
+    scripts = {path for path in paths if path.startswith("scripts/") and not path.endswith((".md", ".json"))}
+    selected, matched = [], set()
+    for name in runner["selection"](root)[0]:
+        words = referenced((root / name).read_text()) if scripts else set()
+        hits = {path for path in scripts if Path(path).name in words}
+        matched.update(hits)
+        if hits or name in paths:
+            selected.append(name)
+
+    known, _ = runner["excused"](root)
+    named = runner["named_tests"](root)
+    deadline = time.monotonic() + seconds
+
+    def check(name):
+        if time.monotonic() >= deadline:
+            return "LEFT OUT", f"{name}: shared {seconds}s limit before start", ""
+        if reason := runner["not_run"](root, name):
+            return "LEFT OUT", f"{name}: {reason}", ""
+        try:
+            failed, output = runner["failures"](root, name, deadline)
+        except FileNotFoundError as error:
+            return "LEFT OUT", f"{name}: {error}", ""
+        if runner["UNFINISHED"] in failed:
+            return "LEFT OUT", f"{name}: shared {seconds}s limit", ""
+        if failed:
+            if missing := runner["unprepared"](root, output):
+                return "LEFT OUT", f"{name}: {', '.join(missing)}", ""
+            if name in known and not runner["beyond"](failed, named.get(name)):
+                return "KNOWN RED", f"{name}: {known[name]}", ""
+            return "FAIL", name, output
+        if runner["idle"](root, name, output):
+            return "LEFT OUT", f"{name}: no test passed", ""
+        return "PASS", name, ""
+
+    notes = [("NOTE", f"{path}: no test names this script", "") for path in sorted(scripts - matched)]
+    with ThreadPoolExecutor(WORKERS) as pool:
+        return notes + list(pool.map(check, selected))
+
+
 def quick(root, base):
     """Return the work of the jobs quick* that this computer can do and no other job here does."""
     commands, other = quick_commands.read(root, base)
@@ -325,7 +378,15 @@ def run(root, jobs, base):
         print(f"FAIL {error}\nREQUIRED CHECKS NOT GREEN")
         return 1
     with ThreadPoolExecutor(WORKERS) as pool:
-        outcomes = list(pool.map(lambda part: part(), work))
+        pending = pool.map(lambda part: part(), work)
+        outcomes = []
+        if "quick" in jobs and not base and (root / OTHERS).is_file():
+            try:
+                runner = runpy.run_path(str(root / OTHERS))
+                outcomes = changed_tests(root, runner, changed_paths(root, base))
+            except ValueError as error:
+                outcomes.append(("FAIL", OTHERS, str(error)))
+        outcomes.extend(pending)
     for state, label, output in outcomes:
         print(state, label)
         if state == "FAIL":
