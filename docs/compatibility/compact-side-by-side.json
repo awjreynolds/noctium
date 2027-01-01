@@ -8,7 +8,7 @@
   "examples/Owned/Contract.lean": "83a6120b4bf0fc81e0bce632a7a916c38a7b1c6d979f246539589bd3aaabe77f",
   "examples/Token/Contract.lean": "5bf2a47e0fb0fb856149c06a91c5b4b46dac60e1c4e09c7337956c95c5911f2b",
   "examples/Vault/Contract.lean": "bf580b4efcf2ec705d2c202a9631ecdbf92e4c01c9b35f5ef17216dfa05657f0",
-  "runtime/src/bin/noctium-replay.rs": "f06ff3fc48b45148139a9cd254d614f404b2b6326d2224a9e357738b53f9b2dc",
+  "runtime/src/bin/noctium-replay.rs": "2f6f1832c9351cbc074283fec526ffd4a668aaa422d8550733286c42ef7a6d1d",
   "runtime/src/bin/noctium-replay/circuit.rs": "9955befd0068436c23c662e20133bfbf7c11d4bd77af6a51c02805464b304906",
   "runtime/src/bin/noctium-replay/deployment.rs": "21a288f3859327932144e1e0ef7d07b832a1a8ca0f35d0793dbabf4d570f09c5",
   "runtime/src/bin/noctium-replay/dishonest.rs": "541671cb0d94ecb12be6b89b219cc5453bd68bf68e23d5ca57134a580743aa68",
@@ -112,8 +112,8 @@
    "source": "examples/Token/Contract.lean",
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 2.1
+    "compact": 0.2,
+    "noctium": 1.7
    },
    "lines": {
     "compact": 14,
@@ -173,8 +173,8 @@
    "source": "examples/Owned/Contract.lean",
    "twin": "tests/compact/usual/Owned.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 1.5
+    "compact": 0.2,
+    "noctium": 1.6
    },
    "lines": {
     "compact": 32,
@@ -263,7 +263,7 @@
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1.2
+    "noctium": 1.5
    },
    "lines": {
     "compact": 29,
@@ -476,7 +476,7 @@
    "source": "examples/Ballot/Contract.lean",
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
-    "compact": 0.3,
+    "compact": 0.4,
     "noctium": 1.1
    },
    "lines": {
@@ -602,8 +602,8 @@
    "source": "tests/compact/usual/Pausable/Contract.lean",
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
-    "compact": 0.4,
-    "noctium": 1.7
+    "compact": 0.2,
+    "noctium": 1
    },
    "lines": {
     "compact": 22,
