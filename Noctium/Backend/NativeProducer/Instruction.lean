@@ -401,7 +401,7 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
     ensure (left.maximum < 2 ^ bits && right.maximum < 2 ^ bits)
       "less_than operand range precondition is not established"
     let fact ← combine (.binary s!"less_than:{bits}" left.term right.term) 1 [left, right]
-    let assumption := match literalNumber? right.term with
+    let assumption := match knownNumber? right with
       | some bound => if leftText.startsWith "%" then some (leftText, bound) else none
       | none => none
     defineResult state instruction {fact with assertedLessThan := assumption}

@@ -113,7 +113,7 @@ theorem acceptedLessThanDefinition {expected : Expected} {state next : State} {r
         [left, right] = .ok fact ∧
       Backend.Native.defineResult state raw
         {fact with assertedLessThan :=
-          match literalNumber? right.term with
+          match knownNumber? right with
           | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
           | none => none} = .ok next := by
   unfold Backend.Native.validateInstruction at accepted
@@ -201,17 +201,17 @@ theorem lessThanStepMeaning {hash : Hash} {inputs witness : Assignment}
     omega
   have combinedMeaning : FactMeaning hash inputs witness fact (witness output) :=
     combine_meaning combined resultTermMeaning resultBound
-  let assumption := match literalNumber? right.term with
+  let assumption := match knownNumber? right with
     | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
     | none => none
   have finalFactMeaning : FactMeaning hash inputs witness
       {fact with assertedLessThan := assumption} (witness output) := by
     refine ⟨combinedMeaning.term, combinedMeaning.bound, ?_⟩
     intro identifier exclusive tag nonzero
-    change (match literalNumber? right.term with
+    change (match knownNumber? right with
       | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
       | none => none) = some (identifier, exclusive) at tag
-    cases rightTerm : literalNumber? right.term with
+    cases rightTerm : knownNumber? right with
     | some bound =>
       rw [rightTerm] at tag
       by_cases leftPrefix : ['%'] <+: leftText.toList
@@ -231,12 +231,8 @@ theorem lessThanStepMeaning {hash : Hash} {inputs witness : Assignment}
               rw [outputEquation]
               simp [strict, bit, zero]
             exact False.elim (nonzero zeroResult)
-        have rightValue : b.read witness = scalar bound := by
-          exact Option.some.inj (rightMeaning.term.symm.trans
-            (ScalarValidationMeaning.interpret_literalNumber hash inputs rightTerm))
-        have constantBound : (b.read witness).val ≤ bound := by
-          rw [rightValue]
-          exact scalar_le bound
+        have constantBound : (b.read witness).val ≤ bound :=
+          ScalarValidationMeaning.knownNumber_bound rightMeaning.term rightMeaning.bound rightTerm
         have leftValue : a.read witness = witness leftText := by
           rw [leftReference]
           rfl

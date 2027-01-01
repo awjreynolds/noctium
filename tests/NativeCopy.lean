@@ -42,16 +42,52 @@ noctium_circuit ImpossibleInput where
   public amount : UInt 8
 end
 
+noctium_circuit FlaggedInput where
+  public amount : UInt 8
+  public flag : Bool
+end
+
 noctium_contract CopiedZeroBound where
   cell stored : UInt 8
-  entry store uses ImpossibleInput where
+  entry copied uses ImpossibleInput where
     assert amount < copyValue(cast(UInt 8, 0)), "amount is below zero"
+    write stored := amount
+  end
+  entry copiedFirst uses FlaggedInput where
+    assert amount < select(flag, copyValue(cast(UInt 8, 0)), cast(UInt 8, 0)), "amount is below zero"
+    write stored := amount
+  end
+  entry copiedLast uses FlaggedInput where
+    assert amount < select(flag, cast(UInt 8, 0), copyValue(cast(UInt 8, 0))), "amount is below zero"
+    write stored := amount
+  end
+  entry copiedOutside uses FlaggedInput where
+    assert amount < copyValue(select(flag, copyValue(cast(UInt 8, 0)), cast(UInt 8, 0))), "amount is below zero"
     write stored := amount
   end
 end
 
-#guard CopiedZeroBound.entrypoints.any fun store =>
-  match Noctium.Backend.Zkir.lowerEntrypoint CopiedZeroBound.state store with
-  | .error refusal =>
-    refusal.message.endsWith "asserted less_than has an impossible zero bound"
+noctium_contract SelectedBound where
+  cell stored : UInt 8
+  entry store uses FlaggedInput where
+    assert amount < select(flag, copyValue(cast(UInt 8, 0)), cast(UInt 8, 5)), "amount is too large"
+    write stored := amount
+  end
+end
+
+private def compiles (contract : Noctium.Contract) (entrypoint : Noctium.Entrypoint) :
+    Except String Unit :=
+  match Noctium.Backend.Zkir.lowerEntrypoint contract.state entrypoint with
+  | .error refusal => .error refusal.message
+  | .ok _ => .ok ()
+
+#guard CopiedZeroBound.entrypoints.length == 4
+
+#guard CopiedZeroBound.entrypoints.all fun store =>
+  match compiles CopiedZeroBound store with
+  | .error message => message.endsWith "asserted less_than has an impossible zero bound"
   | .ok _ => _root_.Bool.false
+
+#guard SelectedBound.entrypoints.length == 1
+
+#guard SelectedBound.entrypoints.all fun store => (compiles SelectedBound store).isOk
