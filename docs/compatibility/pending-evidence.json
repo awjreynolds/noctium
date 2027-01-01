@@ -8623,6 +8623,12 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/plan/loop_depth.rs@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/session.rs@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
