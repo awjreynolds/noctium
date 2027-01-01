@@ -283,6 +283,8 @@ def changed_tests(root, runner, paths, seconds=90):
         if hits or name in paths:
             selected.append(name)
 
+    known, _ = runner["excused"](root)
+    named = runner["named_tests"](root)
     deadline = time.monotonic() + seconds
 
     def check(name):
@@ -297,6 +299,10 @@ def changed_tests(root, runner, paths, seconds=90):
         if runner["UNFINISHED"] in failed:
             return "LEFT OUT", f"{name}: shared {seconds}s limit", ""
         if failed:
+            if missing := runner["unprepared"](root, output):
+                return "LEFT OUT", f"{name}: {', '.join(missing)}", ""
+            if name in known and not runner["beyond"](failed, named.get(name)):
+                return "KNOWN RED", f"{name}: {known[name]}", ""
             return "FAIL", name, output
         if runner["idle"](root, name, output):
             return "LEFT OUT", f"{name}: no test passed", ""
