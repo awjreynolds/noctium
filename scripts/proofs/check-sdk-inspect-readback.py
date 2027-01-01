@@ -32,7 +32,7 @@ SUPPORT = {
     CTOR["RETAINED"]: CTOR["REPORT"],
     CTOR["RUNTIME"]: CTOR["READBACK"],
     "scripts/proofs/sdk-inspect-readback.mjs": "ee1c059094ef341e0942f162717136ff3a4fa8e1f101e5d3456a9840fbf605e9",
-    "runtime/tests/sdk_inspect_readback.rs": "a66f1c1f1c0078d0884611240163e3ffc2ec5e47ece105a2ca006a56207d8902",
+    "runtime/tests/sdk_inspect_readback.rs": "73fc7a00e42ceb839f6e766a09b6e122b55065621bb34a4db3e02428eef15e72",
 }
 
 

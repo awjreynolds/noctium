@@ -5,10 +5,16 @@ import json
 import runpy
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-constructor-conformance.py"))
 COUNT = 65_536
+
+
+def native_ffi_modules():
+    modules = {str(path.relative_to(ROOT)) for path in (ROOT / "runtime/src/native_ffi").rglob("*.rs")}
+    return modules | {"runtime/src/abi_guard.rs"}
 
 
 class ConstructorConformance(unittest.TestCase):
@@ -52,33 +58,56 @@ class ConstructorConformance(unittest.TestCase):
                 path, original = self.inputs[stream]
                 path.write_bytes(original)
 
-    def test_native_ffi_modules_await_review(self):
-        pending = CHECK["PENDING_R6_I0"]
-        modules = {str(path.relative_to(ROOT)) for path in (ROOT / "runtime/src/native_ffi").rglob("*.rs")}
-        modules.add("runtime/src/abi_guard.rs")
-        self.assertEqual(set(pending), modules)
-        reviewed = json.loads((ROOT / "scripts/proofs/reviewed-inputs.json").read_text())
-        self.assertTrue(modules.isdisjoint(row[1] for row in reviewed))
-        self.assertTrue(modules.isdisjoint(CHECK["SUPPORT"]))
-        for name, pin in pending.items():
-            self.assertEqual(sha256((ROOT / name).read_bytes()).hexdigest(), pin, name)
-        with self.assertRaisesRegex(ValueError, "R6-i0 native FFI modules await review"):
-            CHECK["check_inputs"](ROOT, False)
+    def test_native_ffi_modules_are_reviewed(self):
+        self.assertFalse(CHECK["PENDING_R6_I0"])
+        for name in native_ffi_modules():
+            with self.subTest(name=name):
+                self.assertEqual(CHECK["SUPPORT"][name], sha256((ROOT / name).read_bytes()).hexdigest())
+
+    def test_pending_native_ffi_module_stops_replay(self):
+        name = "runtime/src/abi_guard.rs"
+        with patch.dict(CHECK["PENDING_R6_I0"], {name: sha256((ROOT / name).read_bytes()).hexdigest()}):
+            with self.assertRaisesRegex(ValueError, "R6-i0 native FFI modules await review"):
+                CHECK["check_inputs"](ROOT, False)
 
     def test_reviewed_support(self):
+        reviewed = json.loads((ROOT / "scripts/proofs/reviewed-inputs.json").read_text())
+        native = {path: pin for step, path, pin, holder in reviewed
+                  if step == "R6-i0" and holder == "scripts/proofs/check-sdk-constructor-conformance.py"
+                  and path.startswith("runtime/src/")}
+        self.assertEqual(native, {path: pin for path, pin in CHECK["SUPPORT"].items()
+                                  if path.startswith("runtime/src/")})
+        self.assertLessEqual(native_ffi_modules(), set(native))
         support = {
             "runtime/Cargo.lock", "runtime/src/constructor.rs", "runtime/src/collection_ffi.rs",
             "runtime/src/constructor/actions.rs", "runtime/src/constructor/initialization.rs",
             "runtime/src/constructor/bounded_byte_defaults.rs",
             "runtime/src/collection_ffi/opaque_marker_tests.rs",
             "runtime/src/lib.rs", "runtime/src/native_ffi.rs", "runtime/tests/common/cell_snapshot.rs",
+            "runtime/src/environment.rs", "runtime/src/expression.rs", "runtime/src/expression/evaluate.rs",
+            "runtime/src/impact_widths.rs", "runtime/src/ledger_schema.rs",
+            "runtime/src/ledger_schema/operations.rs", "runtime/src/ledger_schema/record_values.rs",
+            "runtime/src/ledger_schema/records.rs", "runtime/src/ledger_schema/trees.rs",
+            "runtime/src/native_state/create.rs", "runtime/src/native_state/read.rs", "runtime/src/plan.rs",
+            "runtime/src/plan/continuation.rs", "runtime/src/plan/diagnostics.rs",
+            "runtime/src/preparation.rs", "runtime/src/preparation/cursor.rs",
+            "runtime/src/preparation/cursor/advance.rs", "runtime/src/preparation/cursor/context.rs",
+            "runtime/src/preparation/cursor/counters.rs", "runtime/src/preparation/cursor/driver.rs",
+            "runtime/src/preparation/cursor/finish.rs", "runtime/src/preparation/cursor/inactive.rs",
+            "runtime/src/preparation/cursor/lists.rs", "runtime/src/preparation/cursor/maps.rs",
+            "runtime/src/preparation/cursor/merkle.rs", "runtime/src/preparation/cursor/reads.rs",
+            "runtime/src/preparation/cursor/records.rs", "runtime/src/preparation/cursor/refused_tests.rs",
+            "runtime/src/preparation/cursor/stack.rs", "runtime/src/preparation/cursor/tokens.rs",
+            "runtime/src/preparation/ops.rs", "runtime/src/preparation/probe.rs",
+            "runtime/src/preparation/reads.rs", "runtime/src/primitives.rs", "runtime/src/return_views.rs",
+            "runtime/src/value.rs", "runtime/src/value/encoding.rs", "runtime/src/value/unsigned.rs",
             "runtime/tests/sdk_constructor_abi.rs", "scripts/proofs/sdk-constructor-abi.mjs",
             "proofs/SDKInitializerABI.lean", "proofs/SDKInspectABI.lean",
             "proofs/SDKInitializerPolicy.lean", "proofs/SDKInitializerVerification.lean",
             "proofs/SDKInitializerBridge.lean", "proofs/SDKInitializerOperation.lean",
             "proofs/SDKConstructorInspectPolicy.lean", "proofs/SDKConstructorInspectRelation.lean",
             "proofs/SDKConstructorInspectImpact.lean",
-        } | set(CHECK["INITIAL"]["SUPPORT"]) | set(CHECK["INSPECT"]["SUPPORT"])
+        } | set(native) | set(CHECK["INITIAL"]["SUPPORT"]) | set(CHECK["INSPECT"]["SUPPORT"])
         self.assertEqual(set(CHECK["SUPPORT"]), support)
         for name, pin in CHECK["SUPPORT"].items():
             self.assertEqual(sha256((ROOT / name).read_bytes()).hexdigest(), pin, name)

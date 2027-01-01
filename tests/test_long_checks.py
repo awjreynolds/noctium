@@ -27,6 +27,7 @@ COMMIT = "a" * 40
 INPUTS = {
     "commit": {"type": "string", "required": True},
     "suite": {"type": "choice", "required": True, "options": list(checks.SUITES)},
+    "first_seed": {"type": "string", "required": False},
     "request": {"type": "string", "required": False},
 }
 NAME = ("long-checks ${{ inputs.suite }} ${{ inputs.commit }}"
