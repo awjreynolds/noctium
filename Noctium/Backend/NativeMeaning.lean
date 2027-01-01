@@ -279,20 +279,15 @@ def packByteTermsRec : List Term → Term := packByteTermsRecAux 0
 def packByteTerms (values : List Term) : Term :=
   if allLiteralZeroTerms values then .constant 0 else packByteTermsRec values
 
-/-- Marks a copied zero, because packing omits only a literal. -/
+/-- Marks a copied zero. -/
 def copyTerm : Term → Term
   | .constant 0 => .unary "copy" (.constant 0)
   | term => term
 
-/-- Returns whether the term is a literal zero or a copied one. -/
-def isWrittenZero : Term → Bool
-  | .constant 0 | .unary "copy" (.constant 0) => true
-  | _ => false
-
-/-- A selection with equal arms has the arm's exact source term, one of written zeros a copied zero. -/
+/-- A selection with equal arms is that arm. -/
 def selectTerm (condition yes no : Term) : Term :=
   if Term.equal yes no then yes
-  else if isWrittenZero yes && isWrittenZero no then .unary "copy" (.constant 0)
+  else if Term.equal (copyTerm yes) (copyTerm no) then copyTerm yes
   else .select condition yes no
 
 /-- Canonical typed source term for persistent_hash(Bytes32). The operands are

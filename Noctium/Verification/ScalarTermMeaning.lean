@@ -102,13 +102,7 @@ theorem interpret?_conditionalSwapHash (hash : Hash) (inputs : Assignment)
   unfold Backend.Native.copyTerm
   split <;> simp [interpret?]
 
-theorem interpret_writtenZero (hash : Hash) (inputs : Assignment) {term : Term}
-    (zero : Backend.Native.isWrittenZero term = true) :
-    interpret? hash inputs term = some (scalar 0) := by
-  unfold Backend.Native.isWrittenZero at zero
-  split at zero <;> simp_all [interpret?]
-
-/-- Folding a select with equal arms or written zeros preserves its scalar meaning. -/
+/-- Folding a select with equal arms preserves its scalar meaning. -/
 theorem interpret_selectTerm (hash : Hash) (inputs : Assignment)
     (condition yes no : Term)
     (conditionInterprets : ∃ value, interpret? hash inputs condition = some value) :
@@ -119,11 +113,12 @@ theorem interpret_selectTerm (hash : Hash) (inputs : Assignment)
   · have armsEqual : yes = no := (Term.equal_iff yes no).mp equal
     subst no
     simp [Backend.Native.selectTerm, equal, interpret?, conditionMeaning]
-  · by_cases zeros : Backend.Native.isWrittenZero yes && Backend.Native.isWrittenZero no
-    · have both := Bool.and_eq_true_iff.mp zeros
-      simp [Backend.Native.selectTerm, equal, both.1, both.2, interpret?, conditionMeaning,
-        interpret_writtenZero hash inputs both.1, interpret_writtenZero hash inputs both.2]
-    · simp [Backend.Native.selectTerm, equal, zeros, interpret?, conditionMeaning]
+  · by_cases copied : Term.equal (Backend.Native.copyTerm yes) (Backend.Native.copyTerm no)
+    · have sameMeaning : interpret? hash inputs yes = interpret? hash inputs no := by
+        rw [← interpret_copyTerm hash inputs yes, (Term.equal_iff _ _).mp copied,
+          interpret_copyTerm]
+      simp [Backend.Native.selectTerm, equal, copied, interpret?, conditionMeaning, sameMeaning]
+    · simp [Backend.Native.selectTerm, equal, copied, interpret?, conditionMeaning]
 
 /-- A term belongs to the scalar meaning domain only when evaluation succeeds. -/
 def Supported (hash : Hash) (inputs : Assignment) (term : Term) : Prop :=
