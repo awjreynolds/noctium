@@ -19,9 +19,9 @@ FRAMES = "b5aa787d8b3c77fe398858c63184d9f634fcaeb5db5542401a1830c3722eaf23"
 COUNT = 131072
 OPERATIONS = {"witness": "TypedWitness.PairWitness.claim", "arguments": ARGUMENTS["OP"]}
 SUPPORT = {
-    "runtime/tests/sdk_pair_readback.rs": "cfb2740b3169ec8f9a0056d0ade37186a30b200682fcc3a3bac9510271385d34",
-    "runtime/tests/sdk_pair_cell.rs": "d7b703084793cb9254ce85c8ce80c0488ce7512de45b561b5fbc7cf424308f02",
-    "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
+    "runtime/tests/sdk_pair_readback.rs": "c1e6a611d0d9d131e450bf73884dcc814d312cf438e5f1e83fecaad8d3518d27",
+    "runtime/tests/sdk_pair_cell.rs": "cbce610dd8af9f07216f84a24bf57c3972147a5634bd6a75b6677da9468376c3",
+    "runtime/tests/common/cell_snapshot.rs": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7",
     "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
     "runtime/src/collection_ffi/opaque_marker_tests.rs": "d3c103fd8c17d0834a8b1cb05096826a670ebfad5a5788cc1e18a2a3b32d82fb",
     "runtime/src/ledger_schema/record_values.rs": "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a",

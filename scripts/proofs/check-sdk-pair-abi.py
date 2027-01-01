@@ -11,7 +11,7 @@ FRAME = "proofs/SDKPairArgumentsFrame.lean"
 FRAME_SHA256 = "6528bde7d9ee5e0c3679ef4ebdaa574ffe261e46c269d3e5f69eccf09d4e248f"
 SUPPORT = {
     "runtime/tests/pair_callback_identity.rs":
-        "f2336dbd1aeb0099dd6b3b6de1348f1c00f7402f9649453b87e0fa3928ff3da9",
+        "2bfa71f7120d67fab9d79edd556d62cfd252b5a93dd86afff8f93b1038dd5519",
     "proofs/SDKScalarABI.lean":
         "eb61cd8480d4fcf73d74517fa614fc7f3ebf0b9619910122f314e171242ad077",
     "Noctium/Verification/ImpactDecimal.lean":
@@ -19,7 +19,7 @@ SUPPORT = {
     "scripts/proofs/SDKPairABI.lean":
         "9f2d4771ee6f8313166315140bc17e5ed6c3b6c19630d072376035f02ea0181d",
     "sdk/typescript/src/binding.ts":
-        "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
+        "bdb8bd040220ac2e5f48d7cd4b81ac23c51a16712312ff8bcba17059c1c7ff0e",
     "sdk/typescript/test/pair-abi.sh":
         "2d153b065bb22ac9d78cead8466457676314dacad2324a93e160a4334ebb8fb3",
     "sdk/typescript/test/generated/pair-abi.mjs":

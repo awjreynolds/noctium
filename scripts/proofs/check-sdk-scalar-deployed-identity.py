@@ -34,7 +34,7 @@ PINS = {
     TARGET: "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     SOURCE: "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420",
     **runpy.run_path(str(ROOT / "scripts/record_pins.py"))["load"]("sdk-rebuild", (REBUILD, BUNDLE)),
-    KEY_TEST: "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050",
+    KEY_TEST: "222a1906939d5b1e207c782f37b3cdb311fb9e7b56c215a40f81b4a108873e50",
     LOCK: "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",
     "runtime/examples/sdk_scalar_receipt_audit.rs":
         "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",

@@ -181,7 +181,7 @@ SUPPORT = {
     "Noctium/Witness/StageErasure.lean":
         "37538f81f8bf16d208ce903d27d7f51c481b15d3301bc944fa1a56f654456f14",
     "runtime/tests/pair_callback_identity.rs":
-        "f2336dbd1aeb0099dd6b3b6de1348f1c00f7402f9649453b87e0fa3928ff3da9",
+        "2bfa71f7120d67fab9d79edd556d62cfd252b5a93dd86afff8f93b1038dd5519",
 }
 RETAINED = "docs/development/sdk-pair-provider.json"
 REPORT = "f187b48a881a9e4bc3db0202947a0a00cc4262d748f2d2209a45891f4a68da59"

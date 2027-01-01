@@ -3448,13 +3448,13 @@
       "record": "scripts/proofs/check-sdk-caller-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "188c1ead9ba970954d82ff71501d4e420b0d7a11d12d5a049b7bae76a524192b"
+      "digest": "d197eeecdb6467c5084121cb8a49a945ad910c95640020b3725d3b7c7b35771e"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
       "reason": "R6-i0 review pending for the split native FFI modules and their 16 candidate hashes.",
-      "digest": "18587d6c3e376ebebb3bd0b131bc0d88ca0a6d46d3c31587f08986c1c0bbf199"
+      "digest": "90f161a1d5bafb6f1e07ddf325780559be6bb2d0ef015da6816687bdeb96c9d4"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
@@ -3514,13 +3514,13 @@
       "record": "scripts/proofs/check-sdk-inspect-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "f8dff54b402c0357cd9751adeb7bdb4f8e7fa06ecb0740a1fb81e6c45ea1c15d"
+      "digest": "010eb79744a48aba99b286fba8097ca8a92592cdd4ff7899cf9a02641e86a49c"
     },
     {
       "record": "scripts/proofs/check-sdk-inspect-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "13d1a17c421da87d6c9834f513e74aebb292ebc18f710dd494db0554c0eeca21"
+      "digest": "cd1713d5079aaf5cda5c24b847e1ba90f0629062ea91884e699a2f7dfb5291ca"
     },
     {
       "record": "scripts/proofs/check-sdk-operation-registry.py",
@@ -3532,7 +3532,7 @@
       "record": "scripts/proofs/check-sdk-pair-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "be19cc9a42b8c3e6f3e4ff141b042eeb98c9e19e1fc671d5246035aca53a7332"
+      "digest": "14d482d36ad7047bff83d2c4980f612a48813933d0a41bcbbff419877e8df0e5"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-arguments.py",
@@ -3562,13 +3562,13 @@
       "record": "scripts/proofs/check-sdk-pair-provider.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "563a88be46759cb59245bc6489b5e0ac9630ccdb33e331a4714a9182ea2b31a7"
+      "digest": "8e13349d79046b6a9ea53e7f89efe3f9d5ab355e88e7dca4410393b7bc9c7264"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "9d6d0c642ce734d164a348b3fd83fdf4383621d03fd5275249e1949bec66cf0c"
+      "digest": "aed04b11e3f017be622b6448ae01979f09bbc055563828980871f412d77b2156"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-registration.py",
@@ -3610,7 +3610,7 @@
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "159d436deae6d7882f84ad8c04c60431ab8ceaadc0ffe92f7e8064a9a377a4e0"
+      "digest": "bef2101353357ea7bc6a238e8263688543e063b05e53a692481026a7a354e038"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-edition.py",
@@ -3634,7 +3634,7 @@
       "record": "scripts/proofs/check-sdk-scalar-host-inputs.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "1b6e72e278796b2168db857d8aadd47de3b521fe4b6545fc7142aaa35eecb567"
+      "digest": "8c90ffdbcbdb95adb91de91babace1342446455d8614abd86f87027a568aa00d"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-independent-replies.py",
@@ -3658,7 +3658,7 @@
       "record": "scripts/proofs/check-sdk-scalar-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "6af6117ab5da0d30ae9b76495a3b3bf73f6066621c1908e075fbf5ea4a6ce425"
+      "digest": "4121a50a955ba43a740fd9d8fb2d78480de1420490f1f405cf1f04cf7962b599"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-registration.py",
@@ -4173,8 +4173,8 @@
     {
       "record": "sdk/typescript/test/replay_corpus.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BOOTSTRAP[browserBootstrap]: pinned c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545, built 300c92503031851e9cb594bc8ea24ef62f41cfe75cf4586f2a74b24aa8c8ed50\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built fea3de1803bdfcd76df5dfc32c42c7be62c508f61b352ef3d4f06887e59e17ff\nreplay_corpus.REPLAY_NODE_ADAPTER: pinned bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139, built a36afcf16d9a5b192ce274ad3e3ad473bf11b1c0c7a411156362ca36575101f0\nreplay_corpus.REPLAY_WORKERS[browserWorker]: pinned 5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71, built b1a327a562edc88b8b7e8f2769e077fe75314f297fe568cb63f8782ee7aa5d0d\nreplay_corpus.REPLAY_WORKERS[nodeWorker]: pinned abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966, built 826ae6cfce9ed9ed0e560e2eab58f90d5f518ca582a501ead6b5068352b85fbd",
-      "digest": "d67841b502c1b8555cfa7d6a4ecbc07384c0ed5b4099bb44f5e0a0fb3c21425b"
+      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built fea3de1803bdfcd76df5dfc32c42c7be62c508f61b352ef3d4f06887e59e17ff",
+      "digest": "b631c47a62f843b96b9e2784298f6e1f4a4cbba69302de8f44e2c6d03f9a72f2"
     },
     {
       "record": "sdk/typescript/test/replay_evidence.py",
@@ -4717,18 +4717,6 @@
       "digest": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/tests/sdk_caller_readback.rs@2e3e9305a421",
-      "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "2e3e9305a421b3f40c9dbb19dfecfa68189ff5a097c2aa29d779b4c68396fa5d"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#sdk/typescript/src/binding.ts@219d07431795",
-      "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-caller-readback.py#tests/WitnessSource.lean@000000000000",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
@@ -4775,12 +4763,6 @@
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/tests/sdk_constructor_abi.rs@211dcb96155c",
-      "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "211dcb96155cf8ff6fdeec8967da09e8039bc35389282f558761f6a6d898cd95"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-constructor-source.py#contracts/ConstructorPreflight.lean@dd5f231ee0c3",
@@ -4837,22 +4819,22 @@
       "digest": "dd5f231ee0c348e788dc4d69b1f3fe44de4d1d407eb362625a2819157e5c8681"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#runtime/tests/constructor_preflight.rs@66071f344c8b",
+      "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#runtime/tests/constructor_preflight.rs@496efa2f098a",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "66071f344c8b094caa81255dd29b08ee14229d4ce1cf756fea6b1454459b1704"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "496efa2f098a898c0aab855ab8c8aceb1088e877cc983704e860c0eb38d3a7ad"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#sdk/typescript/src/binding.ts@219d07431795",
+      "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#sdk/typescript/src/binding.ts@bdb8bd040220",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "bdb8bd040220ac2e5f48d7cd4b81ac23c51a16712312ff8bcba17059c1c7ff0e"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-inspect-readback.py#runtime/tests/sdk_inspect_readback.rs@a66f1c1f1c00",
+      "record": "pin:scripts/proofs/check-sdk-inspect-readback.py#runtime/tests/sdk_inspect_readback.rs@73fc7a00e42c",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "a66f1c1f1c0078d0884611240163e3ffc2ec5e47ece105a2ca006a56207d8902"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "73fc7a00e42ceb839f6e766a09b6e122b55065621bb34a4db3e02428eef15e72"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-abi.py#proofs/SDKPairABI.lean@6712cc329ff3",
@@ -4861,16 +4843,16 @@
       "digest": "6712cc329ff3fd3ad36285d8b59f4f39739e5eca78489877e6ae6117231f2276"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#runtime/tests/pair_callback_identity.rs@f2336dbd1aeb",
+      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#runtime/tests/pair_callback_identity.rs@2bfa71f7120d",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "f2336dbd1aeb0099dd6b3b6de1348f1c00f7402f9649453b87e0fa3928ff3da9"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "2bfa71f7120d67fab9d79edd556d62cfd252b5a93dd86afff8f93b1038dd5519"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#sdk/typescript/src/binding.ts@219d07431795",
+      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#sdk/typescript/src/binding.ts@bdb8bd040220",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "bdb8bd040220ac2e5f48d7cd4b81ac23c51a16712312ff8bcba17059c1c7ff0e"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-elaboration.py#proofs/SDKPairWitnessElaboration.lean@832082cd8648",
@@ -5053,12 +5035,6 @@
       "digest": "0773406b7efd9451a5bd20ce0c1463073c8bc352a1f670f1d01207fb44d435ae"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/tests/pair_callback_identity.rs@f2336dbd1aeb",
-      "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "f2336dbd1aeb0099dd6b3b6de1348f1c00f7402f9649453b87e0fa3928ff3da9"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#scripts/proofs/SDKPairWitnessControl.lean@3de47d141ce8",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
@@ -5075,18 +5051,6 @@
       "step": "R6-i0",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/sdk_pair_cell.rs@d7b703084793",
-      "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "d7b703084793cb9254ce85c8ce80c0488ce7512de45b561b5fbc7cf424308f02"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/sdk_pair_readback.rs@cfb2740b3169",
-      "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "cfb2740b3169ec8f9a0056d0ade37186a30b200682fcc3a3bac9510271385d34"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-readback.py#tests/WitnessSource.lean@000000000000",
@@ -5257,22 +5221,10 @@
       "digest": "88f753dd270e36c85602a107f9ed7f399aa9c6291044005b6f0a15297b1491b9"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-deployed-identity.py#runtime/tests/sdk_scalar_key.rs@aacdd985f8b0",
-      "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-scalar-deployed-identity.py#tests/WitnessSource.lean@000000000000",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-host-inputs.py#sdk/typescript/src/binding.ts@219d07431795",
-      "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/RecordReplay.lean@56bd7e240631",
@@ -5473,10 +5425,16 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-readback.py#runtime/tests/sdk_scalar_readback.rs@ab69aae3b0d2",
+      "record": "pin:scripts/proofs/check-sdk-scalar-readback.py#runtime/tests/common/cell_snapshot.rs@3970d9abf161",
       "step": "R6-i0",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "ab69aae3b0d22efd17e63245abd3ab8a737b8655e686267f6bdfdf1efa3f338a"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-readback.py#runtime/tests/sdk_scalar_readback.rs@b84cbb8e6bfc",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "b84cbb8e6bfcbecceb11de15d82d7862017c8a124ee504663bd6b3768cd4b6e8"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-registration.py#Noctium/Backend/Zkir.lean@e403457f2118",
@@ -6301,6 +6259,12 @@
       "digest": "dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420"
     },
     {
+      "record": "pin:scripts/proofs/check-sdk-scalar-deployed-identity.py#runtime/tests/sdk_scalar_key.rs@222a1906939d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "222a1906939d5b1e207c782f37b3cdb311fb9e7b56c215a40f81b4a108873e50"
+    },
+    {
       "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Helpers.lean@58d7c97a5433",
       "step": "R6-i0",
       "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
@@ -6491,6 +6455,12 @@
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
       "digest": "f5b1f15e0a8de8d049c29a896c6fc63deef8de9ea0ca5c70763c3d3a3bbacbd2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-host-inputs.py#sdk/typescript/src/binding.ts@bdb8bd040220",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "bdb8bd040220ac2e5f48d7cd4b81ac23c51a16712312ff8bcba17059c1c7ff0e"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/AsciiNames.lean@9e6609d21500",
@@ -6967,10 +6937,22 @@
       "digest": "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/tests/common/cell_snapshot.rs@3970d9abf161",
       "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/tests/sdk_caller_readback.rs@25683ed5103e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "25683ed5103eb0d228771cf4c3cd44679a4a43dc1b6ffc53523c5a74e0038a2f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#sdk/typescript/src/binding.ts@bdb8bd040220",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "bdb8bd040220ac2e5f48d7cd4b81ac23c51a16712312ff8bcba17059c1c7ff0e"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/abi_guard.rs@88d3bc23bb1d",
@@ -7339,10 +7321,16 @@
       "digest": "31e3aaa6e6ae86da15421ca0d5cd8ebccf7dd9cb2546fb365e1fd95f33a26889"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/tests/common/cell_snapshot.rs@3970d9abf161",
       "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/tests/sdk_constructor_abi.rs@bb6f063fed8d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "bb6f063fed8d1e55417ee7294a3e3ca09e812a0346e0dedf9e9db803dc8eb06b"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates.rs@63b09b129ea8",
@@ -7699,6 +7687,12 @@
       "digest": "e3c266a73c26d9b960c84fc7b35ee7ffd82873e83d261f3dde5b2dab168a47ad"
     },
     {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/tests/pair_callback_identity.rs@2bfa71f7120d",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "2bfa71f7120d67fab9d79edd556d62cfd252b5a93dd86afff8f93b1038dd5519"
+    },
+    {
       "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/src/collection_ffi/opaque_marker_tests.rs@d3c103fd8c17",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
@@ -7711,16 +7705,22 @@
       "digest": "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/common/cell_snapshot.rs@3970d9abf161",
       "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-readback.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/sdk_pair_cell.rs@cbce610dd8af",
       "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "cbce610dd8af9f07216f84a24bf57c3972147a5634bd6a75b6677da9468376c3"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/sdk_pair_readback.rs@c1e6a611d0d9",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "c1e6a611d0d9d131e450bf73884dcc814d312cf438e5f1e83fecaad8d3518d27"
     },
     {
       "record": "pin:scripts/proofs/replay-sdk-counter-finality.py#contracts/MapCounter.lean@97b9294cf37e",
@@ -7813,6 +7813,12 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/tests/sdk_pair_cell.rs@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "pin:scripts/proofs/reviewed-inputs.json#scripts/proofs/SDKCallerSource.lean@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
@@ -7820,6 +7826,24 @@
     },
     {
       "record": "pin:scripts/proofs/reviewed-inputs.json#scripts/proofs/SDKConstructorSource.lean@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#sdk/node/tests/localnet-replay.mjs@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#sdk/typescript/src/binding.ts@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#sdk/web/tests/transaction-replay.mjs@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
@@ -7847,6 +7871,30 @@
       "step": "R9d-deployment",
       "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
       "digest": "02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/node/tests/localnet-replay.mjs@826ae6cfce9e",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "826ae6cfce9ed9ed0e560e2eab58f90d5f518ca582a501ead6b5068352b85fbd"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/node/transaction.mjs@a36afcf16d9a",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "a36afcf16d9a5b192ce274ad3e3ad473bf11b1c0c7a411156362ca36575101f0"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/web/tests/transaction-replay.mjs@b1a327a562ed",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "b1a327a562edc88b8b7e8f2769e077fe75314f297fe568cb63f8782ee7aa5d0d"
+    },
+    {
+      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/web/tests/witness-smoke.html@300c92503031",
+      "step": "R6-i0",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "300c92503031851e9cb594bc8ea24ef62f41cfe75cf4586f2a74b24aa8c8ed50"
     },
     {
       "record": "pin:tests/check-private-claim-current.py#docs/development/private-claim-ledger-review-2026-12-18.json@000000000000",
@@ -9023,30 +9071,6 @@
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
       "digest": "82c05adb141e6803b413369c5940690d6ac053a0545cffb2a7137ebaa936f682"
-    },
-    {
-      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/node/tests/localnet-replay.mjs@abe9fc554acb",
-      "step": "R6-i0",
-      "reason": "Host recovery workers and the recorder await the reviewed ScalarWitness and R14 runs.",
-      "digest": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966"
-    },
-    {
-      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/node/transaction.mjs@bff3970f4172",
-      "step": "R6-i0",
-      "reason": "Node private read routing changed. R6-i0 host replay awaits a local network.",
-      "digest": "bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139"
-    },
-    {
-      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/web/tests/transaction-replay.mjs@5e186b8720a6",
-      "step": "R6-i0",
-      "reason": "Host recovery workers and the recorder await the reviewed ScalarWitness and R14 runs.",
-      "digest": "5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71"
-    },
-    {
-      "record": "pin:sdk/typescript/test/replay_corpus.py#sdk/web/tests/witness-smoke.html@c4bbd073a066",
-      "step": "R6-i0",
-      "reason": "The page also gives the numbers of each of two workers. The step needs a run with a local node.",
-      "digest": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545"
     }
   ]
 }
