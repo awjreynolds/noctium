@@ -61,6 +61,8 @@ impl Change {
             wallet: Fields::new(),
             wallet_calls: vec![],
             wallet_rule: None,
+            source_reason: None,
+            later_refusal: None,
             unchecked_wallet: false,
             wallet_after: Fields::new(),
             before: self.before.clone(),

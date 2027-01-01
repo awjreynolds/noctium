@@ -230,14 +230,19 @@ class Judge(unittest.TestCase):
         ):
             return random.judge(contract(), Path("nowhere"))
 
-    def test_refusal_in_the_host_agrees_and_acceptance_differs(self):
+    def test_every_complaint_about_a_refused_call_differs(self):
         good = self.answers()
-        for stop in ("preparation failed: underflow.", "[Inputs] Invalid", "witness step 2: [WalletRead] No"):
+        for stop in (
+            "refusal", "preparation failed: underflow.", "[Inputs] Invalid", "[WitnessPlan] Plan",
+            *(f"witness step 2: [{name}] No" for name in (
+                "WalletRead", "WitnessRequest", "WitnessResult", "WitnessStopped", "WitnessLimit",
+                "WitnessCompletion", "WitnessFiles")),
+        ):
             result = self.judged([good, self.answers(f"call 1 Subject.e0: {stop}")], 1, 1)
-            self.assertEqual((result["replay"], result["direct"]["host"]), ([], 1))
-            self.assertEqual(result["atCircuit"], {"e0": 1})
-        result = self.judged([good, self.answers("call 1 Subject.e0: refusal")], 1, 1)
-        self.assertEqual(len(result["replay"]), 1)
+            self.assertEqual((len(result["replay"]), result["direct"]["host"]), (1, 0), stop)
+        result = self.judged([good, good | {"host": 1}], 1, 1)
+        self.assertEqual((result["replay"], result["direct"]["host"]), ([], 1))
+        self.assertEqual(result["atCircuit"], {"e0": 1})
         result = self.judged([good, good], 1, 1)
         self.assertEqual(result["direct"], {"circuit": 1, "host": 0, "ledger": 0})
         self.assertEqual(result["atCircuit"], {"e0": 2})
@@ -263,11 +268,6 @@ class Judge(unittest.TestCase):
     def test_a_host_stop_of_an_accepted_call_differs(self):
         result = self.judged([self.answers("call 1 Subject.e0: [Inputs] Invalid arguments.")], 1, 0)
         self.assertEqual(len(result["replay"]), 1)
-
-    def test_a_plan_the_host_cannot_start_is_no_refusal_of_the_call(self):
-        for stop in ("[WitnessPlan] Plan", "[WitnessFiles] Files", "witness step 2: [WitnessFiles] Files"):
-            result = self.judged([self.answers(f"call 1 Subject.e0: {stop}")], 0, 1)
-            self.assertEqual((len(result["replay"]), result["direct"]["host"]), (1, 0), stop)
 
     def test_refused_calls_alone_are_replayed(self):
         result = self.judged([self.answers()] * 3, 0, 3)

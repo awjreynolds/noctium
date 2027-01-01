@@ -290,7 +290,7 @@ exec "{native}" "$@"
             binding = json.loads(whole["binding"])
             for altered, reason in [
                 ({"limits": {"maxSteps": 0}}, "call 1 Probe.go: [WitnessPlan]"),
-                ({"limits": {"maxSteps": 1}}, "call 1 Probe.go: [WitnessStopped]"),
+                ({"limits": {"maxSteps": 1}}, "call 1 Probe.go: witness step 1: [WitnessLimit]"),
                 ({"binding": json.dumps({**binding, "inputBindings": None})}, "call 1 Probe.go: [WitnessFiles]"),
             ]:
                 control.write_text(json.dumps({**whole, **altered}))

@@ -45,6 +45,7 @@ pub(super) enum WitnessFailure {
     WitnessResult,
     WalletRead,
     WitnessStopped,
+    WitnessLimit,
     WitnessCompletion,
     WalletJournal,
 }
@@ -63,8 +64,9 @@ impl std::fmt::Display for WitnessFailure {
             Self::WitnessResult => "Invalid witness result. Check the declared return type.",
             Self::WalletRead => "Wallet read failed. Set up the required private state.",
             Self::WitnessStopped => {
-                "Private steps stopped. Check the ranges, limits and asserts without a text."
+                "Private steps stopped. Check the ranges and the asserts without a text."
             }
+            Self::WitnessLimit => "Private steps reached a limit. Use fewer steps in this call.",
             Self::WitnessCompletion => {
                 "Witness completion failed. Check the witness inputs and steps."
             }
@@ -79,6 +81,32 @@ fn require(condition: bool, failure: WitnessFailure) -> Result<(), WitnessFailur
     if condition { Ok(()) } else { Err(failure) }
 }
 
+/// Returns whether the host names the same cause as the recorded reason of the source.
+pub(super) fn same_cause(recorded: &str, host: &str) -> bool {
+    let equal: &[&str] = match recorded {
+        "scalar conversion exceeds unsigned bound" => &[
+            "unsigned value outside declared type",
+            "aggregate vector index out of bounds",
+        ],
+        "inverse of zero is undefined" => &["cannot invert zero"],
+        _ => return recorded == host,
+    };
+    equal.contains(&host)
+}
+
+/// Refuses a stop without an assertion text, unless the source stopped for the same cause.
+fn unnamed_stop(cause: Option<&str>, recorded: Option<&str>) -> Result<(), WitnessFailure> {
+    let cause = cause.unwrap_or_default();
+    if recorded.is_some_and(|recorded| same_cause(recorded, cause)) {
+        return Ok(());
+    }
+    Err(if cause.contains("limit") {
+        WitnessFailure::WitnessLimit
+    } else {
+        WitnessFailure::WitnessStopped
+    })
+}
+
 pub(super) struct WalletCall<'a> {
     pub operation: &'a str,
     pub inputs: &'a Fields,
@@ -86,6 +114,7 @@ pub(super) struct WalletCall<'a> {
     pub wallet_after: &'a Fields,
     pub requests: &'a [Json],
     pub rule: Option<&'a str>,
+    pub reason: Option<&'a str>,
     pub refused: bool,
 }
 
@@ -161,9 +190,11 @@ impl Hosted {
                 .advance()
                 .map_err(|_| at_step(next + 1)(WitnessFailure::WitnessRequest))?;
             if status["status"] == "failed" {
-                let message = status["error"]["message"]
-                    .as_str()
-                    .ok_or(WitnessFailure::WitnessStopped)?;
+                let Some(message) = status["error"]["message"].as_str() else {
+                    unnamed_stop(session.stop_cause(), call.reason).map_err(at_step(next + 1))?;
+                    require(recorded.next().is_none(), WitnessFailure::WitnessCompletion)?;
+                    return Ok(json!({}));
+                };
                 require(
                     status["error"]["code"] == "execution_rejected"
                         && call.rule == Some(message)
@@ -304,4 +335,46 @@ fn committed(call: &WalletCall, completion: &Json) -> Result<Json, WitnessFailur
     }
     require(&wallet == call.wallet_after, WitnessFailure::WalletJournal)?;
     Ok(completion["hostWrites"].clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WitnessFailure, unnamed_stop};
+
+    #[test]
+    fn a_stop_without_a_text_needs_the_recorded_cause() {
+        for (recorded, host) in [
+            (
+                "unsigned subtraction underflow",
+                "unsigned subtraction underflow",
+            ),
+            (
+                "scalar conversion exceeds unsigned bound",
+                "unsigned value outside declared type",
+            ),
+            (
+                "scalar conversion exceeds unsigned bound",
+                "aggregate vector index out of bounds",
+            ),
+            ("inverse of zero is undefined", "cannot invert zero"),
+        ] {
+            assert_eq!(unnamed_stop(Some(host), Some(recorded)), Ok(()));
+            for other in [None, Some("helper assertion failed")] {
+                assert_eq!(
+                    unnamed_stop(Some(host), other),
+                    Err(WitnessFailure::WitnessStopped)
+                );
+            }
+            for limit in ["control step limit", "host limit exceeded"] {
+                assert_eq!(
+                    unnamed_stop(Some(limit), Some(recorded)),
+                    Err(WitnessFailure::WitnessLimit)
+                );
+            }
+            assert_eq!(
+                unnamed_stop(None, Some(recorded)),
+                Err(WitnessFailure::WitnessStopped)
+            );
+        }
+    }
 }

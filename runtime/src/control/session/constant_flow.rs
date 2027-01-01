@@ -53,6 +53,35 @@ fn arithmetic(op: &str, ty: &Type, a: Value, b: Value) -> Result<Value> {
         _ => bail!("control arithmetic type"),
     }
 }
+#[inline(never)]
+fn known_operation(expr: &Expr, a: Known, b: Known) -> Result<Known> {
+    if let ExprKind::Eq(ty, _, _) = &expr.kind {
+        return Ok(match (known_cast(ty, a), known_cast(ty, b)) {
+            (Some(a), Some(b)) => Some(Some(Value::Bool(a == b))),
+            _ => None,
+        });
+    }
+    if let ExprKind::BoolAnd(_, _) | ExprKind::BoolOr(_, _) | ExprKind::BoolXor(_, _) = &expr.kind {
+        let (Some(a), Some(b)) = (known_bool(&a), known_bool(&b)) else {
+            return Ok(None);
+        };
+        return Ok(Some(Some(Value::Bool(match &expr.kind {
+            ExprKind::BoolAnd(_, _) => a && b,
+            ExprKind::BoolOr(_, _) => a || b,
+            _ => a != b,
+        }))));
+    }
+    let (Some(Some(a)), Some(Some(b))) = (a, b) else {
+        return Ok(None);
+    };
+    Ok(match &expr.kind {
+        ExprKind::Binary(op, _, _) => arithmetic(op, &expr.ty, a, b).ok().map(Some),
+        ExprKind::Ult(_, _) => Some(Some(crate::expression::evaluate::unsigned_less_than(
+            &a, &b,
+        )?)),
+        _ => None,
+    })
+}
 pub(super) struct AbstractFlow {
     pub(super) returns: Vec<Known>,
     falls: bool,
@@ -67,87 +96,27 @@ impl Abstractor<'_> {
         *self.fuel -= 1;
         Ok(())
     }
+    /// Returns what the analysis knows of an expression; its frame is repeated for each level.
     pub(super) fn expression(&mut self, expr: &Expr, env: &Constants) -> Result<Known> {
         self.tick()?;
-        Ok(match &expr.kind {
-            ExprKind::Unit => Some(None),
-            ExprKind::Literal(v) => Some(Some(v.clone())),
-            ExprKind::Ref(n) => env.get(n).cloned().unwrap_or(None),
-            ExprKind::Cast(x) => known_cast(&expr.ty, self.expression(x, env)?),
-            ExprKind::Disclose(x) => self.expression(x, env)?,
-            ExprKind::Binary(op, a, b) => {
-                let a = self.expression(a, env)?;
-                let b = self.expression(b, env)?;
-                match (a, b) {
-                    (Some(Some(a)), Some(Some(b))) => arithmetic(op, &expr.ty, a, b).ok().map(Some),
-                    _ => None,
-                }
-            }
-            ExprKind::BoolAnd(a, b) | ExprKind::BoolOr(a, b) | ExprKind::BoolXor(a, b) => {
-                let a = self.expression(a, env)?;
-                let b = self.expression(b, env)?;
-                match (known_bool(&a), known_bool(&b)) {
-                    (Some(a), Some(b)) => Some(Some(Value::Bool(match &expr.kind {
-                        ExprKind::BoolAnd(_, _) => a && b,
-                        ExprKind::BoolOr(_, _) => a || b,
-                        ExprKind::BoolXor(_, _) => a != b,
-                        _ => false,
-                    }))),
-                    _ => None,
-                }
-            }
-            ExprKind::Ult(a, b) => match (self.expression(a, env)?, self.expression(b, env)?) {
-                (Some(Some(a)), Some(Some(b))) => Some(Some(
-                    crate::expression::evaluate::unsigned_less_than(&a, &b)?,
-                )),
-                _ => None,
-            },
-            ExprKind::Eq(ty, a, b) => {
-                let a = known_cast(ty, self.expression(a, env)?);
-                let b = known_cast(ty, self.expression(b, env)?);
-                match (a, b) {
-                    (Some(a), Some(b)) => Some(Some(Value::Bool(a == b))),
-                    _ => None,
-                }
-            }
-            ExprKind::And(a, b) | ExprKind::Or(a, b) => {
-                let or = matches!(expr.kind, ExprKind::Or(_, _));
-                let a = self.expression(a, env)?;
-                match known_bool(&a) {
-                    Some(v) if v == or => Some(Some(Value::Bool(or))),
-                    Some(_) => self.expression(b, env)?,
-                    None => {
-                        let b = self.expression(b, env)?;
-                        if known_bool(&b) == Some(or) {
-                            Some(Some(Value::Bool(or)))
-                        } else {
-                            None
-                        }
-                    }
-                }
-            }
+        match &expr.kind {
+            ExprKind::Unit => Ok(Some(None)),
+            ExprKind::Literal(v) => Ok(Some(Some(v.clone()))),
+            ExprKind::Ref(n) => Ok(env.get(n).cloned().unwrap_or(None)),
+            ExprKind::Disclose(x) => self.expression(x, env),
+            ExprKind::Cast(x) => self.cast(&expr.ty, x, env),
+            ExprKind::Binary(_, a, b)
+            | ExprKind::BoolAnd(a, b)
+            | ExprKind::BoolOr(a, b)
+            | ExprKind::BoolXor(a, b)
+            | ExprKind::Ult(a, b)
+            | ExprKind::Eq(_, a, b) => self.operation(expr, a, b, env),
+            ExprKind::And(a, b) => self.lazy_boolean(false, a, b, env),
+            ExprKind::Or(a, b) => self.lazy_boolean(true, a, b, env),
             ExprKind::If(c, a, b) | ExprKind::Select(c, a, b) => {
-                let c = self.expression(c, env)?;
-                match known_bool(&c) {
-                    Some(v) => known_cast(&expr.ty, self.expression(if v { a } else { b }, env)?),
-                    None => known_merge(vec![
-                        known_cast(&expr.ty, self.expression(a, env)?),
-                        known_cast(&expr.ty, self.expression(b, env)?),
-                    ]),
-                }
+                self.choice(&expr.ty, [c, a, b], env)
             }
-            ExprKind::Call(id, args) => {
-                let f = self.functions[id].clone();
-                let mut local = BTreeMap::new();
-                for ((n, t), a) in f.signature.parameters.iter().zip(args) {
-                    local.insert(n.clone(), known_cast(t, self.expression(a, env)?));
-                }
-                let mut flow = self.body(&f.body, &local, &f.signature.result)?;
-                if flow.falls {
-                    flow.returns.push(Some(None));
-                }
-                known_merge(flow.returns)
-            }
+            ExprKind::Call(id, args) => self.call(id, args, env),
             ExprKind::Witness(_)
             | ExprKind::WitnessCall { .. }
             | ExprKind::Composite { .. }
@@ -156,12 +125,71 @@ impl Abstractor<'_> {
             | ExprKind::Hash(_, _, _)
             | ExprKind::Curve(_, _)
             | ExprKind::Bytes(_, _)
-            | ExprKind::FabOperation { .. } => None,
+            | ExprKind::FabOperation { .. } => Ok(None),
             ExprKind::ForeignEncodedField(value, _) => {
-                let _ = self.expression(value, env)?;
-                None
+                self.expression(value, env)?;
+                Ok(None)
             }
-        })
+        }
+    }
+    #[inline(never)]
+    fn cast(&mut self, ty: &Type, value: &Expr, env: &Constants) -> Result<Known> {
+        let value = self.expression(value, env)?;
+        Ok(known_cast(ty, value))
+    }
+    #[inline(never)]
+    fn operation(&mut self, expr: &Expr, a: &Expr, b: &Expr, env: &Constants) -> Result<Known> {
+        let a = self.expression(a, env)?;
+        let b = self.expression(b, env)?;
+        known_operation(expr, a, b)
+    }
+    #[inline(never)]
+    fn truth(&mut self, value: &Expr, env: &Constants) -> Result<Option<bool>> {
+        Ok(known_bool(&self.expression(value, env)?))
+    }
+    #[inline(never)]
+    fn lazy_boolean(&mut self, or: bool, a: &Expr, b: &Expr, env: &Constants) -> Result<Known> {
+        let a = self.truth(a, env)?;
+        if a == Some(or) {
+            return Ok(Some(Some(Value::Bool(or))));
+        }
+        let b = self.expression(b, env)?;
+        if a.is_some() || known_bool(&b) == Some(or) {
+            return Ok(b);
+        }
+        Ok(None)
+    }
+    #[inline(never)]
+    fn choice(
+        &mut self,
+        ty: &Type,
+        [condition, yes, no]: [&Expr; 3],
+        env: &Constants,
+    ) -> Result<Known> {
+        match self.truth(condition, env)? {
+            Some(true) => self.cast(ty, yes, env),
+            Some(false) => self.cast(ty, no, env),
+            None => self.either(ty, yes, no, env),
+        }
+    }
+    #[inline(never)]
+    fn either(&mut self, ty: &Type, yes: &Expr, no: &Expr, env: &Constants) -> Result<Known> {
+        let yes = self.cast(ty, yes, env)?;
+        let no = self.cast(ty, no, env)?;
+        Ok(known_merge(vec![yes, no]))
+    }
+    #[inline(never)]
+    fn call(&mut self, id: &str, args: &[Arc<Expr>], env: &Constants) -> Result<Known> {
+        let f = self.functions[id].clone();
+        let mut local = BTreeMap::new();
+        for ((n, t), a) in f.signature.parameters.iter().zip(args) {
+            local.insert(n.clone(), self.cast(t, a, env)?);
+        }
+        let mut flow = self.body(&f.body, &local, &f.signature.result)?;
+        if flow.falls {
+            flow.returns.push(Some(None));
+        }
+        Ok(known_merge(flow.returns))
     }
     pub(super) fn body(
         &mut self,

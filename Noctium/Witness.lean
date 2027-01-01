@@ -108,6 +108,7 @@ structure Compiled where
 private def boundedNativePlan (plan binding : Json) : Except Diagnostic Json := do
   let text := binding.compress ++ "\n"
   if text.utf8ByteSize > 524288 then fail {} "witness binding exceeds byte limit"
+  HostLimits.requireNesting {} "the witness binding" binding
   let plan ← setField plan "mode" (toJson ("native" : String))
   let plan ← setField plan "binding" (toJson text)
   if plan.compress.utf8ByteSize > 1048576 then fail {} "bound witness plan exceeds byte limit"
@@ -125,8 +126,9 @@ def nameCircuit (compiled : Compiled) (name : String) : Except Diagnostic Compil
 
 private def describeHosted (program : Program) (entry : Export) (entryName : String)
     (plan : Json) (circuit : Circuit) (calls : List Helpers.WitnessCallBinding)
-    (bindingOutputs : List Output) (forceGuards : Bool := false) :
+    (bindingOutputs : List Output) (forceGuards : Bool := false) (ledgerSites : List String := []) :
     Except Diagnostic Prepared := do
+  HostLimits.requireRunnable entry.span ledgerSites plan
   let guardedCalls := forceGuards || calls.any (·.guarded)
   let mut callRows := []
   for call in calls do
@@ -259,7 +261,7 @@ def prepareLedger (program : Program) (entryName : String) (ledger : List StateD
         | _ => fail entry.span "ledger callback must follow a typed cell or map effect"
       ledgerCalls := ledgerCalls ++ [{ordinal := call.ordinal, effect := index, read}]
   let witness ← describeHosted transformed.host entry entryName plan compiledEntry.circuit
-    lowered.calls compiledEntry.returns true
+    lowered.calls compiledEntry.returns true (transformed.calls.map (·.site))
   pure {entrypoint := compiledEntry, witness, ledgerCalls, span := entry.span}
 
 def bindLedger (prepared : PreparedEntrypoint) (relation : Json) (operations : Nat)

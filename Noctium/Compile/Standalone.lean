@@ -34,7 +34,7 @@ private def witnessOutput (name : Name) (compiled : Witness.Compiled) :
     ("controlFile", toJson control), ("target", toJson ("standalone" : String)),
     ("nativeWitnessQualified", toJson false)]
   let files := #[⟨.witness, binding, compiled.binding.compress⟩,
-    ⟨.witness, control, compiled.plan.pretty⟩]
+    ⟨.witness, control, ← located <| HostLimits.planText compiled.plan⟩]
   return {files, witnessRows := #[row]}
 
 private def observationFile? (item : SourceWitness) : Except Refusal (Option File) :=
@@ -47,8 +47,8 @@ def compileStandalone (request : Request) (resolved : Resolved) :
   let mut files := #[]
   let mut witnessRows := #[]
   if request.emits .control then
-    files := files ++ resolved.controls.map fun (name, plan) =>
-      ⟨.control, controlFile name, plan.pretty⟩
+    files := files ++ (← resolved.controls.mapM fun (name, plan) => do
+      return ⟨.control, controlFile name, ← located <| HostLimits.planText plan⟩)
   if request.emits .standalone then
     files := files ++ (← resolved.circuits.mapM relationFile)
   if request.emits .specialization then

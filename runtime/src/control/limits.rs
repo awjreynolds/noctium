@@ -1,6 +1,10 @@
 pub const MAX_BYTES: usize = 1_048_576;
+pub const MAX_PLAN_TEXT_BYTES: usize = 8 * MAX_BYTES;
 pub const MAX_STEPS: usize = 131_072;
+pub(super) const MAX_ANALYSIS_STEPS_PER_STEP: usize = 32;
+pub(super) const MAX_JSON_VALUES: usize = MAX_BYTES / 2;
 pub(super) const MAX_NODES: usize = 16_384;
+pub(super) const MAX_EXPANDED_NODES: usize = 2 * 65_536;
 pub(super) const MAX_DEPTH: usize = 128;
 pub(super) const MAX_FUNCTIONS: usize = 256;
 pub(super) const MAX_ARGUMENTS: usize = 64;

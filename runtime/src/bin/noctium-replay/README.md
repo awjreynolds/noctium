@@ -5,6 +5,7 @@
 - The program itself: [noctium-replay.rs](../noctium-replay.rs), beside this folder.
 - False wire values, as a dishonest prover would choose them: `dishonest.rs`.
 - Private values that the application supplies: `hosted.rs`.
+- The stop that preparation reaches after a broken assertion of the source: `later_refusal.rs`.
 - The public statement, read back as ledger instructions: `statement.rs`.
 - The names and widths of the wires of an argument: `wires.rs`.
 - Tests: the files that end in `_tests.rs`.

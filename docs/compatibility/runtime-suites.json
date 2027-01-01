@@ -5555,6 +5555,13 @@
       "runs": {},
       "reason": "It reads the cargo test commands of other scripts and starts none."
     },
+    "scripts/check-random-contracts.sh": {
+      "runs": {
+        "host_limits": [
+          "a_plan_just_below_each_compiler_limit_finishes"
+        ]
+      }
+    },
     "scripts/check-two-byte-uint-codec.sh": {
       "runs": {
         "two_byte_uint_codec": [

@@ -30,6 +30,9 @@ use failure::Failure;
 mod hash;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
+#[path = "noctium-replay/later_refusal.rs"]
+mod later_refusal;
+use later_refusal::LaterRefusal;
 #[path = "noctium-replay/pair.rs"]
 mod pair;
 type RefusedAlone = BTreeMap<String, BTreeMap<String, Alone>>;
@@ -600,6 +603,10 @@ struct Call {
     wallet_calls: Vec<Json>,
     #[serde(rename = "walletRule")]
     wallet_rule: Option<String>,
+    #[serde(rename = "sourceReason")]
+    source_reason: Option<String>,
+    #[serde(rename = "laterRefusal")]
+    later_refusal: Option<LaterRefusal>,
     #[serde(default, rename = "uncheckedWallet")]
     unchecked_wallet: bool,
     #[serde(default, rename = "walletAfter")]
@@ -688,6 +695,7 @@ impl Call {
             wallet_after: &self.wallet_after,
             requests: &self.wallet_calls,
             rule: self.wallet_rule.as_deref(),
+            reason: self.source_reason.as_deref(),
             refused: self.refused,
         }
     }
@@ -972,6 +980,10 @@ fn judge_refused(
             let inputs = environment(plan, &call.inputs)
                 .err()
                 .filter(|error| !error.is::<noctium_runtime::OutputEvaluation>());
+            if call.stops_at_the_recorded_cause(plan, before, &error) {
+                call.check_refusal()?;
+                return Ok(Replayed::RefusedEarly);
+            }
             refused_early(call, plan, &error, inputs.as_ref())?;
             return Ok(Replayed::RefusedEarly);
         }

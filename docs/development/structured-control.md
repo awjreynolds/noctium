@@ -296,8 +296,11 @@ only tighter budgets. Source preflight counts terms and statements in both
 arms, including inactive and post-return syntax, before recursive passes.
 Call-site multiplicity, memoized summaries, expanded-depth limits and shared
 execution fuel remain active. Runtime continuation tasks and bounded abstract
-constant/control analysis share the 131,072-step maximum. Abstract analysis
-invokes no callbacks, stages no writes and changes no invocation state. The portable plan has a 1 MiB compact JSON limit. Emission reserves a
+constant/control analysis are bounded: a call runs at most 131,072 steps, and the analysis
+has its own budget of 32 steps for each of them. Abstract analysis
+invokes no callbacks, stages no writes and changes no invocation state. The portable plan has a 1 MiB compact JSON limit.
+Its written text may have 8 MiB, and its JSON may nest 127 values. The compiler refuses a longer
+text or a deeper plan and names the limit. Emission reserves a
 conservative byte allowance before constructing each node, including six bytes
 per UTF-8 metadata byte for JSON escaping. `compileWithLimits` accepts an optional
 fourth `maxPlanBytes` argument for tighter tests. Raising this allowance above

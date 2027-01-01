@@ -28,7 +28,7 @@ impl Session {
     fn known_expression(&mut self, expression: &Expr, env: &Env) -> Result<Known> {
         Abstractor {
             functions: &self.plan.functions,
-            fuel: &mut self.remaining,
+            fuel: &mut self.analysis_remaining,
         }
         .expression(expression, &known_environment(env))
     }
@@ -1236,7 +1236,7 @@ impl Session {
         let constants = known_environment(&env);
         let mut abstractor = Abstractor {
             functions: &self.plan.functions,
-            fuel: &mut self.remaining,
+            fuel: &mut self.analysis_remaining,
         };
         let known = abstractor.expression(&condition, &constants)?;
         let guard = c.is_tainted() && known_bool(&known).is_none();

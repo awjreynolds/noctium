@@ -106,6 +106,8 @@ fn bundle_cli_reports_verified_manifest_digest_with_and_without_pin() {
     assert_eq!(error["error"]["code"], "manifest_digest_mismatch");
 }
 
+const CONTROL_TEXT_BYTES: usize = 8 * 1024 * 1024;
+
 fn fixture_key_size() -> [Value; 3] {
     let fixture = Fixture::new();
     fixture.assemble("sized");
@@ -468,13 +470,26 @@ fn typed_witness_role_bounds_apply_before_json_parse() {
     let recipe = witness_recipe(&fixture);
     fs::write(
         fixture.path("call.witness.control.json"),
-        vec![b' '; 1_048_577],
+        vec![b' '; CONTROL_TEXT_BYTES + 1],
     )
     .unwrap();
     assert_eq!(
         failure(assemble(recipe, &fixture.path("oversize-control"))),
         "limit_exceeded"
     );
+}
+
+#[test]
+fn a_control_text_of_8_mib_is_bundled() {
+    let fixture = Fixture::new();
+    let recipe = witness_recipe(&fixture);
+    let file = fixture.path("call.witness.control.json");
+    let mut text = fs::read(&file).unwrap();
+    text.resize(CONTROL_TEXT_BYTES, b' ');
+    fs::write(&file, &text).unwrap();
+    assemble(recipe, &fixture.path("long-control")).unwrap();
+    let bundle = artifacts::verify(&fixture.path("long-control"), None).unwrap();
+    assert_eq!(bundle.file(Role::WitnessControl).unwrap(), text);
 }
 fn failure<T>(result: artifacts::Result<T>) -> String {
     match result {

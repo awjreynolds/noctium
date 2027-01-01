@@ -1,5 +1,6 @@
 import Noctium.Helpers.ProgramAnalysis
 import Noctium.ComponentDisclosure
+import Noctium.HostLimits
 import Noctium.Types.ValueSchema
 import Lean.Data.Json
 
@@ -707,6 +708,7 @@ private def compileScalarWithLimits (limits : Helpers.Limits) (program : Program
     ("functions", toJson functions), ("entry", toJson (idName entry.target)),
     ("limits", Json.mkObj [("maxSteps", toJson limits.maxExecutionSteps)])]
   if plan.compress.utf8ByteSize > maxPlanBytes then fail entry.span "control plan byte limit exceeded"
+  HostLimits.requireNesting entry.span "the host control plan" plan
   pure plan
 
 /-- Typed private execution shares helper checking and component disclosure.
@@ -784,6 +786,7 @@ def compileTypedWithLimits (limits : Helpers.Limits) (program : Program) (entryN
     ("functions", toJson functions), ("entry", toJson (idName entry.target)),
     ("limits", Json.mkObj [("maxSteps", toJson limits.maxExecutionSteps)])]
   if plan.compress.utf8ByteSize > maxPlanBytes then fail entry.span "control plan byte limit exceeded"
+  HostLimits.requireNesting entry.span "the host control plan" plan
   pure plan
 
 private partial def hasCompositeStage : List Statement → Bool

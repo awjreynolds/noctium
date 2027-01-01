@@ -104,7 +104,7 @@ impl Role {
 fn file_limit(role: Role) -> u64 {
     match role {
         Role::WitnessBinding => 524_288,
-        Role::WitnessControl => 1_048_576,
+        Role::WitnessControl => crate::control::MAX_PLAN_TEXT_BYTES as u64,
         Role::RustBinding => 1_048_576,
         Role::ProverKey => circuit_keys::max_prover_key_file_bytes(),
         _ => MAX_FILE_BYTES,
@@ -498,8 +498,14 @@ pub fn read_recipe(path: &Path) -> Result<Recipe> {
     serde_json::from_slice(&bytes).map_err(|_| error("invalid_recipe", "invalid bundle recipe"))
 }
 fn json(bytes: &[u8]) -> Result<Value> {
+    json_within(bytes, MAX_JSON_BYTES)
+}
+fn control_json(bytes: &[u8]) -> Result<Value> {
+    json_within(bytes, file_limit(Role::WitnessControl))
+}
+fn json_within(bytes: &[u8], limit: u64) -> Result<Value> {
     require(
-        bytes.len() as u64 <= MAX_JSON_BYTES,
+        bytes.len() as u64 <= limit,
         "limit_exceeded",
         "JSON artifact exceeds its size limit",
     )?;

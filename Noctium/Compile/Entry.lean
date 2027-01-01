@@ -91,7 +91,7 @@ private def witnessOutput (request : Request) (source : EntrySource) (bound : Wi
   let binding := stem ++ ".witness.json"
   let control := stem ++ ".witness.control.json"
   let mut files := #[File.mk .witness binding bound.binding.compress,
-    .mk .witness control bound.plan.pretty]
+    .mk .witness control (← located <| HostLimits.planText bound.plan)]
   if request.rust then
     let code ← orRefuse "invalid Rust witness interface: " <|
       RustBinding.generate control bound.binding

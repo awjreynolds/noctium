@@ -86,13 +86,9 @@ INSTRUCTIONS = [
 ]
 
 
-PRIVATE_STATE = r"(witness step \d+: )?\[(Witness|Wallet)\w+\]"
-HOST_REFUSAL = re.compile(
-    r"^call 1 \S+: (?!(witness step \d+: )?\[Witness(Files|Plan)\])"
-    rf"(preparation failed|\[(Inputs|Returns)\]|{PRIVATE_STATE})")
-
-
-OWN_FILES = re.compile(rf"witness binding does not match|: {PRIVATE_STATE}")
+OWN_FILES = re.compile(
+    r"witness binding does not match|: (witness step \d+: )?\[(Witness|Wallet)\w+\]"
+)
 INTERNAL = ("native producer invariant", "Application type mismatch", "sorry", "Invalid match")
 COMPILER_NAME = re.compile(r"(?<![\w$%])(?:[$%][A-Za-z]|__\w|_noctium_|noctium_[a-z_]+_\d)")
 ORDINARY = (
@@ -282,9 +278,6 @@ def judge(result, directory):
         found = answer["complaints"]
         result["stopped"] += answer["stopped"]
         result["replayed"][call["operation"]] += 1
-        if "ledgerRefusal" not in call and found and HOST_REFUSAL.search(found[0]):
-            result["direct"]["host"] += 1
-            continue
         if not found and not answer["stopped"]:
             if answer["ledger"] != int("ledgerRefusal" in call):
                 raise Broken("noctium-replay ledger count differs from the recorded refusal")
@@ -305,7 +298,7 @@ def found_after(fault, results, workers=4):
 
     Return the number of contracts tried, of those that the fault changed, and the complaint.
     A stopped judge is no finding. Neither is a complaint of the private state check, because
-    that check compares files.
+    that check compares files. A fault in the private steps must show in a refused call.
     """
 
     def attempt(result):
@@ -315,8 +308,14 @@ def found_after(fault, results, workers=4):
             shutil.copytree(folder, copy)
             if not random_faults.plant(fault, copy / "artifacts"):
                 return False, None
+            if fault in random_faults.PRIVATE or fault in random_faults.CAUSE:
+                (copy / "accepted.json").write_text("[]")
             found = judge({"stage": "judge"}, copy)
         real = [line for line in found["replay"] if not OWN_FILES.search(line)]
+        if fault in random_faults.PRIVATE:
+            real = [line for line in found["replay"] if random_faults.PRIVATE[fault][1] in line]
+        if fault in random_faults.CAUSE:
+            real = [line for line in found["replay"] if "[Witness" not in line]
         if fault in random_faults.EVENTS:
             real = [line for line in real if "[WrongEvents]" in line]
         if fault in random_faults.LEDGER:

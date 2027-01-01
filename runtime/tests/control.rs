@@ -280,10 +280,23 @@ fn abi_take(token: u64, private: bool) -> Json {
     );
     serde_json::from_slice(&bytes).unwrap()
 }
+/// Returns the request that starts this plan over the C interface.
+fn envelope(source: &Json) -> Json {
+    json!({"abiVersion":1,"plan":source,"inputs":{},"hostContext":context_json(source["witnesses"].as_array().unwrap())})
+}
+/// Returns the status of a start over the C interface and releases the session.
+fn abi_begin(text: &str) -> i32 {
+    use noctium_runtime::control_ffi::*;
+    let mut handle = 0;
+    let status = unsafe { noctium_control_begin(text.as_ptr(), text.len(), &mut handle) };
+    if status == OK {
+        assert_eq!(noctium_control_free(handle), OK);
+    }
+    status
+}
 fn abi_drive(source: Json) -> (Json, Json, Vec<String>) {
     use noctium_runtime::control_ffi::*;
-    let envelope = json!({"abiVersion":1,"plan":source,"inputs":{},"hostContext":context_json(source["witnesses"].as_array().unwrap())});
-    let bytes = serde_json::to_vec(&envelope).unwrap();
+    let bytes = serde_json::to_vec(&envelope(&source)).unwrap();
     let mut handle = 0;
     assert_eq!(
         unsafe { noctium_control_begin(bytes.as_ptr(), bytes.len(), &mut handle) },
@@ -541,11 +554,13 @@ fn typed_call_arguments_execute_once_and_function_return_does_not_escape_caller(
 fn static_resource_limits_cover_shared_doubling_calls_and_raw_tree_depth() {
     let mut source = plan(vec![], vec![]);
     let mut functions = vec![];
-    for n in 0..=12 {
+    for n in 0..=13 {
         functions.push(json!({"id":format!("s0d{n}"),"name":format!("f{n}"),"parameters":[],"resultType":"Unit","body":if n==0{vec![]}else{vec![expr(json!({"tag":"call","function":format!("s0d{}",n-1),"arguments":[]})),expr(json!({"tag":"call","function":format!("s0d{}",n-1),"arguments":[]}))]}}));
     }
     source["functions"] = json!(functions);
     source["entry"] = json!("s0d12");
+    Session::from_json(source.clone(), BTreeMap::new(), context(&[])).unwrap();
+    source["entry"] = json!("s0d13");
     let error = Session::from_json(source, BTreeMap::new(), context(&[]))
         .err()
         .unwrap();
@@ -599,6 +614,144 @@ fn nested_calls_stop_at_twice_the_compiler_depth() {
             "control expanded depth limit",
         );
     }
+}
+/// Returns a conditional plan that puts the given number of shapes around a call and in its callee.
+fn deepest_plan(outer: usize, inner: usize, shape: fn(Json) -> Json) -> Json {
+    let mut source = plan(vec![], vec![]);
+    let wrapped = |times: usize, mut value: Json| {
+        for _ in 0..times {
+            value = shape(value);
+        }
+        vec![ret(value)]
+    };
+    let branch = wrapped(
+        outer,
+        json!({"tag":"call","function":"s0d1","arguments":[]}),
+    );
+    source["functions"] = json!([
+        {"id":"s0d0","name":"f0","parameters":[],"resultType":"Native",
+         "body":[{"tag":"if","condition":b(true),"yes":branch,"no":[ret(c(1))]}]},
+        {"id":"s0d1","name":"f1","parameters":[],"resultType":"Native",
+         "body":wrapped(inner, c(7))}
+    ]);
+    source
+}
+#[test]
+fn the_deepest_admitted_plans_fit_in_448_kib_of_stack() {
+    let cast: fn(Json) -> Json = |value| json!({"tag":"cast","type":"Native","value":value});
+    let chosen: fn(Json) -> Json =
+        |value| json!({"tag":"if","condition":b(true),"yes":value,"no":c(1)});
+    let unknown: fn(Json) -> Json = |value| {
+        let hash = json!({"tag":"poseidon2","domain":"1","left":c(1),"right":c(2)});
+        json!({"tag":"if","condition":{"tag":"eq","left":hash,"right":c(1)},"yes":c(1),"no":value})
+    };
+    let sum: fn(Json) -> Json =
+        |value| json!({"tag":"binary","operation":"add","left":c(0),"right":value});
+    for (number, shape) in [cast, chosen, unknown, sum].into_iter().enumerate() {
+        let start = |outer| {
+            Session::from_json(
+                deepest_plan(outer, 120, shape),
+                BTreeMap::new(),
+                context(&[]),
+            )
+        };
+        let too_deep = |error: String| error.contains("control expanded depth limit");
+        let refused_at = (0..200)
+            .find(|outer| {
+                start(*outer)
+                    .err()
+                    .map(|error| error.to_string())
+                    .is_some_and(too_deep)
+            })
+            .unwrap();
+        assert!(refused_at >= 38, "shape {number}: {refused_at}");
+        let status = std::thread::Builder::new()
+            .stack_size(448 * 1024)
+            .spawn(move || drive(&mut begin(deepest_plan(refused_at - 1, 120, shape))).0)
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(status["status"], "completed", "shape {number}: {status}");
+    }
+}
+#[test]
+fn a_host_context_just_above_a_limit_is_refused() {
+    let many = |count: usize, row: fn(usize) -> Json| (0..count).map(row).collect::<Vec<_>>();
+    let capabilities = |count| {
+        let mut source = context_json(&[]);
+        source["capabilities"]
+            .as_array_mut()
+            .unwrap()
+            .extend(many(count - 1, |number| {
+                json!({"id":format!("c{number}"),"namespace":"test","keyPrefix":"local/",
+                "operations":["private_state.stage.v1"]})
+            }));
+        source
+    };
+    let granted = |count| {
+        let mut source = context_json(&[]);
+        let held = source["capabilities"][0]["operations"]
+            .as_array_mut()
+            .unwrap();
+        held.extend(many(count - held.len(), |number| {
+            json!(format!("witness.w{number}.v1"))
+        }));
+        source
+    };
+    let arguments = |count: usize| {
+        let mut source = context_json(&[]);
+        source["operations"][0]["argumentSchema"] = (0..count)
+            .map(|number| (format!("a{number}"), json!("Native")))
+            .collect();
+        source
+    };
+    let start = |source: Json| {
+        let context = serde_json::from_value(source).unwrap();
+        Session::from_json(plan(vec![ret(c(7))], vec![]), BTreeMap::new(), context)
+    };
+    let cases: [(&dyn Fn(usize) -> Json, usize, &str); 3] = [
+        (&capabilities, 1_056, "host limit exceeded"),
+        (&granted, 34, "invalid host descriptor"),
+        (&arguments, 64, "invalid host descriptor"),
+    ];
+    for (source, limit, reason) in cases {
+        start(source(limit)).unwrap();
+        refused(start(source(limit + 1)), reason);
+    }
+}
+/// Returns how many arrays and objects the deepest value of this JSON is in.
+fn json_nesting(value: &Json) -> usize {
+    match value {
+        Json::Array(items) => 1 + items.iter().map(json_nesting).max().unwrap_or(0),
+        Json::Object(fields) => 1 + fields.values().map(json_nesting).max().unwrap_or(0),
+        Json::Null | Json::Bool(_) | Json::Number(_) | Json::String(_) => 0,
+    }
+}
+#[test]
+fn the_c_interface_reads_a_plan_with_127_nested_values() {
+    let casts = |count: usize| {
+        let mut value = c(7);
+        for _ in 0..count {
+            value = json!({"tag":"cast","type":"Native","value":value});
+        }
+        plan(vec![ret(value)], vec![])
+    };
+    let source = casts(121);
+    assert_eq!(json_nesting(&source), 127);
+    assert_eq!(abi_drive(source).0["result"], "7");
+    assert_eq!(
+        abi_begin(&envelope(&casts(122)).to_string()),
+        noctium_runtime::control_ffi::INVALID_ARGUMENT
+    );
+}
+#[test]
+fn the_c_interface_reads_the_written_text_of_a_plan_up_to_8_mib() {
+    use noctium_runtime::control_ffi::{INVALID_ARGUMENT, LIMIT, OK};
+    let text = envelope(&plan(vec![ret(c(7))], vec![])).to_string();
+    let padded = |length: usize| format!("{text}{}", " ".repeat(length - text.len()));
+    assert_eq!(abi_begin(&padded(8 * 1_048_576)), OK);
+    assert_eq!(abi_begin(&padded(8 * 1_048_576 + 1)), LIMIT);
+    assert_eq!(abi_begin("{}"), INVALID_ARGUMENT);
 }
 #[test]
 fn direct_stage_rejects_unauthorized_keys_and_cancelled_invocations() {

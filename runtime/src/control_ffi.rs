@@ -3,12 +3,12 @@
 //! scheduling. It is not a contract log. DF-00 covers successful scalar return payloads only.
 use crate::{
     abi_guard::{guard, guard_on_caller_stack},
-    control::{MAX_BYTES, Response, Session, TypedResponse},
+    control::{MAX_BYTES, MAX_PLAN_TEXT_BYTES, Response, Session, TypedResponse},
     host,
     host::private_json::{Private, private_json_bytes, wipe_json},
 };
 use serde::Deserialize;
-use serde_json::{Value as Json, json};
+use serde_json::{Value as Json, json, value::RawValue};
 use std::{
     collections::BTreeMap,
     sync::{LockResult, Mutex, MutexGuard, OnceLock, PoisonError},
@@ -30,7 +30,7 @@ const MAX_PRIVATE_RESULTS: usize = 64;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Begin {
     abi_version: u32,
-    plan: Json,
+    plan: Box<RawValue>,
     inputs: Private<BTreeMap<String, Json>>,
     host_context: host::Context,
     #[serde(default)]
@@ -134,10 +134,17 @@ unsafe fn output(pointer: *mut u64) -> Result<(), i32> {
     Ok(())
 }
 unsafe fn input<'a>(pointer: *const u8, length: usize) -> Result<&'a [u8], i32> {
+    unsafe { bounded_input(pointer, length, MAX_BYTES) }
+}
+unsafe fn bounded_input<'a>(
+    pointer: *const u8,
+    length: usize,
+    maximum: usize,
+) -> Result<&'a [u8], i32> {
     if pointer.is_null() || length == 0 {
         return Err(INVALID_ARGUMENT);
     }
-    if length > MAX_BYTES {
+    if length > maximum {
         return Err(LIMIT);
     }
     Ok(unsafe { std::slice::from_raw_parts(pointer, length) })
@@ -153,13 +160,13 @@ pub unsafe extern "C" fn noctium_control_begin(
 ) -> i32 {
     crate::abi_guard::ffi_guard!(guard; [bytes, out_session] => {
         unsafe { output(out_session)? };
-        let bytes = unsafe { input(bytes, length)? };
+        let bytes = unsafe { bounded_input(bytes, length, MAX_PLAN_TEXT_BYTES)? };
         let begin: Begin = serde_json::from_slice(bytes).map_err(|_| INVALID_ARGUMENT)?;
         if begin.abi_version != 1 {
             return Err(INVALID_ARGUMENT);
         }
         let session = Session::from_json_with_binding_sha256(
-            begin.plan,
+            serde_json::from_str(begin.plan.get()).map_err(|_| INVALID_ARGUMENT)?,
             begin.inputs.take(),
             begin.host_context,
             begin.trusted_binding_sha256.as_deref(),
@@ -189,7 +196,7 @@ pub unsafe extern "C" fn noctium_control_begin_from_native_target(
 ) -> i32 {
     crate::abi_guard::ffi_guard!(guard; [plan, begin, out_session] => {
         unsafe { output(out_session)? };
-        let plan_bytes = unsafe { input(plan, plan_length)? };
+        let plan_bytes = unsafe { bounded_input(plan, plan_length, MAX_PLAN_TEXT_BYTES)? };
         let begin: NativeTargetBegin =
             serde_json::from_slice(unsafe { input(begin, begin_length)? })
                 .map_err(|_| INVALID_ARGUMENT)?;

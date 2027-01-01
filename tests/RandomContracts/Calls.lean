@@ -52,8 +52,36 @@ private def changedCall (operation : Entrypoint) (trial : Noctium.Testing.Trial)
   let .ok (_, after, _) := result | return record
   return record.setObjVal! "events" (events trial.start after)
 
-def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
-    Except String Attempt := do
+private def privateRule (operation : Entrypoint) (inputs : EvalEnv)
+    (steps : Option (List Noctium.Helpers.WitnessStep)) (record : Json) : Json :=
+  let traced := steps.bind fun steps =>
+    (Noctium.Testing.Wallet.trace Noctium.Testing.context operation.circuit inputs (.ok steps)
+      Noctium.Testing.valuesJson).toOption
+  traced.elim record (·.record none record)
+
+private def laterRefusal (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
+    Option Json := do
+  let context := Noctium.Testing.context
+  let unasserted := {operation with
+    circuit := {operation.circuit with constraints := []}
+    effects := operation.effects.map fun (effect : Noctium.Effect) => match effect with
+      | .require _ => Noctium.Effect.require (.bool true)
+      | effect => effect}
+  let .error reason := unasserted.run context inputs start Noctium.Testing.encodeIssue | none
+  let call : Noctium.Testing.Call := ⟨unasserted, inputs⟩
+  let failure := Noctium.Testing.classify reason
+  let fields ← call.refusalFields context start failure.code
+  return Json.mkObj (("reason", .str failure.detail) :: fields)
+
+private def withCause (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState)
+    (reason : String) (record : Json) : Json := Id.run do
+  if (record.getObjVal? "preparationRefusal").isOk then return record
+  let record := record.setObjVal! "sourceReason" (.str reason)
+  let some later := laterRefusal operation inputs start | return record
+  return record.setObjVal! "laterRefusal" later
+
+def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState)
+    (steps : Option (List Noctium.Helpers.WitnessStep) := none) : Except String Attempt := do
   let result := operation.run Noctium.Testing.context inputs start
   let call : Noctium.Testing.Call := ⟨operation, inputs⟩
   let ((after, _), records) ← (call.check Noctium.Testing.context start fun _ => pure ()).run #[]
@@ -66,8 +94,9 @@ def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
     | none => record.json.setObjVal! "events" (events start after)
     | some reason => match ledgerRefusal call start reason with
       | some found => record.json.setObjVal! "ledgerRefusal" found
-      | none => record.json
-  return {start, inputs, after, refusal, record, changes
+      | none => withCause operation inputs start reason record.json
+  return {start, inputs, after, refusal, changes
+          record := privateRule operation inputs steps record
           outputs := (result.toOption.map (·.1)).getD []}
 
 private def recorded (attempt : Attempt) (name : String) : Json :=
@@ -131,7 +160,8 @@ private def deployment (hints : Hints) (contract : Contract) : Gen (Option
   | .error _ => return none
 
 def attempts (hints : Hints) (contract : Contract) (operation : Entrypoint) (count : Nat)
-    (fixed : List FixedCell := []) :
+    (fixed : List FixedCell := [])
+    (steps : Option (List Noctium.Helpers.WitnessStep) := none) :
     Gen (List Attempt × List String) := do
   let mut kept := []
   let mut failed := []
@@ -150,7 +180,7 @@ def attempts (hints : Hints) (contract : Contract) (operation : Entrypoint) (cou
       | _, _, _ => startingState hints contract.state
     let inputs ← operation.circuit.inputs.mapM fun input =>
       return (input.name, ← value hints input.ty)
-    match attempt operation inputs start with
+    match attempt operation inputs start steps with
     | .error reason => failed := reason :: failed
     | .ok result =>
       if result.refusal.any (·.startsWith "unsupported") then
