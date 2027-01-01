@@ -24,17 +24,17 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 | Entry | Level | Calls | Accepted | Refused by circuit | Refused before it | Refused by source only | Key k | Model k | Rows | Noctium form |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Token.debit` | same results, checker | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 9 / 9 | 67 / 68 | stated once |
-| `Mine.mint` | same results, checker | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 13 / 13 | 2137 / 2283 | stated once |
-| `Mine.transfer` | same results, checker | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 13 / 13 | 2226 / 2271 | stated once |
-| `Vault.deposit` | same results, checker | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 9 / 9 | 96 / 136 | stated once |
-| `Vault.withdraw` | same results, checker | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 9 / 9 | 75 / 72 | stated once |
-| `Escrow.release` | same results, checker | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 13 / 13 | 2015 / 2270 | stated once |
-| `Escrow.refund` | same results, checker | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 13 / 13 | 2008 / 2131 | stated once |
-| `Ballot.vote` | same results, checker | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 14 / 14 | 13771 / 13732 | stated once |
-| `Ballot.tally` | same results, checker | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 14 / 14 | 12000 / 11958 | stated once |
-| `Pausable.balanceOf` | same results, checker | 140 | 82 | 57 | 0 | 1 | 9 / 9 | 6 / 6 | 48 / 41 | stated once |
-| `Pausable.pause` | same results, checker | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 13 / 13 | 1999 / 2102 | stated once |
+| `Token.debit` | same results, ledger | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 9 / 9 | 67 / 68 | stated once |
+| `Mine.mint` | same results, ledger | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 13 / 13 | 2137 / 2283 | stated once |
+| `Mine.transfer` | same results, ledger | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 13 / 13 | 2226 / 2271 | stated once |
+| `Vault.deposit` | same results, ledger | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 9 / 9 | 96 / 136 | stated once |
+| `Vault.withdraw` | same results, ledger | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 9 / 9 | 75 / 72 | stated once |
+| `Escrow.release` | same results, ledger | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 13 / 13 | 2015 / 2270 | stated once |
+| `Escrow.refund` | same results, ledger | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 13 / 13 | 2008 / 2131 | stated once |
+| `Ballot.vote` | same results, ledger | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 14 / 14 | 13771 / 13732 | stated once |
+| `Ballot.tally` | same results, ledger | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 14 / 14 | 12000 / 11958 | stated once |
+| `Pausable.balanceOf` | same results, ledger | 140 | 82 | 57 | 0 | 1 | 9 / 9 | 6 / 6 | 48 / 41 | stated once |
+| `Pausable.pause` | same results, ledger | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 13 / 13 | 1999 / 2102 | stated once |
 
 "Condition repeated" means that the Noctium contract states the condition of an `assert` again with `when` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
 
@@ -42,7 +42,21 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 ## On a ledger
 
-No entry has this level now.
+The saved run is of commit `9fa59a212e8f2df0c1c7ce3911ea3d0e3172542e`.
+
+| Entry | Finalized | Refused by ledger | Sent again |
+| --- | --- | --- | --- |
+| `Token.debit` | 1 | 0 | 0 |
+| `Mine.mint` | 1 | 0 | 1 |
+| `Mine.transfer` | 1 | 0 | 0 |
+| `Vault.deposit` | 1 | 0 | 0 |
+| `Vault.withdraw` | 1 | 0 | 0 |
+| `Escrow.release` | 1 | 1 | 0 |
+| `Escrow.refund` | 1 | 0 | 0 |
+| `Ballot.vote` | 2 | 0 | 0 |
+| `Ballot.tally` | 1 | 0 | 0 |
+| `Pausable.balanceOf` | 1 | 0 | 0 |
+| `Pausable.pause` | 1 | 0 | 0 |
 
 The suite [`usual-network`](../development/long-checks.md#the-record-of-usual-network) proves the Noctium calls and sends them to a local node. Then a program gives Compact's JavaScript the state that the node had stored before each call, the same inputs and the time of the block. It compares these parts:
 
