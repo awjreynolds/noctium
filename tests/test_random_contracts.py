@@ -241,10 +241,10 @@ class Judge(unittest.TestCase):
         self.assertEqual(result["direct"], {"circuit": 1, "host": 0, "ledger": 0})
         self.assertEqual(result["atCircuit"], {"e0": 2})
 
-    def test_ledger_refusals_need_a_matching_replay_and_reach_the_circuit(self):
+    def test_ledger_refusals_need_a_matching_replay_and_stop_before_the_circuit(self):
         ledger = self.answers() | {"ledger": 1}
         result = self.judged([ledger], 0, 1, ledgerRefusal={})
-        self.assertEqual(result["atCircuit"], {"e0": 1})
+        self.assertEqual(result["atCircuit"], {})
         host = self.judged([self.answers() | {"host": 1}], 0, 1)
         self.assertEqual(host["atCircuit"], {})
         circuit = self.judged([self.answers()], 0, 1)

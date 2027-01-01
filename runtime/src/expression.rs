@@ -356,7 +356,6 @@ enum Evaluation {
     #[default]
     Strict,
     Refused,
-    AfterLedgerRefusal,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -384,11 +383,6 @@ impl Environment {
         self.evaluation = Evaluation::Refused;
         self.replacements = Arc::default();
         self
-    }
-
-    /// Keeps evaluating the witness past inline assertions after a confirmed VM refusal.
-    pub(crate) fn after_ledger_refusal(&mut self) {
-        self.evaluation = Evaluation::AfterLedgerRefusal;
     }
 
     /// Replaces a failed subtraction, narrowing cast or state read, only for a refused call.

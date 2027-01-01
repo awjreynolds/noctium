@@ -177,8 +177,8 @@ pub use preparation_refusal::{
 pub use preparation::reads::PreparationRead;
 
 pub use preparation::{
-    Execution, PreparationCursor, PreparationStep, RefusedCall, check, prepare, prepare_refused,
-    prepare_replay, prepare_with_context,
+    Execution, PreparationCursor, PreparationStep, RefusedCall, check, ledger_refuses, prepare,
+    prepare_refused, prepare_replay, prepare_with_context,
 };
 
 mod wipe;

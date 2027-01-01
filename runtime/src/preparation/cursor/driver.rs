@@ -222,55 +222,46 @@ impl PreparationCursor {
 }
 
 pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execution> {
-    run_steps(&mut cursor, |_| {})?;
+    while run_step(&mut cursor)? {}
     cursor.finish()
 }
 
-pub(crate) fn finish_refused(
-    mut cursor: PreparationCursor,
-    ledger_step: Option<usize>,
-) -> Result<RefusedCall> {
-    let mut failure = None;
-    let mut start = 0;
-    run_steps(&mut cursor, |cursor| {
-        let end = cursor.program.len();
-        if ledger_step == Some(cursor.next_operation - 1) {
-            failure = cursor.ledger_refusal(start..end);
-            if failure.is_some() {
-                cursor.replay = false;
-                cursor.env.after_ledger_refusal();
-            }
-        }
-        start = end;
-    })?;
-    cursor.finish_refused(failure)
+pub(crate) fn finish_refused(mut cursor: PreparationCursor) -> Result<RefusedCall> {
+    while run_step(&mut cursor)? {}
+    cursor.finish_refused()
 }
 
-fn run_steps(
-    cursor: &mut PreparationCursor,
-    mut record: impl FnMut(&mut PreparationCursor),
-) -> Result<()> {
-    loop {
-        let index = cursor.next_operation;
-        let step = cursor.step();
-        let step = if cursor.replay && index < cursor.plan.operations.len() {
-            step.context(crate::preparation_refusal::PreparationOperation::Step(
-                index,
-            ))?
-        } else {
-            step?
-        };
-        match step {
-            PreparationStep::PendingInputs(missing) => bail!(
-                "complete preparation is missing circuit inputs: {}",
-                missing
-                    .iter()
-                    .map(|input| input.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-            PreparationStep::Operation { .. } => record(cursor),
-            PreparationStep::Complete => return Ok(()),
-        }
+/// Prepares the call up to one step and returns whether the VM refuses the program there.
+pub(crate) fn refused_by_ledger(mut cursor: PreparationCursor, step: usize) -> Result<bool> {
+    while cursor.next_operation < step {
+        ensure!(run_step(&mut cursor)?, "the plan has no step {step}");
+    }
+    let start = cursor.program.len();
+    run_step(&mut cursor)?;
+    Ok(cursor.ledger_refuses_from(start))
+}
+
+/// Runs one step and returns false when the preparation is complete.
+fn run_step(cursor: &mut PreparationCursor) -> Result<bool> {
+    let index = cursor.next_operation;
+    let step = cursor.step();
+    let step = if cursor.replay && index < cursor.plan.operations.len() {
+        step.context(crate::preparation_refusal::PreparationOperation::Step(
+            index,
+        ))?
+    } else {
+        step?
+    };
+    match step {
+        PreparationStep::PendingInputs(missing) => bail!(
+            "complete preparation is missing circuit inputs: {}",
+            missing
+                .iter()
+                .map(|input| input.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        PreparationStep::Operation { .. } => Ok(true),
+        PreparationStep::Complete => Ok(false),
     }
 }

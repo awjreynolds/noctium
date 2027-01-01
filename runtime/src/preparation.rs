@@ -10,7 +10,7 @@ use crate::primitives::Db;
 use anyhow::{Context, Result, anyhow, ensure};
 use coin_structure::contract::ContractAddress;
 pub(crate) use cursor::driver::finish_preparation;
-use cursor::driver::finish_refused;
+use cursor::driver::{finish_refused, refused_by_ledger};
 pub use cursor::{Execution, PreparationCursor, PreparationStep, RefusedCall};
 use ledger::structure::LedgerParameters;
 use onchain_runtime::context::QueryContext;
@@ -31,18 +31,31 @@ pub fn prepare_replay(
     finish_preparation(cursor)
 }
 
-/// Prepares a refused call for the circuit and checks any expected ledger step against the VM.
+/// Prepares a refused call for the circuit.
 pub fn prepare_refused(
     plan: &Plan,
     inputs: &BTreeMap<String, Json>,
     context: QueryContext<Db>,
     params: &LedgerParameters,
     has_block_time: bool,
-    ledger_step: Option<usize>,
 ) -> Result<RefusedCall> {
     let cursor = PreparationCursor::of_refused_call(plan, inputs, context, params, has_block_time)
         .context(crate::PreparationOperation::Setup)?;
-    finish_refused(cursor, ledger_step)
+    finish_refused(cursor)
+}
+
+/// Returns whether the pinned ledger VM refuses the call at one step, and prepares no later step.
+pub fn ledger_refuses(
+    plan: &Plan,
+    inputs: &BTreeMap<String, Json>,
+    context: QueryContext<Db>,
+    params: &LedgerParameters,
+    has_block_time: bool,
+    step: usize,
+) -> Result<bool> {
+    let cursor = PreparationCursor::of_refused_call(plan, inputs, context, params, has_block_time)
+        .context(crate::PreparationOperation::Setup)?;
+    refused_by_ledger(cursor, step)
 }
 
 #[cfg(any(test, feature = "localnet"))]
@@ -54,7 +67,7 @@ pub(crate) fn refused_assertion(
     params: &LedgerParameters,
     circuit: &CheckedCircuit,
 ) -> Option<String> {
-    let refused = prepare_refused(plan, inputs, context, params, true, None).ok()?;
+    let refused = prepare_refused(plan, inputs, context, params, true).ok()?;
     refused.judge(circuit).err()?;
     refused.assertion_message().map(str::to_owned)
 }

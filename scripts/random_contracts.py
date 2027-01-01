@@ -264,7 +264,10 @@ def judge(result, directory):
             if answer["host"]:
                 result["direct"]["host"] += 1
                 continue
-            result["direct"]["ledger" if answer["ledger"] else "circuit"] += 1
+            if answer["ledger"]:
+                result["direct"]["ledger"] += 1
+                continue
+            result["direct"]["circuit"] += 1
         result["atCircuit"][call["operation"]] += not answer["stopped"]
         result["replay"] += found
     return result

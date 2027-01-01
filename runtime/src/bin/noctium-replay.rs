@@ -3,8 +3,8 @@ use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use noctium_runtime::{
     CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
-    RefusedCall, check, construct_state, environment, prepare_refused, prepare_replay,
-    refusal_reason, replay_state, size_or,
+    RefusedCall, check, construct_state, environment, ledger_refuses, prepare_refused,
+    prepare_replay, refusal_reason, replay_state, size_or,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -674,9 +674,6 @@ impl Call {
             self.context(state.clone()),
             offline_parameters(),
             self.block_time_seconds.is_some(),
-            self.ledger_refusal
-                .as_ref()
-                .and_then(|expected| expected.step(plan)),
         )
     }
 
@@ -786,6 +783,17 @@ fn input_failure(error: &anyhow::Error) -> anyhow::Error {
     anyhow::anyhow!(size_or(error, &failure.to_string()))
 }
 
+/// Returns the name of the preparation step that an error comes from.
+fn stopped_at(plan: &Plan, error: &anyhow::Error) -> String {
+    match error.downcast_ref::<PreparationOperation>() {
+        Some(step @ PreparationOperation::Step(index)) => {
+            format!("{step} {}", operation_name(&plan.operations[*index]))
+        }
+        Some(stage) => stage.to_string(),
+        None => PreparationOperation::Finalization.to_string(),
+    }
+}
+
 fn refused_early(
     call: &Call,
     plan: &Plan,
@@ -821,13 +829,7 @@ fn refused_early(
         call.check_refusal()?;
         return Ok(());
     }
-    let operation = match error.downcast_ref::<PreparationOperation>() {
-        Some(step @ PreparationOperation::Step(index)) => {
-            format!("{step} {}", operation_name(&plan.operations[*index]))
-        }
-        Some(stage) => stage.to_string(),
-        None => PreparationOperation::Finalization.to_string(),
-    };
+    let operation = stopped_at(plan, error);
     if let Some(reason) = reason {
         if call.refused && call.preparation_refusal.is_none() {
             let help = match reason {
@@ -912,7 +914,41 @@ fn at_site(error: anyhow::Error, site: Option<(&str, u64, u64)>) -> anyhow::Erro
     }
 }
 
-/// Checks the circuit and any recorded ledger refusal against the source call.
+/// Refuses a call that the ledger does not stop at the recorded source operation.
+fn judge_ledger_refusal(
+    call: &Call,
+    expected: &LedgerRefusal,
+    plan: &Plan,
+    before: &onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+) -> Result<Replayed> {
+    ensure!(
+        call.refused_by_condition() && call.refusal_site.is_none(),
+        "conflicting ledger refusal"
+    );
+    let refused = match expected.step(plan) {
+        Some(step) => ledger_refuses(
+            plan,
+            &call.inputs,
+            call.context(before.clone()),
+            offline_parameters(),
+            call.block_time_seconds.is_some(),
+            step,
+        )
+        .map_err(|error| {
+            let operation = stopped_at(plan, &error);
+            anyhow::anyhow!("preparation failed before the recorded ledger refusal: {operation}")
+        })?,
+        None => false,
+    };
+    ensure!(
+        refused,
+        "ledger did not refuse at the recorded source operation"
+    );
+    call.check_refusal()?;
+    Ok(Replayed::RefusedByLedger)
+}
+
+/// Checks the circuit against a call that the source refused.
 fn judge_refused(
     call: &Call,
     plan: &Plan,
@@ -922,10 +958,6 @@ fn judge_refused(
     let refused = match call.refused_call(plan, before) {
         Ok(refused) => refused,
         Err(error) => {
-            ensure!(
-                call.ledger_refusal.is_none(),
-                "ledger refusal did not reach the VM"
-            );
             let inputs = environment(plan, &call.inputs)
                 .err()
                 .filter(|error| !error.is::<noctium_runtime::OutputEvaluation>());
@@ -935,14 +967,6 @@ fn judge_refused(
     };
     let judged = || refused.judge(circuit);
     let rejected = circuit::refuses(circuit, refused.values(), judged, call.any_constraint)?;
-    if call.ledger_refusal.is_some() {
-        ensure!(
-            refused.ledger_refusal(),
-            "ledger did not refuse at the recorded source operation"
-        );
-        call.check_refusal()?;
-        return Ok(Replayed::RefusedByLedger);
-    }
     ensure!(rejected, Failure::CircuitAccepted);
     ensure!(
         call.any_constraint || refused.fails_an_assertion(),
@@ -970,11 +994,9 @@ fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<Replayed
         let deployed = construct_state(plan, args).context("constructor arguments")?;
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
-    ensure!(
-        call.ledger_refusal.is_none()
-            || (call.refused_by_condition() && call.refusal_site.is_none()),
-        "conflicting ledger refusal"
-    );
+    if let Some(expected) = &call.ledger_refusal {
+        return judge_ledger_refusal(call, expected, plan, &before);
+    }
     if call.refused_by_condition() {
         return judge_refused(call, plan, circuit, &before);
     }

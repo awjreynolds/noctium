@@ -27,11 +27,18 @@ use transient_crypto::proofs::{KeyLocation, ProofPreimage};
 use transient_crypto::repr::FieldRepr;
 
 impl PreparationCursor {
+    /// Returns whether the VM refuses the program in its last step, for the operands of that step.
+    pub(super) fn ledger_refuses_from(&self, start: usize) -> bool {
+        let cost = &self.params.cost_model.runtime_cost_model;
+        self.ledger_refusal(start..self.program.len())
+            .is_some_and(|expected| {
+                matches!(self.context.query(&self.program, None, cost),
+                    Err(TranscriptRejected::Execution(error)) if error == expected)
+            })
+    }
+
     /// Returns the first VM error only when the recorded instruction and operands explain the refusal.
-    pub(super) fn ledger_refusal(
-        &self,
-        mut target: Range<usize>,
-    ) -> Option<OnchainProgramError<Db>> {
+    fn ledger_refusal(&self, mut target: Range<usize>) -> Option<OnchainProgramError<Db>> {
         use onchain_runtime::state::StateValue;
         use onchain_runtime::vm::run_program;
         use onchain_runtime::vm_error::OnchainProgramError::{ArithmeticOverflow, TypeError};
@@ -55,11 +62,8 @@ impl PreparationCursor {
         }
     }
 
-    /// Judges the ledger program and prepares the refused call for the circuit.
-    pub(super) fn finish_refused(
-        self,
-        failure: Option<OnchainProgramError<Db>>,
-    ) -> Result<RefusedCall> {
+    /// Prepares the refused call for the circuit.
+    pub(super) fn finish_refused(self) -> Result<RefusedCall> {
         ensure!(!self.poisoned, "preparation cursor is poisoned");
         ensure!(self.completed, "preparation cursor is not complete");
         let (plan, env) = (&self.plan, &self.env);
@@ -67,11 +71,6 @@ impl PreparationCursor {
         let call_input = aligned_call_inputs(plan, env)?;
         let commitment = communication(&call_input, &return_values)?;
         Ok(RefusedCall {
-            ledger_refusal: failure.is_some_and(|expected| {
-                let cost = &self.params.cost_model.runtime_cost_model;
-                matches!(self.context.query(&self.program, None, cost),
-                    Err(TranscriptRejected::Execution(error)) if error == expected)
-            }),
             preimage: preimage(plan, env, &call_input, commitment, self.program.iter())?,
             failed_assertions: failed_assertions(plan, env),
             fails_unnamed: fails_unnamed(plan, env),
