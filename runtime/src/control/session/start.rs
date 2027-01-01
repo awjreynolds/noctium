@@ -2,7 +2,7 @@ use super::super::budget::{
     AggregateBudget, AggregatePayload, MAX_SESSION_AGGREGATE_BYTES, aggregate_json_charge,
 };
 use super::super::descriptor::{field, raw_preflight, text};
-use super::super::limits::MAX_BYTES;
+use super::super::limits::{MAX_ANALYSIS_STEPS_PER_STEP, MAX_BYTES};
 use super::super::plan::Plan;
 use super::super::target::{AuthenticatedNativeTarget, InvocationTarget};
 use super::super::types::{Type, parse_type};
@@ -222,6 +222,7 @@ impl Session {
             ),
         ];
         let remaining = plan.max_steps;
+        let analysis_remaining = MAX_ANALYSIS_STEPS_PER_STEP * remaining;
         Ok(Self {
             plan,
             source_plan,
@@ -234,6 +235,7 @@ impl Session {
             phase: Phase::Ready,
             next_id: 0,
             remaining,
+            analysis_remaining,
             trace: vec![],
             invocation_writes: BTreeMap::new(),
             completed_phase_reservation: None,
@@ -248,6 +250,7 @@ impl Session {
             invocation_write_reservations: BTreeMap::new(),
             completed_result_charge: None,
             runtime_consumed: false,
+            stop_cause: None,
         })
     }
     pub(crate) fn from_authenticated_native_target(

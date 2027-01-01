@@ -1,6 +1,6 @@
 use super::{
-    BTreeMap, NATIVE_ABI_VERSION, Payloads, Result, Role, Value, digest, error, file_limit,
-    hex_length, json, normalize_toolchain, one, only_fields, require, validate_profile,
+    BTreeMap, NATIVE_ABI_VERSION, Payloads, Result, Role, Value, control_json, digest, error,
+    file_limit, hex_length, json, normalize_toolchain, one, only_fields, require, validate_profile,
 };
 pub(super) const NATIVE_PLAN_FIELDS: &[&str] = &[
     "continuations",
@@ -685,7 +685,7 @@ fn validate_witness_binding(
         "plan_mismatch",
         "typed witness source input schema differs from selected plan",
     )?;
-    let control = json(control)?;
+    let control = control_json(control)?;
     crate::control::validate_witness_artifacts(
         &control,
         binding,

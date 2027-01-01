@@ -230,14 +230,19 @@ class Judge(unittest.TestCase):
         ):
             return random.judge(contract(), Path("nowhere"))
 
-    def test_refusal_in_the_host_agrees_and_acceptance_differs(self):
+    def test_every_complaint_about_a_refused_call_differs(self):
         good = self.answers()
-        for stop in ("preparation failed: underflow.", "[Inputs] Invalid", "witness step 2: [WalletRead] No"):
+        for stop in (
+            "refusal", "preparation failed: underflow.", "[Inputs] Invalid", "[WitnessPlan] Plan",
+            *(f"witness step 2: [{name}] No" for name in (
+                "WalletRead", "WitnessRequest", "WitnessResult", "WitnessStopped", "WitnessLimit",
+                "WitnessCompletion", "WitnessFiles")),
+        ):
             result = self.judged([good, self.answers(f"call 1 Subject.e0: {stop}")], 1, 1)
-            self.assertEqual((result["replay"], result["direct"]["host"]), ([], 1))
-            self.assertEqual(result["atCircuit"], {"e0": 1})
-        result = self.judged([good, self.answers("call 1 Subject.e0: refusal")], 1, 1)
-        self.assertEqual(len(result["replay"]), 1)
+            self.assertEqual((len(result["replay"]), result["direct"]["host"]), (1, 0), stop)
+        result = self.judged([good, good | {"host": 1}], 1, 1)
+        self.assertEqual((result["replay"], result["direct"]["host"]), ([], 1))
+        self.assertEqual(result["atCircuit"], {"e0": 1})
         result = self.judged([good, good], 1, 1)
         self.assertEqual(result["direct"], {"circuit": 1, "host": 0, "ledger": 0})
         self.assertEqual(result["atCircuit"], {"e0": 2})
@@ -302,6 +307,16 @@ class Judge(unittest.TestCase):
             with self.subTest(fault=fault):
                 self.assertIsNone(self.found(fault, replay=[WRONG_OUTPUT]))
                 self.assertEqual(self.found(fault, replay=["call 1 S.e0: [WrongEvents]"]), 1)
+
+    def test_a_renamed_cause_shows_where_the_judge_compares_it(self):
+        stop = "call 1 S.e0: witness step 2: [WitnessStopped] Private steps stopped."
+        self.assertEqual(self.found("source-cause-renamed", replay=[stop]), 1)
+        self.assertIsNone(self.found("later-cause-renamed", replay=[stop]))
+        for fault in ("source-cause-renamed", "later-cause-renamed"):
+            with self.subTest(fault=fault):
+                self.assertEqual(self.found(fault, replay=["call 1 S.e0: preparation failed"]), 1)
+                for other in ("[WitnessLimit] No", "[WitnessCompletion] No", "[WalletRead] No"):
+                    self.assertIsNone(self.found(fault, replay=[f"call 1 S.e0: {other}"]))
 
     def test_only_a_disagreement_finds_a_fault(self):
         self.assertEqual(self.found(replay=[WRONG_OUTPUT]), 1)

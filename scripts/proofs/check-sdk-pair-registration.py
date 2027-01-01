@@ -39,7 +39,7 @@ SUPPORT = {
     PROVIDER["RETAINED"]: PROVIDER["REPORT"],
     "proofs/SDKPairWitnessControl.lean": PROVIDER["SUPPORT"]["proofs/SDKPairWitnessControl.lean"],
     DRIVER: "a21276270835f31556d27d03abcbb115acbeac419510fd470f3bf90f88537ef2",
-    "Noctium/Witness.lean": "97085fe0bce4e5960ec761587970ff62e33cc513086219891459fe7f57901f8d",
+    "Noctium/Witness.lean": "8d5cdd7aa0ddd19a04ef98a83d33ebb37899ceafe70aa2ff42a36648e2c2ab3d",
     "Noctium/Witness/Ledger.lean": "af3eee85adb149fcfe115bfbfe825e2656ae11f084d015deb9f370bc4c9087f2",
     "Noctium/Backend/Zkir.lean": "ff25b962e06ba8b459cb9bfc589e74fa50bc536c83c623fbb4ec459501655985",
     "Noctium/Backend/Zkir/BindingCapacity.lean": "65de43e93eb3adf73aa660437bce6b9fc50f4838bc570da3de386147b548b5a7",

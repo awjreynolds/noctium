@@ -38,6 +38,8 @@ For each call these results must agree on acceptance, outputs and new state:
 
 The host builds the witness and the instructions from the plan file. That part is our code. So `noctium-replay` also reads the instructions back from the public fields that the circuit computed and runs those.
 
+For each refused call the record also holds the reason that the Lean meaning gives, the text of a failed private assertion, and the next stop when that assertion is left out. The host may refuse only for the recorded cause. A limit, a wrong or missing answer, or another text is a disagreement.
+
 For each accepted random call, Lean records the events appended since the starting state. Replay compares the list with the VM log in order, including accepted changes to arguments and state. Each version 1 tag identifies the event name and ordered field layout. Replay checks the byte width and the complete payload, including trailing zeroes. An empty list requires an empty log.
 
 The generator samples up to four accepted and four refused calls per entry. Every sampled call goes to the judge, also when the entry has no accepted call. The run fails when an entry was never replayed, when Lean could not record a call, when a change was accepted and not judged, and when the judge stops without an answer. A complaint about the text hides none of these.
@@ -60,7 +62,7 @@ A failing contract is shrunk by its numbers: remove a range, or lower one number
 
 ## Planted faults
 
-[random_faults.py](../../scripts/random_faults.py) changes the compiled files as a wrong compiler would have written them, such as a lost range check or a raise that lowers. The short run plants each one, contract after contract, until a replay disagrees. Three event faults change both the plan and the circuit. They replace a nullifier, swap two emissions or drop one. Only a mismatch with the recorded event list counts for these faults. A crash of the judge finds nothing. A fault that is never found fails the run.
+[random_faults.py](../../scripts/random_faults.py) changes the compiled files as a wrong compiler would have written them, such as a lost range check or a raise that lowers. The short run plants each one, contract after contract, until a replay disagrees. Three event faults change both the plan and the circuit. They replace a nullifier, swap two emissions or drop one. Only a mismatch with the recorded event list counts for these faults. Three faults change only the private steps: one step instead of all, another assertion text, and no assertion text. Each must show in a call that the source refused. Two more faults change the record: another cause for the stop of the source, and another later stop. Each must show when preparation stops. A crash of the judge finds nothing. A fault that is never found fails the run.
 
 `expected.json` holds the number of seeds, the least coverage and the known errors. A known error is named by its contract and by a digest of its message. It may disappear. Another contract or another message fails the run. A disagreement with the pinned code can not be recorded as known.
 

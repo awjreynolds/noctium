@@ -21,7 +21,7 @@ mod witness_artifacts;
 
 pub use budget::AccountedJson;
 pub(crate) use budget::{AggregateReservation, CompletedInputMap};
-pub use limits::{MAX_BYTES, MAX_STEPS};
+pub use limits::{MAX_BYTES, MAX_PLAN_TEXT_BYTES, MAX_STEPS};
 pub(crate) use native::LedgerCall;
 pub use response::{Response, TypedProviderError, TypedResponse};
 pub(crate) use session::CompletedInvocation;

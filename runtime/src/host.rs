@@ -25,6 +25,11 @@ pub const CAS_SCHEMA: &str = "PrivateStateCasResult/v1";
 pub const MAX_PRIVATE_BYTES: usize = 65_536;
 const MAX_LEGACY_REQUESTS: usize = 257;
 const MAX_TYPED_REQUESTS: usize = 1_201;
+const MAX_WITNESSES: usize = 32;
+const MAX_WITNESS_ARGUMENTS: usize = 64;
+const MAX_STAGES: usize = 1_023;
+const MAX_CAPABILITIES: usize = MAX_WITNESSES + MAX_STAGES + 1;
+const MAX_GRANTED_OPERATIONS: usize = MAX_WITNESSES + 2;
 const MAX_RECOVERY_BYTES: usize = 1_200_000;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -299,9 +304,9 @@ fn validate_context_limits(
         Error::Descriptor,
     )?;
     require(
-        context.capabilities.len() <= 32
-            && context.operations.len() <= 32
-            && context.providers.len() <= 32,
+        context.capabilities.len() <= MAX_CAPABILITIES
+            && context.operations.len() <= MAX_WITNESSES
+            && context.providers.len() <= MAX_WITNESSES,
         Error::Limit,
     )?;
     let max_requests = if registry.is_some() {
@@ -329,7 +334,7 @@ fn validate_capabilities(context: &Context) -> Result<()> {
                 && capability.namespace == context.namespace
                 && key(&capability.key_prefix, true)
                 && !capability.operations.is_empty()
-                && capability.operations.len() <= 32,
+                && capability.operations.len() <= MAX_GRANTED_OPERATIONS,
             Error::Descriptor,
         )?;
         let mut operations = BTreeSet::new();
@@ -350,7 +355,7 @@ fn validate_operations(context: &Context, registry: Option<&Registry>) -> Result
             operation(&descriptor.operation)
                 && !matches!(descriptor.operation.as_str(), STAGE | CAS)
                 && names.insert(descriptor.operation.clone())
-                && descriptor.argument_schema.len() <= 8
+                && descriptor.argument_schema.len() <= MAX_WITNESS_ARGUMENTS
                 && (typed_token_valid(&descriptor.result_schema, registry)
                     || (registry.is_some()
                         && descriptor.operation == READ
@@ -781,7 +786,10 @@ impl Runtime {
             typed_token_valid(&signature.result_type, Some(registry)),
             Error::Descriptor,
         )?;
-        require(signature.parameters.len() <= 8, Error::Limit)?;
+        require(
+            signature.parameters.len() <= MAX_WITNESS_ARGUMENTS,
+            Error::Limit,
+        )?;
         if private_read {
             require(
                 descriptor.argument_schema == BTreeMap::from([("key".into(), "Key".into())]),

@@ -239,3 +239,40 @@ fn a_number_that_would_be_rounded_is_refused() {
         assert!(rounded(document, &u64::MAX.to_string()).is_ok());
     }
 }
+
+/// Returns one contract whose control plan is written in this number of bytes.
+fn contract_with_control(control: &Value, bytes: usize) -> ContractBundleSet {
+    let fixture = crate::bundles::Fixture::new();
+    fixture.assemble("bundle");
+    let folder = fixture.path("bundle");
+    let manifest = fs::read(folder.join("manifest.json")).unwrap();
+    let mut bundle = verify(&folder, Some(&digest(&manifest))).unwrap();
+    let mut text = control.to_string().into_bytes();
+    text.resize(bytes, b' ');
+    bundle.manifest.entries.push(Entry {
+        role: Role::WitnessControl,
+        name: "call.witness.control.json".into(),
+        path: CONTROL.into(),
+        size: text.len() as u64,
+        sha256: digest(&text),
+    });
+    bundle.files.insert(CONTROL.into(), text);
+    ContractBundleSet::new(vec![bundle]).unwrap()
+}
+
+#[test]
+fn a_control_text_of_8_mib_is_compared() {
+    const LIMIT: usize = 8 * 1024 * 1024;
+    let control = build()["control"].clone();
+    let mut changed = control.clone();
+    changed["name"] = json!("burn");
+    let short = contract_with_control(&control, 2048);
+    let compared = |control, bytes| short.compare(&contract_with_control(control, bytes));
+    assert!(matches!(compared(&control, LIMIT), Ok(Comparison::Same)));
+    assert!(matches!(
+        compared(&changed, LIMIT),
+        Ok(Comparison::Different(reason)) if reason == "name in the control of operation call"
+    ));
+    let refused = compared(&control, LIMIT + 1).err().unwrap();
+    assert_eq!(refused.code, "limit_exceeded");
+}

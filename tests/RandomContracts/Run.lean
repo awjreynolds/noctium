@@ -59,12 +59,12 @@ private structure Tried where
   decided : Nat := 0
   cases : List Json := []
 
-private def given (contract : Noctium.Contract) (operation : Noctium.Entrypoint) (calls : List Json) :
-    Tried := Id.run do
+private def given (contract : Noctium.Contract) (operation : Noctium.Entrypoint)
+    (steps : Option (List Noctium.Helpers.WitnessStep)) (calls : List Json) : Tried := Id.run do
   let mut tried : Tried := {}
   for call in calls do
     unless (call.getObjValAs? String "operation").toOption == some operation.name do continue
-    match reloaded contract operation call with
+    match reloaded contract operation call steps with
     | .error reason => tried := {tried with recording := reason :: tried.recording}
     | .ok (attempt, complaints) =>
       let decided := tried.decided + if (call.getObjVal? "expected").isOk then 1 else 0
@@ -93,23 +93,39 @@ private structure Recorded where
   attempts : Nat := 0
   decided : Nat := 0
 
+private unsafe def privateSteps (contract : Noctium.Contract) :
+    CommandElabM (List (String × List Noctium.Helpers.WitnessStep)) := do
+  let env ← getEnv
+  let registered := Noctium.witnessRegistry.getState env
+  let mut found := []
+  for operation in contract.entrypoints do
+    let declaration := Noctium.circuitDeclaration env `Subject operation.circuit.name
+    let some info := registered.find? (·.declaration.toString == declaration) | continue
+    let program ← Noctium.Evaluation.evalComplete Noctium.Helpers.Program
+      ``Noctium.Helpers.Program info.sourceName
+    let steps ← ofExcept (Noctium.Testing.Wallet.schedule program info.exportName)
+    found := (operation.name, steps) :: found
+  return found
+
 private def record (job : Job) (text : String) (contract : Noctium.Contract)
-    (promises : List Promise) : Recorded := Id.run do
+    (promises : List Promise)
+    (privately : List (String × List Noctium.Helpers.WitnessStep)) : Recorded := Id.run do
   let hints := Hints.ofText text
   let mut source := Source.seeded (job.seed.getD 0 + 1000003)
   let mut whole : Recorded := {}
   for declared in contract.entrypoints do
     let operation := Noctium.Passes.pruneEntrypoint declared
+    let steps := privately.lookup declared.name
     let mut count := 0
     let mut tried : Tried := {}
     match job.calls with
     | some calls =>
-      tried := given contract operation calls
+      tried := given contract operation steps calls
       count := tried.attempts.length
     | none =>
       let promise := promises.find? (·.entry == declared.name)
       let fixed := (promise.map (·.fixed)).getD []
-      let ((attempts, recording), next) := (attempts hints contract operation 24 fixed).run source
+      let ((attempts, recording), next) := (attempts hints contract operation 24 fixed steps).run source
       source := next
       count := attempts.length
       tried := explored promise operation.name attempts recording
@@ -150,6 +166,7 @@ private unsafe def execute (job : Job) (directory : System.FilePath) : CommandEl
   unless back.isEmpty do
     return Json.mkObj (header ++ [("stage", .str "backend"), ("messages", toJson back)])
   let {calls, cases, entries, complaints, attempts, decided} := record job text contract promises
+    (← privateSteps contract)
   IO.FS.writeFile (directory / "accepted.json") (toJson calls.accepted).compress
   IO.FS.writeFile (directory / "refused.json") (toJson calls.refused).compress
   IO.FS.writeFile (directory / "cases.json") (toJson cases).compress

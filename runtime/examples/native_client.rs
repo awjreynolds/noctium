@@ -772,6 +772,7 @@ async fn run(configuration: Configuration) -> Result<()> {
                         wallet_after: &step.wallet_after,
                         requests: &step.wallet_calls,
                         rule: step.wallet_rule.as_deref(),
+                        reason: None,
                         refused: step.refused,
                     },
                     index,

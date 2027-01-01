@@ -26,7 +26,8 @@ use transient_crypto::proofs::{ParamsProverProvider, VerifierKey};
 mod bundles;
 use bundles::{
     Fixture, NATIVE_HEADER, assemble, parameters::TestParameters, rewrite_manifest,
-    verifier_with_conditions,
+    verifier_with_conditions, witness_recipe, witness_selections, write_witness_metadata,
+    write_witness_pair,
 };
 
 #[test]
@@ -106,6 +107,8 @@ fn bundle_cli_reports_verified_manifest_digest_with_and_without_pin() {
     assert_eq!(error["error"]["code"], "manifest_digest_mismatch");
 }
 
+const CONTROL_TEXT_BYTES: usize = 8 * 1024 * 1024;
+
 fn fixture_key_size() -> [Value; 3] {
     let fixture = Fixture::new();
     fixture.assemble("sized");
@@ -115,50 +118,6 @@ fn fixture_key_size() -> [Value; 3] {
         json!(9),
         json!(size.prover_key_bytes),
     ]
-}
-
-fn witness_recipe(fixture: &Fixture) -> Recipe {
-    write_witness_metadata(fixture);
-    witness_selections(fixture)
-}
-
-fn write_witness_metadata(fixture: &Fixture) {
-    let relation: serde_json::Value =
-        serde_json::from_slice(&fs::read(fixture.path("entry.zkir")).unwrap()).unwrap();
-    let binding = json!({
-        "schemaVersion":1,"kind":"typed-witness-bindings","circuitName":"relation","sourceExport":"main",
-        "target":{"kind":"entrypoint","contractName":"Contract","entrypoint":"call",
-            "nativeCircuitFile":"Contract.call.zkir","targetProfile":profile::NAME},
-        "types":[],"signatures":[],"inputBindings":[],"circuitInputs":[],"circuitOutputs":[],"calls":[],
-        "nativeRelation":relation
-    });
-    write_witness_pair(fixture, &binding);
-    let mut metadata: serde_json::Value =
-        serde_json::from_slice(&fs::read(fixture.path("noctium.json")).unwrap()).unwrap();
-    metadata["hostWitnessPlans"] = json!([{"circuit":"relation","bindingFile":"Contract.call.witness.json",
-        "controlFile":"Contract.call.witness.control.json","target":"entrypoint","contract":"Contract",
-        "entrypoint":"call","nativeWitnessQualified":false}]);
-    metadata["artifacts"] = fixture.inventory(&["call"]);
-    metadata["artifacts"].as_array_mut().unwrap().extend([
-        json!({"file":"Contract.call.witness.json","role":"witness"}),
-        json!({"file":"Contract.call.witness.control.json","role":"witness"}),
-    ]);
-    fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
-}
-
-fn witness_selections(fixture: &Fixture) -> Recipe {
-    let mut recipe = fixture.recipe();
-    recipe.files.push(fixture.selection(
-        Role::WitnessBinding,
-        "Contract.call.witness.json",
-        "call.witness.json",
-    ));
-    recipe.files.push(fixture.selection(
-        Role::WitnessControl,
-        "Contract.call.witness.control.json",
-        "call.witness.control.json",
-    ));
-    recipe
 }
 
 fn selected_rust_recipe(fixture: &Fixture, include_rust: bool) -> Recipe {
@@ -285,22 +244,6 @@ fn rust_binding_recipe(fixture: &Fixture) -> Recipe {
     });
     fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
     selected_rust_recipe(fixture, true)
-}
-
-fn write_witness_pair(fixture: &Fixture, binding: &serde_json::Value) {
-    let text = serde_json::to_string(binding).unwrap();
-    fs::write(fixture.path("call.witness.json"), &text).unwrap();
-    fs::write(
-        fixture.path("call.witness.control.json"),
-        json!({
-            "schemaVersion":2,"kind":"host-control","mode":"native","binding":text,"name":"main",
-            "types":[],"witnesses":[],"inputs":[],"functions":[{"id":"f","name":"main",
-                "parameters":[],"resultType":"Unit","body":[{"tag":"return","value":null}]}],
-            "entry":"f","limits":{"maxSteps":1000}
-        })
-        .to_string(),
-    )
-    .unwrap();
 }
 
 #[test]
@@ -468,13 +411,26 @@ fn typed_witness_role_bounds_apply_before_json_parse() {
     let recipe = witness_recipe(&fixture);
     fs::write(
         fixture.path("call.witness.control.json"),
-        vec![b' '; 1_048_577],
+        vec![b' '; CONTROL_TEXT_BYTES + 1],
     )
     .unwrap();
     assert_eq!(
         failure(assemble(recipe, &fixture.path("oversize-control"))),
         "limit_exceeded"
     );
+}
+
+#[test]
+fn a_control_text_of_8_mib_is_bundled() {
+    let fixture = Fixture::new();
+    let recipe = witness_recipe(&fixture);
+    let file = fixture.path("call.witness.control.json");
+    let mut text = fs::read(&file).unwrap();
+    text.resize(CONTROL_TEXT_BYTES, b' ');
+    fs::write(&file, &text).unwrap();
+    assemble(recipe, &fixture.path("long-control")).unwrap();
+    let bundle = artifacts::verify(&fixture.path("long-control"), None).unwrap();
+    assert_eq!(bundle.file(Role::WitnessControl).unwrap(), text);
 }
 fn failure<T>(result: artifacts::Result<T>) -> String {
     match result {

@@ -26,7 +26,7 @@
     "docs/designs/foreign-types.md": "97260a0b2a956cbbe7bfdb8fe20dc3901aeda1b36a82a932aa3dcffca4b8681a",
     "docs/designs/inner-proofs.md": "d8e9a00960fa0fa5c6b1052d21a5d6869ceda5c4a3ff5999bee80a8d8895142c",
     "docs/designs/portable-runtime.md": "7235b443e87ff169e579a5f00c7b2e32b48cf10927600d2914029c0d2f1ddddd",
-    "docs/designs/private-state-lifecycle.md": "23a6886ec7264ef545fe88900a9b93a37e88bca0d769d09d79b0665de3669063",
+    "docs/designs/private-state-lifecycle.md": "ecacb5d420a7ad1f987fb05f287963956ba9d21751a4f5c1fa5b665457d5d773",
     "docs/designs/scalar-types.md": "f647c1a82e20ea1da9d47907942495501a0a8cac29b0e0469dc759197ced30f9",
     "docs/development/aggregate-serialization.md": "31e2a2a2fc22dd4c0cb66a88780e01024ee691e1bbe3b5212d7352fc74556298",
     "docs/development/big-bang-10-handoff.md": "0f38568b2b81189782d8c7df735865330d9ed9c5b562176e07122fd56dc17ff7",
@@ -124,7 +124,7 @@
     "docs/development/packed-composite-returns.md": "4975c40fff6b7a70a4e73afb5a724a919c55b444a89c1892f2bae4b4a1971c6e",
     "docs/development/paused-hosts.md": "4c78222c622ae3272910d1cee9cb085299b41203e34e2d67a4cfa394e83345d8",
     "docs/development/pilot-operation-coverage.md": "aa09ee119b26ef81ee2cc5c01f3be96139afd76bb60febc4d63bb0d253793fd5",
-    "docs/development/portable-artifacts.md": "6884306a2b85e9e0a180d12ed79236dd939594402eaa7e117f7d1cb76764cb9a",
+    "docs/development/portable-artifacts.md": "48672f8d94e5f08cde72ec093f4d4907576b41580e7efb618d04dd2dc51dc347",
     "docs/development/preview-preflight-2026-11-16.json": "0f69ba5bdb9e663cedfe4f25e1ee32bb7d74a5cece45a862892a6eb6cc714ed8",
     "docs/development/private-claim-deployment-audit.md": "370913c3544d8c4daead5bed3fbfe2ee3c3d09ca1697b8199de2f82d8237f0ec",
     "docs/development/private-claim-hosts.md": "6e5d904108804fd53c7a40ce36350338056faeaeff8184007038220a7a0a584c",
@@ -157,7 +157,7 @@
     "docs/development/standard-events.md": "38a1b5042f1a1d3acb21a863233ad99a490ed8bf54ac789c86d48167c184c523",
     "docs/development/state-layout.md": "4989bfa4ae434e6d33de346d30d5a3d5fd947f4b9195f33647d365761ad34768",
     "docs/development/structured-cells.md": "88c17b8a760df57b59ca809c1edb1e3c5a8d785fc8f00f04631552bcca03e0c7",
-    "docs/development/structured-control.md": "7cc3f179c2253daadc863551ff207d389ee1b7436ff45f436adcb47679ccd9da",
+    "docs/development/structured-control.md": "237443772cda6b2e8fb43cdb95ff02e98a2571d550b55ca0e561dc0b57a360bc",
     "docs/development/ticket-pair-evidence.md": "ff52817fe38268d0d6fb6ff61ed7c22b6c7f33a3b94884a60cffa2248c4105d3",
     "docs/development/transient-hash.md": "4e78b9675f81c012fd9ad0151f71807f669ed20ee996ea97e1ecf77ab9d100c0",
     "docs/development/typed-witness-qualification.md": "bf7c1d2e66bdbea34b1cf9e02dc5fa504c177648307c1997f9458b639aee78b1",
@@ -2135,7 +2135,7 @@
       "record": "runtime/src/control.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "6b6d7ff686ff552d9f3f3ccc979bdce1f32d8cdb17c22b5db33eabf9445b3540"
+      "digest": "88d75a59d928a05d52b35c23a8d71992ebdd89fea78862e4f12aa7a6123f5c90"
     },
     {
       "record": "runtime/src/control/assertion.rs",
@@ -2153,13 +2153,13 @@
       "record": "runtime/src/control/descriptor.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "3a19ad14a3119733073766c9ddf8269a06e1d845e65ad7cefc7329518c545487"
+      "digest": "4b439dbaaed158f81661c905802ae40099d1a28c1e8cafc0a12ff0cc740922f0"
     },
     {
       "record": "runtime/src/control/limits.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "ca57617fd9776094e116d6a35b7d2695bbbbe17089f4fc09293d61c4f43cd8b6"
+      "digest": "80723f077176b530c2d5282f22c4322c5815cd3d16820d96378438599342aff8"
     },
     {
       "record": "runtime/src/control/native/binding.rs",
@@ -2267,7 +2267,7 @@
       "record": "runtime/src/control/plan/loop_depth.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "8911c487bb4ad3abffee62cf90634d280ab63e70f15bf1bc64c8daa3103f6a38"
+      "digest": "69d07295322ffda6194cf25063db2703a04e41df24c56fac5be9c1146809af59"
     },
     {
       "record": "runtime/src/control/plan/statements.rs",
@@ -2279,7 +2279,7 @@
       "record": "runtime/src/control/plan.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "0b5d9721fe62abcab7323b3194f839d96030b6f73cb8d659302a21f88a869315"
+      "digest": "047585456567b7993d3666e4f451144cb7ef2fdfd53e8b93ba54667625b2d4dc"
     },
     {
       "record": "runtime/src/control/response.rs",
@@ -2291,7 +2291,7 @@
       "record": "runtime/src/control/session/advance.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "575cf8cde48a077459b1230bf09add47776f8881b02006c0ea3ade9447a872aa"
+      "digest": "a77e0ea6425bbe5b7e8ec70dfbd02bcd318a6700904562432d78464e917e207f"
     },
     {
       "record": "runtime/src/control/session/completed_invocation_tests/guarded_journal.rs",
@@ -2315,7 +2315,7 @@
       "record": "runtime/src/control/session/constant_flow.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "cc991fa864e817c34caadd70035ce6077f323d5a90fcd8ec11434974ad160bf2"
+      "digest": "5cc2e177ecdc83c25c32b1f008a04f6503d6c2d01e78b8192a26e4c03efcc972"
     },
     {
       "record": "runtime/src/control/session/exchange.rs",
@@ -2333,13 +2333,13 @@
       "record": "runtime/src/control/session/start.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "2a7c0a84c4447f05d5788431a4fd6d0f9c709610e36f585c42d4c91c0d266ecc"
+      "digest": "3f6cf4ab69136c1f4a76f4ab205f8b1161e878a36197522ede41fdac1ebb5482"
     },
     {
       "record": "runtime/src/control/session/step.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "cb82c2eb09c2340f3f8270ed1a41ec881706300591d5e157c92c69a5dc002f89"
+      "digest": "fd953be84a0ccf14f20a01b38493c5e3187320c485e625ce43ee152c0ea92d7f"
     },
     {
       "record": "runtime/src/control/session/task.rs",
@@ -2357,7 +2357,7 @@
       "record": "runtime/src/control/session.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "52c02a7e2232293f6bf9ca9336478f6a0389fc921572c579048a4ce2569c0a0c"
+      "digest": "4fbd1edd72f7a292edf0e46ac8b603f7de77d0494d45dfe2ff67051912764eab"
     },
     {
       "record": "runtime/src/control/syntax.rs",
@@ -2399,7 +2399,7 @@
       "record": "runtime/src/host.rs",
       "step": "R16-review",
       "reason": "Review the runtime lint repairs against the next native run.",
-      "digest": "4d0837c7dfa994a1b0807fe73907f1b6d493c7572019e5f953a39cee30da34a0"
+      "digest": "157be6c3bd8b9cd5e4fd09853a702f917bcf4d3d0713f4b34232f0ffd8fd593b"
     },
     {
       "record": "runtime/src/localnet.rs",
@@ -3610,7 +3610,7 @@
       "record": "scripts/proofs/check-sdk-pair-provider.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "6ee5bfb51908c4651ad868c2a0c573d52c837d7bfa0797036b2b69592141ab3f"
+      "digest": "3fd5269f8a14aee717ddffd0213e199ba059897a8d062b0d8fdaff03287f59c8"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-readback.py",
@@ -3622,7 +3622,7 @@
       "record": "scripts/proofs/check-sdk-pair-registration.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "c76693438ad0304b165e248d78649cdc7026776cac7e6fe8a4e760cac67b3278"
+      "digest": "7f0191e90b17e8462c9918c6c8f32ffd48163b68ca1ae389fa4bfcf277a7748e"
     },
     {
       "record": "scripts/proofs/check-sdk-pair.py",
@@ -3652,7 +3652,7 @@
       "record": "scripts/proofs/check-sdk-scalar-compiler-agreement.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "e7944e022e17d1676687585f0018c790193a658d642d90ecd6f76393557204cf"
+      "digest": "5d58154edda57497e65b25daa9b2071ac501413ec4aec9971182ad83ab7002e8"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
@@ -3676,7 +3676,7 @@
       "record": "scripts/proofs/check-sdk-scalar-general.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "0e250937906e905c37684ee004630d003fc09998b3ca1ceea5f39c975061d8c9"
+      "digest": "02092ce63b51ec1a0b535156e2d597cf14de23e3c9dc6de98c6679e73a5f3825"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-host-inputs.py",
@@ -5023,10 +5023,10 @@
       "digest": "1939994cb9e656a651fe93a80175a6f432280061f2cf3eedee2881475eaacd88"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness.lean@97085fe0bce4",
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness.lean@8d5cdd7aa0dd",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "97085fe0bce4e5960ec761587970ff62e33cc513086219891459fe7f57901f8d"
+      "digest": "8d5cdd7aa0ddd19a04ef98a83d33ebb37899ceafe70aa2ff42a36648e2c2ab3d"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Ledger.lean@af3eee85adb1",
@@ -5347,10 +5347,10 @@
       "digest": "1939994cb9e656a651fe93a80175a6f432280061f2cf3eedee2881475eaacd88"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness.lean@97085fe0bce4",
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness.lean@8d5cdd7aa0dd",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "97085fe0bce4e5960ec761587970ff62e33cc513086219891459fe7f57901f8d"
+      "digest": "8d5cdd7aa0ddd19a04ef98a83d33ebb37899ceafe70aa2ff42a36648e2c2ab3d"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Ledger.lean@af3eee85adb1",
@@ -7567,10 +7567,10 @@
       "digest": "549d8a4762e42581eef3404e2c78c08a667b36609be8ce9089dd43b9927886ce"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control.rs@6b6d7ff686ff",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control.rs@88d75a59d928",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "6b6d7ff686ff552d9f3f3ccc979bdce1f32d8cdb17c22b5db33eabf9445b3540"
+      "digest": "88d75a59d928a05d52b35c23a8d71992ebdd89fea78862e4f12aa7a6123f5c90"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/assertion.rs@e967b773e720",
@@ -7585,16 +7585,16 @@
       "digest": "7d033377da31fe9486ab26426394d24a3aa8c1b79bc97e95d62f3ca6ca853c60"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/descriptor.rs@3a19ad14a311",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/descriptor.rs@4b439dbaaed1",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "3a19ad14a3119733073766c9ddf8269a06e1d845e65ad7cefc7329518c545487"
+      "digest": "4b439dbaaed158f81661c905802ae40099d1a28c1e8cafc0a12ff0cc740922f0"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/limits.rs@ca57617fd977",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/limits.rs@80723f077176",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "ca57617fd9776094e116d6a35b7d2695bbbbe17089f4fc09293d61c4f43cd8b6"
+      "digest": "80723f077176b530c2d5282f22c4322c5815cd3d16820d96378438599342aff8"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native.rs@b8c1ae2843a0",
@@ -7693,10 +7693,10 @@
       "digest": "68609eb7c755ae0109c70c168194a94bc9c9e16341f5615ed104af8c83e97455"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan.rs@0b5d9721fe62",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan.rs@047585456567",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "0b5d9721fe62abcab7323b3194f839d96030b6f73cb8d659302a21f88a869315"
+      "digest": "047585456567b7993d3666e4f451144cb7ef2fdfd53e8b93ba54667625b2d4dc"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/expressions.rs@6591f3298256",
@@ -7705,10 +7705,10 @@
       "digest": "6591f32982568e397b5c40ec4f674403a328e932d40923bd6b3a97b8f210f1c2"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/loop_depth.rs@8911c487bb4a",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/loop_depth.rs@69d07295322f",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "8911c487bb4ad3abffee62cf90634d280ab63e70f15bf1bc64c8daa3103f6a38"
+      "digest": "69d07295322ffda6194cf25063db2703a04e41df24c56fac5be9c1146809af59"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/statements.rs@4ab85a765eca",
@@ -7723,16 +7723,16 @@
       "digest": "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session.rs@52c02a7e2232",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session.rs@4fbd1edd72f7",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "52c02a7e2232293f6bf9ca9336478f6a0389fc921572c579048a4ce2569c0a0c"
+      "digest": "4fbd1edd72f7a292edf0e46ac8b603f7de77d0494d45dfe2ff67051912764eab"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/advance.rs@575cf8cde48a",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/advance.rs@a77e0ea6425b",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "575cf8cde48a077459b1230bf09add47776f8881b02006c0ea3ade9447a872aa"
+      "digest": "a77e0ea6425bbe5b7e8ec70dfbd02bcd318a6700904562432d78464e917e207f"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/completed_invocation_tests.rs@d69fbd41aaab",
@@ -7753,10 +7753,10 @@
       "digest": "e28f3e49ff88cd1f871e34e7f394c620318e262e79f11e9b499a518d467bc786"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/constant_flow.rs@cc991fa864e8",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/constant_flow.rs@5cc2e177ecdc",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "cc991fa864e817c34caadd70035ce6077f323d5a90fcd8ec11434974ad160bf2"
+      "digest": "5cc2e177ecdc83c25c32b1f008a04f6503d6c2d01e78b8192a26e4c03efcc972"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/exchange.rs@b40d36ae21ac",
@@ -7777,16 +7777,16 @@
       "digest": "fa771097ea39fab26d54425e1620a3eebd7a4cf8a881a4f628b7b10149a0b501"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/start.rs@2a7c0a84c444",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/start.rs@3f6cf4ab6913",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "2a7c0a84c4447f05d5788431a4fd6d0f9c709610e36f585c42d4c91c0d266ecc"
+      "digest": "3f6cf4ab69136c1f4a76f4ab205f8b1161e878a36197522ede41fdac1ebb5482"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/step.rs@cb82c2eb09c2",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/step.rs@fd953be84a0c",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "cb82c2eb09c2340f3f8270ed1a41ec881706300591d5e157c92c69a5dc002f89"
+      "digest": "fd953be84a0ccf14f20a01b38493c5e3187320c485e625ce43ee152c0ea92d7f"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/task.rs@8e46b0df34a6",
@@ -8023,10 +8023,10 @@
       "digest": "618b080b1d50575669b2c2b6ea6766a9ae18eee371d8947116dea1ec5bec056b"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-registration.py#Noctium/Witness.lean@97085fe0bce4",
+      "record": "pin:scripts/proofs/check-sdk-pair-registration.py#Noctium/Witness.lean@8d5cdd7aa0dd",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "97085fe0bce4e5960ec761587970ff62e33cc513086219891459fe7f57901f8d"
+      "digest": "8d5cdd7aa0ddd19a04ef98a83d33ebb37899ceafe70aa2ff42a36648e2c2ab3d"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-registration.py#Noctium/Witness/Ledger.lean@af3eee85adb1",
@@ -8545,6 +8545,18 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/descriptor.rs@000000000000",
+      "step": "R16-review",
+      "reason": "The host limits changed these files. No completed run of the step covers them.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/limits.rs@000000000000",
+      "step": "R16-review",
+      "reason": "The host limits changed these files. No completed run of the step covers them.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/native/binding.rs@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
@@ -8623,9 +8635,21 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/plan/loop_depth.rs@000000000000",
+      "step": "R16-review",
+      "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/session.rs@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/session/advance.rs@000000000000",
+      "step": "R16-review",
+      "reason": "The host limits changed these files. No completed run of the step covers them.",
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {

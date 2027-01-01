@@ -185,11 +185,72 @@ PLAN = {
     "raise-is-lower": on_step(("counterRaiseTo",), lambda step: {**step, "op": "counterLowerTo"}),
 }
 TOGETHER = LEDGER | EVENTS
-FAULTS = [*CIRCUIT, *PLAN, *EVENTS]
+
+
+def steps_cut(control):
+    """Let the host run one private step."""
+    return {**control, "limits": {**control["limits"], "maxSteps": 1}}
+
+
+def asserts_changed(change):
+    """Change every private assert that has a text."""
+
+    def changed(value):
+        if isinstance(value, list):
+            return [changed(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        value = {key: changed(item) for key, item in value.items()}
+        return change(value) if value.get("tag") == "assert" and "message" in value else value
+
+    return lambda control: {**control, "functions": changed(control["functions"])}
+
+
+PRIVATE = {
+    "private-steps-cut": (steps_cut, "[WitnessLimit]"),
+    "private-assert-renamed": (
+        asserts_changed(lambda row: {**row, "message": "another rule"}),
+        "[WitnessCompletion]",
+    ),
+    "private-assert-unnamed": (
+        asserts_changed(lambda row: {k: v for k, v in row.items() if k != "message"}),
+        "[WitnessStopped]",
+    ),
+}
+
+
+def source_cause_renamed(call):
+    """Record another cause than the one that the source stopped at."""
+    return {**call, "sourceReason": "another cause"} if "sourceReason" in call else call
+
+
+def later_cause_renamed(call):
+    """Record another later stop, for a call that has one."""
+    return {**call, "laterRefusal": {"reason": "another cause"}} if "laterRefusal" in call else call
+
+
+CAUSE = {
+    "source-cause-renamed": source_cause_renamed,
+    "later-cause-renamed": later_cause_renamed,
+}
+
+
+def shows_cause(name, complaint):
+    """Return whether the complaint can come from the renamed cause."""
+    if "[Witness" not in complaint and "[Wallet" not in complaint:
+        return True
+    return name == "source-cause-renamed" and "[WitnessStopped]" in complaint
+
+
+FAULTS = [*CIRCUIT, *PLAN, *EVENTS, *PRIVATE, *CAUSE]
 
 
 def plant(name, artifacts):
     """Write the fault into every file of a compiled contract. Return whether a file changed."""
+    if name in PRIVATE:
+        return plant_private(PRIVATE[name][0], artifacts)
+    if name in CAUSE:
+        return plant_cause(CAUSE[name], artifacts.parent / "refused.json")
     metadata = artifacts / "noctium.json"
     record = json.loads(metadata.read_text())
     changed = False
@@ -222,6 +283,25 @@ def plant(name, artifacts):
             rebind(artifacts / f"{contract['name']}.{entry['name']}.witness.control.json", circuit)
     metadata.write_text(json.dumps(record))
     return changed
+
+
+def plant_private(change, artifacts):
+    """Write the fault into the private steps alone. Return whether a file changed."""
+    touched = False
+    for control in artifacts.glob("*.witness.control.json"):
+        content = json.loads(control.read_text())
+        planted = change(content)
+        touched |= planted != content
+        control.write_text(json.dumps(planted))
+    return touched
+
+
+def plant_cause(change, recording):
+    """Write another cause into the recorded refused calls. Return whether the file changed."""
+    content = json.loads(recording.read_text())
+    planted = [change(call) for call in content]
+    recording.write_text(json.dumps(planted))
+    return planted != content
 
 
 def rebind(control, circuit):

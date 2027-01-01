@@ -5,6 +5,7 @@
 
 enum {
     CONTROL_BYTES = 1024 * 1024,
+    CONTROL_PLAN_BYTES = 8 * 1024 * 1024,
     DESCRIPTOR_BYTES = 64 * 1024,
     CHAIN_PARAMETER_BYTES = 1024 * 1024,
     SRS_BYTES = INT32_MAX,
@@ -144,7 +145,7 @@ JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_open(
         JNIEnv *env, jobject self, jbyteArray input) {
     (void)self;
     jsize length;
-    jbyte *bytes = borrow_input(env, input, &length, CONTROL_BYTES);
+    jbyte *bytes = borrow_input(env, input, &length, CONTROL_PLAN_BYTES);
     if (!bytes) return 0;
     uint64_t handle = 0;
     int32_t status = noctium_control_begin((const uint8_t *)bytes, (size_t)length, &handle);
@@ -234,7 +235,7 @@ JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_targetOpen(
 JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_targetWitness(
         JNIEnv *env, jobject self, jlong target, jbyteArray plan, jbyteArray begin) {
     (void)self;
-    Input inputs[] = {{.array = plan, .limit = CONTROL_BYTES}, {.array = begin, .limit = CONTROL_BYTES}};
+    Input inputs[] = {{.array = plan, .limit = CONTROL_PLAN_BYTES}, {.array = begin, .limit = CONTROL_BYTES}};
     if (!borrow_inputs(env, inputs, 2)) return 0;
     uint64_t control = 0;
     int32_t status = noctium_control_begin_from_native_target((uint64_t)target,

@@ -81,7 +81,10 @@ open class WitnessSmoke : Instrumentation() {
             expectStatus(4, "late reply after cancellation") { session.resume(late.bytes()) }
             cancelledRequestRejected = true
         }
-        expectStatus(5) { WitnessSession.open(ByteArray(1024 * 1024 + 1)).close() }
+        val long = ByteArray(8 * 1024 * 1024 + 1) { 32 }
+        sourceBegin.copyInto(long)
+        WitnessSession.open(long.copyOf(8 * 1024 * 1024)).close()
+        expectStatus(5) { WitnessSession.open(long).close() }
 
         if (targetContext.assets.list("")?.contains("proof") != true) return ""
         val directory = File(targetContext.cacheDir, "proof-${UUID.randomUUID()}")

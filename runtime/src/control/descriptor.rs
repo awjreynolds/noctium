@@ -1,4 +1,4 @@
-use super::limits::MAX_BYTES;
+use super::limits::{MAX_BYTES, MAX_JSON_VALUES};
 use anyhow::{Result, anyhow, ensure};
 use serde_json::Value as Json;
 
@@ -88,20 +88,20 @@ pub(super) fn raw_preflight(value: &Json) -> Result<()> {
     while let Some((value, depth)) = work.pop() {
         nodes += 1;
         ensure!(
-            nodes <= 131072 && depth <= 256,
+            nodes <= MAX_JSON_VALUES && depth <= 256,
             "control JSON resource limit"
         );
         match value {
             Json::Array(values) => {
                 ensure!(
-                    work.len() + values.len() <= 131072,
+                    work.len() + values.len() <= MAX_JSON_VALUES,
                     "control JSON resource limit"
                 );
                 work.extend(values.iter().map(|v| (v, depth + 1)));
             }
             Json::Object(values) => {
                 ensure!(
-                    work.len() + values.len() <= 131072,
+                    work.len() + values.len() <= MAX_JSON_VALUES,
                     "control JSON resource limit"
                 );
                 for (key, value) in values {

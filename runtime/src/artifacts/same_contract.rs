@@ -229,7 +229,7 @@ impl ContractBundleSet {
                 let manifest = json(&manifest_bytes(bundle.manifest())?)?;
                 let metadata = json(bundle.file(Role::Metadata)?)?;
                 let control = match role_entry(bundle.manifest(), Role::WitnessControl) {
-                    Ok(_) => json(bundle.file(Role::WitnessControl)?)?,
+                    Ok(_) => control_json(bundle.file(Role::WitnessControl)?)?,
                     Err(_) => Value::Null,
                 };
                 operations.push((name.to_owned(), comparable(manifest, metadata, control)?));

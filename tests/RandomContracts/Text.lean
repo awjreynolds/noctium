@@ -108,10 +108,12 @@ private def readDeployed (contract : Noctium.Contract) (source : Json) : Except 
     let .scalar type := parameter.type | throw "unsupported constructor argument"
     return (parameter.name, ← readValue type (← source.getObjVal? parameter.name))
 
-def reloaded (contract : Noctium.Contract) (operation : Entrypoint) (source : Json) :
+def reloaded (contract : Noctium.Contract) (operation : Entrypoint) (source : Json)
+    (steps : Option (List Noctium.Helpers.WitnessStep) := none) :
     Except String (Attempt × List String) := do
   let inputs ← readInputs operation.circuit.inputs (← source.getObjVal? "inputs")
   let tried ← attempt operation inputs (← readState contract.state (← source.getObjVal? "before"))
+    steps
   let deployed ← match source.getObjVal? "constructor" with
     | .ok arguments => some <$> readDeployed contract arguments
     | .error _ => pure none

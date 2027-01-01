@@ -1,10 +1,29 @@
 use super::super::assertion::AuthoredAssertionFailure;
 use super::super::budget::{AccountedJson, AggregateReservation};
 use super::{Phase, Session};
-use anyhow::{Result, anyhow};
+use crate::expression::evaluate::InlineAssertionFailed;
+use crate::preparation_refusal::is_range_failure;
+use anyhow::{Error, Result, anyhow};
 use serde_json::{Value as Json, json};
 
+/// Returns the text of an error that carries no value, or nothing for another error.
+fn fixed_text(error: &Error) -> Option<String> {
+    let typed = is_range_failure(error)
+        || error.is::<InlineAssertionFailed>()
+        || error.downcast_ref() == Some(&crate::host::Error::Limit);
+    if typed {
+        return Some(error.to_string());
+    }
+    error
+        .downcast_ref::<&'static str>()
+        .map(ToString::to_string)
+}
+
 impl Session {
+    /// Returns the fixed text of the failure that stopped the private steps.
+    pub fn stop_cause(&self) -> Option<&str> {
+        self.stop_cause.as_deref()
+    }
     /// Compatibility API for callers that own the returned snapshot outside the session budget.
     /// Use `advance_accounted` for bounded source-execution and C ABI paths.
     pub fn advance(&mut self) -> Result<Json> {
@@ -57,12 +76,14 @@ impl Session {
         }
         while let Some(task) = self.tasks.pop() {
             if self.remaining == 0 {
+                self.stop_cause = Some("control step limit".into());
                 self.reject();
                 return self.advance_accounted();
             }
             self.remaining -= 1;
             if let Err(error) = self.step(task) {
                 let message = error.downcast_ref::<AuthoredAssertionFailure>().cloned();
+                self.stop_cause = fixed_text(&error);
                 self.reject_with_message(message);
                 return self.advance_accounted();
             }

@@ -1,4 +1,7 @@
-use super::{CAS, Capability, Context, Error, Limits, Operation, Provider, READ, Result, STAGE};
+use super::{
+    CAS, Capability, Context, Error, Limits, MAX_TYPED_REQUESTS, Operation, Provider, READ, Result,
+    STAGE,
+};
 use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -138,6 +141,9 @@ impl Context {
         }
         context.operations = operations.into_values().collect();
         context.providers = providers;
+        if control["schemaVersion"] == 2 {
+            context.limits.requests = MAX_TYPED_REQUESTS;
+        }
         Ok(context)
     }
 

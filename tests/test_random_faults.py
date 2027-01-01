@@ -68,6 +68,50 @@ class Tables(unittest.TestCase):
         self.assertEqual(kept, ["%p"])
 
 
+class PrivateSteps(unittest.TestCase):
+    def test_each_fault_changes_only_its_part_of_the_private_steps(self):
+        rule = {"tag": "assert", "condition": {"tag": "bool"}, "message": "known"}
+        unnamed = {key: value for key, value in rule.items() if key != "message"}
+        whole = {"limits": {"maxSteps": 9}, "functions": [{"body": [rule, unnamed]}], "binding": "b"}
+        expected = {
+            "private-steps-cut": {"limits": {"maxSteps": 1}},
+            "private-assert-renamed": {"functions": [{"body": [{**rule, "message": "another rule"}, unnamed]}]},
+            "private-assert-unnamed": {"functions": [{"body": [unnamed, unnamed]}]},
+        }
+        self.assertEqual(faults.PRIVATE.keys(), expected.keys())
+        for name, part in expected.items():
+            with self.subTest(fault=name), TemporaryDirectory() as folder:
+                control = Path(folder) / "S.e0.witness.control.json"
+                control.write_text(json.dumps(whole))
+                self.assertTrue(faults.plant(name, Path(folder)))
+                self.assertEqual(json.loads(control.read_text()), {**whole, **part})
+                self.assertFalse(faults.plant(name, Path(folder)))
+
+    def test_a_contract_without_private_steps_stays_as_it_is(self):
+        with TemporaryDirectory() as folder:
+            self.assertFalse(faults.plant("private-steps-cut", Path(folder)))
+
+
+class RecordedCauses(unittest.TestCase):
+    def test_only_calls_with_a_recorded_cause_change(self):
+        calls = [
+            {"call": 1, "preparationRefusal": "missingKey"},
+            {"call": 2, "sourceReason": "first", "laterRefusal": {"reason": "second"}},
+        ]
+        expected = {
+            "source-cause-renamed": {"sourceReason": "another cause"},
+            "later-cause-renamed": {"laterRefusal": {"reason": "another cause"}},
+        }
+        self.assertEqual(faults.CAUSE.keys(), expected.keys())
+        for name, part in expected.items():
+            with self.subTest(fault=name), TemporaryDirectory() as folder:
+                recording = Path(folder) / "refused.json"
+                recording.write_text(json.dumps(calls))
+                self.assertTrue(faults.plant(name, Path(folder) / "artifacts"))
+                self.assertEqual(json.loads(recording.read_text()), [calls[0], {**calls[1], **part}])
+                self.assertFalse(faults.plant(name, Path(folder) / "artifacts"))
+
+
 class Files(unittest.TestCase):
     def test_digests_and_the_repeated_circuit_follow_the_change(self):
         with TemporaryDirectory() as folder:

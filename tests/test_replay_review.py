@@ -279,6 +279,24 @@ exec "{native}" "$@"
                 bad = replay(records)
                 self.assertTrue(REFUSED(bad), bad.stdout)
                 self.assertIn("[WitnessCompletion]", bad.stdout)
+            records = copy.deepcopy(good)
+            call = next(row for row in records if "deployed" not in row)
+            call["inputs"]["amount"] = str(1 << 255)
+            bad = replay(records)
+            self.assertTrue(REFUSED(bad), bad.stdout)
+            self.assertIn("call 1 Probe.go: [WitnessInput]", bad.stdout)
+            control = work / "original/Probe.go.witness.control.json"
+            whole = json.loads(control.read_text())
+            binding = json.loads(whole["binding"])
+            for altered, reason in [
+                ({"limits": {"maxSteps": 0}}, "call 1 Probe.go: [WitnessPlan]"),
+                ({"limits": {"maxSteps": 1}}, "call 1 Probe.go: witness step 1: [WitnessLimit]"),
+                ({"binding": json.dumps({**binding, "inputBindings": None})}, "call 1 Probe.go: [WitnessFiles]"),
+            ]:
+                control.write_text(json.dumps({**whole, **altered}))
+                bad = replay(good)
+                self.assertTrue(REFUSED(bad), bad.stdout)
+                self.assertIn(reason, bad.stdout)
 
 
 if __name__ == "__main__":

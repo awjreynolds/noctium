@@ -3,14 +3,17 @@ mod loop_depth;
 mod statements;
 
 use super::descriptor::{field, host_identifier, host_key, list, name, raw_preflight, shape, text};
-use super::limits::{MAX_ARGUMENTS, MAX_BYTES, MAX_FUNCTIONS, MAX_NODES, MAX_STEPS, MAX_WITNESSES};
+use super::limits::{
+    MAX_ARGUMENTS, MAX_BYTES, MAX_EXPANDED_NODES, MAX_FUNCTIONS, MAX_NODES, MAX_STEPS,
+    MAX_WITNESSES,
+};
 use super::native::{LedgerCall, validate_native_binding, validate_native_ledger_calls};
 use super::syntax::{Function, Signature};
 use super::types::{Type, parse_type, subtype, validate_private_type};
 use crate::{ScalarType, host, witness};
 use anyhow::{Result, anyhow, bail, ensure};
 use expressions::Parser;
-use loop_depth::flat_witness_run_depth_discount;
+use loop_depth::{MAX_EXPANDED_DEPTH, function_depth};
 use serde_json::Value as Json;
 use sha2::{Digest, Sha256};
 use statements::parse_parameters;
@@ -338,15 +341,11 @@ impl Declarations {
             let witness_sites = parser.witness_sites;
             let nodes = parser.nodes;
             let deepest = parser.deepest;
-            let depth_statements = body
-                .statements
-                .len()
-                .saturating_sub(flat_witness_run_depth_discount(&body.statements));
             functions.insert(
                 id,
                 Arc::new(Function {
                     nodes: 3 * (nodes + signature.parameters.len() + 2),
-                    depth: 3 * (depth_statements + deepest + signature.parameters.len() + 2),
+                    depth: function_depth(deepest, signature.parameters.len()),
                     signature,
                     body,
                     calls,
@@ -428,14 +427,17 @@ fn call_graph_cost(
     let mut calls = 0;
     for child in &f.calls {
         let (n, d, c) = call_graph_cost(child, functions, stack, cache, visits)?;
-        nodes = nodes.saturating_add(n).min(65537);
+        nodes = nodes.saturating_add(n).min(MAX_EXPANDED_NODES + 1);
         depth = depth.max(d);
         calls = calls.max(c);
-        ensure!(nodes <= 65536, "control expanded node limit");
+        ensure!(nodes <= MAX_EXPANDED_NODES, "control expanded node limit");
     }
     stack.remove(id);
-    depth = f.depth.saturating_add(depth).min(257);
-    ensure!(depth <= 256 && calls < 64, "control expanded depth limit");
+    depth = f.depth.saturating_add(depth).min(MAX_EXPANDED_DEPTH + 1);
+    ensure!(
+        depth <= MAX_EXPANDED_DEPTH && calls < 64,
+        "control expanded depth limit"
+    );
     let answer = (nodes, depth, calls + 1);
     cache.insert(id.into(), answer);
     Ok(answer)

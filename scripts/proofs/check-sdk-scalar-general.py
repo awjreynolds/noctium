@@ -20,7 +20,7 @@ INPUTS = {
     "proofs/SDKScalarRecording.lean":
         "30d181720c632e3d2e39dc97ffa6de67022220d6855dfad43e4e71725a27eedc",
     "Noctium/Witness.lean":
-        "97085fe0bce4e5960ec761587970ff62e33cc513086219891459fe7f57901f8d",
+        "8d5cdd7aa0ddd19a04ef98a83d33ebb37899ceafe70aa2ff42a36648e2c2ab3d",
     "Noctium/Witness/Ledger.lean":
         "af3eee85adb149fcfe115bfbfe825e2656ae11f084d015deb9f370bc4c9087f2",
     "Noctium/Witness/Semantics.lean":

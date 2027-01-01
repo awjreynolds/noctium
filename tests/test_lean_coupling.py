@@ -225,7 +225,7 @@ class LeanCoupling(unittest.TestCase):
         self.assertEqual(list(COUPLING["PROGRAMS"]), EXPECTED_ORDER[-5:])
         owners = {
             "Base": "ArtifactRole AsciiNames EntryPointHash Evaluation Field Foreign Installation Merkle PlanFields RustBinding ScalarPolicy StateLayout Target TypeScriptBinding",
-            "IR": "CallContinuations Core Disclosure IR ExpressionNames GuardedExpression NativeExpression Types Wire Limits",
+            "IR": "CallContinuations Core Disclosure IR ExpressionNames GuardedExpression NativeExpression Types Wire Limits HostLimits",
             "Semantics": "Claim Migration Passes Semantics",
             "Helpers": "AddressRole ComponentDisclosure Control Crypto Helpers Midnight Modules ShieldedBurn",
             "Backend": "Backend Zkir",
