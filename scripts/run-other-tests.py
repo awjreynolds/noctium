@@ -238,18 +238,22 @@ def send(number, group, apart):
 def finished(command, root, deadline=None):
     """Run a command with a limit. Return its exit code, or None at the limit, and its output.
 
-    At the limit it first gets a short time to remove its temporary folders.
+    At the limit it first gets a short time to remove its temporary folders. What it prints then does not count.
     Everything that it started ends with it. A build that lives on would write into a folder that is removed.
     """
-    with tempfile.TemporaryFile("w+") as log:
+    with tempfile.TemporaryFile("w+", errors="replace") as log:
         process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         code = limited(process) if deadline is None else limited(process, deadline)
+        printed = os.fstat(log.fileno()).st_size
         apart = descendants(process.pid) if code is None else []
         if code is None:
             send(signal.SIGTERM, process.pid, apart)
-            limited(process, time.monotonic() + CLEANUP_SECONDS)
+            if limited(process, time.monotonic() + CLEANUP_SECONDS) is None:
+                apart += descendants(process.pid)
         send(signal.SIGKILL, process.pid, apart)
         process.wait()
+        if code is None:
+            os.truncate(log.fileno(), printed)
         log.seek(0)
         return code, log.read()
 

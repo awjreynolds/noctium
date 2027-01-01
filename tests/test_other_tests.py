@@ -319,6 +319,28 @@ class OtherTests(unittest.TestCase):
         self.assertEqual((found, CHECK["UNFINISHED"] in output), (False, True), output)
         self.assertEqual(list(self.root.glob("left-*")), [])
 
+    def test_a_build_line_printed_while_cleaning_up_excuses_nothing(self):
+        late = "__import__('atexit').register(print, '[12/987] Built Noctium.Base', flush=True)"
+        suites = {**CHECK["LISTER"]["SUITES"], "workflow_steps": lambda root: [("ci:proofs", "python3 -B tests/test_a.py")]}
+        self.write(".py", 1, 1)
+        self.write(".py", 2, f"[{late}, {self.slow()}]")
+        with patch.dict(CHECK["LISTER"], SUITES=suites):
+            found, output = self.outcome(".py")
+        self.assertEqual((found, "FAIL tests/test_a.py" in output), (False, True), output)
+        self.assertNotIn("NOT JUDGED", output)
+
+    def test_a_process_started_while_cleaning_up_ends_too(self):
+        ready, child = self.root / "ready", self.root / "child"
+        (self.root / "stop.py").write_text(
+            "import signal\nimport subprocess\nimport time\nfrom pathlib import Path\n\n\ndef start(*_):\n"
+            "    started = subprocess.Popen(['sleep', '60'], start_new_session=True)\n"
+            f"    Path({str(child)!r}).write_text(str(started.pid))\n    time.sleep(60)\n\n\n"
+            f"signal.signal(signal.SIGTERM, start)\nPath({str(ready)!r}).touch()\ntime.sleep(60)\n")
+        with patch.dict(CHECK["run"].__globals__, SECONDS=1, CLEANUP_SECONDS=1):
+            self.assertIsNone(CHECK["finished"]([sys.executable, "-B", "stop.py"], self.root)[0])
+        self.assertTrue(ready.exists())
+        self.assertTrue(self.gone(int(child.read_text())))
+
     def test_a_process_that_ignores_the_first_signal_ends_too(self):
         ready, survived = self.root / "ready", self.root / "survived"
         command = ["sh", "-c", f"trap '' TERM; touch {ready}; for _ in $(seq 50); do sleep 0.1; done; touch {survived}"]
