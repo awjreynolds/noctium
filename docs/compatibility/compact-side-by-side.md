@@ -18,21 +18,21 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 - Before it: the host refused while it prepared the call, so no circuit ran. An example is a read of a missing entry.
 - By source only: the source refused, and there was no call for the circuit. Examples are an argument outside its type, a sum that does not fit where no `assert` refused, and a second vote that an `assert` refused before the check for a present entry. These calls say nothing about the circuit.
 
-"Rows" is the number of rows that the circuit uses, as Midnight's own tools count them. The circuit is proved in a table of 2 to the power k rows, so k grows by one when the size of that table doubles.
+"Key k" is the exponent Midnight’s default key generator selects for each circuit. The comparison calls the same selector on both compiled circuits without generating keys. A table has 2 to the power k rows. "Model k" is the smallest exponent the row model reports as fitting. "Rows" counts work rows and excludes custom gates and lookups.
 
-| Entry | Level | Calls | Accepted | Refused by circuit | Refused before it | Refused by source only | k | Rows | Noctium form |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Token.debit` | same results, checker | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 67 / 68 | stated once |
-| `Mine.mint` | same results, checker | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 2137 / 2283 | stated once |
-| `Mine.transfer` | same results, checker | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 2226 / 2271 | stated once |
-| `Vault.deposit` | same results, checker | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 96 / 136 | stated once |
-| `Vault.withdraw` | same results, checker | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 75 / 72 | stated once |
-| `Escrow.release` | same results, checker | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 2015 / 2270 | stated once |
-| `Escrow.refund` | same results, checker | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 2008 / 2131 | stated once |
-| `Ballot.vote` | same results, checker | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 13771 / 13732 | stated once |
-| `Ballot.tally` | same results, checker | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 12000 / 11958 | stated once |
-| `Pausable.balanceOf` | same results, checker | 140 | 82 | 57 | 0 | 1 | 6 / 9 | 48 / 41 | stated once |
-| `Pausable.pause` | same results, checker | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 1999 / 2102 | stated once |
+| Entry | Level | Calls | Accepted | Refused by circuit | Refused before it | Refused by source only | Key k | Model k | Rows | Noctium form |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `Token.debit` | same results, checker | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 9 / 9 | 67 / 68 | stated once |
+| `Mine.mint` | same results, checker | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 13 / 13 | 2137 / 2283 | stated once |
+| `Mine.transfer` | same results, checker | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 13 / 13 | 2226 / 2271 | stated once |
+| `Vault.deposit` | same results, checker | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 9 / 9 | 96 / 136 | stated once |
+| `Vault.withdraw` | same results, checker | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 9 / 9 | 75 / 72 | stated once |
+| `Escrow.release` | same results, checker | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 13 / 13 | 2015 / 2270 | stated once |
+| `Escrow.refund` | same results, checker | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 13 / 13 | 2008 / 2131 | stated once |
+| `Ballot.vote` | same results, checker | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 14 / 14 | 13771 / 13732 | stated once |
+| `Ballot.tally` | same results, checker | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 14 / 14 | 12000 / 11958 | stated once |
+| `Pausable.balanceOf` | same results, checker | 140 | 82 | 57 | 0 | 1 | 9 / 9 | 6 / 6 | 48 / 41 | stated once |
+| `Pausable.pause` | same results, checker | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 13 / 13 | 1999 / 2102 | stated once |
 
 "Condition repeated" means that the Noctium contract states the condition of an `assert` again with `when` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
 
@@ -42,12 +42,12 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 | Contract | Sources | Seconds to compile | Lines | Deployments | Planted differences noticed |
 | --- | --- | --- | --- | --- | --- |
-| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.2 / 0.8 | 14 / 19 | 56 | 32 of 32 |
-| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 0.9 | 32 / 42 | 97 | 87 of 87 |
-| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../examples/Vault/Contract.lean) | 0.2 / 0.8 | 29 / 36 | 79 | 79 of 81 |
-| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.2 / 1.1 | 43 / 51 | 92 | 55 of 59 |
-| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 1.1 | 52 / 65 | 195 | 100 of 106 |
-| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.5 / 0.8 | 22 / 32 | 57 | 27 of 27 |
+| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.2 / 1.0 | 14 / 19 | 56 | 32 of 32 |
+| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.2 / 1.0 | 32 / 42 | 97 | 87 of 87 |
+| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../examples/Vault/Contract.lean) | 0.3 / 1.5 | 29 / 36 | 79 | 79 of 81 |
+| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 1.5 | 43 / 51 | 92 | 55 of 59 |
+| `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 1.4 | 52 / 65 | 195 | 100 of 106 |
+| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.2 / 1.0 | 22 / 32 | 57 | 27 of 27 |
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
 
