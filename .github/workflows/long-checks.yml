@@ -13,6 +13,10 @@ on:
         type: choice
         required: true
         options: [build, random-contracts, stop-proof, call-replays, release-network, stop-network, bounded-network, usual-network, client-network, host-recovery, core-promises, scalar-review, published-theorems, all-tests, planted-faults, lean-files, wallet-network]
+      first_seed:
+        description: Optional first seed above 3400 for 40000 fresh random contracts
+        type: string
+        required: false
       request:
         description: The number by which a program finds the run that it started
         type: string
@@ -55,6 +59,7 @@ jobs:
       - name: Check the request and divide the work
         id: plan
         env:
+          FIRST_SEED: ${{ inputs.first_seed }}
           COMMIT: ${{ inputs.commit }}
           SUITE: ${{ inputs.suite }}
         run: python3 -B scripts/long-checks.py plan "$COMMIT" "$SUITE" | tee -a "$GITHUB_OUTPUT"
@@ -143,10 +148,14 @@ jobs:
           path: ${{ runner.temp }}/lean-build
       - name: Run the part
         env:
+          FIRST_SEED: ${{ inputs.first_seed }}
           SUITE: ${{ inputs.suite }}
           PART: ${{ matrix.part }}
           LEAN_BUILD_DIGEST: ${{ needs.plan.outputs.build }}
-        run: python3 -B "$RUNNER_TEMP/long-checks.py" run "$SUITE" "$PART" "$RUNNER_TEMP/result"
+        run: |
+          limit=()
+          if [[ -n "$FIRST_SEED" ]]; then limit=(timeout -k 30s 54m); fi
+          "${limit[@]}" python3 -B "$RUNNER_TEMP/long-checks.py" run "$SUITE" "$PART" "$RUNNER_TEMP/result"
       - name: Keep the result
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -184,6 +193,7 @@ jobs:
           path: ${{ runner.temp }}/results
       - name: Join the results
         env:
+          FIRST_SEED: ${{ inputs.first_seed }}
           COMMIT: ${{ inputs.commit }}
           SUITE: ${{ inputs.suite }}
           OUTCOME: ${{ needs.part.result }}
