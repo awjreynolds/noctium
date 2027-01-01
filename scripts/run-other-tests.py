@@ -107,10 +107,13 @@ def check_node_routes(specialized, routed):
 
 
 def without_text(match):
-    """Return what can start a script: no comment, and of quoted text only a word, a substitution or the value of -c."""
+    """Return what can start a script: of quoted text only a word, the value of -c or a substitution in double quotes."""
     text = match[0]
     command = re.search(r"\s-\w*c\s+$", match.string[:match.start()])
-    return "" if text[0] == "#" else text if command or "$(" in text or not re.search(r"\s", text) else "''"
+    if text[0] == "#":
+        return ""
+    substitution = text[0] == '"' and "$(" in text
+    return text if command or substitution or not re.search(r"\s", text) else "''"
 
 
 def called_shell(root, texts):
@@ -202,10 +205,10 @@ def prepare(root):
             raise ValueError(f"{' '.join(command)} failed\n{done.stdout[-2000:]}")
 
 
-def limited(process):
+def limited(process, deadline=None):
     """Wait for a process and return its exit code, or None at the limit."""
     try:
-        return process.wait(SECONDS)
+        return process.wait(SECONDS if deadline is None else max(0, deadline - time.monotonic()))
     except subprocess.TimeoutExpired:
         return None
 
@@ -222,14 +225,14 @@ def descendants(process):
     return found[1:]
 
 
-def finished(command, root):
+def finished(command, root, deadline=None):
     """Run a command with a limit. Return its exit code, or None at the limit, and its output.
 
     Everything that it started ends with it. A build that lives on would write into a folder that is removed.
     """
     with tempfile.TemporaryFile("w+") as log:
         process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        code = limited(process)
+        code = limited(process) if deadline is None else limited(process, deadline)
         apart = descendants(process.pid) if code is None else []
         for stop, target in [(os.killpg, process.pid), *((os.kill, child) for child in apart)]:
             try:
@@ -254,12 +257,12 @@ def python_command(root, name, report):
     return [sys.executable, "-B", "scripts/run-python-tests.py", "--child", name, str(report), *left_out], fault
 
 
-def failures(root, name):
+def failures(root, name, deadline=None):
     """Run one file and return the names of its failed tests, with its output."""
     with tempfile.TemporaryDirectory() as folder:
         command, fault = python_command(root, name, Path(folder) / "report.json") if name.endswith(".py") else (
             ["node", "--test", "--test-reporter=tap", name], lambda code: WHOLE if code else None)
-        code, output = finished(command, root)
+        code, output = finished(command, root, deadline)
         if code is None:
             return {UNFINISHED}, output
         if not (found := fault(code)):

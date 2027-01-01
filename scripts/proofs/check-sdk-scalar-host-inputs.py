@@ -17,11 +17,11 @@ INPUTS = {
     "proofs/SDKScalarABI.lean":
         "eb61cd8480d4fcf73d74517fa614fc7f3ebf0b9619910122f314e171242ad077",
     "scripts/proofs/SDKScalarABI.lean":
-        "57ca6c2ec290eb0562e5cb608924459f65ecb080a3dcd8ca55bd496688f12774",
+        "f5b1f15e0a8de8d049c29a896c6fc63deef8de9ea0ca5c70763c3d3a3bbacbd2",
     "Noctium/Verification/ImpactDecimal.lean":
         "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "sdk/typescript/src/binding.ts":
-        "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
+        "bdb8bd040220ac2e5f48d7cd4b81ac23c51a16712312ff8bcba17059c1c7ff0e",
     "sdk/typescript/src/index.ts":
         "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998",
     "sdk/typescript/test/scalar-host-inputs.mjs":

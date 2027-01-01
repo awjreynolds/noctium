@@ -20,6 +20,8 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `client-network` | 1 | The same run with [generated TypeScript clients on Node](#the-record-of-client-network) for Token, Mine, Vault, Escrow and Ballot. The part uploads `client-live.json` |
 | `wallet-network` | 1 | [check-wallet.mjs](../../scripts/localnet/check-wallet.mjs) runs `noctium localnet` with a wallet callback. Six bad answers must stop before deployment. The accepted call must prove, finalize and read back 42. The test searches both output streams and all saved project files for the private answer. The suite also adapts a temporary copy of Owned for two wallets. It checks a mint, a refused mint, an ownership transfer and a mint by the new owner. Run `node scripts/localnet/check-wallet.mjs --offline` with the built tools and proving files to verify the three accepted calls without Docker. The job log holds the public receipts. The node uses the same images as `release-network` |
 | `host-recovery` | 1 | [run-hosts.sh](../../scripts/localnet/run-hosts.sh): value wire and retained and staged WASM targets, then one generated TypeScript app on Node and in Chrome, and the same contract from Rust, on fresh local nodes with the images of `release-network`. [What it counts](#the-record-of-host-recovery). The part also uploads `host-run.json` |
+| `core-promises` | 1 | The evidence step R6-core: [check-core-promises.py](../../scripts/proofs/check-core-promises.py) compares the [core promises](../review/core/README.md) with the compiler, and six kernels check them. First [install-comparator-sandbox.sh](../../scripts/proofs/install-comparator-sandbox.sh) installs the sandbox and compares one small theorem in it. The part uploads [its record](#the-records-of-the-evidence-steps) |
+| `scalar-review` | 1 | The evidence step R6-i0: the reviewed pins and the signature of [the ScalarWitness review](../../sdk/typescript/test/scalar_review.py). The part uploads [its record](#the-records-of-the-evidence-steps) |
 | `call-replays` | 2 | Part 1: [replay-cell-calls.sh](../../scripts/proofs/replay-cell-calls.sh), with the kernel proofs of the two-code release. Part 2: [replay-effect-calls.sh](../../scripts/proofs/replay-effect-calls.sh), the whole-call check. Both with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
 | `all-tests` | 1 | Generated TypeScript host tests, the offline shell tests of [check-shell-tests.sh](../../scripts/check-shell-tests.sh) and automatic Python and Node tests without a pull request step, after a build of `noctium`, every module below `Noctium/`, the replay program and the check-in app. This suite has the whole Git history. A red file that lacks a build, a proving parameter or a commit is `NOT PREPARED`, with the name of what is missing. Of the others only the files in [known-red-tests.json](../../tests/known-red-tests.json) may be red, and of an entry with `tests` only those tests. A new entry needs `tests` and a commit line `Known-red: FILE CLASS.TEST STEP` for each |
@@ -30,6 +32,10 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 
 `RANDOM_PARTS` divides the estimated work of `random-contracts` into four contiguous ranges of 598, 628, 613 and 561 seeds. `SEED_SECONDS` lists the judging seconds in part order for runs 52687708433, 52702140667 and 52943006302. Each seed gets its share of the time for its part, averaged across the three runs. The boundaries fall nearest each quarter of the total time.
 
+Leave `first_seed` empty for the fixed comparison. To judge a new range, choose `random-contracts` and enter a decimal first seed above 3400 (up to 15 digits). Use the next first seed from the previous summary. The workflow keeps no history of ranges. Use a commit whose judge reports seed names.
+
+Eight machines each judge ten batches of 500. In [run 53045105748](https://github.com/awjreynolds/noctium/actions/runs/53045105748), the slowest part judged 561 seeds in 254 seconds. At this rate 5000 seeds take about 38 minutes. Each batch releases its contract results and scratch files before the next starts. The part saves counts, seed numbers and public failures after each batch. The last job lists missing ranges, counts distinct reported seeds and gives the first seed after all 40000. Repeat any missing ranges separately.
+
 The Lean split uses [seconds per file](../../scripts/lean-file-seconds.json) from runs [52998860452](https://github.com/awjreynolds/noctium/actions/runs/52998860452), [53009405632](https://github.com/awjreynolds/noctium/actions/runs/53009405632) and [53013590746](https://github.com/awjreynolds/noctium/actions/runs/53013590746). For files added in [53022615413](https://github.com/awjreynolds/noctium/actions/runs/53022615413), only times above two seconds enter the list. Each weight is the median of the logged compilation times rounded to whole seconds. Unlisted files cost one second by default. Each part counts shared imports once. The timing list never selects files.
 
 `build` runs the CLI and unsigned CLI checks, installs the pinned Compact tools and runs the event rollback and record lookup tests with Rust. It checks compilation of the other Rust targets. It does not run Clippy.
@@ -38,10 +44,10 @@ For a local run after building `noctium`, run `python3 -B scripts/compact_tools.
 
 ## Limits
 
-- `planted-faults` takes 12 machines. Each run of `random-contracts` or `lean-files` uses one builder, then four machines. Each other suite takes one, so the two parts of `call-replays` run one after another.
+- `planted-faults` takes 12 machines. Each run of `random-contracts` or `lean-files` uses one builder, then four machines (eight with `first_seed`). Each other suite takes one, so the two parts of `call-replays` run one after another.
 - Runs work side by side. Only a run of the same suite and commit waits for the earlier one. Nothing in the workflow limits the machines of all runs together: whoever starts runs counts them. GitHub lets the jobs wait that it has no machine for.
 - No job runs while the repository is private, because GitHub then charges for the machines.
-- A part ends after 90 minutes.
+- A part ends after 90 minutes. With `first_seed`, judging stops after 54 minutes to leave time for the upload.
 - The workflow has no secret, no write permission and no cache. The Lean build archive belongs to one run. Later runs build from source.
 
 ## The record of stop-network
@@ -84,6 +90,17 @@ python3 -B scripts/pending_evidence.py --renew R9d-Bounded --run NUMBER
 The command asks GitHub for the run and downloads its artifact itself. It takes no file from you. It writes [the receipt of BoundedScalars](bounded-scalars-funded-receipt.json), [the receipt of EligibilityEscrow](eligibility-escrow-funded-receipt.json) and their digests, keeps the artifact in `docs/compatibility/hosted-runs/`, and records the run in `docs/compatibility/pin-runs.json`. The `GuardedWitness` run has no receipt of its own, so only the kept artifact holds it. [The refresh guide](evidence-refresh.md#a-run-on-github) says what the command checks and what it cannot see.
 
 The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2. The runs show nothing about the target ledger or a public network.
+
+## The records of the evidence steps
+
+`core-promises` and `scalar-review` each run one evidence step that needs no ledger. [step-run.py](../../scripts/proofs/step-run.py) writes the record after the last command. It has the commit, the step, the digest of the compiler, the state of the pins of the step, and the digest of each file that the step judges without a pin. For `scalar-review` these are the signed source part of the review and the nine sources that it signs. A step that changed a tracked file, or that has a pin that does not fit its file, gets no record. The last job reads the record again in the tested checkout.
+
+To keep a green run, run `python3 -B scripts/pending_evidence.py --renew STEP --run NUMBER` within 3 days, then `--base REV --hold REASON` to take the verified pins off the list. [The refresh guide](evidence-refresh.md#a-run-on-github) says what the first command refuses.
+
+- A run reads nothing for a person. A pin whose file changed stops the step before its work, and no run can renew that step until somebody has read the change and written the new digest.
+- An entry with the reason `held source awaits reading` stays open after a green run.
+- The record does not say that the step ran. `result.json` says it, with the exit code of each command.
+- `core-promises` takes its kernels from the pinned Lean toolchain and compares the promises of Lean only. Python compares the nine texts.
 
 ## The record of usual-network
 

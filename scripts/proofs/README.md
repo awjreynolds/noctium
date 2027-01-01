@@ -8,6 +8,7 @@ Most programs here belong to an evidence step and are started by [evidence-steps
 - Whole calls: [replay-effect-calls.sh](replay-effect-calls.sh) and [replay-cell-calls.sh](replay-cell-calls.sh).
 - A second kernel, nanoda: [check-either-key-second-kernel.py](check-either-key-second-kernel.py) and [check-two-code-second-kernel.py](check-two-code-second-kernel.py).
 - Records of live runs: [stop-trace.py](stop-trace.py), [release-trace.py](release-trace.py) and [bounded-trace.py](bounded-trace.py). They cannot tell that the run happened. `python3 -B scripts/proofs/stop-trace.py stale` names the records to renew before the step from `next` to `main`.
+- The record of an evidence step without a ledger that ran on GitHub: [step-run.py](step-run.py). `record` writes it, `try` and `write` check it. [install-comparator-sandbox.sh](install-comparator-sandbox.sh) prepares a hosted machine for the core comparison.
 
 ## Where to start
 

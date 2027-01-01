@@ -19,12 +19,12 @@ FRAMES = "b5aa787d8b3c77fe398858c63184d9f634fcaeb5db5542401a1830c3722eaf23"
 COUNT = 131072
 OPERATIONS = {"witness": "TypedWitness.PairWitness.claim", "arguments": ARGUMENTS["OP"]}
 SUPPORT = {
-    "runtime/tests/sdk_pair_readback.rs": "cfb2740b3169ec8f9a0056d0ade37186a30b200682fcc3a3bac9510271385d34",
-    "runtime/tests/sdk_pair_cell.rs": "d7b703084793cb9254ce85c8ce80c0488ce7512de45b561b5fbc7cf424308f02",
-    "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
-    "runtime/src/collection_ffi/opaque_marker_tests.rs": "d3c103fd8c17d0834a8b1cb05096826a670ebfad5a5788cc1e18a2a3b32d82fb",
-    "runtime/src/ledger_schema/record_values.rs": "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a",
+    "runtime/tests/sdk_pair_readback.rs": "c1e6a611d0d9d131e450bf73884dcc814d312cf438e5f1e83fecaad8d3518d27",
+    "runtime/tests/sdk_pair_cell.rs": "cbce610dd8af9f07216f84a24bf57c3972147a5634bd6a75b6677da9468376c3",
+    "runtime/tests/common/cell_snapshot.rs": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7",
+    "runtime/src/collection_ffi.rs": "408cd91912108fc78bd787a2376a21d86f3d2874e21988deda281c500b31028b",
+    "runtime/src/collection_ffi/opaque_marker_tests.rs": "e6483a1ea977dc36ce4089d0812cde3432e3ad60d2521db9ffff42715ea69b48",
+    "runtime/src/ledger_schema/record_values.rs": "385b8e5df0aaf9797c8ae65c9548fd575164921098071e109b90d354eb0727c1",
     "sdk/typescript/src/index.ts": "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998",
     "scripts/proofs/build-sdk-pair-client.sh": "3b4e406a8af54824ed659ad5036afa63d69b7f0e1bfc2c5f1b9efa7b6f3cef65",
     "scripts/proofs/sdk-pair-readback.mjs": "0e32425d9a33c9714f100813285538588c5e09b86ac30d9790c6f796ee1b3776",
@@ -43,7 +43,7 @@ def profile(tag, source_pin, report_pin, proofs_pin, readback_pin):
     return dict(OPERATION=OPERATIONS[tag], MODULE="proofs." + module, MODEL=VERIFY["MODEL"],
                 SOURCE=f"proofs/{module}.lean", SOURCE_SHA256=source_pin,
                 FRAME="contracts/WitnessSource.lean",
-                FRAME_SHA256="b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
+                FRAME_SHA256="dee7474ddda1ed747fcade43f0182bdbbaa3b28945984c487b6dd8560b1ce420",
                 RETAINED=f"docs/development/sdk-pair-{tag}-conformance.json",
                 REPORT=report_pin, PROOFS=proofs_pin, SUPPORT=SUPPORT,
                 RUNTIME=f"docs/development/sdk-pair-{tag}-readback.json", READBACK=readback_pin,

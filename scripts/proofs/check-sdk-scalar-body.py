@@ -12,7 +12,7 @@ INPUTS = {
     "proofs/SDKScalarBody.lean":
         "55d2f2f6099b40ef4ab18c6339fa922b4bcb9bc26c8311ce2618e824f74ad49d",
     "scripts/proofs/SDKScalarBody.lean":
-        "560c8047557923c94bdbce76965f44932ef8d660f3cfcf5b3c53c1c49f75c14c",
+        "d3f8de519d19429ae14b18a01ac90f2284f7ccc341df058b256368a66fe59184",
     "docs/development/sdk-scalar-body.json": REPORT,
 }
 
