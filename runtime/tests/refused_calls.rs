@@ -3,8 +3,8 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    CheckedCircuit, Db, Execution, Plan, RefusedCall, construct_state, load_circuit, prepare,
-    prepare_refused, prepare_replay, prepare_with_context,
+    CheckedCircuit, Db, Execution, Plan, RefusedCall, call_values, construct_state, load_circuit,
+    prepare, prepare_refused, prepare_replay, prepare_with_context,
 };
 use onchain_runtime::context::QueryContext;
 use refusal::{refused, refused_in};
@@ -73,6 +73,7 @@ fn the_circuit_accepts_an_accepted_call_from_both_paths() {
                 strict.private_transcript.len(),
             );
             assert_eq!(call.values(), values, "{amount}");
+            assert_eq!(call_values(&plan, &inputs).unwrap(), values, "{amount}");
             strict.check(circuit.as_ir()).unwrap();
         }
         call.judge(&circuit).unwrap();

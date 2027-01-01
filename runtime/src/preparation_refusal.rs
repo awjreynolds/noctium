@@ -80,6 +80,17 @@ impl std::fmt::Display for PreparationRefusal {
 impl std::error::Error for PreparationRefusal {}
 
 #[derive(Debug)]
+pub struct FailedAssertion(pub(crate) String);
+
+impl std::fmt::Display for FailedAssertion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for FailedAssertion {}
+
+#[derive(Debug)]
 pub enum PreparationOperation {
     Setup,
     Step(usize),

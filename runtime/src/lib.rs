@@ -166,19 +166,19 @@ mod impact_widths;
 
 mod environment;
 
-pub use environment::{OutputEvaluation, environment, input_fields};
+pub use environment::{OutputEvaluation, call_values, environment, input_fields};
 
 mod preparation;
 mod preparation_refusal;
 pub use preparation_refusal::{
-    CastRange, PreparationOperation, PreparationRefusal, UnsignedUnderflow,
+    CastRange, FailedAssertion, PreparationOperation, PreparationRefusal, UnsignedUnderflow,
 };
 
 pub use preparation::reads::PreparationRead;
 
 pub use preparation::{
-    Execution, PreparationCursor, PreparationStep, RefusedCall, check, ledger_refuses, prepare,
-    prepare_refused, prepare_replay, prepare_with_context,
+    Execution, LedgerStep, PreparationCursor, PreparationStep, RefusedCall, check, ledger_refuses,
+    prepare, prepare_refused, prepare_replay, prepare_with_context,
 };
 
 mod wipe;

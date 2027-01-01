@@ -2,9 +2,10 @@ use anyhow::{Context, Result, bail, ensure};
 use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use noctium_runtime::{
-    CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
-    RefusedCall, check, construct_state, environment, ledger_refuses, prepare_refused,
-    prepare_replay, refusal_reason, replay_state, size_or,
+    CheckedCircuit, CompilerRecord, FailedAssertion, Instruction, LedgerStep, Plan,
+    PreparationOperation, PreparationRefusal, RefusedCall, call_values, check, construct_state,
+    environment, ledger_refuses, prepare_refused, prepare_replay, refusal_reason, replay_state,
+    size_or,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -520,6 +521,8 @@ enum LedgerFailure {
 struct LedgerRefusal {
     kind: LedgerFailure,
     site: RefusalSite,
+    #[serde(rename = "laterAssertions")]
+    later_assertions: usize,
 }
 
 impl LedgerRefusal {
@@ -918,7 +921,7 @@ fn at_site(error: anyhow::Error, site: Option<(&str, u64, u64)>) -> anyhow::Erro
 fn judge_ledger_refusal(
     call: &Call,
     expected: &LedgerRefusal,
-    plan: &Plan,
+    (plan, circuit): (&Plan, &CheckedCircuit),
     before: &onchain_runtime::state::ChargedState<noctium_runtime::Db>,
 ) -> Result<Replayed> {
     ensure!(
@@ -926,17 +929,24 @@ fn judge_ledger_refusal(
         "conflicting ledger refusal"
     );
     let refused = match expected.step(plan) {
-        Some(step) => ledger_refuses(
+        Some(index) => ledger_refuses(
             plan,
             &call.inputs,
             call.context(before.clone()),
             offline_parameters(),
             call.block_time_seconds.is_some(),
-            step,
+            LedgerStep {
+                index,
+                later_assertions: expected.later_assertions,
+            },
         )
         .map_err(|error| {
-            let operation = stopped_at(plan, &error);
-            anyhow::anyhow!("preparation failed before the recorded ledger refusal: {operation}")
+            let place = match error.downcast_ref::<FailedAssertion>() {
+                Some(assertion) => assertion.to_string(),
+                None => stopped_at(plan, &error),
+            };
+            let cause = failure::cause(&error).map_or(String::new(), |text| format!(": {text}"));
+            anyhow::anyhow!("preparation failed before the recorded ledger refusal: {place}{cause}")
         })?,
         None => false,
     };
@@ -944,6 +954,7 @@ fn judge_ledger_refusal(
         refused,
         "ledger did not refuse at the recorded source operation"
     );
+    circuit::enough_values(circuit, call_values(plan, &call.inputs)?)?;
     call.check_refusal()?;
     Ok(Replayed::RefusedByLedger)
 }
@@ -995,7 +1006,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<Replayed
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
     if let Some(expected) = &call.ledger_refusal {
-        return judge_ledger_refusal(call, expected, plan, &before);
+        return judge_ledger_refusal(call, expected, (plan, circuit), &before);
     }
     if call.refused_by_condition() {
         return judge_refused(call, plan, circuit, &before);
@@ -1338,8 +1349,9 @@ fn replay_calls(
         }
         replayed.note_alone(name, &mut refused_alone);
         refused_by_host += usize::from(matches!(replayed, Replayed::RefusedEarly));
-        refused_by_ledger += usize::from(matches!(replayed, Replayed::RefusedByLedger));
-        if call.preparation_refusal.is_some() {
+        let by_ledger = matches!(replayed, Replayed::RefusedByLedger);
+        refused_by_ledger += usize::from(by_ledger);
+        if by_ledger || call.preparation_refusal.is_some() {
             early.insert(name);
             before_circuit += 1;
         } else if !call.refused {

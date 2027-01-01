@@ -44,18 +44,24 @@ pub fn prepare_refused(
     finish_refused(cursor)
 }
 
-/// Returns whether the pinned ledger VM refuses the call at one step, and prepares no later step.
+pub struct LedgerStep {
+    pub index: usize,
+    pub later_assertions: usize,
+}
+
+/// Returns whether the pinned ledger VM refuses the call at one step after all before it passed.
 pub fn ledger_refuses(
     plan: &Plan,
     inputs: &BTreeMap<String, Json>,
     context: QueryContext<Db>,
     params: &LedgerParameters,
     has_block_time: bool,
-    step: usize,
+    step: LedgerStep,
 ) -> Result<bool> {
-    let cursor = PreparationCursor::of_refused_call(plan, inputs, context, params, has_block_time)
+    let mut cursor = PreparationCursor::from_context(plan, inputs, context, params, has_block_time)
         .context(crate::PreparationOperation::Setup)?;
-    refused_by_ledger(cursor, step)
+    cursor.replay = true;
+    refused_by_ledger(cursor, &step)
 }
 
 #[cfg(any(test, feature = "localnet"))]

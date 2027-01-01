@@ -6,6 +6,7 @@ use crate::expression::evaluate::{InlineAssertionFailed, evaluate};
 use crate::expression::{Environment, Expr};
 use crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state;
 use crate::plan::Plan;
+use crate::preparation_refusal::FailedAssertion;
 use crate::return_views::{reconstruct_return_views, validate_return_views_specs};
 use crate::value::Value;
 use crate::value::encoding::{
@@ -27,6 +28,38 @@ use transient_crypto::proofs::{KeyLocation, ProofPreimage};
 use transient_crypto::repr::FieldRepr;
 
 impl PreparationCursor {
+    /// Returns an error unless every assertion holds except the given number at the end.
+    pub(super) fn assertions_hold_before(&self, later: usize) -> Result<()> {
+        const FALSE: &str = "an assertion does not hold";
+        let circuit = &self.plan.circuit;
+        let mut checks = Vec::new();
+        for (expr, diagnostic) in &circuit.diagnostics {
+            checks.push((
+                expr.clone(),
+                format!("{FALSE} at {}", diagnostic.describe()),
+            ));
+        }
+        if checks.is_empty() {
+            for condition in &circuit.unnamed_conditions {
+                checks.push((serde_json::from_value(condition.clone())?, FALSE.to_owned()));
+            }
+        }
+        let total = checks.len();
+        let earlier = total.checked_sub(later).ok_or_else(|| {
+            FailedAssertion(format!(
+                "the plan has {total} assertions, the record names {later} after the step"
+            ))
+        })?;
+        for (expr, text) in checks.into_iter().take(earlier) {
+            let holds = evaluate(&expr, &self.env).and_then(|value| value.boolean());
+            ensure!(
+                holds.with_context(|| FailedAssertion(text.clone()))?,
+                FailedAssertion(text)
+            );
+        }
+        Ok(())
+    }
+
     /// Returns whether the VM refuses the program in its last step, for the operands of that step.
     pub(super) fn ledger_refuses_from(&self, start: usize) -> bool {
         let cost = &self.params.cost_model.runtime_cost_model;

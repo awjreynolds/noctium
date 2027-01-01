@@ -4,6 +4,7 @@ use crate::expression::Environment;
 use crate::expression::evaluate::evaluate;
 use crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state;
 use crate::plan::{Instruction, Plan};
+use crate::preparation::LedgerStep;
 use crate::preparation::probe::{probe_expression, probe_instruction, validate_guarded_shape};
 use crate::primitives::Db;
 use crate::return_views::validate_return_environment;
@@ -231,11 +232,13 @@ pub(crate) fn finish_refused(mut cursor: PreparationCursor) -> Result<RefusedCal
     cursor.finish_refused()
 }
 
-/// Prepares the call up to one step and returns whether the VM refuses the program there.
-pub(crate) fn refused_by_ledger(mut cursor: PreparationCursor, step: usize) -> Result<bool> {
-    while cursor.next_operation < step {
-        ensure!(run_step(&mut cursor)?, "the plan has no step {step}");
+/// Returns whether the VM refuses one step, or an error if the plan fails before that step.
+pub(crate) fn refused_by_ledger(mut cursor: PreparationCursor, step: &LedgerStep) -> Result<bool> {
+    while cursor.next_operation < step.index {
+        ensure!(run_step(&mut cursor)?, "the plan has no such step");
     }
+    cursor.assertions_hold_before(step.later_assertions)?;
+    cursor.env.at_ledger_refusal();
     let start = cursor.program.len();
     run_step(&mut cursor)?;
     Ok(cursor.ledger_refuses_from(start))

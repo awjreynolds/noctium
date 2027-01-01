@@ -42,7 +42,13 @@ fn ledger_refusal_requires_the_recorded_operation_field_and_occurrence() {
             field: field.into(),
             number,
         };
-        LedgerRefusal { kind, site }.step(&plan) == Some(second)
+        LedgerRefusal {
+            kind,
+            site,
+            later_assertions: 0,
+        }
+        .step(&plan)
+            == Some(second)
     };
     assert!(matches(LedgerFailure::CounterOverflow, "epochs", 2));
     assert!(!matches(LedgerFailure::CounterOverflow, "total", 2));

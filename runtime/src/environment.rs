@@ -189,6 +189,29 @@ pub fn input_fields(plan: &Plan, name: &str, value: &Json) -> Result<Vec<Fr>> {
     }
 }
 
+/// Returns how many ledger and private field values each call with these arguments has.
+pub fn call_values(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<(usize, usize)> {
+    let mut ledger_values = 0;
+    for read in plan.reads.iter().filter(|read| read.guard.is_none()) {
+        if read.components.is_empty() {
+            ledger_values += ScalarType::parse(&read.ty)?.call_return_fields();
+        }
+        for component in &read.components {
+            ledger_values += ScalarType::parse(&component.ty)?.call_return_fields();
+        }
+    }
+    let mut private_values = 0;
+    for input in &plan.circuit.inputs {
+        if input.visibility == "private" && !plan.call_inputs.contains(&input.name) {
+            let value = inputs
+                .get(&input.name)
+                .with_context(|| format!("missing input '{}'", input.name))?;
+            private_values += input_fields(plan, &input.name, value)?.len();
+        }
+    }
+    Ok((ledger_values, private_values))
+}
+
 fn evaluate_circuit_outputs(plan: &Plan, env: &mut Environment) -> Result<()> {
     validate_shared_binding_environment(plan, env)?;
     let shared_bindings =
