@@ -3,7 +3,7 @@
 
   step-run.py record STEP RECORD   write the record of this checkout, after the commands of the step
   step-run.py try STEP RECORD      refuse a record that this checkout does not give
-  step-run.py write RECORD         the same check for a renewal, which writes no receipt
+  step-run.py write RECORD         check a record for a renewal, which writes no receipt and compares the pins itself
 """
 import hashlib
 import json
@@ -12,18 +12,18 @@ import runpy
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from record_form import COMMIT, fit, read
-
 ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/proofs")]
+from evidence_pins import Pins
+from record_form import COMMIT, DIGEST, fit, read
+
 RECEIPTS = {}
+REVIEW = "docs/development/sdk-scalar-policy-review.json"
 COMPARED = {
     "R6-core": ("docs/review/core/Challenge.lean.in", "docs/review/core/Solution.lean",
                 "docs/review/core/comparator.json", "docs/review/core/lines.json",
                 "docs/review/core/sources.json"),
-    "R6-i0": ("docs/development/sdk-scalar-policy-review.json",
-              "docs/development/sdk-scalar-run-review.json"),
-    "R6-i": tuple(read(ROOT / "scripts/evidence-graph.json")["R6-i"]["outputs"]),
+    "R6-i0": (REVIEW, *read(ROOT / REVIEW).get("sourceSha256", ())),
 }
 UNCHECKED = "that the step ran, which only the results of the long check say"
 
@@ -43,16 +43,19 @@ def compiler_digest():
 
 
 def digests(step):
-    """Return the digest of each file that a step compares its result with."""
+    """Return the digest of each file that a step judges and that no pin of the step has to name."""
     return {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in COMPARED[step]}
 
 
 def record(step, target):
-    """Write the record, or refuse a step that changed a tracked file."""
+    """Write the record, or refuse a step that changed a tracked file or has a pin that does not fit."""
     changed = git("status", "--porcelain", "--untracked-files=no").splitlines()
     require(not changed, f"{step} changed tracked files: {[line[3:] for line in changed[:3]]}")
+    pins = Pins(ROOT)
+    unfit = pins.unfit(step)
+    require(not unfit, f"{len(unfit)} pins of {step} do not fit their files. First: {unfit[:1]}")
     value = {"commit": git("rev-parse", "HEAD").strip(), "step": step, "compiler": compiler_digest(),
-             "files": digests(step)}
+             "pins": pins.state(step), "files": digests(step)}
     target.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n")
 
 
@@ -60,7 +63,8 @@ def check(live, compiler):
     """Refuse a record whose compiler or compared files are not those of this checkout."""
     step = live.get("step") if isinstance(live, dict) else None
     require(isinstance(step, str) and step in COMPARED, f"no suite records the step {step}")
-    fit(live, {"commit": COMMIT, "step": step, "compiler": compiler, "files": digests(step)}, step)
+    fit(live, {"commit": COMMIT, "step": step, "compiler": compiler, "pins": DIGEST,
+               "files": digests(step)}, step)
 
 
 def main():
@@ -73,7 +77,9 @@ def main():
     live = read(Path(place))
     check(live, compiler_digest())
     require(step in (None, live["step"]), f"the record is of {live['step']}, not of {step}")
-    print(f"PASS the record of {live['step']} has the compiler and the {len(live['files'])} compared files of this "
+    if sys.argv[1] == "try":
+        require(live["pins"] == Pins(ROOT).state(step), f"the record has other pins of {step} than this checkout")
+    print(f"PASS the record of {live['step']} has the compiler and the {len(live['files'])} judged files of this "
           f"checkout: {live['commit']}\nNot checked: {UNCHECKED}")
 
 

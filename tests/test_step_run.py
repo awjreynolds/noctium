@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 EVERY_PULL_REQUEST = True
@@ -33,8 +34,10 @@ class Record(unittest.TestCase):
             (self.root / name).write_text("text\n")
         self.git("init", "-q")
         self.commit()
-        replaced = {"ROOT": self.root, "COMPARED": {STEP: ("one.json", "two.json"), "R6-i": ("two.json",)},
+        replaced = {"ROOT": self.root, "COMPARED": {STEP: ("one.json", "two.json"), "R6-i0": ("two.json",)},
+                    "Pins": lambda _: self.pins,
                     "compiler_digest": lambda: COMPILER}
+        self.pins = SimpleNamespace(unfit=lambda step: [], state=lambda step: "a" * 64)
         known = patch.dict(RUN["check"].__globals__, replaced)
         known.start()
         self.addCleanup(known.stop)
@@ -57,7 +60,7 @@ class Record(unittest.TestCase):
 
     def test_the_record_of_this_checkout_passes(self):
         RUN["check"](self.live, COMPILER)
-        self.assertIn(f"PASS the record of {STEP} has the compiler and the 2 compared files",
+        self.assertIn(f"PASS the record of {STEP} has the compiler and the 2 judged files",
                       self.called("try", STEP, str(self.target)))
         self.assertIn("PASS", self.called("write", str(self.target)))
         self.assertEqual(RUN["RECEIPTS"], {})
@@ -73,7 +76,7 @@ class Record(unittest.TestCase):
     def test_another_step_compiler_commit_or_list_is_refused(self):
         files = self.live["files"]
         for changed, reason in (({"step": "R1"}, "no suite records"), ({"step": None}, "no suite records"),
-                                ({"step": "R6-i"}, "another entry: one.json"), ({"compiler": "d" * 64}, "compiler has another"),
+                                ({"step": "R6-i0"}, "another entry: one.json"), ({"pins": "a"}, "pins has another"), ({"compiler": "d" * 64}, "compiler has another"),
                                 ({"commit": "short"}, "commit has another"), ({"files": {}}, "one.json is missing"),
                                 ({"files": files | {"more": "0" * 64}}, "another entry: more"), ({"more": 1}, "another entry: more")):
             with self.subTest(changed=changed), self.assertRaisesRegex(SystemExit, reason):
@@ -81,13 +84,26 @@ class Record(unittest.TestCase):
         for value in ([], {}, None):
             with self.subTest(value=value), self.assertRaisesRegex(SystemExit, "no suite records"):
                 RUN["check"](value, COMPILER)
-        with self.assertRaisesRegex(SystemExit, f"the record is of {STEP}, not of R6-i"):
-            self.called("try", "R6-i", str(self.target))
+        with self.assertRaisesRegex(SystemExit, f"the record is of {STEP}, not of R6-i0"):
+            self.called("try", "R6-i0", str(self.target))
 
     def test_a_step_that_changed_a_tracked_file_gets_no_record(self):
         self.target.unlink()
         (self.root / "other.md").write_text("changed\n")
         with self.assertRaisesRegex(SystemExit, r"R6-core changed tracked files: \['other.md'\]"):
+            RUN["record"](STEP, self.target)
+        self.assertFalse(self.target.exists())
+
+    def test_the_record_has_the_pins_of_its_checkout(self):
+        self.assertEqual(self.live["pins"], "a" * 64)
+        self.pins.state = lambda step: "b" * 64
+        with self.assertRaisesRegex(SystemExit, f"other pins of {STEP} than this checkout"):
+            self.called("try", STEP, str(self.target))
+
+    def test_a_step_with_a_pin_that_does_not_fit_gets_no_record(self):
+        self.target.unlink()
+        self.pins.unfit = lambda step: ["one.json: a pin", "two.json: a pin"] if step == STEP else []
+        with self.assertRaisesRegex(SystemExit, r"2 pins of R6-core do not fit their files. First: \['one.json: a pin'\]"):
             RUN["record"](STEP, self.target)
         self.assertFalse(self.target.exists())
 
@@ -99,14 +115,18 @@ class Record(unittest.TestCase):
 
 
 class Compared(unittest.TestCase):
+    def test_the_scalar_review_records_its_own_part_and_each_signed_source(self):
+        review = runpy.run_path(str(ROOT / "sdk/typescript/test/scalar_review.py"))
+        source = review["FILES"]["source"]
+        signed = json.loads((ROOT / source).read_text())["sourceSha256"]
+        self.assertEqual(len(signed), 9)
+        self.assertEqual(set(RUN["COMPARED"]["R6-i0"]), {source, *signed})
+
     def test_every_file_that_a_step_judges_is_recorded(self):
         compared = RUN["COMPARED"]
         core = {path.relative_to(ROOT).as_posix() for path in (ROOT / "docs/review/core").iterdir()}
         self.assertEqual(set(compared["R6-core"]), core - {"docs/review/core/README.md"})
-        review = runpy.run_path(str(ROOT / "sdk/typescript/test/scalar_review.py"))
-        self.assertEqual(set(compared["R6-i0"]), set(review["FILES"].values()))
         graph = json.loads((ROOT / "scripts/evidence-graph.json").read_text())
-        self.assertEqual(list(compared["R6-i"]), graph["R6-i"]["outputs"])
         self.assertEqual([graph[step]["outputs"] for step in ("R6-core", "R6-i0")], [[], []])
 
     def test_the_step_knows_the_last_line_of_the_core_comparison(self):
