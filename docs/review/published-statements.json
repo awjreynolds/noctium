@@ -22,7 +22,7 @@
         "Eq"
       ],
       "name": "Noctium.Compile.written_circuits",
-      "fingerprint": "ff58242644aa9adddc8d1f2ed9278846357301c887ed78adedd7933506be94e4",
+      "fingerprint": "b0b7e949ad23b2d48e3cfd792c380bcdd58a6cd5a8b5b9ac38ccdbb89fdbdfce",
       "axioms": [
         "propext",
         "Classical.choice",
@@ -221,7 +221,7 @@
         "Noctium.Verification.GenericStateEncoding.AdmittedState"
       ],
       "name": "Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff",
-      "fingerprint": "63376e1c45f361d9526baa05eb1117192432a8f4c4920cd81e5a7ae3b958c56b",
+      "fingerprint": "16b391ec9aaa0603f29435d00aa5e171b8ae478fed72bb1d40eecb7f2d3704f9",
       "axioms": [
         "propext",
         "Classical.choice",
