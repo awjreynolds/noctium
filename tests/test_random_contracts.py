@@ -308,6 +308,16 @@ class Judge(unittest.TestCase):
                 self.assertIsNone(self.found(fault, replay=[WRONG_OUTPUT]))
                 self.assertEqual(self.found(fault, replay=["call 1 S.e0: [WrongEvents]"]), 1)
 
+    def test_a_renamed_cause_shows_where_the_judge_compares_it(self):
+        stop = "call 1 S.e0: witness step 2: [WitnessStopped] Private steps stopped."
+        self.assertEqual(self.found("source-cause-renamed", replay=[stop]), 1)
+        self.assertIsNone(self.found("later-cause-renamed", replay=[stop]))
+        for fault in ("source-cause-renamed", "later-cause-renamed"):
+            with self.subTest(fault=fault):
+                self.assertEqual(self.found(fault, replay=["call 1 S.e0: preparation failed"]), 1)
+                for other in ("[WitnessLimit] No", "[WitnessCompletion] No", "[WalletRead] No"):
+                    self.assertIsNone(self.found(fault, replay=[f"call 1 S.e0: {other}"]))
+
     def test_only_a_disagreement_finds_a_fault(self):
         self.assertEqual(self.found(replay=[WRONG_OUTPUT]), 1)
         self.assertEqual(self.found(replay=[WRONG_OUTPUT], stopped=["exit code 101"]), 1)

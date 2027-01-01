@@ -315,7 +315,7 @@ def found_after(fault, results, workers=4):
         if fault in random_faults.PRIVATE:
             real = [line for line in found["replay"] if random_faults.PRIVATE[fault][1] in line]
         if fault in random_faults.CAUSE:
-            real = [line for line in found["replay"] if "[Witness" not in line]
+            real = [line for line in found["replay"] if random_faults.shows_cause(fault, line)]
         if fault in random_faults.EVENTS:
             real = [line for line in real if "[WrongEvents]" in line]
         if fault in random_faults.LEDGER:

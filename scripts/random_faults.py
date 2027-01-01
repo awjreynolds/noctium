@@ -233,6 +233,15 @@ CAUSE = {
     "source-cause-renamed": source_cause_renamed,
     "later-cause-renamed": later_cause_renamed,
 }
+
+
+def shows_cause(name, complaint):
+    """Return whether the complaint can come from the renamed cause."""
+    if "[Witness" not in complaint and "[Wallet" not in complaint:
+        return True
+    return name == "source-cause-renamed" and "[WitnessStopped]" in complaint
+
+
 FAULTS = [*CIRCUIT, *PLAN, *EVENTS, *PRIVATE, *CAUSE]
 
 
