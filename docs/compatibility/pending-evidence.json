@@ -3502,7 +3502,7 @@
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
       "reason": "Reviewed inputs await a successful run of their step.",
-      "digest": "5498031e96eb0010351dc772967d4900de1f5ffb9e2abc7d601199e7ad1c524c"
+      "digest": "0b842c479ad76edbb61f7ed7ec78b733064cfe65882c1cd93ec279548f0e24b3"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
@@ -6787,10 +6787,10 @@
       "digest": "e1e2a59064493c83f863354291378ac1267149129464d3181960ba3fed428564"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/expression.rs@f840ea545af6",
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/expression.rs@d15e72c5ed0f",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "f840ea545af6fb0159cccf36a338882128e55eb94083a43a0769a558b489dfdc"
+      "digest": "d15e72c5ed0f7776684d364693b186cbb18c19a966dfe4066dc109c62e41b978"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/expression/evaluate.rs@0c06c7f7d5ac",

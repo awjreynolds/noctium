@@ -460,7 +460,7 @@
   ["R6-i0", "runtime/src/amounts.rs", "a11018c2aaceb4058331b0fbd1bebedc393223ebfb4d6ea73dcfe27165e0a951", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/call_inputs.rs", "44161e4c7d290dd9f232ea56060d2486fb8f2397fa5ebbcf83bb13c2294f63da", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/environment.rs", "e1e2a59064493c83f863354291378ac1267149129464d3181960ba3fed428564", "scripts/proofs/check-sdk-constructor-conformance.py"],
-  ["R6-i0", "runtime/src/expression.rs", "f840ea545af6fb0159cccf36a338882128e55eb94083a43a0769a558b489dfdc", "scripts/proofs/check-sdk-constructor-conformance.py"],
+  ["R6-i0", "runtime/src/expression.rs", "d15e72c5ed0f7776684d364693b186cbb18c19a966dfe4066dc109c62e41b978", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/expression/evaluate.rs", "0c06c7f7d5ac9a01127bcb448a371fc86e7588308d620e1aee7da2adb39c8239", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/impact_widths.rs", "3c7e891fe89aaeee985a4d401eb3f56fd65873bdafe5137dac1aad0903c81e9a", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/ledger_schema.rs", "5d4ebf477914478a6415ed744a1f2fb3a3082292a99cf86ec59a445584d84837", "scripts/proofs/check-sdk-constructor-conformance.py"],
