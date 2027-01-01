@@ -174,7 +174,7 @@ jobs:
           npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
           node --test scripts/preview/funding.test.mjs
       - name: Check the Compact comparisons
-        run: node --test tests/compact/{support/finalized-call,usual/usual}.test.mjs
+        run: node --test tests/compact/{support/finalized-call,usual/usual,usual/ledger}.test.mjs
       - name: Compare the SDK bundle pins with a fresh build
         run: |
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
