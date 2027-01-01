@@ -244,7 +244,9 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
       maximum := if foreignValid then 0 else Field.modulus - 1
     }
     pure {state with inputCount := state.inputCount + 1}
-  | "copy" => defineResult state instruction (← argument state instruction "val")
+  | "copy" => do
+    let value ← argument state instruction "val"
+    defineResult state instruction {value with term := copyTerm value.term}
   | "mul" => do
     let left ← argument state instruction "a"
     let right ← argument state instruction "b"
@@ -399,9 +401,9 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
     ensure (left.maximum < 2 ^ bits && right.maximum < 2 ^ bits)
       "less_than operand range precondition is not established"
     let fact ← combine (.binary s!"less_than:{bits}" left.term right.term) 1 [left, right]
-    let assumption := match right.term with
-      | .constant bound => if leftText.startsWith "%" then some (leftText, bound) else none
-      | _ => none
+    let assumption := match literalNumber? right.term with
+      | some bound => if leftText.startsWith "%" then some (leftText, bound) else none
+      | none => none
     defineResult state instruction {fact with assertedLessThan := assumption}
   | "assert" =>
     let value ← nativeArgument state instruction "cond"

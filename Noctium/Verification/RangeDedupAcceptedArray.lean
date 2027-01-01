@@ -589,15 +589,16 @@ theorem acceptedMeaningStep_preserves
   | @copy source destination opcode decoded holds =>
     obtain ⟨sourceFact, sourceAccepted, sourceNative, defined⟩ :=
       accepted_copy_components definitions opcode accepted
-    have typed := defineResult_nativeDefinitions definitions sourceNative defined
+    have typed := defineResult_nativeDefinitions definitions (by exact sourceNative) defined
     have fields := NativeRelationJson.decodeInstruction_copyOperandFields opcode decoded
     have sourceMeaning := argument_decoded_meaning meaning sourceAccepted fields.1
     have sourceDestinationEqual : source.read witness = witness destination := by
       exact holds
-    have destinationMeaning : FactMeaning hash inputs witness sourceFact (witness destination) := by
+    have destinationMeaning : FactMeaning hash inputs witness
+        {sourceFact with term := copyTerm sourceFact.term} (witness destination) := by
       refine ⟨?_, ?_, ?_⟩
       · rw [← sourceDestinationEqual]
-        exact sourceMeaning.term
+        simpa using sourceMeaning.term
       · rw [← sourceDestinationEqual]
         exact sourceMeaning.bound
       · intro identifier exclusive asserted nonzero
@@ -607,7 +608,8 @@ theorem acceptedMeaningStep_preserves
         exact nonzero
     have outputMeaning : ∀ identifier,
         Backend.Native.stringField raw "output" = .ok identifier →
-        FactMeaning hash inputs witness sourceFact (witness identifier) := by
+        FactMeaning hash inputs witness
+          {sourceFact with term := copyTerm sourceFact.term} (witness identifier) := by
       intro identifier parsed
       have same : identifier = destination := Except.ok.inj (parsed.symm.trans fields.2)
       subst identifier

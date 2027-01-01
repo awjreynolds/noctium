@@ -1,3 +1,4 @@
+import Noctium.Backend.Zkir
 import Noctium.Frontend
 import Noctium.Semantics
 
@@ -35,4 +36,22 @@ example (ctx : Noctium.EvalContext) (env : Noctium.EvalEnv) (value : Noctium.Exp
   outputs := [{name := "result", ty := .native, value := .copyValue (.ref "secret")}]
 }) with
   | .error e => e.message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public output 'result'; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false
+
+noctium_circuit ImpossibleInput where
+  public amount : UInt 8
+end
+
+noctium_contract CopiedZeroBound where
+  cell stored : UInt 8
+  entry store uses ImpossibleInput where
+    assert amount < copyValue(cast(UInt 8, 0)), "amount is below zero"
+    write stored := amount
+  end
+end
+
+#guard CopiedZeroBound.entrypoints.any fun store =>
+  match Noctium.Backend.Zkir.lowerEntrypoint CopiedZeroBound.state store with
+  | .error refusal =>
+    refusal.message.endsWith "asserted less_than has an impossible zero bound"
   | .ok _ => _root_.Bool.false

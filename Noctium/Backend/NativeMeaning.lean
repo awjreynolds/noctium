@@ -284,6 +284,16 @@ def packByteTermsRec : List Term → Term := packByteTermsRecAux 0
 def packByteTerms (values : List Term) : Term :=
   if allLiteralZeroTerms values then .constant 0 else packByteTermsRec values
 
+/-- Keeps a copied zero apart from a literal zero, because packing omits only the literal. -/
+def copyTerm : Term → Term
+  | .constant 0 => .unary "copy" (.constant 0)
+  | term => term
+
+/-- Returns the number of a literal term or of a copied zero. -/
+def literalNumber? : Term → Option Nat
+  | .constant value | .unary "copy" (.constant value) => some value
+  | _ => none
+
 /-- A selection with equal arms has the arm's exact source term. -/
 def selectTerm (condition yes no : Term) : Term :=
   if Term.equal yes no then yes else .select condition yes no
@@ -1089,7 +1099,10 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     pure {body with
       bounds := condition.bounds ++ body.bounds
       assertions := condition.assertions ++ [condition.term] ++ body.assertions}
-  | .copyValue value | .disclose _ value => normalize env value
+  | .copyValue value => do
+    let value ← normalize env value
+    pure {value with term := copyTerm value.term}
+  | .disclose _ value => normalize env value
   | .select condition yes no => do
     let condition ← normalize env condition
     let yes ← normalize env yes

@@ -113,9 +113,9 @@ theorem acceptedLessThanDefinition {expected : Expected} {state next : State} {r
         [left, right] = .ok fact ∧
       Backend.Native.defineResult state raw
         {fact with assertedLessThan :=
-          match right.term with
-          | .constant bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
-          | _ => none} = .ok next := by
+          match literalNumber? right.term with
+          | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
+          | none => none} = .ok next := by
   unfold Backend.Native.validateInstruction at accepted
   simp only [bind_ok] at accepted
   rcases accepted with ⟨opcodeName, opcodeParsed, descriptor, descriptorParsed, registry,
@@ -201,18 +201,18 @@ theorem lessThanStepMeaning {hash : Hash} {inputs witness : Assignment}
     omega
   have combinedMeaning : FactMeaning hash inputs witness fact (witness output) :=
     combine_meaning combined resultTermMeaning resultBound
-  let assumption := match right.term with
-    | .constant bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
-    | _ => none
+  let assumption := match literalNumber? right.term with
+    | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
+    | none => none
   have finalFactMeaning : FactMeaning hash inputs witness
       {fact with assertedLessThan := assumption} (witness output) := by
     refine ⟨combinedMeaning.term, combinedMeaning.bound, ?_⟩
     intro identifier exclusive tag nonzero
-    change (match right.term with
-      | .constant bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
-      | _ => none) = some (identifier, exclusive) at tag
-    cases rightTerm : right.term with
-    | constant bound =>
+    change (match literalNumber? right.term with
+      | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
+      | none => none) = some (identifier, exclusive) at tag
+    cases rightTerm : literalNumber? right.term with
+    | some bound =>
       rw [rightTerm] at tag
       by_cases leftPrefix : ['%'] <+: leftText.toList
       · simp only [leftPrefix] at tag
@@ -232,12 +232,8 @@ theorem lessThanStepMeaning {hash : Hash} {inputs witness : Assignment}
               simp [strict, bit, zero]
             exact False.elim (nonzero zeroResult)
         have rightValue : b.read witness = scalar bound := by
-          have parsed := rightMeaning.term
-          rw [rightTerm] at parsed
-          have scalarEq : scalar bound = b.read witness :=
-            Option.some.inj (by
-              simpa only [ScalarTermMeaning.interpret_constant] using parsed)
-          exact scalarEq.symm
+          exact Option.some.inj (rightMeaning.term.symm.trans
+            (ScalarTermMeaning.interpret_literalNumber hash inputs rightTerm))
         have constantBound : (b.read witness).val ≤ bound := by
           rw [rightValue]
           exact scalar_le bound
@@ -246,7 +242,7 @@ theorem lessThanStepMeaning {hash : Hash} {inputs witness : Assignment}
           rfl
         simpa only [leftValue] using Nat.lt_of_lt_of_le strict constantBound
       · simp [leftPrefix] at tag
-    | _ => simp [rightTerm] at tag
+    | none => simp [rightTerm] at tag
   have definedResult : Backend.Native.defineResult state raw
       {fact with assertedLessThan := assumption} = .ok next := by
     change Backend.Native.defineResult state raw

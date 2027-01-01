@@ -456,8 +456,16 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
       (by simp only [normalize, nc, nb]; rfl) bv
     simpa only [Expr.eval, ec, bind, Except.bind, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Except.pure] using eb
   | copyValue expression supported ih =>
-    simp only [Expr.validate, Expr.eval, normalize] at valid normal ⊢
-    exact ih types aliases values environment normalized valid normal requirements
+    simp only [Expr.validate] at valid
+    have copied := normal
+    simp only [normalize, bind, except_bind_ok] at copied
+    rcases copied with ⟨inner, innerNormal, equal⟩
+    cases equal
+    obtain ⟨result, evaluated, _⟩ :=
+      ih types aliases values environment inner valid innerNormal requirements
+    exact normalized_success ctx hash implementation inputs aliases values environment.aliases _
+      (ScalarExpression.copyValue expression supported) _ normal result
+      (by simpa only [Expr.eval] using evaluated)
   | disclose span expression supported ih =>
     simp only [Expr.validate, Expr.eval, normalize] at valid normal ⊢
     exact ih types aliases values environment normalized valid normal requirements

@@ -813,8 +813,10 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
           · exact br.2 term member
   | copyValue expression supported ih =>
     simp only [Expr.eval] at success
-    simp only [normalize] at ⊢
-    exact ih aliases values agreement value success
+    obtain ⟨normalized, normal, closed, requirements, meaning⟩ :=
+      ih aliases values agreement value success
+    exact ⟨{normalized with term := copyTerm normalized.term},
+      by simp only [normalize, normal]; rfl, closed, requirements, by simpa using meaning⟩
   | disclose span expression supported ih =>
     simp only [Expr.eval] at success
     simp only [normalize] at ⊢

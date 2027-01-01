@@ -159,7 +159,7 @@ theorem accepted_copy_nativeDefinitions {expected : Expected} {state next : Stat
     NativeDefinitions next := by
   obtain ⟨value, _, valueNative, defined⟩ :=
     accepted_copy_components nativeDefinitions opcode accepted
-  exact defineResult_nativeDefinitions nativeDefinitions valueNative defined
+  exact defineResult_nativeDefinitions nativeDefinitions (by exact valueNative) defined
 
 theorem accepted_add_nativeDefinitions {expected : Expected} {state next : State} {raw : Json}
     (nativeDefinitions : NativeDefinitions state)
@@ -256,9 +256,9 @@ theorem accepted_lessThan_nativeDefinitions
     RangeDedupComparisonMeaning.acceptedLessThanDefinition opcode accepted
   have factNative : fact.valueType = NativeValueType.native := combine_native combined
   have definedFactNative :
-      ({fact with assertedLessThan := match right.term with
-        | .constant bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
-        | _ => none}).valueType = NativeValueType.native := by
+      ({fact with assertedLessThan := match literalNumber? right.term with
+        | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
+        | none => none}).valueType = NativeValueType.native := by
     simpa using factNative
   exact defineResult_nativeDefinitions definitions definedFactNative defined
 

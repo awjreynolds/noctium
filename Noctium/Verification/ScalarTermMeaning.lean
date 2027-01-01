@@ -48,6 +48,7 @@ def interpret? (hash : Hash) (inputs : Assignment) : Term → Option Scalar
     let value ← interpret? hash inputs value
     if opcode == "neg" then some (scalar (Field.modulus - value.val))
     else if opcode == "not" then some (bit (decide (value = zero)))
+    else if opcode == "copy" then some value
     else none
   | .binary opcode left right => do
     let left ← interpret? hash inputs left
@@ -95,6 +96,23 @@ theorem interpret?_conditionalSwapHash (hash : Hash) (inputs : Assignment)
         | none => simp [interpret?, conditionEval, conditionIsOne, leftEval, rightEval]
         | some rightValue =>
           simp [interpret?, conditionEval, conditionIsOne, leftEval, rightEval]
+
+/-- Marking a copied zero preserves its scalar meaning. -/
+@[simp] theorem interpret_copyTerm (hash : Hash) (inputs : Assignment) (term : Term) :
+    interpret? hash inputs (Backend.Native.copyTerm term) = interpret? hash inputs term := by
+  unfold Backend.Native.copyTerm
+  split <;> simp [interpret?]
+
+theorem interpret_literalNumber (hash : Hash) (inputs : Assignment) {term : Term} {value : Nat}
+    (literal : Backend.Native.literalNumber? term = some value) :
+    interpret? hash inputs term = some (scalar value) := by
+  unfold Backend.Native.literalNumber? at literal
+  split at literal
+  · cases literal
+    simp [interpret?]
+  · cases literal
+    simp [interpret?]
+  · contradiction
 
 /-- Folding a select with equal arms preserves its scalar meaning. -/
 theorem interpret_selectTerm (hash : Hash) (inputs : Assignment)
