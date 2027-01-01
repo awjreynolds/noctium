@@ -35,6 +35,7 @@ done
 suite=examples/openzeppelin/ShieldedRoleGate/Tests.lean
 refused "$report" "$report" "$cli" test "${suite%/Tests.lean}.lean"
 grep -Fq 'protectedAction: operation merkleTreeCheckRoot' "$report"
+lake build +proofs.EffectCallLine >"$scratch/comparison" || { cat "$scratch/comparison"; exit 1; }
 suite=examples/openzeppelin/ConfidentialToken/Tests.lean
 "$cli" test "${suite%/Tests.lean}.lean" >"$scratch/token" 2>&1 &
 token=$!
@@ -141,6 +142,6 @@ bash tests/compare-circuits.sh
 bash tests/project-compare.sh
 wait "$token" || { cat "$scratch/token"; exit 1; }
 token=
-grep -Fq 'PASS compiled circuit replay (' "$scratch/token"
-[[ $(grep -c '^OpenZeppelinPort.*: circuit compared with contract: no. Not compared: the comparison itself contains the name OpenZeppelinPort' "$scratch/token") == 16 ]]
+grep -Fq 'PASS compiled circuit replay (' "$scratch/token" &&
+  [[ $(grep -c '^OpenZeppelinPort.*: circuit compared with contract: no. Not compared: the comparison itself contains the name OpenZeppelinPort' "$scratch/token") == 16 ]] || { cat "$scratch/token"; exit 1; }
 printf '%s\n' 'Project tests passed for source execution, contract faults and broken projects.'
