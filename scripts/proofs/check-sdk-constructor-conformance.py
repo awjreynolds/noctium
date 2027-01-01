@@ -26,7 +26,22 @@ REPORT = "6310aa895e55d2edfe5cae4f8960e373525d276687335aafd4cc270ac8d22f05"
 PROOFS = "cab4f4650051a169ef0bc5eda7b3ddf8f761d8ff791948ff401fa187669e6b00"
 FRAMES = "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec"
 READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-constructor-readback"]
-PENDING_R6_I0 = {
+PENDING_R6_I0 = {}
+SUPPORT = {
+    INITIAL["SOURCE"]: INITIAL["SOURCE_SHA256"],
+    INSPECT["SOURCE"]: INSPECT["SOURCE_SHA256"],
+    **INITIAL["SUPPORT"],
+    **INSPECT["SUPPORT"],
+    "proofs/SDKInitializerPolicy.lean": "8be2e5bfbdfd006f248f3feea72edc8e2b0abaaca021a25f9dd971fb3536beb7",
+    "proofs/SDKInitializerVerification.lean": "ccaac99121922d5e05e57a8125ff27c5410cd181ff8a1f18c8a3226fba61f1e5",
+    "proofs/SDKInitializerOperation.lean": "86d5cf9a6ee0fdafb90bbb6f8102f5c66375a628ec34e50233cb2809ff5ab5f8",
+    "proofs/SDKInitializerBridge.lean": "bd711ce97d236dc1ca138708787253d50885b2fb29cd2dd43deac93c8efbcfdc",
+    "proofs/SDKConstructorInspectPolicy.lean": "4d0510f4b4f6e70b599282c110df33b45bf6ac990632a6cf374dc9bb0d4bc348",
+    "proofs/SDKConstructorInspectImpact.lean": "c4c601b0c56748f837e756d251c886450f6cc002c53058f7bbef800c50f7d144",
+    "proofs/SDKConstructorInspectRelation.lean": "b16fc8c7448bb48980fbb138409b91e2a4b203697a1234f23b82f65b83c8ca18",
+    "scripts/proofs/sdk-constructor-abi.mjs": "9e9b6c2c593f391939d856ce1e4410cfcc55043442863518a4cb7379a052f25c",
+    "runtime/tests/sdk_constructor_abi.rs": "bb6f063fed8d1e55417ee7294a3e3ca09e812a0346e0dedf9e9db803dc8eb06b",
+    "runtime/tests/common/cell_snapshot.rs": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7",
     "runtime/src/abi_guard.rs": "ae912cec7b8810bb94626e366d9189b7d41a604eee75050b9b80e2e9aba18f4a",
     "runtime/src/native_ffi/buffers.rs": "053a07bca576288a3983e200088f6f3130ca5e71dea197046b4f369fe6f36675",
     "runtime/src/native_ffi/client.rs": "65b10b5fe60938ef2f26f8dc7e973503a6f15359819dcb45b94411e0a03ead8b",
@@ -44,22 +59,6 @@ PENDING_R6_I0 = {
     "runtime/src/native_ffi/typed_call.rs": "7ce62b9938eb0df769949667b8aa346dbb99e777fc589f71b6dd9d6e02674d5f",
     "runtime/src/native_ffi/witness_status_tests.rs": "fe4bf4d7039b8eae11be4b99ef3a2d9399b051af9fc4cf34b0c3a8e784e4fab1",
     "runtime/src/native_ffi/witness_target.rs": "bd96128d01f21d203072fc0a85231d5936dab57588ffd5e6f139c81581a56860",
-}
-SUPPORT = {
-    INITIAL["SOURCE"]: INITIAL["SOURCE_SHA256"],
-    INSPECT["SOURCE"]: INSPECT["SOURCE_SHA256"],
-    **INITIAL["SUPPORT"],
-    **INSPECT["SUPPORT"],
-    "proofs/SDKInitializerPolicy.lean": "8be2e5bfbdfd006f248f3feea72edc8e2b0abaaca021a25f9dd971fb3536beb7",
-    "proofs/SDKInitializerVerification.lean": "ccaac99121922d5e05e57a8125ff27c5410cd181ff8a1f18c8a3226fba61f1e5",
-    "proofs/SDKInitializerOperation.lean": "86d5cf9a6ee0fdafb90bbb6f8102f5c66375a628ec34e50233cb2809ff5ab5f8",
-    "proofs/SDKInitializerBridge.lean": "bd711ce97d236dc1ca138708787253d50885b2fb29cd2dd43deac93c8efbcfdc",
-    "proofs/SDKConstructorInspectPolicy.lean": "4d0510f4b4f6e70b599282c110df33b45bf6ac990632a6cf374dc9bb0d4bc348",
-    "proofs/SDKConstructorInspectImpact.lean": "c4c601b0c56748f837e756d251c886450f6cc002c53058f7bbef800c50f7d144",
-    "proofs/SDKConstructorInspectRelation.lean": "b16fc8c7448bb48980fbb138409b91e2a4b203697a1234f23b82f65b83c8ca18",
-    "scripts/proofs/sdk-constructor-abi.mjs": "9e9b6c2c593f391939d856ce1e4410cfcc55043442863518a4cb7379a052f25c",
-    "runtime/tests/sdk_constructor_abi.rs": "bb6f063fed8d1e55417ee7294a3e3ca09e812a0346e0dedf9e9db803dc8eb06b",
-    "runtime/tests/common/cell_snapshot.rs": "3970d9abf16183425e45d98f7d1b395dec526c85dab641ebcb09091c04c586e7",
     "runtime/src/constructor.rs": "42b06c3a621d6d83a7e888ba964e8d0c926f62d1a91834c67f6add79eeb4b7c0",
     "runtime/src/constructor/initialization.rs": "436cdae9320616c63446722ad5c352ff4ade9f6d8430d64e8f61c8f8a8959d98",
     "runtime/src/constructor/bounded_byte_defaults.rs": "bc9e812353b2ae0d9ec534ab7a5c656b86b6729e131762cfcf54dabdf1f38b63",

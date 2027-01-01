@@ -3459,8 +3459,8 @@
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
-      "reason": "R6-i0 review pending for the split native FFI modules and their 16 candidate hashes.",
-      "digest": "ed54afc3df124444d9a4e0b1eb7e050ffb41e662362c08476b7926d03b705205"
+      "reason": "Reviewed inputs await a successful run of their step.",
+      "digest": "5498031e96eb0010351dc772967d4900de1f5ffb9e2abc7d601199e7ad1c524c"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
