@@ -8545,6 +8545,18 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/descriptor.rs@000000000000",
+      "step": "R16-review",
+      "reason": "The host limits changed these files. No completed run of the step covers them.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/limits.rs@000000000000",
+      "step": "R16-review",
+      "reason": "The host limits changed these files. No completed run of the step covers them.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/native/binding.rs@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
@@ -8632,6 +8644,12 @@
       "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/session.rs@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:scripts/proofs/reviewed-inputs.json#runtime/src/control/session/advance.rs@000000000000",
+      "step": "R16-review",
+      "reason": "The host limits changed these files. No completed run of the step covers them.",
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
