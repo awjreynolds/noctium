@@ -12,7 +12,7 @@ FRAME_SHA256 = "6528bde7d9ee5e0c3679ef4ebdaa574ffe261e46c269d3e5f69eccf09d4e248f
 # These inputs are outside the two operations' four-role source snapshots.
 SUPPORT = {
     "proofs/SDKPairWitnessElaboration.lean":
-        "fbe19dbaddf8b5df2b37fb76654a5a7e94a2dec9bbd8da2bb326641555100e6c",
+        "832082cd864872e74749d6dcd80e1c9c28076de976d60488171e8b565d8c4e0f",
     "proofs/SDKPairWitnessReconstruction.lean":
         "287bcead771f8668e1d3878024282df713819e201d3e4b874f7c15c46ec6371e",
     "proofs/SDKPairArgumentsReconstruction.lean":
