@@ -1,5 +1,18 @@
 """Tests that prove nothing and right ones beside them, with the hits of the code rules."""
 
+CATCHES = (
+    "try { a() } catch (error) {\n    return { answer: refusal(error) };\n  }\n"
+    "try { a() } catch (error) {\n    return { state, answer: { ...refusal(error), ...failure(error, twin, state),\n"
+    "      state: stored(twin, state) } };\n  }\n"
+    "try { a() } catch { b = 'refused' }\n"
+    "try { a() } catch (error) { if (!refuses(error)) throw error; b = refusal(error) }\n"
+    "try { a() } catch (error) { rejected = error === 3 }\n"
+    "try { a() } catch (error) { rejected = error instanceof Refusal }\n"
+    "try { a() } catch (error) { check(error?.code === 'closed'); rejected = true }\n"
+    "try { a() } catch (error) { assert.match(error.message, /closed/); rejected = true }\n"
+    "try { a() } catch (error) { assert.equal(error, 4); rejected = true }\n"
+    "try { a() } catch (error) { log(error) }\n"
+)
 REFUSALS = {
     "tests/test_idle.py": (
         "import unittest\nclass Idle(unittest.TestCase):\n    def test_value(self): self.assertTrue(True)\n",
@@ -70,15 +83,15 @@ REFUSALS = {
         "assert.notEqual(run.status, 0)\nassert.notEqual(run.status, 0, log)\n"
         "assert.ok(run.status > 0)\nassert.ok(run.status > 0, log)\n"
         "assert.equal(run.status, 1, log)\nassert.equal(run.status, 0)\n"
-        "const fixture = `import Contract\nimport { refused } from './refused.mjs'`\n",
-        {"crash-as-refusal": 5},
+        "const fixture = `import Contract\nimport { refused } from './refused.mjs'`\n" + CATCHES,
+        {"crash-as-refusal": 8},
     ),
     "tests/crash.ts": (
         "assert.notEqual(run.status, 0)\nassert.ok(run.status > 0, log)\n"
         "assert.notEqual(run.status, 0, log)\nassert.ok(run.status > 0)\n"
         "assert.equal(run.status, 1, log)\n"
-        "const fixture = `import Contract\nimport { refused } from './refused.mjs'`\n",
-        {"crash-as-refusal": 5},
+        "const fixture = `import Contract\nimport { refused } from './refused.mjs'`\n" + CATCHES,
+        {"crash-as-refusal": 8},
     ),
     "tests/crash.sh": (
         "#!/usr/bin/env bash\nif lean a > b 2>&1; then exit 1; fi\n"

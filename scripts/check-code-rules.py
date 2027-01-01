@@ -93,7 +93,7 @@ RULES = {
     "scale-parser": "Keep base58 out of the runtime. Disable scale-value defaults and use no optional features.",
     "unknown-feature": "No crate has this Cargo feature, so the command fails. Remove it.",
     "unpinned-rust": "Name the Rust version: cargo +1.100.0. The default differs per machine.",
-    "crash-as-refusal": "A crash passes this test. Require exit code 1, or use tests/refused.sh.",
+    "crash-as-refusal": "A crash passes this test. Require exit code 1, or use tests/refused.sh. In a catch, name the error and throw the rest.",
     "vague-refusal": "Any error passes this test. Name the expected error.",
     "stand-in": "A simulator or mock is no evidence. Use real keys, proofs and a real ledger.",
     "finality-height": "Pair the finalized head hash with its own height.",

@@ -402,6 +402,26 @@ rule:
     - pattern: assert.ok($RUN.status > 0)
     - kind: template_string
       regex: '(?m)^\s*import\s*\{\s*refused\s*\}\s*from\s*["''][^"'']*refused\.mjs["'']'
+    - kind: catch_clause
+      all:
+        - has:
+            stopBy: end
+            regex: '^(refused|rejected|accepted|refusal)$'
+            any: [{kind: identifier}, {kind: property_identifier}, {kind: shorthand_property_identifier}, {kind: string_fragment}]
+        - not: {has: {stopBy: end, kind: throw_statement}}
+        - not:
+            has:
+              stopBy: end
+              kind: binary_expression
+              any:
+                - regex: '\binstanceof\b'
+                - regex: '^[^=!]*\b(error|cause|reason)(\??\.(message|name|code))? [!=]==? '
+        - not:
+            has:
+              stopBy: end
+              kind: call_expression
+              has: {field: function, regex: '(^|\.)(equal|strictEqual|match|test|includes|startsWith|endsWith)$'}
+              regex: '\b(error|cause|reason)(\??\.(message|name|code)\b|,)'
 ---
 id: crash-as-refusal-typescript
 language: typescript
@@ -414,6 +434,26 @@ rule:
     - pattern: assert.ok($RUN.status > 0)
     - kind: template_string
       regex: '(?m)^\s*import\s*\{\s*refused\s*\}\s*from\s*["''][^"'']*refused\.mjs["'']'
+    - kind: catch_clause
+      all:
+        - has:
+            stopBy: end
+            regex: '^(refused|rejected|accepted|refusal)$'
+            any: [{kind: identifier}, {kind: property_identifier}, {kind: shorthand_property_identifier}, {kind: string_fragment}]
+        - not: {has: {stopBy: end, kind: throw_statement}}
+        - not:
+            has:
+              stopBy: end
+              kind: binary_expression
+              any:
+                - regex: '\binstanceof\b'
+                - regex: '^[^=!]*\b(error|cause|reason)(\??\.(message|name|code))? [!=]==? '
+        - not:
+            has:
+              stopBy: end
+              kind: call_expression
+              has: {field: function, regex: '(^|\.)(equal|strictEqual|match|test|includes|startsWith|endsWith)$'}
+              regex: '\b(error|cause|reason)(\??\.(message|name|code)\b|,)'
 ---
 id: crash-as-refusal-bash
 language: bash

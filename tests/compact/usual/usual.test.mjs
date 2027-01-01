@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { sequences, swaps } from './calls.mjs';
+import { callTwin, deployTwin } from './compact-side.mjs';
 import { compare, missedChecks, statedChecks } from './compare.mjs';
 import { CONTRACTS } from './contracts.mjs';
 import { ROOT, changedInputs, inventory, ledgerInventory } from './inventory.mjs';
@@ -38,6 +39,27 @@ const paid = {
 const refused = { accepted: false, text: 'closed', state: { sum: '1' }, by: 'circuit' };
 const found = (compact, noctium) =>
   compare(contract, list, [[deployed, compact]], [[deployed, noctium]], differences);
+
+test('only the named errors of Compact are a refusal and every other one stops the run', async () => {
+  const twinWith = error => {
+    const fail = () => { throw error; };
+    return { source: '', generated: { ledger: () => ({}),
+      Contract: class { initialState = fail; circuits = { pay: fail }; } },
+      runtime: { createConstructorContext() {}, dummyContractAddress() {}, createCircuitContext() {} } };
+  };
+  const both = error => [() => deployTwin(twinWith(error), contract, { cap: 1n }),
+    () => callTwin(twinWith(error), contract, {}, list[0].steps[0])];
+  const compact = message => Object.assign(new Error(message), { name: 'CompactError' });
+  for (const text of ['failed assert: closed', 'type error: pay argument 1',
+    'Error: expected a cell, received null',
+    'Small.compact line 1 char 2: cast from Field or Uint value to smaller Uint value failed: 9']) {
+    for (const run of both(compact(text))) assert.equal((await run()).answer.accepted, false);
+  }
+  for (const error of [new TypeError('x is not a function'), new Error('failed assert: closed'),
+    compact('Version mismatch'), compact('TypeError: x is not a function')]) {
+    for (const run of both(error)) await assert.rejects(run, thrown => thrown === error);
+  }
+});
 
 test('the page follows from the record and the files of this checkout', () => {
   const changed = changedInputs(record);

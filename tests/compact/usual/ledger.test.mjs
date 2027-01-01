@@ -195,6 +195,8 @@ test('an assertion and a broken program are told apart where Compact runs', asyn
       { entries: { pay: { types: {} } } }, {}, { entry: 'pay', inputs: {}, time: 1 });
     return [answer.asserted, answer.text];
   };
-  assert.deepEqual(await answerOf(new Error('failed assert: closed')), [true, 'closed']);
-  assert.deepEqual(await answerOf(new TypeError('closed')), [false, 'closed']);
+  const compact = message => Object.assign(new Error(message), { name: 'CompactError' });
+  assert.deepEqual(await answerOf(compact('failed assert: closed')), [true, 'closed']);
+  assert.deepEqual(await answerOf(compact('type error: pay')), [false, 'type error: pay']);
+  await assert.rejects(answerOf(new TypeError('closed')), TypeError);
 });
