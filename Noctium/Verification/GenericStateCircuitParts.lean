@@ -1083,10 +1083,7 @@ theorem expectedEntrypoint_activity (state : List StateDecl) [FlatRoot state] (e
   have expectedBoundMembers :
       ∀ bound ∈ activity.flatMap (·.bounds), bound ∈ expected.bounds := by
     intro bound member
-    obtain ⟨item, itemMember, boundMember⟩ := List.mem_flatMap.mp member
-    rw [boundsShape]
-    repeat apply List.mem_append_right
-    exact List.mem_flatMap.mpr ⟨item, itemMember, boundMember⟩
+    simp only [boundsShape, List.mem_append, member, or_true]
   exact ⟨outputFrame, activity, outputsAccepted, normalizedActivity,
     groupGuardsShape, expectedAssertionMembers, expectedBoundMembers⟩
 
@@ -1171,8 +1168,7 @@ theorem expectedEntrypoint_operations (state : List StateDecl) [FlatRoot state] 
       (plan.reads.drop (Backend.Impact.publicInputReadCount entry.circuit.inputs)).flatMap
         Backend.Impact.Read.scalarReads,
       scalarAliasReadType read.ty) :
-    ∃ (outputFrame : OutputFrame) (bounds : List (Term × Nat))
-        (assertions : List (List Term)),
+    ∃ (outputFrame : OutputFrame) (bounds : List (Term × Nat)) (assertions : List (List Term)),
       normalizeOutputs (entrypointSeedAliases entry plan) entry.circuit.outputs =
         .ok outputFrame ∧
       collectOperations entry.span outputFrame.1 plan.operations outputFrame.2.1 =

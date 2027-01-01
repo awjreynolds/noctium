@@ -108,7 +108,8 @@ theorem collectOperations_group_widths (span : SourceSpan)
   obtain ⟨pieces, piecesAccepted, shape⟩ := accepted
   cases shape
   have collectedWidths : ∀ (operations : List Impact.Op)
-      (pieces : List (List (List Native.Term) × List (Native.Term × Nat) × List (List Native.Term))),
+      (pieces : List (List (List Native.Term) × List (Native.Term × Nat) ×
+        List (List Native.Term))),
       operations.mapM (Native.collectOperation span aliases) = .ok pieces →
       (pieces.flatMap (·.1)).map List.length =
         operations.flatMap (fun operation => operation.fieldGroups.map List.length) := by
@@ -189,7 +190,8 @@ private theorem collectOperation_scalar_fields
     (valid : ∀ field ∈ operation.fields, field.validate Capabilities.scalarFragment types = .ok ())
     (boundsChecked : ∀ requirement ∈ bounds,
       ∃ value, interpret hash witness requirement.1 = some value ∧ value.val ≤ requirement.2)
-    (assertionsChecked : ∀ assertion ∈ assertions.flatten, interpret hash witness assertion = some one)
+    (assertionsChecked : ∀ assertion ∈ assertions.flatten,
+      interpret hash witness assertion = some one)
     (collected : Native.collectOperation span aliases operation = .ok (groups, bounds, assertions)) :
     ∃ fields, GenericStateOps.evalFields ctx env operation.fields = .ok fields ∧
       groups.map (List.map (interpret hash witness)) = [fields.map some] := by
@@ -258,14 +260,16 @@ private theorem collected_operation_payloads
       (supported operation (by simp)) (expressions operation (by simp)) (valid operation (by simp))
       (fun bound member => bounds bound (by simp [member]))
       (fun term member => assertions term (by
-        simp only [List.flatMap_cons, List.flatten_append, List.mem_append, member, true_or])) firstCollected
+        simp only [List.flatMap_cons, List.flatten_append, List.mem_append, member, true_or]))
+      firstCollected
     obtain ⟨tail, restEvaluated, restExact⟩ := ih remaining
       (fun op member => supported op (List.mem_cons_of_mem _ member))
       (fun op member => expressions op (List.mem_cons_of_mem _ member))
       (fun op member => valid op (List.mem_cons_of_mem _ member))
       (fun bound member => bounds bound (by simp [member]))
       (fun term member => assertions term (by
-        simp only [List.flatMap_cons, List.flatten_append, List.mem_append, member, or_true])) restCollected
+        simp only [List.flatMap_cons, List.flatten_append, List.mem_append, member, or_true]))
+      restCollected
     refine ⟨first :: tail, ?_, ?_⟩
     · simp only [List.mapM_cons, firstEvaluated, restEvaluated]
       rfl
@@ -288,7 +292,8 @@ theorem collectPlan_scalar_schedule
     (fits : ∀ operation ∈ plan.operations, GenericStateOps.OperationFits ctx env operation)
     (boundsChecked : ∀ requirement ∈ bounds,
       ∃ value, interpret hash witness requirement.1 = some value ∧ value.val ≤ requirement.2)
-    (assertionsChecked : ∀ assertion ∈ assertions.flatten, interpret hash witness assertion = some one)
+    (assertionsChecked : ∀ assertion ∈ assertions.flatten,
+      interpret hash witness assertion = some one)
     (collected : Native.collectOperations entry.span aliases plan.operations initialBounds =
       .ok (groups, bounds, assertions)) :
     ∃ native, GenericStateOps.evalPlan ctx env plan = .ok native ∧

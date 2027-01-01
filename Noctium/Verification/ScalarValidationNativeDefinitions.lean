@@ -255,12 +255,7 @@ theorem accepted_lessThan_nativeDefinitions
   obtain ⟨leftText, _, right, _, fact, _, _, _, _, _, _, combined, defined⟩ :=
     RangeDedupComparisonMeaning.acceptedLessThanDefinition opcode accepted
   have factNative : fact.valueType = NativeValueType.native := combine_native combined
-  have definedFactNative :
-      ({fact with assertedLessThan := match literalNumber? right.term with
-        | some bound => if ['%'] <+: leftText.toList then some (leftText, bound) else none
-        | none => none}).valueType = NativeValueType.native := by
-    simpa using factNative
-  exact defineResult_nativeDefinitions definitions definedFactNative defined
+  exact defineResult_nativeDefinitions definitions (by exact factNative) defined
 
 theorem accepted_constrainEq_nativeDefinitions {expected : Expected} {state next : State} {raw : Json}
     (nativeDefinitions : NativeDefinitions state)

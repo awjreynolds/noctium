@@ -233,7 +233,7 @@ theorem lessThanStepMeaning {hash : Hash} {inputs witness : Assignment}
             exact False.elim (nonzero zeroResult)
         have rightValue : b.read witness = scalar bound := by
           exact Option.some.inj (rightMeaning.term.symm.trans
-            (ScalarTermMeaning.interpret_literalNumber hash inputs rightTerm))
+            (ScalarValidationMeaning.interpret_literalNumber hash inputs rightTerm))
         have constantBound : (b.read witness).val ≤ bound := by
           rw [rightValue]
           exact scalar_le bound

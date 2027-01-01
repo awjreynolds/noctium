@@ -293,7 +293,8 @@ def expectedEntrypointFromPlan (plan : Impact.Plan) (value : Entrypoint) :
     assertions := conditions.flatMap (fun result => result.assertions ++ [result.term]) ++
       outputAssertions ++ readAssertions ++
       guardConditions.flatMap (fun result => result.assertions ++ [result.term]) ++
-      scheduledAssertions operationAssertions (guardResults.map (·.assertions)) ++ returnedAssertions
+      scheduledAssertions operationAssertions (guardResults.map (·.assertions)) ++
+      returnedAssertions
     bounds := bounds ++ constraints ++ readBounds ++ guards ++ returnedBounds ++
       guardResults.flatMap (·.bounds)
   }

@@ -436,7 +436,7 @@ theorem accepted_lessThan_projection_step
             have rightBoundedByTag : (right.read witness).val ≤ bound := by
               have scalarValue : right.read witness = scalar bound :=
                 Option.some.inj (rightProjection.term.symm.trans
-                  (ScalarTermMeaning.interpret_literalNumber hash inputs rightTerm))
+                  (ScalarValidationMeaning.interpret_literalNumber hash inputs rightTerm))
               rw [scalarValue]
               exact ScalarValidationMeaning.scalar_le bound
             have strictByReference : (witness leftText).val < (right.read witness).val := by

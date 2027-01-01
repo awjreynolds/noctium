@@ -32,7 +32,7 @@ theorem argument_native_of_state {state : State} {raw : Json} {name : String}
       exact nativeDefinitions text _ (lookup_member found)
     · contradiction
 
-/-- A producer Copy gives the copied term of one already defined scalar fact a fresh
+/-- A producer Copy aliases one already defined scalar fact under a fresh
 output name. The producer itself accepts foreign copies too, so callers must
 carry the native-definition invariant to establish this scalar subset. -/
 theorem accepted_copy_components {expected : Expected} {state next : State}
