@@ -784,7 +784,6 @@
 "runtime/src/control/native/tests.rs": {"comment": 1},
 "runtime/src/control/operation_tests/curves.rs": {"comment": 5},
 "runtime/src/control/operations/bytes.rs": {"comment": 1, "private-doc": 3},
-"runtime/src/control/plan/loop_depth.rs": {"comment": 3},
 "runtime/src/control/session.rs": {"swallowed-error": 1},
 "runtime/src/control/session/advance.rs": {"function-doc": 2},
 "runtime/src/control/session/completed_invocation_tests.rs": {"comment": 2},
