@@ -1,4 +1,17 @@
 {
+  "R6-core": {
+    "commit": "06b73779076de1b7595e890cd8f380e0160030ec",
+    "hosted": {
+      "suite": "core-promises",
+      "run": 53074417757,
+      "attempt": 1,
+      "workflow": ".github/workflows/long-checks.yml",
+      "workflowCommit": "06b73779076de1b7595e890cd8f380e0160030ec",
+      "artifact": 18375044151,
+      "sha256": "f7fbe5a4604dc302de2d8d5014f2ed896186d6cd8ad9068bd999037ac31faf8a"
+    },
+    "pins": "2bd9cf5831d0edc9c22fb8429ac70cb794b8f34ed310668ad8c9837a3aa72d0f"
+  },
   "R9d-Bounded": {
     "commit": "56c92f7f06a7d808c5c3b56c86c90ca338ee4446",
     "hosted": {
