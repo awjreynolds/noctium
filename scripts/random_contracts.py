@@ -210,12 +210,23 @@ def inventory(env):
     return json.loads(run.stdout.split("inventory ", 1)[1].splitlines()[0])
 
 
+def finished(answers):
+    """Return the whole lines of a result file, without a last line that was cut off."""
+    lines = answers.read_bytes().split(b"\n")[:-1] if answers.exists() else []
+    answers.unlink(missing_ok=True)
+    return [json.loads(line) for line in lines]
+
+
 def compile_jobs(env, jobs, directory):
-    """Run one Lean process. A crash belongs to the first job without a result."""
+    """Run the jobs in one Lean process. A job that gives no result there runs once more alone."""
     directory.mkdir(parents=True)
     results = []
+    alone = False
     while len(results) < len(jobs):
         rest = jobs[len(results) :]
+        if alone:
+            rest = rest[:1]
+            shutil.rmtree(directory / rest[0]["name"], ignore_errors=True)
         listing = directory / "jobs.json"
         listing.write_text(json.dumps(rest))
         run, stopped = command(
@@ -224,21 +235,18 @@ def compile_jobs(env, jobs, directory):
             f"#random_contracts {json.dumps(listing.as_posix())} "
             f"{json.dumps(directory.as_posix())}",
         )
-        answers = directory / "results.jsonl"
-        lines = answers.read_text().splitlines() if answers.exists() else []
-        answers.unlink(missing_ok=True)
-        results += [json.loads(line) for line in lines]
-        if len(lines) == len(rest) and run.returncode == 0:
-            continue
-        if len(lines) == len(rest) or not (lines or run.returncode not in (0, 1)):
-            raise Broken(f"Lean ended with exit code {run.returncode}\n{run.stdout}{run.stderr}")
-        results.append(
-            {
-                "name": rest[len(lines)]["name"],
-                "stage": "crash",
-                "messages": [stopped or f"Lean ended with exit code {run.returncode}"],
-            }
-        )
+        done = finished(directory / "results.jsonl")
+        results += done
+        reason = stopped or f"Lean ended with exit code {run.returncode}"
+        if len(done) == len(rest) and run.returncode == 0:
+            alone = False
+        elif len(done) == len(rest) or not (done or alone or run.returncode not in (0, 1)):
+            raise Broken(f"{reason}\n{run.stdout}{run.stderr}")
+        elif len(rest) == 1:
+            results.append({"name": rest[0]["name"], "stage": "crash", "messages": [reason]})
+            alone = False
+        else:
+            alone = True
     return results
 
 

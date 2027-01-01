@@ -46,7 +46,9 @@ The report counts refusals by the host, circuit and ledger VM separately. Host r
 
 A refusal with a name that only the compiler makes, such as `$evaluated`, counts as an internal failure.
 
-A Lean process that holds more than 3000 MB is stopped. The contract it was working on is then named as a crash, and the run goes on with the next one. Four such processes fit in 16 GB. Lean's own option `-M` does not replace this limit, because only the kernel checks it.
+The run measures the memory of each Lean process every half second and stops a process that holds more than 3000 MB. It can hold more between two measurements, so this is not a hard limit. Lean's own option `-M` does not replace the measurement, because only the kernel checks it.
+
+When a process is stopped or dies, its finished results count. The first contract without a result then runs once more in a process of its own. It is named as a crash only when it gives no result there either. The run goes on with the next contract.
 
 Agreement does not show that a circuit is constrained. For accepted calls the judge also changes each public field, each ledger read and each input, also to one above the maximum. The first accepted call of an entry carries changed calls from Lean: one change of each argument alone, then a sample of 24 others. The judge fails when an argument got no other valid value, unless its type has only one. It accepts such a change only when the Lean meaning has a call with the same public result. A call that Lean refuses is offered to the circuit from an accepted call of the same entry, with the values that the ledger holds.
 

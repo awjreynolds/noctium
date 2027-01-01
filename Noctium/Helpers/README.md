@@ -26,6 +26,6 @@ A helper is an ordinary function of a contract. This folder checks the source tr
 | `Iteration.lean`, `MerklePath.lean`, `Wire.lean` | Helper programs that the compiler builds |
 | `Specialization.lean` | Generic functions become ordinary ones, see [its parts](Specialization/README.md) |
 
-The place that binds a name adds all assertions of its value. Each use of the name copies them again, which keeps the files and keys of earlier contracts. Nested folds and calls multiply these copies. So a circuit that would copy more than 1024 assertions is lowered again without any copy. Another limit changes the keys of contracts between the two limits.
+The place that binds a name adds all assertions of its value. Each read of the name copies them again. Nested folds, calls and branches multiply these copies, so `readName` counts them. When a circuit would copy more than 2048 assertions, it is lowered again without any copy. Other circuits keep their copies, because a changed circuit has another key. Another limit can change the keys of contracts whose count lies between the two limits.
 
 A name that several files share, and nobody else should use, stands in the namespace `Noctium.Helpers.Internal`. [The code rules](../../docs/development/code-rules.md#internal-names-of-a-divided-module) refuse it elsewhere. Outside the folder, import `Noctium.Helpers`, `Noctium.Helpers.Specialization` or a module that `internal-modules.json` lists as public.
