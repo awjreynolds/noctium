@@ -7,6 +7,7 @@ import { compare, missedChecks, statedChecks } from './compare.mjs';
 import { CONTRACTS } from './contracts.mjs';
 import { ROOT, changedInputs, inventory, ledgerInventory } from './inventory.mjs';
 import { publishedText, withoutPublished } from './noctium-side.mjs';
+import { PLANNED } from './planned.mjs';
 import { plants } from './plants.mjs';
 import { ledgerValues, publicActions } from './public-actions.mjs';
 import { entryNames, form, mapReads, publicArguments, writtenAt } from './source-text.mjs';
@@ -75,29 +76,52 @@ test('a changed contract takes the level from its own entries only', () => {
     'none: a file changed after the run');
 });
 
-test('the ledger level needs a match of every saved call and the files of its run', () => {
-  const [one] = record.contracts;
-  const [entry] = Object.keys(one.entries);
-  const place = `${one.name}.${entry}`;
-  const good = { calls: 2, accepted: 1, refused: 1, sentAgain: 0, different: 0 };
+test('the ledger level needs a match of every planned call and the files of its run', () => {
+  const one = record.contracts.find(({ name }) => name === 'Ballot');
+  const place = 'Ballot.vote';
+  const good = { calls: 2, accepted: 2, refused: 0, sentAgain: 0, different: 0 };
   const shown = (counts, changed = [], checker = []) => page(record, checker,
     { ...ledger, commit: 'c'.repeat(40), entries: counts && { [place]: counts } }, changed);
-  const levelOf = (text, name) => text.match(new RegExp(`^\\| \`${name}\` \\| ([^|]+) \\|`, 'm'))[1];
+  const levelOf = text => text.match(new RegExp(`^\\| \`${place}\` \\| ([^|]+) \\|`, 'm'))[1];
   const whole = shown(good);
-  assert.equal(levelOf(whole, place), 'same results, ledger');
+  assert.equal(levelOf(whole), 'same results, ledger');
   assert.equal(whole.match(/\| same results, ledger \|/g).length, 1);
   assert.ok(whole.includes(`\`${'c'.repeat(40)}\``));
-  assert.equal(levelOf(shown(good, [record.contracts[1].source]), place), 'same results, ledger');
+  const other = record.contracts.find(contract => contract !== one);
+  assert.equal(levelOf(shown(good, [other.source])), 'same results, ledger');
   for (const changed of [[one.source], [one.twin], ['scripts/proofs/usual_plan.py']]) {
-    assert.equal(levelOf(shown(good, changed), place), 'same results, checker');
+    assert.equal(levelOf(shown(good, changed)), 'same results, checker');
   }
-  assert.match(levelOf(shown(good, [], [one.source]), place), /^none: /);
-  for (const counts of [{ ...good, different: 1 }, { ...good, accepted: 0, refused: 2 },
+  assert.match(levelOf(shown(good, [], [one.source])), /^none: /);
+  for (const counts of [{ ...good, different: 1 }, { ...good, calls: 1, accepted: 1 },
     { ...good, calls: 3 }, {}]) {
-    assert.equal(matchedOnLedger(one, entry, { entries: { [place]: counts } }, []), false);
-    assert.doesNotMatch(shown(counts), /\| same results, ledger \|/);
+    assert.equal(levelOf(shown(counts)), 'same results, checker');
   }
   assert.doesNotMatch(whole, /equivalent/i);
+});
+
+test('each entry keeps the ledger level only with its planned counts', () => {
+  const places = record.contracts.flatMap(contract => Object.keys(contract.entries)
+    .map(entry => [contract, entry, `${contract.name}.${entry}`]));
+  assert.deepEqual(Object.keys(PLANNED.counts).sort(), places.map(([, , place]) => place).sort());
+  const [twice, late, again] = ['Ballot.vote', 'Escrow.release', 'Mine.mint']
+    .map(place => PLANNED.counts[place]);
+  assert.deepEqual(twice, { accepted: 2, refused: 0, sentAgain: 0 });
+  assert.deepEqual(late, { accepted: 1, refused: 1, sentAgain: 0 });
+  assert.deepEqual(again, { accepted: 1, refused: 0, sentAgain: 1 });
+  for (const [contract, entry, place] of places) {
+    const { accepted, refused, sentAgain } = PLANNED.counts[place];
+    const good = { calls: accepted + refused, accepted, refused, sentAgain, different: 0 };
+    const holds = counts => matchedOnLedger(contract, entry, { entries: { [place]: counts } }, []);
+    assert.ok(holds(good), place);
+    assert.ok(!holds(undefined), place);
+    assert.ok(!holds({ ...good, sentAgain: sentAgain + 1 }), place);
+    for (const kind of ['accepted', 'refused']) {
+      for (const change of [-1, 1]) {
+        assert.ok(!holds({ ...good, calls: good.calls + change, [kind]: good[kind] + change }), place);
+      }
+    }
+  }
 });
 
 test('each missing part of the evidence takes the level away', () => {

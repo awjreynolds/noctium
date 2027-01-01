@@ -9,8 +9,8 @@ const FILES = ['tests/compact/usual-contracts.mjs', 'runtime/src/bin/noctium-rep
 const UNUSED = ['usual.test', 'ledger', 'ledger.test']
   .map(name => `tests/compact/usual/${name}.mjs`);
 const ON_LEDGER = [
-  ...['compact-side', 'compare', 'contracts', 'ledger', 'noctium-side', 'public-actions']
-    .map(name => `tests/compact/usual/${name}.mjs`),
+  ...['compact-side', 'compare', 'contracts', 'ledger', 'noctium-side', 'planned',
+    'public-actions'].map(name => `tests/compact/usual/${name}.mjs`),
   'tests/compact/usual/public.json',
   ...['compare-usual-ledger', 'replay-usual-localnet', 'usual-trace', 'usual_plan']
     .map(name => `scripts/proofs/${name}.py`),

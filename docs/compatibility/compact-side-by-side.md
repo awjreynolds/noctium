@@ -24,17 +24,17 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 | Entry | Level | Calls | Accepted | Refused by circuit | Refused before it | Refused by source only | Key k | Model k | Rows | Noctium form |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Token.debit` | same results, ledger | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 9 / 9 | 67 / 68 | stated once |
-| `Mine.mint` | same results, ledger | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 13 / 13 | 2137 / 2283 | stated once |
-| `Mine.transfer` | same results, ledger | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 13 / 13 | 2226 / 2271 | stated once |
-| `Vault.deposit` | same results, ledger | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 9 / 9 | 96 / 136 | stated once |
-| `Vault.withdraw` | same results, ledger | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 9 / 9 | 75 / 72 | stated once |
-| `Escrow.release` | same results, ledger | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 13 / 13 | 2015 / 2270 | stated once |
-| `Escrow.refund` | same results, ledger | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 13 / 13 | 2008 / 2131 | stated once |
-| `Ballot.vote` | same results, ledger | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 14 / 14 | 13771 / 13732 | stated once |
-| `Ballot.tally` | same results, ledger | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 14 / 14 | 12000 / 11958 | stated once |
-| `Pausable.balanceOf` | same results, ledger | 140 | 82 | 57 | 0 | 1 | 9 / 9 | 6 / 6 | 48 / 41 | stated once |
-| `Pausable.pause` | same results, ledger | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 13 / 13 | 1999 / 2102 | stated once |
+| `Token.debit` | same results, checker | 249 | 131 | 116 | 0 | 2 | 9 / 9 | 9 / 9 | 67 / 68 | stated once |
+| `Mine.mint` | same results, checker | 295 | 237 | 53 | 0 | 5 | 13 / 13 | 13 / 13 | 2137 / 2283 | stated once |
+| `Mine.transfer` | same results, checker | 168 | 58 | 76 | 27 | 7 | 13 / 13 | 13 / 13 | 2226 / 2271 | stated once |
+| `Vault.deposit` | same results, checker | 214 | 175 | 35 | 0 | 4 | 9 / 9 | 9 / 9 | 96 / 136 | stated once |
+| `Vault.withdraw` | same results, checker | 157 | 48 | 31 | 76 | 2 | 9 / 9 | 9 / 9 | 75 / 72 | stated once |
+| `Escrow.release` | same results, checker | 132 | 35 | 50 | 45 | 2 | 13 / 13 | 13 / 13 | 2015 / 2270 | stated once |
+| `Escrow.refund` | same results, checker | 148 | 19 | 115 | 12 | 2 | 13 / 13 | 13 / 13 | 2008 / 2131 | stated once |
+| `Ballot.vote` | same results, checker | 489 | 307 | 134 | 19 | 29 | 14 / 14 | 14 / 14 | 13771 / 13732 | stated once |
+| `Ballot.tally` | same results, checker | 243 | 63 | 125 | 44 | 11 | 14 / 14 | 14 / 14 | 12000 / 11958 | stated once |
+| `Pausable.balanceOf` | same results, checker | 140 | 82 | 57 | 0 | 1 | 9 / 9 | 6 / 6 | 48 / 41 | stated once |
+| `Pausable.pause` | same results, checker | 117 | 24 | 91 | 0 | 2 | 13 / 13 | 13 / 13 | 1999 / 2102 | stated once |
 
 "Condition repeated" means that the Noctium contract states the condition of an `assert` again with `when` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
 
@@ -42,44 +42,30 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 
 ## On a ledger
 
-The saved run is of commit `9fa59a212e8f2df0c1c7ce3911ea3d0e3172542e`.
-
-| Entry | Finalized | Refused by ledger | Sent again |
-| --- | --- | --- | --- |
-| `Token.debit` | 1 | 0 | 0 |
-| `Mine.mint` | 1 | 0 | 1 |
-| `Mine.transfer` | 1 | 0 | 0 |
-| `Vault.deposit` | 1 | 0 | 0 |
-| `Vault.withdraw` | 1 | 0 | 0 |
-| `Escrow.release` | 1 | 1 | 0 |
-| `Escrow.refund` | 1 | 0 | 0 |
-| `Ballot.vote` | 2 | 0 | 0 |
-| `Ballot.tally` | 1 | 0 | 0 |
-| `Pausable.balanceOf` | 1 | 0 | 0 |
-| `Pausable.pause` | 1 | 0 | 0 |
+No entry has this level now.
 
 The suite [`usual-network`](../development/long-checks.md#the-record-of-usual-network) proves the Noctium calls and sends them to a local node. Then a program gives Compact's JavaScript the state that the node had stored before each call, the same inputs and the time of the block. It compares these parts:
 
-- Finalized or refused. The one refused call is a release that was proved before its deadline and sent after it. Compact must accept it at the first time and refuse it at the second.
+- Finalized or refused. The one refused call is a release that was proved before its deadline and sent after it. Compact must accept it at the first time and refuse it at the second with "release expired". Any other error in Compact's JavaScript stops the comparison.
 - Each public read and write and each event in the finalized transaction, in order. The published arguments are the [listed difference](#differences-on-purpose) of the same name.
 - Every stored field after the call, read from the bytes that the node stored. After a refusal they must not change.
 - The event that the finalized transaction emits, with its version, type and data.
 - The returned value and its type. The node does not show a returned value: it comes from the program that made the call, and the transaction commits to it.
 
-No Compact transaction was sent, so the node judged Noctium's calls only. These are one or two calls for each entry. "Sent again" counts a finalized transaction whose same bytes were sent a second time. The node must refuse it. Compact's JavaScript has no transactions, so there is nothing to compare there.
+No Compact transaction was sent, so the node judged Noctium's calls only. These are one or two calls for each entry. An entry has the level only when the record holds every call of [the plan](../../scripts/proofs/usual_plan.py). "Sent again" counts a finalized transaction whose same bytes were sent a second time. The node must refuse it. Compact's JavaScript has no transactions, so there is nothing to compare there.
 
-The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2, and no node with it took part. A node gives no text with a refusal, so the texts are compared by the checker level only.
+The node has ledger 10.1.0.0-rc.0. Our target is ledger 10.1.0.0-rc.2, and no node with it took part. A node gives no text with a refusal, so here only Compact's text is checked. The checker level compares both.
 
 ## The contracts
 
 | Contract | Sources | Seconds to compile | Lines | Deployments | Planted differences noticed |
 | --- | --- | --- | --- | --- | --- |
-| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.2 / 1.1 | 14 / 19 | 56 | 32 of 32 |
-| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.3 / 1.3 | 32 / 42 | 97 | 87 of 87 |
-| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../examples/Vault/Contract.lean) | 0.3 / 1.2 | 29 / 36 | 79 | 79 of 81 |
-| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 1.2 | 43 / 51 | 92 | 55 of 59 |
+| `Token` | [Compact](../../tests/compact/usual/Token.compact) / [Noctium](../../examples/Token/Contract.lean) | 0.3 / 2.1 | 14 / 19 | 56 | 32 of 32 |
+| `Mine` | [Compact](../../tests/compact/usual/Owned.compact) / [Noctium](../../examples/Owned/Contract.lean) | 0.3 / 1.5 | 32 / 42 | 97 | 87 of 87 |
+| `Vault` | [Compact](../../tests/compact/usual/Vault.compact) / [Noctium](../../examples/Vault/Contract.lean) | 0.2 / 1.2 | 29 / 36 | 79 | 79 of 81 |
+| `Escrow` | [Compact](../../tests/compact/usual/Escrow.compact) / [Noctium](../../examples/Escrow/Contract.lean) | 0.3 / 1.1 | 43 / 51 | 92 | 55 of 59 |
 | `Ballot` | [Compact](../../tests/compact/usual/Ballot.compact) / [Noctium](../../examples/Ballot/Contract.lean) | 0.3 / 1.1 | 52 / 65 | 195 | 100 of 106 |
-| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.7 / 1.6 | 22 / 32 | 57 | 27 of 27 |
+| `Pausable` | [Compact](../../tests/compact/usual/Pausable.compact) / [Noctium](../../tests/compact/usual/Pausable/Contract.lean) | 0.4 / 1.7 | 22 / 32 | 57 | 27 of 27 |
 
 Seconds are the middle of three runs on one Apple computer, without keys, and change from run to run. Lines are counted without blank lines and comments.
 

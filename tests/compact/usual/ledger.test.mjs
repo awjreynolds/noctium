@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { callTwin } from './compact-side.mjs';
+import { CONTRACTS } from './contracts.mjs';
 import { claimProblems, judgeLedger, ledgerCalls } from './ledger.mjs';
+import { PLANNED } from './planned.mjs';
 
 const HASH = '11'.repeat(32);
 const SECRET = { kind: 'bytes', values: Array(32).fill(0x22) };
@@ -59,12 +62,13 @@ const ANSWERS = [
   installed: plainPaused('true') },
   { installed: plainPaused('true') },
   { answer: { accepted: true, state: plainEscrow }, installed: plainEscrow },
-  { answer: { accepted: false, text: 'release expired', state: plainEscrow }, installed: plainEscrow,
+  { answer: { accepted: false, asserted: true, text: 'release expired', state: plainEscrow },
+    installed: plainEscrow,
     proved: { ...done, events: [], state: { ...plainEscrow, locked: '0' },
       actions: [['read', 'state / Bytes 1 0x04', 'Bytes 1 0x64']] } },
 ];
 
-const judged = (saved, answers = ANSWERS) => judgeLedger(ledgerCalls(STEPS, saved), answers);
+const judged = (saved, answers = ANSWERS) => judgeLedger(ledgerCalls(STEPS, saved, { 'E.release': 'release expired' }), answers);
 const unmet = ({ problems }) =>
   problems.filter(text => !text.endsWith('no saved call that the ledger accepted'));
 
@@ -139,7 +143,7 @@ test('a refused call must be refused by Compact, as it was proved before, and ch
   refuses('P.again', row => { row.stateSha256 = 's1'; }, 'state after a refusal');
   refuses('E.release', row => { row.sealed.program = []; }, 'as proved: actions', release);
   const answers = structuredClone(ANSWERS);
-  answers[4].proved = { accepted: false, text: 'release expired', state: plainEscrow };
+  answers[4].proved = { accepted: false, asserted: true, text: 'release expired', state: plainEscrow };
   assert.match(unmet(judged(rows(), answers))[0], /^E.release: as proved: verdict\n/);
 });
 
@@ -157,4 +161,40 @@ test('a kept result of the same files must be the result of this run', () => {
   assert.deepEqual(claimProblems({ inputs, entries }, inputs, entries), []);
   assert.match(claimProblems({ inputs, entries }, inputs, other)[0], /claims another result$/);
   assert.deepEqual(claimProblems({ inputs, entries }, { 'a.mjs': '2' }, other), []);
+});
+
+test('an error in Compact that is not the expected assertion stops the comparison', () => {
+  const stops = (index, part, answer, text) => {
+    const answers = structuredClone(ANSWERS);
+    answers[index][part] = { accepted: false, state: plainEscrow, ...answer };
+    assert.throws(() => judged(rows(), answers), { message: text });
+  };
+  const broken = { asserted: false, text: 'x.at is not a function' };
+  stops(4, 'answer', broken, 'E.release: Compact\'s JavaScript stopped with ' +
+    'the error "x.at is not a function", expected the assertion "release expired"');
+  stops(4, 'proved', broken, /^E\.release: .*"x\.at is not a function"/);
+  stops(4, 'answer', { asserted: false, text: 'release expired' }, /^E\.release: /);
+  stops(4, 'answer', { asserted: true, text: 'wrong releaser' }, /"wrong releaser"/);
+  stops(1, 'answer', { asserted: true, text: 'release expired' }, /^P\.pause: .*no refusal$/);
+  stops(0, 'answer', broken, /^P: .*expected no refusal$/);
+});
+
+test('the one planned refusal names an assertion that the checker level also breaks', () => {
+  assert.deepEqual(PLANNED.refusals, { 'R.delay': 'release expired' });
+  const { entries } = CONTRACTS.find(({ name }) => name === 'Escrow');
+  assert.ok(Object.hasOwn(entries.release.breaks, PLANNED.refusals['R.delay']));
+});
+
+test('an assertion and a broken program are told apart where Compact runs', async () => {
+  const answerOf = async error => {
+    const generated = { ledger: () => ({}), Contract: class {
+      circuits = { pay: () => { throw error; } };
+    } };
+    const runtime = { createCircuitContext: () => ({}), dummyContractAddress: () => '' };
+    const { answer } = await callTwin({ generated, runtime, source: '' },
+      { entries: { pay: { types: {} } } }, {}, { entry: 'pay', inputs: {}, time: 1 });
+    return [answer.asserted, answer.text];
+  };
+  assert.deepEqual(await answerOf(new Error('failed assert: closed')), [true, 'closed']);
+  assert.deepEqual(await answerOf(new TypeError('closed')), [false, 'closed']);
 });

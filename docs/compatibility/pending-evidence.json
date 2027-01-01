@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "2af39879d03190cc7040d19350018107f4c3f13d7025e939125e8675191073a5",
-    "docs/ROADMAP.md": "1511b8ebcb18051f9af1c1f4db344c4f3c96bec2ce7df58543e4d528cc2bedd0",
+    "docs/ROADMAP.md": "91d8006ba155ea319cf11937fcaec11597d3cbf6f52440538fd920f4c123a30e",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",

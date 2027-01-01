@@ -8,6 +8,7 @@ import { difference } from './compare.mjs';
 import { CONTRACTS } from './contracts.mjs';
 import { ROOT, changedInputs, ledgerInventory } from './inventory.mjs';
 import { PUBLIC, stored, withoutPublished } from './noctium-side.mjs';
+import { PLANNED } from './planned.mjs';
 import { publicActions } from './public-actions.mjs';
 import { LEDGER } from './table.mjs';
 
@@ -36,7 +37,7 @@ function shown({ host, sealed, event }, place, inputs) {
 }
 
 /** Returns what a saved network run shows of each deployment and call, in its order. */
-export function ledgerCalls(steps, rows) {
+export function ledgerCalls(steps, rows, refusals = PLANNED.refusals) {
   assert.deepEqual(rows.map(({ id }) => id), steps.map(({ id }) => id), 'other saved calls');
   const lanes = {};
   return steps.map((step, index) => {
@@ -48,7 +49,8 @@ export function ledgerCalls(steps, rows) {
     const state = stored(row.state);
     const bytes = row.receipt?.contractState ?? before?.bytes;
     lanes[step.lane] = { bytes, id: row.sealed.id, sha256: row.stateSha256 };
-    const call = { id: step.id, contract: step.contract, entry: step.entry, place, inputs, bytes,
+    const { id, contract, entry } = step;
+    const call = { id, expected: refusals[id], contract, entry, place, inputs, bytes,
       before: before?.bytes, unchanged: before?.sha256 === row.stateSha256,
       time: (row.inclusion ?? row.refusal.before).time };
     if (!place) return { ...call, answer: { accepted, state } };
@@ -59,6 +61,13 @@ export function ledgerCalls(steps, rows) {
   });
 }
 
+function requireRefusal({ id, expected }, { accepted, asserted, text }) {
+  if (accepted || (asserted && text === expected)) return;
+  const kind = asserted ? 'assertion' : 'error';
+  throw new Error(`${id}: Compact's JavaScript stopped with the ${kind} "${text}", ` +
+    (expected ? `expected the assertion "${expected}"` : 'expected no refusal'));
+}
+
 /** Returns the parts in which Compact's answers to one saved call differ from the ledger's. */
 export function ledgerDifferences(call, compact) {
   const parts = [];
@@ -67,10 +76,12 @@ export function ledgerDifferences(call, compact) {
   if (call.again) {
     if (call.answer.accepted) parts.push('one transaction accepted twice');
   } else {
+    requireRefusal(call, compact.answer);
     const { text: _, ...answer } = compact.answer;
     found(answer, call.answer);
   }
   if (call.proved) {
+    requireRefusal(call, compact.proved);
     const { time: _, ...proved } = call.proved;
     const { state: __, ...before } = compact.proved;
     found(before, proved, 'as proved: ');

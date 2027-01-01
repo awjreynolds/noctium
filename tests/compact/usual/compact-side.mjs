@@ -70,8 +70,10 @@ function failure({ message }, { generated, source }, data) {
     read: names[keyBytes(place)[0] ?? 0], key: key && keyBytes(key).toString('hex') } };
 }
 
-const refusal = error => (
-  { accepted: false, text: error.message.replace(/^(Error|failed assert): /, '') });
+const refusal = ({ message }) => ({
+  accepted: false, asserted: message.startsWith('failed assert: '),
+  text: message.replace(/^(Error|failed assert): /, ''),
+});
 
 /** Returns the answer of a twin to a deployment and, when it accepts, the state that it stores. */
 export async function deployTwin({ generated, runtime }, contract, values) {

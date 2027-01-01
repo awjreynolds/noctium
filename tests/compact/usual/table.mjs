@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { ROOT, changedInputs, ledgerInventory } from './inventory.mjs';
+import { PLANNED } from './planned.mjs';
 
 export const RECORD = join(ROOT, 'docs/compatibility/compact-side-by-side.json');
 export const LEDGER = join(ROOT, 'docs/compatibility/compact-ledger.json');
@@ -36,10 +38,13 @@ export function missing(contract, entry, changed) {
   return null;
 }
 
-/** Returns whether every saved call of an entry matched and the ledger accepted one. */
+/** Returns whether the kept result holds exactly the planned calls of an entry, all of them equal. */
 export function matchedOnLedger(contract, entry, ledger, changed) {
-  const { calls, accepted, refused, different } = ledger.entries[`${contract.name}.${entry}`] ?? {};
-  return !changed.length && accepted > 0 && different === 0 && calls === accepted + refused;
+  const place = `${contract.name}.${entry}`;
+  const planned = PLANNED.counts[place];
+  const calls = planned.accepted + planned.refused;
+  return !changed.length
+    && isDeepStrictEqual(ledger.entries[place], { calls, ...planned, different: 0 });
 }
 
 /** Returns the level that the evidence of an entry gives. */
@@ -154,15 +159,15 @@ ${ledgerSection(places, ledger)}
 
 The suite [\`usual-network\`](../development/long-checks.md#the-record-of-usual-network) proves the Noctium calls and sends them to a local node. Then a program gives Compact's JavaScript the state that the node had stored before each call, the same inputs and the time of the block. It compares these parts:
 
-- Finalized or refused. The one refused call is a release that was proved before its deadline and sent after it. Compact must accept it at the first time and refuse it at the second.
+- Finalized or refused. The one refused call is a release that was proved before its deadline and sent after it. Compact must accept it at the first time and refuse it at the second with "${Object.values(PLANNED.refusals).join('", "')}". Any other error in Compact's JavaScript stops the comparison.
 - Each public read and write and each event in the finalized transaction, in order. The published arguments are the [listed difference](#differences-on-purpose) of the same name.
 - Every stored field after the call, read from the bytes that the node stored. After a refusal they must not change.
 - The event that the finalized transaction emits, with its version, type and data.
 - The returned value and its type. The node does not show a returned value: it comes from the program that made the call, and the transaction commits to it.
 
-No Compact transaction was sent, so the node judged Noctium's calls only. These are one or two calls for each entry. "Sent again" counts a finalized transaction whose same bytes were sent a second time. The node must refuse it. Compact's JavaScript has no transactions, so there is nothing to compare there.
+No Compact transaction was sent, so the node judged Noctium's calls only. These are one or two calls for each entry. An entry has the level only when the record holds every call of [the plan](../../scripts/proofs/usual_plan.py). "Sent again" counts a finalized transaction whose same bytes were sent a second time. The node must refuse it. Compact's JavaScript has no transactions, so there is nothing to compare there.
 
-The node has ledger ${ledger.nodeLedger}. Our target is ledger ${ledger.targetLedger}, and no node with it took part. A node gives no text with a refusal, so the texts are compared by the checker level only.
+The node has ledger ${ledger.nodeLedger}. Our target is ledger ${ledger.targetLedger}, and no node with it took part. A node gives no text with a refusal, so here only Compact's text is checked. The checker level compares both.
 
 ## The contracts
 

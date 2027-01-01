@@ -39,7 +39,7 @@ def main():
         result = subprocess.run(["node", COMPARE, *tools, steps, args.record.resolve(), *mode],
                                 cwd=ROOT, check=False)
     if result.returncode:
-        sys.exit("usual ledger comparison: the ledger and Compact differ")
+        sys.exit("usual ledger comparison: a difference or an error, read the text above")
     print("PASS each saved call gives the same public result in Compact's JavaScript")
 
 
