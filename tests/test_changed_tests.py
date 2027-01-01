@@ -61,3 +61,7 @@ class ChangedTests(unittest.TestCase):
             self.assertIn(name, label)
         self.assertIn("builds the whole library", results[4][1])
         self.assertIn("before start", results[-1][1])
+
+
+if __name__ == "__main__":
+    unittest.main()
