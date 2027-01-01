@@ -1982,6 +1982,36 @@
       "digest": "cd5a9409620948a331c957d824b0990a7fa7a4928c0034d511f886109e75c866"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeExpected.lean@3f35a609d25a",
+      "step": "R6-core",
+      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "digest": "3f35a609d25a2092daac96a6ddbd202ad93577b845b5831f784ea549944e357e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeMeaning.lean@b1d527cf44ab",
+      "step": "R6-core",
+      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "digest": "b1d527cf44ab51f3af5f847f1018f3e6d5c3221062c3fb53b1b57561f0079ca8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/Facts.lean@fd917a20ed51",
+      "step": "R6-core",
+      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "digest": "fd917a20ed51329eee0ac83af3ac78758bc8697ee0bde630563c01610d6ad5a4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/Instruction.lean@4ebcf8822942",
+      "step": "R6-core",
+      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "digest": "4ebcf882294277ea9131953fd33d8d6e2308f5d01333d9a58de7f5361bb7a446"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#runtime/src/preparation/cursor/finish.rs@c9305ded47ab",
+      "step": "R6-core",
+      "reason": "The expected statement and the replay refusal changed. Review the sources and rerun the core promises on Linux.",
+      "digest": "c9305ded47ab13e22116b8a149aa2923a6488251c13885a6bcfcbb85e16569c2"
+    },
+    {
       "record": "proofs/PrivateClaimVerification.model.sha256",
       "step": "R16-review",
       "reason": "held source awaits reading",
