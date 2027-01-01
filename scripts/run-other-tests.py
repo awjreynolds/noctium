@@ -107,10 +107,13 @@ def check_node_routes(specialized, routed):
 
 
 def without_text(match):
-    """Return what can start a script: no comment, and of quoted text only a word, a substitution or the value of -c."""
+    """Return what can start a script: of quoted text only a word, the value of -c or a substitution in double quotes."""
     text = match[0]
     command = re.search(r"\s-\w*c\s+$", match.string[:match.start()])
-    return "" if text[0] == "#" else text if command or "$(" in text or not re.search(r"\s", text) else "''"
+    if text[0] == "#":
+        return ""
+    substitution = text[0] == '"' and "$(" in text
+    return text if command or substitution or not re.search(r"\s", text) else "''"
 
 
 def called_shell(root, texts):
