@@ -2267,7 +2267,7 @@
       "record": "runtime/src/control/plan/loop_depth.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "8911c487bb4ad3abffee62cf90634d280ab63e70f15bf1bc64c8daa3103f6a38"
+      "digest": "69d07295322ffda6194cf25063db2703a04e41df24c56fac5be9c1146809af59"
     },
     {
       "record": "runtime/src/control/plan/statements.rs",
@@ -2279,7 +2279,7 @@
       "record": "runtime/src/control/plan.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "0b5d9721fe62abcab7323b3194f839d96030b6f73cb8d659302a21f88a869315"
+      "digest": "b2b2bf3762c95b107769abc929232e6722afaccef1c5c5375d1cee663eedada2"
     },
     {
       "record": "runtime/src/control/response.rs",
@@ -7693,10 +7693,10 @@
       "digest": "68609eb7c755ae0109c70c168194a94bc9c9e16341f5615ed104af8c83e97455"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan.rs@0b5d9721fe62",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan.rs@b2b2bf3762c9",
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "0b5d9721fe62abcab7323b3194f839d96030b6f73cb8d659302a21f88a869315"
+      "digest": "b2b2bf3762c95b107769abc929232e6722afaccef1c5c5375d1cee663eedada2"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/expressions.rs@6591f3298256",
@@ -7705,10 +7705,10 @@
       "digest": "6591f32982568e397b5c40ec4f674403a328e932d40923bd6b3a97b8f210f1c2"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/loop_depth.rs@8911c487bb4a",
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/loop_depth.rs@69d07295322f",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "8911c487bb4ad3abffee62cf90634d280ab63e70f15bf1bc64c8daa3103f6a38"
+      "digest": "69d07295322ffda6194cf25063db2703a04e41df24c56fac5be9c1146809af59"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/statements.rs@4ab85a765eca",
