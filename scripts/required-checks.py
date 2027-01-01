@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,7 @@ OWN_BUILD = ("LAKE_", "NOCTIUM_", "CARGO_TARGET_DIR", "ELAN_TOOLCHAIN", "PYTHONP
 UNSETTLED = ("NOT ", "RED BEFORE")
 BROKEN = ("FAIL ", "NO JOB ")
 WORKERS = 6
+NODE_LIMIT = 600
 SHOWN = 25
 
 
@@ -109,9 +111,9 @@ def lost_tests(root, base, marked):
     return [name for name in before if (root / name).is_file() and name not in marked]
 
 
-def run_script(root, *command):
+def run_script(root, *command, env=None):
     done = subprocess.run([sys.executable, "-B", *command], cwd=root, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True, check=False)
+                          stderr=subprocess.STDOUT, text=True, check=False, env=env)
     return ("FAIL" if done.returncode else "PASS"), " ".join(command), done.stdout
 
 
@@ -126,35 +128,43 @@ def run_git(root, *command):
     return ("FAIL" if done.returncode else "PASS"), f"git {' '.join(command)}", done.stdout + done.stderr
 
 
-def run_test(root, name):
+def run_test(root, name, env=None):
     runner = runpy.run_path(str(root / "scripts/run-python-tests.py"))
     reasons = runner["NOT_RUN"].get(name, {})
-    counts, output = runner["run_file"](root / name, [test for test in reasons if test != "*"])
+    counts, output = runner["run_file"](root / name, [test for test in reasons if test != "*"], env)
     if found := runner["problem"](counts, "*" in reasons):
         return "FAIL", f"{name} {found}", output
     return "PASS", f"{name}: {counts['passed']} passed, {counts['skipped']} skipped", output
 
 
-def run_uv(root, command):
+def run_uv(root, command, env=None):
     done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          check=False, env=os.environ | {"UV_LOCKED": "true", "PYTHONDONTWRITEBYTECODE": "1"})
+                          check=False, env=(env or os.environ) | {"UV_LOCKED": "true", "PYTHONDONTWRITEBYTECODE": "1"})
     return ("FAIL" if done.returncode else "PASS"), " ".join(command), done.stdout
 
 
-def run_node(root, command):
-    done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
-    return ("FAIL" if done.returncode else "PASS"), " ".join(command), done.stdout
+def run_node(root, command, env=None):
+    """Run a command of Node or npm. At the limit stop it with every process that it started."""
+    label = " ".join(command)
+    with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
+                          start_new_session=True) as process:
+        try:
+            output, _ = process.communicate(timeout=NODE_LIMIT)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            return "FAIL", f"{label}: stopped after {NODE_LIMIT} s", process.communicate()[0]
+    return ("FAIL" if process.returncode else "PASS"), label, output
 
 
-def run_command(root, command):
+def run_command(root, command, env=None):
     if command[0] == "node":
-        outcome = run_node(root, command)
+        outcome = run_node(root, command, env)
     elif command[0] == quick_commands.RUNNER:
-        outcome = run_test(root, command[1])
+        outcome = run_test(root, command[1], env)
     elif command[0] == "uv":
-        outcome = run_uv(root, command)
+        outcome = run_uv(root, command, env)
     else:
-        outcome = run_script(root, *command)
+        outcome = run_script(root, *command, env=env)
     if outcome[0] == "FAIL" and (tool := quick_commands.absent_tool(outcome[2])):
         file = quick_commands.file_of(command)
         return "NOT RUN", f"{file}: needs {tool}. Add it to NEEDS in scripts/quick_commands.py", ""
@@ -257,15 +267,16 @@ def with_packages(root, commands):
     """Install the npm packages that these commands need in a clean clone and run the commands there."""
     folders = {quick_commands.LEFT_OUT[quick_commands.file_of(command)].removeprefix(quick_commands.NPM)
                for command in commands}
+    env = clean_environment(root)
     with clean_clone(root) as (copy, wrong):
         if wrong:
             return "FAIL", "a clean clone for the npm packages", wrong
         for folder in sorted(folders):
             install = ("npm", "ci", "--prefix", folder, "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline")
-            state, label, output = run_node(copy, install)
+            state, label, output = run_node(copy, install, env)
             if state == "FAIL":
                 return "NOT RUN", f"{label}\n{output}", ""
-        outcomes = [run_command(copy, command) for command in commands]
+        outcomes = [run_command(copy, command, env) for command in commands]
     worst = next((state for state in ("FAIL", "NOT RUN") if any(state == one[0] for one in outcomes)), "PASS")
     chosen = [outcome for outcome in outcomes if outcome[0] == worst]
     return worst, "; ".join(label for _, label, _ in chosen), "".join(output for _, _, output in chosen)

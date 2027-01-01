@@ -61,6 +61,19 @@ test('only the named errors of Compact are a refusal and every other one stops t
   }
 });
 
+test('an input that the adapter does not name stops the run before Compact converts it', async () => {
+  const typeError = () => { throw Object.assign(new Error('type error: undefined'),
+    { name: 'CompactError' }); };
+  const twin = { source: '', generated: { ledger: () => ({}),
+    Contract: class { initialState = typeError; circuits = { pay: typeError }; } },
+    runtime: { createConstructorContext() {}, dummyContractAddress() {}, createCircuitContext() {} } };
+  const misspelled = { constructor: { types: { capp: small } },
+    entries: { pay: { types: { who: small, amuont: small } } } };
+  await assert.rejects(deployTwin(twin, misspelled, { cap: 1n }), { message: 'no value for capp' });
+  await assert.rejects(callTwin(twin, misspelled, {}, list[0].steps[0]),
+    { message: 'no value for amuont' });
+});
+
 test('the page follows from the record and the files of this checkout', () => {
   const changed = changedInputs(record);
   const all = [...new Set([...changed, ...changedOnLedger])];

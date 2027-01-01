@@ -133,18 +133,19 @@ def file_of(command):
 def choose(command, base=None, packages=False):
     """Return the command to run here, or None, and what stays out with the reason."""
     file = file_of(command)
+    shown = " ".join(command) if command[0] == "node" else file
     why = LEFT_OUT.get(file)
     if why and not (base and (why == SLOW or packages and why.startswith(NPM))):
-        return None, f"{file}: {why}"
+        return None, f"{shown}: {why}"
     if command[0] == "node" and not base:
-        return None, f"{' '.join(command)}: {BASED}"
+        return None, f"{shown}: {BASED}"
     needed = [tool for tool in (command[0] if command[0] in ("uv", "node") else None, *NEEDS.get(file, "").split()) if tool]
     tool = next((tool for tool in needed if shutil.which(tool) is None), None)
     if tool is None:
         return command, None
     if part := PART.get(file):
         return (file, part), f"{file} without {part}: needs {tool}"
-    return None, f"{file}: needs {tool}"
+    return None, f"{shown}: needs {tool}"
 
 
 def absent_tool(output):

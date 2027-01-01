@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -258,7 +259,7 @@ class RequiredChecks(unittest.TestCase):
         for command in ("node tests/one.mjs", tested):
             self.assertIn(f"LEFT OUT {command}: {QUICK.BASED}\n", output)
         with patch.object(QUICK.shutil, "which", lambda tool: None):
-            self.assertIn("LEFT OUT tests/one.mjs: needs node\n", self.outcome(jobs=["quick"], base="HEAD")[1])
+            self.assertIn("LEFT OUT node tests/one.mjs: needs node\n", self.outcome(jobs=["quick"], base="HEAD")[1])
         (self.root / "tests/three.test.mjs").write_text(good.replace("{}", "{ throw new Error('no'); }"))
         self.commit()
         self.expect(1, f"FAIL {tested}\n", jobs=["quick"], base="HEAD")
@@ -274,13 +275,16 @@ class RequiredChecks(unittest.TestCase):
         tools.mkdir()
         (tools / "npm").write_text('#!/bin/sh\n[ -z "$NPM_RED" ] || { echo offline; exit 1; }\necho "$@" > "$3/installed"\n')
         (tools / "npm").chmod(0o755)
-        self.add_node("node sdk/one.mjs")
+        self.add_node("node sdk/one.mjs", "node --test sdk/two.test.mjs tests/three.test.mjs")
         (self.root / "sdk").mkdir()
         (self.root / "sdk/one.mjs").write_text("import { readFileSync } from 'node:fs';\n"
                                                "if (!readFileSync('sdk/installed', 'utf8').includes('--ignore-scripts')) process.exit(1);\n")
+        for name in ("sdk/two.test.mjs", "tests/three.test.mjs"):
+            (self.root / name).write_text("")
+        grouped = "node --test sdk/two.test.mjs tests/three.test.mjs"
         (self.root / "tests/test_a.py").write_text(CASE.format(mark="", value="len(__import__('glob').glob('sdk/installed'))"))
         self.commit()
-        needy = {"sdk/one.mjs": QUICK.NPM + "sdk", "tests/test_a.py": QUICK.NPM + "sdk"}
+        needy = {"sdk/one.mjs": QUICK.NPM + "sdk", "sdk/two.test.mjs": QUICK.NPM + "sdk", "tests/test_a.py": QUICK.NPM + "sdk"}
         quick = {"jobs": ["quick"], "base": "HEAD"}
         with (patch.object(QUICK, "LEFT_OUT", needy),
               patch.object(QUICK.shutil, "which", lambda tool: None if tool == "uv" else WHICH(tool)),
@@ -291,13 +295,49 @@ class RequiredChecks(unittest.TestCase):
             with patch.dict(os.environ, NPM_RED="1"):
                 found, output = self.outcome(**quick)
                 self.assertEqual((found, "NOT RUN npm ci --prefix sdk" in output), (2, True), output)
-            self.expect(0, "LEFT OUT sdk/one.mjs: " + QUICK.NPM + "sdk\n", jobs=["quick"])
+            self.expect(0, "LEFT OUT node sdk/one.mjs: " + QUICK.NPM + "sdk\n", jobs=["quick"])
             (self.root / "sdk/one.mjs").write_text("process.exit(1);\n")
             self.commit()
             self.expect(1, "FAIL node sdk/one.mjs\n", **quick)
         with (patch.object(QUICK, "LEFT_OUT", needy),
               patch.object(QUICK.shutil, "which", lambda tool: None if tool in ("npm", "uv") else WHICH(tool))):
-            self.expect(0, "LEFT OUT sdk/one.mjs: " + QUICK.NPM + "sdk\n", **quick)
+            self.expect(0, "LEFT OUT node sdk/one.mjs: " + QUICK.NPM + "sdk\n", **quick)
+            self.expect(0, f"LEFT OUT {grouped}: {QUICK.NPM}sdk\n", **quick)
+
+    def test_the_clone_with_packages_gets_no_path_into_this_checkout(self):
+        (self.root / "here").mkdir()
+        (self.root / "here/only_here.py").write_text("")
+        (self.root / ".gitignore").write_text("here/\n")
+        for name in ("tests/test_a.py", "scripts/check-one.py"):
+            (self.root / name).write_text("import only_here\n" + CASE.format(mark="", value=1))
+        (self.root / "tests/one.mjs").write_text("process.exit(process.env.PYTHONPATH ? 1 : 0);\n")
+        self.commit()
+        needy = {name: QUICK.NPM + "sdk" for name in ("tests/test_a.py", "scripts/check-one.py", "tests/one.mjs")}
+        commands = {"tests/test_a.py": (QUICK.RUNNER, "tests/test_a.py"), "scripts/check-one.py": ("scripts/check-one.py",),
+                    "tests/one.mjs": ("node", "tests/one.mjs")}
+        tools = self.root.parent / "tools"
+        tools.mkdir()
+        (tools / "npm").write_text("#!/bin/sh\n")
+        (tools / "npm").chmod(0o755)
+        with (patch.object(QUICK, "LEFT_OUT", needy),
+              patch.dict(os.environ, PYTHONPATH=str(self.root / "here"), PATH=f"{tools}:{os.environ['PATH']}")):
+            for name, command in commands.items():
+                with self.subTest(name=name):
+                    state, _, output = CHECKS["with_packages"](self.root, [command])
+                    self.assertEqual(state, "PASS" if name.endswith(".mjs") else "FAIL", output)
+                    self.assertEqual("No module named 'only_here'" in output, state == "FAIL", output)
+
+    def test_a_node_command_that_hangs_is_red_with_its_name_and_leaves_no_process(self):
+        self.add_node("node tests/one.mjs")
+        late = self.root.parent / "late"
+        (self.root / "tests/one.mjs").write_text(
+            "import { spawn } from 'node:child_process';\nconsole.log('started');\n"
+            f"spawn('sh', ['-c', 'sleep 3; touch {late}'], {{ stdio: 'inherit' }});\n")
+        self.commit()
+        with patch.dict(CHECKS["run_node"].__globals__, NODE_LIMIT=1):
+            self.expect(1, "FAIL node tests/one.mjs: stopped after 1 s\nstarted\n", jobs=["quick"], base="HEAD")
+        time.sleep(3)
+        self.assertFalse(late.exists())
 
     def test_a_command_of_uv_can_need_a_second_program(self):
         with (patch.object(QUICK.shutil, "which", lambda tool: tool if tool == "uv" else None),

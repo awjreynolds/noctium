@@ -12,6 +12,11 @@ CATCHES = (
     "try { a() } catch (error) { assert.match(error.message, /closed/); rejected = true }\n"
     "try { a() } catch (error) { assert.equal(error, 4); rejected = true }\n"
     "try { a() } catch (error) { log(error) }\n"
+    "try { a() } catch (error) { b = { accepted: false, text: error instanceof Error ? error.message : '' } }\n"
+    "try { a() } catch (error) { if (step.code === 'x') rejected = true }\n"
+    "try { a() } catch (err) { assert.match(err.message, /^failed assert: closed$/); rejected = true }\n"
+    "try { a() } catch (thrown) { rejected = thrown.message === 'closed' }\n"
+    "try { a() } catch (e) { rejected = e instanceof Error && e.code === 'closed' }\n"
 )
 REFUSALS = {
     "tests/test_idle.py": (
@@ -84,14 +89,14 @@ REFUSALS = {
         "assert.ok(run.status > 0)\nassert.ok(run.status > 0, log)\n"
         "assert.equal(run.status, 1, log)\nassert.equal(run.status, 0)\n"
         "const fixture = `import Contract\nimport { refused } from './refused.mjs'`\n" + CATCHES,
-        {"crash-as-refusal": 8},
+        {"crash-as-refusal": 10},
     ),
     "tests/crash.ts": (
         "assert.notEqual(run.status, 0)\nassert.ok(run.status > 0, log)\n"
         "assert.notEqual(run.status, 0, log)\nassert.ok(run.status > 0)\n"
         "assert.equal(run.status, 1, log)\n"
         "const fixture = `import Contract\nimport { refused } from './refused.mjs'`\n" + CATCHES,
-        {"crash-as-refusal": 8},
+        {"crash-as-refusal": 10},
     ),
     "tests/crash.sh": (
         "#!/usr/bin/env bash\nif lean a > b 2>&1; then exit 1; fi\n"

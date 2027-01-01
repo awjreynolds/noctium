@@ -39,8 +39,13 @@ export async function compileTwin({ compiler, runtime }, source, output) {
 }
 
 const argument = value => typeof value === 'string' ? Buffer.from(value, 'hex') : value;
+function given(values, name) {
+  if (values[name] === undefined) throw new Error(`no value for ${name}`);
+  return values[name];
+}
+
 const passed = (types, values) => Object.keys(types)
-  .map(name => argument(values[name]))
+  .map(name => argument(given(values, name)))
   .map(value => Buffer.isBuffer(value) ? new Uint8Array(value) : value);
 
 function plain(value) {
