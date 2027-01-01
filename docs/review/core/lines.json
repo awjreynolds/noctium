@@ -49,10 +49,11 @@
     "source": "Noctium/Compiler.lean#compileArtifacts",
     "lines": {
       "2": "checkRequiredTarget request.profile",
-      "3": "let made ← accepted (Compile.compile request (← unsafe do evaluatedSource (← rebuildModuleOutputs)))",
-      "5": "for file in made.files do",
-      "7": "liftIO <| IO.FS.createDirAll (target.parent.getD root)",
-      "8": "liftIO <| IO.FS.writeBinFile target file.text.toUTF8"
+      "3": "let source ← unsafe do evaluatedSource (← rebuildModuleOutputs) request.typescript",
+      "4": "let made ← accepted (Compile.compile request source)",
+      "6": "for file in made.files do",
+      "8": "liftIO <| IO.FS.createDirAll (target.parent.getD root)",
+      "9": "liftIO <| IO.FS.writeBinFile target file.text.toUTF8"
     }
   },
   "execute_nextText": {
@@ -60,13 +61,13 @@
     "lines": {
       "1": "let index = self.next_operation;",
       "3": "let (instruction, guard) = unguarded_operation(&self.plan.operations[index]);",
-      "26": "let active = step.guarded(instruction, &mut self.activity_schedule)?;",
-      "27": "if active {",
-      "32": "let op = dispatch(&mut step, instruction)?;",
-      "33": "step.program.push(op);",
-      "42": "self.next_operation += 1;",
-      "45": "let read = step.event;",
-      "47": "Ok(PreparationStep::Operation { index, read })"
+      "28": "let active = step.guarded(instruction, &mut self.activity_schedule)?;",
+      "29": "if active {",
+      "34": "let op = dispatch(&mut step, instruction)?;",
+      "35": "step.program.push(op);",
+      "48": "self.next_operation += 1;",
+      "51": "let read = step.event;",
+      "53": "Ok(PreparationStep::Operation { index, read })"
     }
   },
   "finishText": {
@@ -76,7 +77,7 @@
       "2": "ensure!(self.completed, \"preparation cursor is not complete\");",
       "25": "let queried = context.query(&program, None, cost).map_err(|_| {",
       "27": "})?;",
-      "78": "Ok(Execution {"
+      "67": "Ok(Execution {"
     }
   },
   "advanceText": {

@@ -1982,6 +1982,12 @@
       "digest": "cd5a9409620948a331c957d824b0990a7fa7a4928c0034d511f886109e75c866"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/AddressRole.lean@e0445a12e2ab",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e0445a12e2abb4f78fe45343c15ba64fefc162014aceab24226b2a38ec9f1d97"
+    },
+    {
       "record": "proofs/PrivateClaimVerification.model.sha256",
       "step": "R16-review",
       "reason": "held source awaits reading",
@@ -6583,82 +6589,16 @@
       "digest": "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/AddressRole.lean@cc259ccf23ff",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "cc259ccf23ff7fe8c8dd1cac423fadb8548af1f45d1dc84c74d5359b3eb7c8f2"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/ComponentDisclosure.lean@cdb9961f56ae",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "cdb9961f56ae5478194f50c291ac1f8c7280e8d50b53e912bf02ceb716cbaf23"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Control.lean@f6e6cfa0d7b8",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "f6e6cfa0d7b8c32fe7df6880355404eb95918f87e5098680c4254ee18f869e40"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Helpers.lean@58d7c97a5433",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Iteration.lean@113245bd5867",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "113245bd586746a21686e631208afeb025373f0fc2d3cf07f7ed1126e0017fb5"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization.lean@ad60a89900f0",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "ad60a89900f0a52c4f4fd6f78a35ae1ce2211cd5d8f92528761d3eef61dadd95"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Wire.lean@fe466ef776c9",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "fe466ef776c919c3fe03199a8dd523e9e815ba86dc37d85b5df4e8e9574d7257"
-    },
-    {
       "record": "pin:docs/review/core/sources.json#Noctium/Helpers/WitnessArguments.lean@1939994cb9e6",
       "step": "R6-core",
       "reason": "The pair tests add this file to the compiler. The core review must run again on the joined commit.",
       "digest": "1939994cb9e656a651fe93a80175a6f432280061f2cf3eedee2881475eaacd88"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Modules.lean@6fbf6edb6b36",
+      "record": "pin:docs/review/core/sources.json#Noctium/IR.lean@604f48e9e574",
       "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "6fbf6edb6b36900750d8d1ab934575cb142ca5801526defa39033c7967e14824"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/ShieldedBurn.lean@3800f61b5f8a",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "3800f61b5f8a3db2d7d136349c366ff9e66e29ea719d74a34051b8b8e15fc5dc"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Target.lean@026e1acf94b6",
-      "step": "R6-core",
-      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
-      "digest": "026e1acf94b6939d15c6ff6b0012c4b88013d5feec46b97ec24fb9ba8776fa46"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/TypeScriptBinding.lean@f09a150c3c92",
-      "step": "R6-core",
-      "reason": "Collection readers and pure function bindings changed the TypeScript generator. Independent review and R6-core refresh are pending.",
-      "digest": "f09a150c3c92c362a44cc16488a83642b3c3133d463cd1f9dc749ab3ba70a952"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Witness/Ledger.lean@066ab7f30f3f",
-      "step": "R6-core",
-      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
-      "digest": "066ab7f30f3fc13919932476c5328a7c0d5a5cb9941efe52c19584acbe90f15c"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "604f48e9e5741741749db7dc28bcc4726cc14f1c32d9d791f1fdee42436625cc"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-rewrite-modes.py#examples/BoundedScalars.lean@8f7e26b12626",
@@ -7243,40 +7183,106 @@
       "digest": "9e6609d21500276feb15f510eec6d2b746da960d8902872d1b775c17d69378ce"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring.lean@d6689286dd4d",
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring.lean@de06a5365721",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "d6689286dd4d2b1070ae98926c25ec13ca997515a259a3343130ec716fe14a08"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "de06a5365721de2c9b9bc548738b55a6b1b0487516a540c12fc277a9ff96661b"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Number.lean@743f4188df16",
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@97b22b1dd03c",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "743f4188df16f191a0dd72ef9bcf866a822d221aaeeec99999f6ee4057777eb9"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "97b22b1dd03cd0cbe4649807676e469bfd1f5693552ad0729055ef762261fdb5"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/NumberJoin.lean@b83e0644404c",
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesOption.lean@ed7df35a7c62",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "b83e0644404c3265ab0507012717fbd4d1a42b32270ad6cb243d915d54204452"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "ed7df35a7c62c50ae412b472e7312f9f858d02ff69ebc2b87bddb40b8ac6b54d"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Shared.lean@68ef1bda6565",
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesParts.lean@77842d27fe75",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "68ef1bda65652e7333429f941031fb90dd1cda72419bad599d50f3bcb6f8a545"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "77842d27fe75a65a72336a48888c67c848a6f2db4d932f4cbd493f6eefcb1abe"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact.lean@674d73847a3a",
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesSequence.lean@b960ce34a567",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "674d73847a3a3b2a13eb98fb5d062f78dab4110836feda287ca6010f80fc28fc"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "b960ce34a5679eb2db93d938818d0fb1eb97ebae089658526049f583278d6f07"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer.lean@1a1b9394a97c",
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Bytes.lean@0218f9917d2d",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "1a1b9394a97ca55e49a97cf15fafb2bb05bc1cbbbcdd77b59082dc05cbdda8d0"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "0218f9917d2d1bb39aa1f201c6304e8c177b91d665190112bdbf58e11e4d98e2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Control.lean@e792cd925933",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e792cd92593364de93be8bfa44449bfda44feaff1398693cb68157b862a3768f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlCall.lean@bb4d1c72b409",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "bb4d1c72b409ded7dac9822257b96a6277ee58d2fe2106fb8bc5aae018b80107"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlIteration.lean@1720838770e2",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "1720838770e2e4c96e428b684e6cd36b6b18e44c8189a395a8b9ee7600cf29b7"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlUses.lean@2e778ad5fa0e",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "2e778ad5fa0e600f430ab4d930c04453e995d7d3334bb4b03c7be867b5391366"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Curves.lean@c9917ca547f3",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "c9917ca547f3a460e67ab985ca6d4ea0904a1dff9d69c4971d3fecc11839bded"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Hashes.lean@6565ff9c5be8",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "6565ff9c5be8ea8b80772a21efaa0d80cc6f698d4296543bab943326d58214d1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Number.lean@e27c432e9173",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e27c432e9173023f850ff2da9974e4d65c8d6937818265a22fcefbdd29739f0b"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/NumberJoin.lean@9c0075e87929",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "9c0075e87929180828cb741f81be880a08a10cf62257a89c875356a2d4389af5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Shared.lean@eb477b3ada9f",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "eb477b3ada9f3e357ff31bcc362085e046a549b899503c278febd0f9b9c45f47"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/ArtifactBytes.lean@b139683bc7d6",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "b139683bc7d6523d29ca79959db71e47a2495fbe831a2960b4df6db9fac26b37"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact.lean@54b8d9fe0e2a",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "54b8d9fe0e2a9ca47440087d3da959f9f9649beb1d40612a27cc5c4225253209"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/OperationJson.lean@4bf152a33d0b",
@@ -7285,16 +7291,22 @@
       "digest": "4bf152a33d0b1214946f53e2b78b8fad691d8b16a16842ca1a973ef09506cfc1"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Operations.lean@645d81b4f14d",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Operations.lean@8091e198f1ed",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "645d81b4f14d27a8bfb88bc33bface1387f9e7519fc1c61e0a46afefbce12b9a"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "8091e198f1ed8a717f9ce98add175abd6c26df659641ab0b1049e7a9f39b2d9c"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/PlanJson.lean@5242d035ce29",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/PlanJson.lean@fb47eb2f9f74",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "5242d035ce29d7f0c709126d5cef7054ad1413ccc83ff1b2ede35634c0d8b0ed"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "fb47eb2f9f74c9aff059e721e85afe495022ac75db87b31a1bc611ad6e7e17b0"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/RangeDedup.lean@b38533851794",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "b385338517946ad7a6aeae8adae533eef3c9d2fdddbb266ae56aea54a4782c4d"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/Rewrites.lean@b86435f65606",
@@ -7303,88 +7315,16 @@
       "digest": "b86435f65606deb48b78c6fe1f86d20aa5ac91ee846bee120ff0b85172b98950"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/StateJson.lean@761fd807bdd4",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/StateJson.lean@47e95d0c00bb",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "761fd807bdd4680a0f69a5e0d9b1366599f4bc14c8f582cba0101045299ebf39"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "47e95d0c00bb4644cb728604a851d84813b2049ebd74e0b1b8162a7ccbce904d"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir.lean@2259fcd37cc9",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir.lean@ff25b962e06b",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "2259fcd37cc9975846c941c0e192b6c9c01898adcdea0bfbac59d62eeb3281ee"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/CallContinuations.lean@1de381068dfc",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "1de381068dfc60d4dfdcfc4afde38b3ee837c89d9677789ff17f1f3c47d0678c"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Refusal.lean@8c759c6078ef",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "8c759c6078ef4f30c00857628614c3d7491766391e40aae1bae684adb1175aa6"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Resolve.lean@02eddbf23d85",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "02eddbf23d8507c70a9075b6544ce66c1b498b92e1de079ea5483defe5f766a4"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Source.lean@cb892d8a2bcb",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "cb892d8a2bcb5e83df60f03d2a8cbb6f03b9f165bcdc43c88d7887c56351a5c8"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Witness.lean@cf766c0c3982",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "cf766c0c3982fae3b245d2465724454ea9426c05a3d3bd08cbc19a418bd8afb4"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compile/WrittenNames.lean@9ca42a8c58fa",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "9ca42a8c58fa4c9b0f8c975bfd56997c251c6be377795cc45aab700b38307f78"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compiler.lean@84b1e31d5516",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "84b1e31d55166cd3741509970a4fcb2b2b68e80ab8ad3ce50993a67caa5df08a"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/AsciiNames.lean@75df0823f5ee",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "75df0823f5ee789d4fc13e52f65aa6b4d78dc4c0988f0b5efa8866e8fe113e6d"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core.lean@3f2978d3b125",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "3f2978d3b125a4be1ac1da19ac4fdd2087b861474ab9339a40a92eec7670760d"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Number.lean@8b1628da3e84",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "8b1628da3e845ab257864e335462df9eda69244c8d7bfb6393c962ec710b6a9c"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Shared.lean@42161a023b70",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "42161a023b70a88b78daf420467aa06b0a53d860b9814f5cbf04c08533660d76"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expressions.lean@4266f41f0a55",
-      "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "4266f41f0a55fb253e014343c25ce5a1416a660e2a39b7e555ef9b2be391211d"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "ff25b962e06ba8b459cb9bfc589e74fa50bc536c83c623fbb4ec459501655985"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Fields.lean@f7a672aabcc4",
@@ -7393,16 +7333,16 @@
       "digest": "f7a672aabcc455549c60489c0e9e9ae72af9fa11650fc4cdf6899fccb09efe00"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Grammar.lean@1607939eef9a",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Grammar.lean@c98fae4d10a2",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "1607939eef9a55febf54943dd1588d6ee05450543d1c8dd30e9146ec58ce1937"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "c98fae4d10a2227cf9693caad47938e7cab0db32128f579529359e68a9612fd8"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteCircuit.lean@bf56e65b1ef9",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/LongList.lean@46c629021755",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "bf56e65b1ef9333dc7cfd5ac0ad2d5c00503c81806eb4046c6c052cfdc79499a"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "46c62902175543d2f35407a0ebdbf7ab5839683732cdc35663ef489c19a97790"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteModule.lean@378930c6cea0",
@@ -7411,94 +7351,88 @@
       "digest": "378930c6cea0d6eddf5940cb49c14e6ffb257707d0767c93151023dc110c9f8d"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteTypes.lean@200b6afbfd79",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteTypes.lean@6c9442c2123b",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "200b6afbfd798988c914f4b74518911b1991472ac37f59737f4d949135500384"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "6c9442c2123b7bac23255f90de0f23129cffaca2ad8282b2b21519cdbf98e180"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/ReservedNames.lean@5318f47112b2",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/ReservedNames.lean@cde07d029c66",
       "step": "R6-core",
-      "reason": "The replay takes a block time and names a refusal of the ledger, and three front end messages changed. Run the step on this source.",
-      "digest": "5318f47112b2b4d0ba0b7ca689a6afadf7b34599d0605c850f11633a00cf2be6"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "cde07d029c66b5cec667ed96197a5e5361eea49a4fcc849c0fbf4a5b05a805c7"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/RuleSites.lean@ae810696eaa8",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/RuleSites.lean@365954735ceb",
       "step": "R6-core",
-      "reason": "The pair tests add this file to the compiler. The core review must run again on the joined commit.",
-      "digest": "ae810696eaa8c2dbf80f79de2266cc00ee046b91fadbbe71459f007042474538"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "365954735ceb58ebdd9a3e1ed9e37a6284707dc318ca02fbccfb7092de18e097"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Number.lean@ce83195613e9",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Aggregates.lean@d01fc337d732",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "ce83195613e952ee9897ceacbcd2d79d22b2e249d67539b6075117397aea9926"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "d01fc337d7328aa136d77382df061ed641655d809084ef076260ffa0044af245"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/SourceText.lean@7929fb738acf",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Bytes.lean@5319ef398511",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "7929fb738acf20ab1efc5546c2c3a522aed5fc8a03bf9166e6fec05e8a574e4a"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "5319ef39851170928e93d255eb753ae248c0f91384e6e6b5f22fec8e3def76fc"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Syntax.lean@7045b40439f7",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Control.lean@3109278802e3",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "7045b40439f7520a4e2ea8ed009b4528ef09a2829868d52cd83902df1e796ee6"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "3109278802e398975ff51d3940bdbbb686271cfb74f9960684d8845407698f03"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/GuardedExpression.lean@d8ce41c5052a",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Curves.lean@00dcd0e1cb1b",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "d8ce41c5052a88c68f03d9b27864f155e2562dcdea9af7547aa62b0fc9f3cb81"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "00dcd0e1cb1b550b624dcfef4423124be57c25b216656391842f010b1e72e48c"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/IR.lean@1dff7ca2caf5",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Hashes.lean@af66a057bfb3",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "1dff7ca2caf5c5762d0b774f9d71a9a66482ac7f84f1e36989d108076aa07e24"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "af66a057bfb35975be3f12225a7636224ae53df3659239440dea82cbd9ee77dd"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Limits.lean@1b9406d346c8",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Number.lean@495e38c72ad0",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "1b9406d346c8c3c0564570c8a48b508bd4eb388cdf90f052b99d0660c6e05883"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "495e38c72ad01c3820e65c544cfa42a0f03659d8952b4b1052f3fab1fa52dea8"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Merkle.lean@37573b3c7319",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/SourceText.lean@8566d0b6792f",
       "step": "R6-core",
-      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
-      "digest": "37573b3c7319bb0287d03fad1b5c6ed3d905fb2d6d6aab04e4d73d26efea9369"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "8566d0b6792ff2ab9a16ba7892bf88c3a02bf1e537fcae38f48966d026abcc41"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Semantics.lean@dca2a9a96305",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Tree.lean@783d9648c60e",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "dca2a9a96305db22c84a8f8b1d65db4864bad8a9af4745b4d7bf268acf85a823"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "783d9648c60e096a5dab0f8495903d935097844f9194ff35ee7436559953752b"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/EffectStep.lean@6c682c963acc",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Syntax.lean@a9d17189b4fa",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "6c682c963acc66fb9d138403b2628a5dccaca2540e5cdc913cdd8ab9d3e6fec5"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "a9d17189b4fa90519829ae0affbd9d500c49c97a6fa2bf06215ddad50f616915"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Expression.lean@077191feef83",
+      "record": "pin:docs/review/core/sources.json#Noctium/GuardedExpression.lean@1d1883ba94e1",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "077191feef831b71f5941d29dbfc323682cb24853f24eea25f85577d55ef5999"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "1d1883ba94e171f9b2c85fe365c341631cc6dec8f87955d646a1decfea50517b"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Storage.lean@2b45e21e4c5e",
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers.lean@8b14e48cc573",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "2b45e21e4c5e39f06663aac46d2c5481a83589dd6d6dd838c7a96b10cc01eec5"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Values.lean@d2dec92c77ca",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "d2dec92c77caef14927f29244604a807df9423547ee4d379f078bb8384fbd781"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "8b14e48cc5734154f22dccb786b68c3b0ffa7481826b0da84785ae0e8e22439a"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Types/ValueExpressions.lean@22a65503778d",
@@ -7507,10 +7441,10 @@
       "digest": "22a65503778d485bf8de33983a0c31e2a800ec8fe0e03cf7a71d2c32e23cf9b8"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Types/ValueSchema.lean@a07a10d83b47",
+      "record": "pin:docs/review/core/sources.json#Noctium/Types/ValueSchema.lean@ff10023bdbfa",
       "step": "R6-core",
-      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
-      "digest": "a07a10d83b47cfcb37c7df46909ab80226c3d41bd36d417e13094685747c7127"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "ff10023bdbfafd7bed7b759257184e71759c785c9c95dcedda598c0e75190ec1"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Verification/ImpactOpcodeSchedule.lean@2f60d2749056",
@@ -7525,22 +7459,16 @@
       "digest": "3c752093747a420d6988f8178ab17b9cf19f52bef6079d2287b519cbd58f98b6"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Witness.lean@6a73b08605c8",
+      "record": "pin:docs/review/core/sources.json#Noctium/Witness.lean@97085fe0bce4",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "6a73b08605c80f1888d94d8045a9dfd8aba0a7327e0f1caac33b56456dce056f"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "97085fe0bce4e5960ec761587970ff62e33cc513086219891459fe7f57901f8d"
     },
     {
-      "record": "pin:docs/review/core/sources.json#docs/review/core-promises.txt@3fddd4a4ddeb",
+      "record": "pin:docs/review/core/sources.json#Noctium/Witness/Ledger.lean@af3eee85adb1",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "3fddd4a4ddebc291a09ef9d9a2a50d87acd22ee47901954c4e76d40abb563c1b"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#lakefile.lean@7104bed6f0ce",
-      "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "7104bed6f0ce938edbfff47d4a742bf8c28fc49ef58b408afc488a3ebd575e78"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "af3eee85adb149fcfe115bfbfe825e2656ae11f084d015deb9f370bc4c9087f2"
     },
     {
       "record": "pin:docs/review/core/sources.json#runtime/src/lib.rs@000000000000",
@@ -7549,16 +7477,16 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
-      "record": "pin:docs/review/core/sources.json#runtime/src/preparation/cursor/advance.rs@92fe291a5a1c",
+      "record": "pin:docs/review/core/sources.json#runtime/src/preparation/cursor/advance.rs@927b0a698a53",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "92fe291a5a1cc58e310d976c17cbd5a18f16728fb59f2d5fd411a466a268d3c6"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "927b0a698a530ae13de69627ad8979728a094bdcb5733a4a013b7ec75b82bd88"
     },
     {
-      "record": "pin:docs/review/core/sources.json#runtime/src/preparation/cursor/finish.rs@6308bc036cf9",
+      "record": "pin:docs/review/core/sources.json#runtime/src/preparation/cursor/finish.rs@c9305ded47ab",
       "step": "R6-core",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "6308bc036cf9ac517a00e9c1c0ffb7e42eb46ecb45de29662ca74386667f9561"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "c9305ded47ab13e22116b8a149aa2923a6488251c13885a6bcfcbb85e16569c2"
     },
     {
       "record": "pin:docs/review/core/sources.json#runtime/src/proof.rs@000000000000",
@@ -8935,78 +8863,6 @@
       "digest": "b177e6ffe1f8211b36bf6eb590f43659d8e4e6d4ec2f8d0383ea42a818e6191c"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "34a3ad0cebbb05aae2849c00cbe517529a249fb0db1c965c5a781d6150154841"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesOption.lean@474a1e7662a1",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "474a1e7662a1c870ca5d57e5b3c1ea3c6edacd23d0153e971920366b80385a3f"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesParts.lean@65479806b001",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "65479806b001db4dc40a573daff23d496cf0127e6d5d961950b68524665adbd1"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesSequence.lean@310618f33d0c",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "310618f33d0c65e4a080128b18aedd21d55ed7fbfb56e17d712837d5eb74f0ec"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Bytes.lean@285e094740dc",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "285e094740dcddab34467621669f6afb84cb579514e25ca4444b88d5b5ac8bc2"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Control.lean@10a43e7750d8",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "10a43e7750d8e04d27b741eccd75ed70c42fd0c267f3903da315aa3f75e6af06"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlCall.lean@fe9d6beedd5d",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "fe9d6beedd5d386eeb0833977c64d28f666eb099371c7b872cea4bc185d3ce1f"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlIteration.lean@086a4e787598",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "086a4e787598767ff6642fe470db5bb8720f36cfc8a6c925f1421b010504ff5e"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlUses.lean@b94f80298028",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "b94f802980284dc2ac0d680050b6afb1158915f0015a7aca0476fcd540861bde"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Curves.lean@e0da9aaee362",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "e0da9aaee3628b3256cc759ce17a1b55e124ad6a06840e3949e766561f9a3d9c"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Hashes.lean@82fc40561e22",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "82fc40561e22f17ae687beba2b041e52293943fb184a6a1d004acd06d796c0d3"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/ArtifactBytes.lean@bdbb1d396dfa",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "bdbb1d396dfa5d7df87564751d956e0b7e729ec42d887ad918b1b18ce19e8d91"
-    },
-    {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/AppendEffect.lean@2c9d6169ea21",
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
@@ -9025,10 +8881,10 @@
       "digest": "4541acc96dc5c748a3f0e8c7e55a48c1a9fb845e4ee3272c3ef906b9518b08af"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/GuardedEffects.lean@7089745226cc",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/GuardedEffects.lean@ffc31f015d7c",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "7089745226ccf54c8709afe069905fe2c699edc510c5f36564c7d27046d5c2f1"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "ffc31f015d7c97d27704528ce478b9225bef0a6413a557145ae1c6ed94f63678"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/Plan.lean@274a47f556b7",
@@ -9043,10 +8899,10 @@
       "digest": "20299ac259f1768450b73af815d6d881c317a845ef1f083307a2a4abf3a145fa"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/RootNesting.lean@de86d16d1b05",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/RootNesting.lean@eedc2b16a5d2",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "de86d16d1b05e65889a2f0704511afe573d11e5c9b3e7fee0ce09f0dcaf36384"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "eedc2b16a5d2dea5bec63f032ad94a7f1d6ed2571ea1f86d705ef0d4cc8c88bf"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/StoredSizes.lean@fa6143f61320",
@@ -9067,28 +8923,22 @@
       "digest": "abac8391973f196a87246df84d00f1a76796282e3e23c470105decf74739d94f"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/KeyGeneration.lean@8bcc8eebf54b",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/KeyGeneration.lean@720c8a0040a8",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "8bcc8eebf54bd990aa1b5d8e3f48587b2149d0dd73ec0084612a29af78eb6c81"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "720c8a0040a8c66336548454d07a434c2a3cef23bdacfc2fddf96542af7849e1"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Migration.lean@48b859f9ab85",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Migration.lean@131a7b238ae6",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "48b859f9ab858aca5f9f9b0f95720f0093047d860a11e894c0dbb2d5e011a89d"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "131a7b238ae6e40294efc179c8e1685020d952ca6285c5e9c7c41c56241b008d"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Native.lean@e9fdc38f1f73",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Native.lean@3605a25704db",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "e9fdc38f1f73d424d9549027573dbcbe7a0b6ef4ca7956095b22aa7096cba5f7"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeMeaning.lean@8111f11a6a3f",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "8111f11a6a3f9a8fe32bea27ce541b46049f34d361307235a231807d3b791de4"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "3605a25704dbdb483cbf804ede240f8991b700b6ea273170e55d221364c97d54"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/Facts.lean@fd917a20ed51",
@@ -9119,12 +8969,6 @@
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "7ca4e8abf79193f236abc95ca6583acd408f373f01d7b58ec009c418bba6f168"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/RangeDedup.lean@23e567fda235",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/BindingCapacity.lean@65de43e93eb3",
@@ -9169,10 +9013,10 @@
       "digest": "6412e8e23e9e2f7efa1a8eae56e56f05e4a9916b3ef367a5e8dca1b43c746700"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Expression.lean@4aa1c6723aa7",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Expression.lean@1336449a4bf8",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "4aa1c6723aa7b93d400ec045229dd9cea12a27ab10160fc312134b859b40029a"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "1336449a4bf86f2c8f01c0b82674c635c40a228e62d2830b504c8b5dd7fe88b8"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/ExpressionCapacity.lean@bb47e7d24ba0",
@@ -9223,10 +9067,10 @@
       "digest": "ef291757e0b1adc7340c29498fd5e64c77ed409b72e2744b7a27e3981f2c4f52"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/ScalarExpressionCapacity.lean@4cf4310fd1d0",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/ScalarExpressionCapacity.lean@99b1531d27f5",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "4cf4310fd1d03de9b09180240a85bde42893e61cc3bff277a9622bb950ef7dec"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "99b1531d27f5ca2006cb1dba69e79f67be5a19098b2fef28491ad0419ad02d00"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Scalars.lean@f6ccefd14ba7",
@@ -9235,16 +9079,22 @@
       "digest": "f6ccefd14ba7013d9279e6b0ed99defdddfe689db3e053b264b941501838061f"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/State.lean@3d29f60e79c0",
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/State.lean@618b080b1d50",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "3d29f60e79c05293b2e10d501692ca59254cd8d1ac20bff67553cd6d88128fe6"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "618b080b1d50575669b2c2b6ea6766a9ae18eee371d8947116dea1ec5bec056b"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compile.lean@27461dda0e37",
+      "record": "pin:docs/review/core/sources.json#Noctium/CallContinuations.lean@fc897f355f9c",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "27461dda0e3792b6d671e52e11d0fb1c60247af57d595f9577ba5393240756f9"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "fc897f355f9cc7ecb1ea30ce3d157b471d7f39e9ee4f123bb2bc75b14770b58a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile.lean@16b48348a314",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "16b48348a31416eb1a791e93c3304ee121325c2510664a6d8371185c2a82cc54"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Compile/Accepted.lean@0a20e2609358",
@@ -9253,10 +9103,10 @@
       "digest": "0a20e26093583fad5d07fa76cb59478166997574a9b5851bf360591ab65035ac"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Entry.lean@d130ea7a6645",
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Entry.lean@21cea80ac5f7",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "d130ea7a66455161235cf7412823f80cb31c054e2c6ca6534cdebde179604797"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "21cea80ac5f7f5daa9b0c74e62f990f36926bd9c39e1c2d822a47690d55c0999"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Compile/Metadata.lean@c8353f1d6d63",
@@ -9265,10 +9115,28 @@
       "digest": "c8353f1d6d63525235f337b3addefd6efb97aadfa8cd2d661a02975b80252e3b"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Refusal.lean@8905400f3340",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "8905400f3340553bcb0a6264a4fe4479b89dcd1322dd929631da039b7357543e"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Compile/Request.lean@03d7b79c40ca",
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "03d7b79c40ca5d6902de9978c6a8902c07fac364f49d6bfa31a315ef7626285c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Resolve.lean@ec023d86924e",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "ec023d86924eaaa0336e0288013a642f0e4f5583aa9a20b56cdb6199031a1b61"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Source.lean@f50769019af7",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "f50769019af76c14d44042535d42eea647d7c679f1c85b95dfb4d73d7cf183ba"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Compile/Standalone.lean@13aed35bde3f",
@@ -9283,22 +9151,64 @@
       "digest": "96a969eb0509261b33e8f699938f8a7c2c4d25a30c309d4ecd9570768f6665fe"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Disclosure.lean@c153e2da5370",
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Witness.lean@aac1313e6c95",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "c153e2da5370f86c12b12e4a65ae664e1dd2604ac44a7e3ea7daf9753df36db4"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "aac1313e6c95844da2b3241fa27b3a49912329ce0176f1a7954f415c815f7b82"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Evaluation.lean@15898d621f74",
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/WrittenNames.lean@bb0672fcdb0b",
       "step": "R6-core",
-      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
-      "digest": "15898d621f742c714ea1d5ad5c137ee61ccdcfd228660390c6d4fcc6601ed72c"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "bb0672fcdb0b35466945987449a0158d6cec09e267b0e8973360763e22d87e45"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Field.lean@f51d2c6a5337",
+      "record": "pin:docs/review/core/sources.json#Noctium/Compiler.lean@a8529c5927c7",
       "step": "R6-core",
-      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
-      "digest": "f51d2c6a53375f7111885e41b7ceb7a238435e650bbd90f6f971257c5bbd70cb"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "a8529c5927c738832b0b172659c41bcb8a5420fe3170232c998fe1f507e856f0"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/ComponentDisclosure.lean@caef10028516",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "caef10028516a0437627bbde20211b828340b7be87fcb00d0317b4250c0690a0"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Control.lean@a06c64d4b877",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "a06c64d4b8778dabba76e3a76ee6d858175a653abae27c63d28e81cb0a60ac52"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Disclosure.lean@e53c758286dd",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e53c758286ddf61d62eb34e990cfb4c2950a0bcd2fea0e28ed91318cc924ce22"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Evaluation.lean@457786e9133d",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "457786e9133d9dcb9c3d510aedae1a7f1f6c43cb55d6075b8e38fb2b01bc3de9"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Field.lean@65595f0ed9c7",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "65595f0ed9c7c8dbe61b84393ce2f71844cd59ecc02c65aa712107f0ee5d6bc8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/AsciiNames.lean@e3922b2e7f75",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e3922b2e7f75096c1f20f8d122e582b87ad52236228bd2ba60a01720f1063fad"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core.lean@42a991b2ab12",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "42a991b2ab12421a1f6b0471f9dd63933ac0d588025991d15b6fe3d4534cd4d2"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/CallArguments.lean@05de138f2034",
@@ -9307,46 +9217,46 @@
       "digest": "05de138f2034aa79df95addc2cfc6e13d440e7496b58f67f6d0de536dc8a05ef"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Circuits.lean@8bbc0ab1b058",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Circuits.lean@ef41375c977e",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "8bbc0ab1b058919db04b3775101fcbe31828f7c0e4aad76ce4a7f582eacd7d8d"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "ef41375c977e889b80da097e3f18d84e699bf025288a9663ddacf14876a9ffda"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/CoinState.lean@c4aa1e521ea1",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/CoinState.lean@b0fc0191d286",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "c4aa1e521ea1a9dbd8e2bce0c84c4b7bb3f7459c79c1f53ce90efb582eddc917"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "b0fc0191d286b69338bfb0d7f41ff5c845f504561507c50941b7e5ec8e60684b"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Coins.lean@a5ff4739dacd",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Coins.lean@4fb22dd9daea",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "a5ff4739dacde933dfc50e097392a80473765e789e3d048f0a47d1295da0166a"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "4fb22dd9daea58db9d888026432165486cf971f06bf790e8c8cc3430bd356421"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Commands.lean@81823e25b0c4",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Commands.lean@427c991fea56",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "81823e25b0c49e61459e2f3f51ba07e4f1cecd2c4ce40e5eeb14794274e7bc78"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "427c991fea56be0d256dd61f9940f19691f3f996807c0e58a1fa7fe04b932599"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Constructor.lean@de14655f1fcb",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Constructor.lean@86b96d846836",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "de14655f1fcb1f369d2dadcb411c7299c5191630d963176ea6dc506f9a74c6ca"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "86b96d846836d6dffe9924f63a7f080ebad2e493ab55a64dd3e73b46a4f051cb"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/ConstructorInputs.lean@bb5b4c84c9e4",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/ConstructorInputs.lean@913d887f248c",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "bb5b4c84c9e40d675344ac9989a426de969e348543f814ae887e831061bb25ff"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "913d887f248c041dccfb7e971223e0f59780c2e4e0f3e2eeb0055a9101059db6"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Contract.lean@fa65f2bd4656",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Contract.lean@d8229d4d50cb",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "fa65f2bd4656e301d5f18ab6f40786b040998329814be6bd1e2f18ca857249f2"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "d8229d4d50cbe96fd2ef85a3b464a5ef7eecd7bc7a6870ab8275ac2724c511f8"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Documentation.lean@f4a8bb465dda",
@@ -9355,64 +9265,40 @@
       "digest": "f4a8bb465ddafef5235bdce4b660c794d6da968ab7bda5f181dff478c1a0e62b"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Effects.lean@ddb5dacdb57d",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Effects.lean@78bec3a402aa",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "ddb5dacdb57d69f00d199dad935ac093f8808082d60e12090c76d4e84a956566"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "78bec3a402aa193833278a99e669d425120813cfc2547e23680bdc2714997ad8"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Entry.lean@f7b510c20807",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Entry.lean@602e97f6e50d",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "f7b510c2080766fd3dedd4c093b2079dcbdcb50938735c128c6d58821d3cc244"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "602e97f6e50ded196cb265e62af0bbe2db990598ecc6af719fa749b9a827cb5c"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/EntryChecks.lean@497ef83e75b8",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/EntryChecks.lean@8f2c5bf665c0",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "497ef83e75b879d9a33c340948879467006ff5117754be9910d8092a81846431"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "8f2c5bf665c08431d4d66e3198ac5c12cbb15b7fbaee024717a1caf1e5b43c84"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Events.lean@9419acc561ea",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Events.lean@b1c7fd336c4b",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "9419acc561ea865d00400e53761de6366e4fa7383a2444c880aa0ca0e9ecb4a6"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "b1c7fd336c4ba4504f4b7b738940783d1b4886684f67fbe449260d0f7d8cd0eb"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Aggregates.lean@baa1f9e290fb",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Aggregates.lean@4b5d729b118d",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "baa1f9e290fb8b0584dadcf9559cd10ae5cf8ffad8cb5f165023e2732a069e68"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "4b5d729b118d83fdf4ef0b58a49c4ed9c93bf7481523cab5f4b38e49e4dff241"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Bytes.lean@b3c7709850ef",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Bytes.lean@69fd0f6722a4",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "b3c7709850eff623ad0d561c94f1340268df9f24c6a7016338739667c7dbbf05"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Control.lean@7df0ffc8c748",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "7df0ffc8c74891394e8d71a806a84646e82bc51440037a203e05ec522477df96"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Curves.lean@5e484ab7b858",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "5e484ab7b858a6beb74a480b0b8f947daa7d0da8bfb7b94d2c9dde8625aca76d"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Hashes.lean@71259c0d0575",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "71259c0d05751fb54a207df20e589619bf1466b17f0058286eb6fdc2513bfb97"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/LongList.lean@a92b3e88b83f",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "a92b3e88b83f2ce98c32b18311ad0e978e808faddc455ec0b98a859e9868a186"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "69fd0f6722a4eb634b87231bebda87b037f6aea947ad3d846afaa825b114d01f"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/MerkleLeaves.lean@5db5a5556ef5",
@@ -9433,10 +9319,10 @@
       "digest": "841ef0599fa9dfe669fd0f5e65caf23dd310c47aa60e2d0b9cc7c839b5cfdcbe"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Operations.lean@0da091ef4c96",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Operations.lean@6e309b44fb64",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "0da091ef4c965ecc865cd1b6ccdd4318741c8705fdb8df74afd4184da9dc2f0f"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "6e309b44fb64b256985584f8364510c0a69afc96670d81e33d13aed3f0a172a9"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Paths.lean@07670c62ca8d",
@@ -9445,16 +9331,16 @@
       "digest": "07670c62ca8d6392422931677a52279da2af2154c9fce9b69e1f9fadf51a882b"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Records.lean@dbcc5be5bbc8",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Records.lean@e17534d6378c",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "dbcc5be5bbc8028142a9dc7f49ba95fa7c9da2879e85e2893c47432a5d097aa3"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e17534d6378cbe21ed2f462e7e63198b85a0f5e0134f635e348fcd3e37db200f"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Registry.lean@b0b55c180169",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Registry.lean@c0e77c218680",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "b0b55c1801694fd6ac8328030792fd73109011adc7686898e917b3cf3621d271"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "c0e77c21868093ac57b50fb57695e61ea50e964b4f411c7b0927ae6e22832147"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Returns.lean@e0015f27c50d",
@@ -9463,40 +9349,10 @@
       "digest": "e0015f27c50d08f1dff236a8052790f9fd8b4ba67e857b6a1c486118f63a354e"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/StateDeclarations.lean@8024df6b3a6e",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/StateDeclarations.lean@c2a3f3388fe6",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "8024df6b3a6e53aa124620fb3f16b04f90633a69aef184b253fbceb8c8c07930"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Aggregates.lean@34e5e23d7326",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "34e5e23d73263fc4c97af652b733f3b4e7a1e39858236ad5074bca909f95c607"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Bytes.lean@1abd813886b9",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "1abd813886b96e42c184ff2f9a35a253f7ba7208c1ac53100d0da3e5512878a4"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Control.lean@1c38ac75b823",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "1c38ac75b8231fd2c1c043f85253aa1a463b1099cebae24de0640cbd19e8f7e5"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Curves.lean@e7341113978a",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "e7341113978a94a1cf21d9a3a260b3273033a0321042a644ab2ed62458ca5f8c"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Hashes.lean@65c9756324f4",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "65c9756324f4a0e0c5855f90a8779fb31c47470e6b122728dffa52b7d45d7760"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "c2a3f3388fe68c3becdfd3922161de15e6b9322c1e04f9327a72a2ef120baa19"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Helpers/AggregateLayout.lean@68624dccad5c",
@@ -9511,6 +9367,12 @@
       "digest": "f0494b417ab72d9caf97f9e6fc0cff158b228e6c1190a6b1545f5c6fa88484ac"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Iteration.lean@4ff622bf465f",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "4ff622bf465f2979dccf706e3371176806f0367c42a73e1e5527acf070965823"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoopExpansion.lean@d36eb23cc649",
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
@@ -9523,16 +9385,16 @@
       "digest": "5a29a00da9cec3f7a094dcff85d29fc7200e6afe4b5110b1b263f64ad68d9176"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoweredValues.lean@eafd555304ac",
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoweredValues.lean@e66dc64c4637",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "eafd555304ac4fa6e140675712aede87fe51c6af70d7b053c1234b85494273a6"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e66dc64c463792666f011ed964f9bccdcb063c794f2e841fa946e35b4d35ef2a"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoweringState.lean@3cb383c9e6be",
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoweringState.lean@7298d84be38c",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "3cb383c9e6be47631541b1746221c68ee2256b779583ec7c2515261800ca6899"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "7298d84be38cc28ad68f7d8bd38617bf83168f8bc5472ffeca2aa8d4e54214f3"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Helpers/NameResolution.lean@e236e8ab055e",
@@ -9575,6 +9437,12 @@
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "6dc13e49899e036acbcb8bc0903726ddb75cca4030c1af627a74c96eb8e9559e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization.lean@1eaa8292be0c",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "1eaa8292be0c858b7e55487b1d95ad24c75a9de9268d700edf9c332aa0e5b069"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/AggregateCasts.lean@d99da05d2672",
@@ -9625,16 +9493,22 @@
       "digest": "f55c7cb2aa324958c3e36627a66d4d264109b387479e2a073dd8cecdc678a1eb"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/TermLowering.lean@a54ebd3582a7",
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/TermLowering.lean@0a35b9e0abf0",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "a54ebd3582a7ce8b1a5bc400f43bcc147c55b203c16ad91d830b736f484ea480"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "0a35b9e0abf02f3136cee1d00a555f3402c9936e4ab1c770331e636052d5250e"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/TermTypes.lean@309c329e4408",
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/TermTypes.lean@a180fd971ee7",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "309c329e44081d85f754d6220b112821501530f8dc72e38d72d27c205410cc31"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "a180fd971ee74fa913f7814ace342fa575788042253fd5ae7db6c17d331bbb67"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Wire.lean@b26b408889bc",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "b26b408889bc8c082c078082f0ae9c136bb420692148985566034d09dee60996"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/IR/Circuit.lean@7f5b57056adc",
@@ -9649,10 +9523,10 @@
       "digest": "83829bd25990aa96e3b5e36a088e2b551d1c801137f7282fc9fff4000762756f"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/IR/ConstructorValidation.lean@e6b1269efa80",
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/ConstructorValidation.lean@ae6478ead545",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "e6b1269efa80190c77f5f5dc19aebc54fd5b2de53438608fe637c503f89ce203"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "ae6478ead545ee3c97aa349db1b951926c96ad55335049ea9c280990c5b0c9cb"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/IR/Contract.lean@bdc0c7033749",
@@ -9673,10 +9547,10 @@
       "digest": "227c008110f8ec2c81393317d8db31cd0fcf70efe3e2fd90d3ee1f9d3aa9a9be"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/IR/EntrypointValidation.lean@aa98f6135988",
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/EntrypointValidation.lean@90245b8ca3f8",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "aa98f6135988a8ca8f30d80d7578e1b7b83daec31487d5ff4412fe3e21fddcf8"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "90245b8ca3f8d329b9591fd667db07dba5a0220791a2399a60ef4667b4a7a842"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/IR/Expression.lean@ddd47958f214",
@@ -9719,6 +9593,24 @@
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "429f0aefb1245592d0ec3bb89c9f42141fb3c3b6226e8b4e83b7ca97092282b3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Limits.lean@c5e5a3ec2c5a",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "c5e5a3ec2c5a26c336ab269493194b1734ef2437b012affff64ca3cee8aee7ba"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Merkle.lean@1707fbbb7ee3",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "1707fbbb7ee334d65c64bfe367add32aadaca2ea2074831f608a47a2375229e1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules.lean@45f1ae3f9d3f",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "45f1ae3f9d3f023ee5ce9f83a1530848f8cadd8174fb383da0eefd2bd7abe022"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Modules/Arguments.lean@01586cde558f",
@@ -9781,28 +9673,76 @@
       "digest": "63a41f7ea8f759b545f9369d9275eabee8920f67146bbf3f455462ccb3556835"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/NativeExpression.lean@1ddc3c5915be",
+      "record": "pin:docs/review/core/sources.json#Noctium/NativeExpression.lean@38733772930e",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "1ddc3c5915be2c51f52104fd7c115c26100e07929c52e1a35dedba26804dcdde"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "38733772930e27c53d5c6159fbcd88cd662bf03bf741f499b5910204ad7d8fba"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/PlanFields.lean@731f3bcae149",
+      "record": "pin:docs/review/core/sources.json#Noctium/PlanFields.lean@17ec5a1d917d",
       "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "731f3bcae149b7afbb47f0828149030eb796e3d03c22c6f649489d5618a1f387"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "17ec5a1d917de893ae852a006f2753d4c99448c482b52ac2ccfb13039ceb7908"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/RustBinding.lean@b17d1e65e0d0",
+      "record": "pin:docs/review/core/sources.json#Noctium/RustBinding.lean@658e2e50b0ce",
       "step": "R6-core",
-      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
-      "digest": "b17d1e65e0d0f6cc7700bf62cffa07b35979c2d65a8ee79fe453549e3fdb9ae8"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "658e2e50b0ce1872900a0d4615fa2280161f84e64a84fc3f2378cd66275c71cf"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/ScalarPolicy.lean@b25512117dd2",
+      "record": "pin:docs/review/core/sources.json#Noctium/ScalarPolicy.lean@7799baf7f119",
       "step": "R6-core",
-      "reason": "Narrower Lean imports changed the compiler sources. The core comparison awaits review and a fresh run.",
-      "digest": "b25512117dd2c4c8e5ede34d3a040f490623061d63269920ec4e2c8a1b5a998f"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "7799baf7f1196adf45e1f9dff3845e31fe2995b5fa998b0e3bc6833984d1b497"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics.lean@de0adbd99b70",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "de0adbd99b7014b556db90bacbee9ce97b4a25ea164c22c4c1aff40d177919a2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/EffectStep.lean@bd97fcb81e45",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "bd97fcb81e4510ca6821fe56058a8fe27cc43d62e2af2280b7c8a2b41768b18c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Expression.lean@04e54fb64cf6",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "04e54fb64cf6478796be39e6e8fca30d5ae7ba6125d88e048f66fd1f6a09cfc3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Storage.lean@7004cbff99bb",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "7004cbff99bb04a64c99046c81bd6de11ec12cab9f5ad0fd779915a5ee67cbe4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Values.lean@38804ec2aff9",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "38804ec2aff9bfa46b49cfb5bb7adc96add662b8c186d8696b982a1854dfbad6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/ShieldedBurn.lean@23e64ae4b6f3",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "23e64ae4b6f356be4a34831a9998df9c35b3b8dbd438c7f969796a43fffe70ee"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Target.lean@386e047e846c",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "386e047e846c3eb67b989a676514693175ac7ae668cf7253ce04041470f189f6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/TypeScriptBinding.lean@81538926209c",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "81538926209cc642df1c87e33e3cadbe03f9d01d0cffcde3288e67922607a113"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Zkir/Row/Operand.lean@02ca416b5d0c",
@@ -9821,6 +9761,18 @@
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "4cdd54247ef7bc9cc9075505f966d0074a3fa2712b7ebc94305b605cd8008340"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#docs/review/core-promises.txt@101aed27f950",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "101aed27f950516f5e305e9e3b56608bbc21804a7ae496a2b8f5f7c015737e18"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#lakefile.lean@66193007d77b",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "66193007d77b7ea052a39a90b09e89cc0210a3a9de4dfcc6c99a1465e025fcf6"
     },
     {
       "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#Noctium/Backend/RangeDedup.lean@23e567fda235",
@@ -9883,10 +9835,28 @@
       "digest": "8196272c2a9e38a537cb9d879372e827e895dff6b9ca93003c3115ddeca788c9"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeMeaning.lean@b1d527cf44ab",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "b1d527cf44ab51f3af5f847f1018f3e6d5c3221062c3fb53b1b57561f0079ca8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer.lean@e01c36718083",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e01c3671808321663e3d085e18e0f25064cf9b1b9cf952de6f19ad49ef105e4a"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/BytesWire.lean@f6d4bc38f975",
       "step": "R6-core",
       "reason": "This delivery adds or changes the file. The step did not run on it.",
       "digest": "f6d4bc38f9759043ac48e61223aaece9b97737a30b1b1358025b279b3ee96dcf"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Control.lean@3786bed7df76",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "3786bed7df76366c5c524ccfc4d04ebb6c941e583212e4da71d93470daf00949"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/ControlCommitment.lean@5c31f0a13664",
@@ -9901,10 +9871,28 @@
       "digest": "1c643f2d92b3e22168429b9f9adc6f552e9ac44bc26e25b4e653d4acbcfb23a9"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberArithmetic.lean@92e556c6ab24",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Curves.lean@9e307138c0c0",
       "step": "R6-core",
-      "reason": "This delivery adds or changes the file. The step did not run on it.",
-      "digest": "92e556c6ab240c370ef4cc20e75c0d66c2e833df7c3d87d3dab8af47f3985a07"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "9e307138c0c0ce39f405f39a3ead7d6c1d88398d2ace75fcd36c18cd2c450134"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Hashes.lean@076ec82b5720",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "076ec82b5720c84cf079059c200581cd71742f9ab569f5b45cb0ba3c535aa48f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Number.lean@fb8aae6cfb70",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "fb8aae6cfb704b0096787510deb7f63c46b268b5ef10bb2193098c1dd71bf246"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberArithmetic.lean@2b8d4fbae44f",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "2b8d4fbae44f87d260a2997c8784fd0dc9fdaa88a6c6c3308d1b4852eae33b67"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberCast.lean@fc7f6d780264",
@@ -9919,10 +9907,22 @@
       "digest": "372bdaf031e3aa7949435d2dce4f1ea80157d9b41390bee582e3cb612f122ce7"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberJoin.lean@b2ae6747da21",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberJoin.lean@e1a5d65e58f4",
       "step": "R6-core",
-      "reason": "This delivery adds or changes the file. The step did not run on it.",
-      "digest": "b2ae6747da2122ed3accbcb66be0f754cb4a9f058a3005ee3486075f2c68033a"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "e1a5d65e58f417c36ad284e3aa7bcbd5edf94b1181f42414dc37908c5cf8113a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Shared.lean@cde71fb01910",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "cde71fb019104b3b69e9a629cc3094d01a0220c265bdad166e4e784b56100df3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expressions.lean@1f8faebe3a03",
+      "step": "R6-core",
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "1f8faebe3a0317f27731d0f11d2e9094fd743af89cb78bdb92a80d02a72fafb9"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/StatementAction.lean@2ac9e2e5ab0f",
@@ -9931,10 +9931,10 @@
       "digest": "2ac9e2e5ab0fc6b26f037f7ce9d2d579f7769dd5da93b67b7791e2f9e052cc76"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Statements.lean@c89532865ab4",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Statements.lean@5dcfe7e18591",
       "step": "R6-core",
-      "reason": "Replay the source checks after the division of the front end and the joins before it.",
-      "digest": "c89532865ab41b12e6141c4e923d41ceb82ef8d2e17fc272caafcf4381b85566"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "5dcfe7e1859155563065cf063fde1ab7012219df3a172087a0743469fb9b3dd8"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Storage.lean@88f753dd270e",
@@ -9949,10 +9949,10 @@
       "digest": "83b9203720fbd61ca42fd39297020d70e3b3a864ce0857a5a74b6331ee31f955"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Tree.lean@fd15a12a25c4",
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteCircuit.lean@c14e817b6b93",
       "step": "R6-core",
-      "reason": "This delivery adds or changes the file. The step did not run on it.",
-      "digest": "fd15a12a25c45f29c19655317c574a0f166ef20a7b41867179bd26e6a6476fb4"
+      "reason": "The reviewed core pins await a passing core-promises run and verified renewal.",
+      "digest": "c14e817b6b93a31a398272bc7e48c2eb3fabb887f7a5b3412d6e40890cbc7e4a"
     },
     {
       "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#Noctium/Verification/BoundedScalarsRelation.lean@2c4fa2ec1865",
