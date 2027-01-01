@@ -54,10 +54,9 @@ jobs:
           python3 -B scripts/compare-forms.py
           python3 -B scripts/check-unrun-lean.py --all --jobs 4
       - name: Judge random contracts with the pinned Midnight code
-        run: |
-          set -euo pipefail
-          bash scripts/check-random-contracts.sh
-          python3 -B tests/test_replay_ledger.py
+        run: bash scripts/check-random-contracts.sh
+      - name: Judge what comes before a refusal of the ledger
+        run: python3 -B tests/test_replay_ledger.py
   release-manifest:
     if: github.event_name == 'workflow_dispatch'
     name: Reproduce the release manifest on Linux
