@@ -8,6 +8,7 @@ A file fails unless at least one of its tests passes. NOT_RUN names the exceptio
 """
 import json
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -45,7 +46,11 @@ def cases(suite):
 
 
 def run_child(file, report, left_out):
-    """Run the tests of one file in this process and write the counts to report."""
+    """Run the tests of one file in this process and write the counts to report.
+
+    SIGTERM ends it like Ctrl-C, so that Python still removes the temporary folders.
+    """
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     path = Path(file).resolve()
     sys.path.insert(0, str(ROOT))
     loaded = unittest.TestLoader().discover(str(path.parent), path.name)
