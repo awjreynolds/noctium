@@ -45,7 +45,7 @@ For a local run after building `noctium`, run `python3 -B scripts/compact_tools.
 - `planted-faults` takes 12 machines. Each run of `random-contracts` or `lean-files` uses one builder, then four machines (eight with `first_seed`). Each other suite takes one, so the two parts of `call-replays` run one after another.
 - Runs work side by side. Only a run of the same suite and commit waits for the earlier one. Nothing in the workflow limits the machines of all runs together: whoever starts runs counts them. GitHub lets the jobs wait that it has no machine for.
 - No job runs while the repository is private, because GitHub then charges for the machines.
-- A part ends after 90 minutes. With `first_seed`, judging stops after 54 minutes and the job ends after 59 minutes.
+- A part ends after 90 minutes. With `first_seed`, judging stops after 54 minutes to leave time for the upload.
 - The workflow has no secret, no write permission and no cache. The Lean build archive belongs to one run. Later runs build from source.
 
 ## The record of stop-network

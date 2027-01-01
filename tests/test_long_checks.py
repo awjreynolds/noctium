@@ -55,7 +55,7 @@ JOBS = {
     },
     "part": {
         "if": PUBLIC,
-        "timeout-minutes": "${{ inputs.first_seed && 59 || 90 }}",
+        "timeout-minutes": 90,
         "needs": "plan",
         "strategy": {
             "fail-fast": False,

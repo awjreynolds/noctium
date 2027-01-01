@@ -107,7 +107,7 @@ jobs:
     if: github.event.repository.private == false
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.first_seed && 59 || 90 }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.machines) }}
