@@ -280,6 +280,14 @@ class UsualTrace(unittest.TestCase):
                       self.assertRaisesRegex(SystemExit, f"usual ledger comparison: {reason}")):
                     program["main"]()
 
+    def test_the_suite_ends_with_the_comparison_with_compact(self):
+        checks = runpy.run_path(str(ROOT / "scripts/long-checks.py"))
+        commands, link = checks["SUITES"]["usual-network"], checks["RESULT_LINK"]
+        self.assertIn("python3 -B scripts/compact_tools.py --install", commands[:-2])
+        self.assertEqual(commands[-2:], [
+            f"python3 -B scripts/proofs/replay-usual-localnet.py --output {link}/usual-live.json",
+            f"python3 -B scripts/proofs/compare-usual-ledger.py {link}/usual-live.json"])
+
     def test_no_synthetic_switch(self):
         pins = TRACE["pins"]()
         data = json.dumps(self.data, sort_keys=True, separators=(",", ":")).encode()

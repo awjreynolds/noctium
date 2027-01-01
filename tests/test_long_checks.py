@@ -280,13 +280,6 @@ class Workflow(unittest.TestCase):
         self.assertEqual([line for line in lines if not PINNED.match(line)], [])
         self.assertIsNone(PINNED.match("      - uses: actions/checkout@v7"))
 
-    def test_the_usual_network_ends_with_the_comparison_with_compact(self):
-        commands = checks.SUITES["usual-network"]
-        self.assertIn("python3 -B scripts/compact_tools.py --install", commands[:-2])
-        self.assertEqual(commands[-2:], [
-            f"python3 -B scripts/proofs/replay-usual-localnet.py --output {checks.RESULT_LINK}/usual-live.json",
-            f"python3 -B scripts/proofs/compare-usual-ledger.py {checks.RESULT_LINK}/usual-live.json"])
-
     def test_client_network(self):
         suite = "client-network"
         self.assertEqual(checks.SUITES[suite][-1], "python3 -B scripts/proofs/replay-usual-localnet.py"
