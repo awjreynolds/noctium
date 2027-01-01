@@ -111,7 +111,7 @@ class Broken(RuntimeError):
 def library():
     found = LIBRARY if LIBRARY.exists() else LIBRARY.with_suffix(".so")
     if not found.exists():
-        raise Broken("run lake build first: the shared Noctium library is missing")
+        raise Broken("build the compiler with `lake build` first: the shared Noctium library is missing")
     return found
 
 
