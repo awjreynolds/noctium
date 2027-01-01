@@ -704,8 +704,6 @@ def joined(commit, suite, results, outcome):
         files = read_part(folder)
         if files is None:
             problems.append(f"part {part}: no result")
-            if suite == "random-contracts" and fresh_start():
-                problems += [f"part {part}: {reason}" for reason in fresh_problems({}, part)]
             continue
         wrong = part_problems(*files, commit, suite, part)
         wrong += evidence_problems(folder, suite, commit)
@@ -713,7 +711,17 @@ def joined(commit, suite, results, outcome):
         rows.append((part, *files, wrong))
         if not wrong and suite == "random-contracts":
             seeds.append(files[1]["seeds"])
-    if suite == "random-contracts" and not fresh_start():
+    if suite == "random-contracts" and (start := fresh_start()):
+        seen, overlaps = set(), set()
+        for _, _, details, _ in rows:
+            part_seeds = set(judged_seeds(details))
+            overlaps.update(seen & part_seeds)
+            seen.update(part_seeds)
+        if overlaps:
+            problems.append(f"seeds in multiple parts: {ranges(overlaps)}")
+        if missing := set(range(start, start + FRESH_PARTS * PART_SIZE)) - seen:
+            problems.append(f"unjudged: {ranges(missing)}")
+    elif suite == "random-contracts":
         problems += seed_problems(seeds)
     return rows, problems
 

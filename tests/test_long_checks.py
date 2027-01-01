@@ -648,6 +648,24 @@ class Join(unittest.TestCase):
         self.assertIn("90002", details["failing"])
         self.assertNotIn("private result", json.dumps(details) + said.getvalue())
 
+    @mock.patch.dict(os.environ, FIRST_SEED="90001")
+    def test_fresh_overlap_even_when_the_plan_agrees(self):
+        suite = "random-contracts"
+        original = checks.seeds_of
+
+        def overlap(part):
+            first, count = original(part)
+            return first - int(part == 2), count
+
+        with mock.patch.object(checks, "seeds_of", overlap):
+            for part in range(1, 9):
+                result, details = part_files(suite, part)
+                first, count = details["seeds"]
+                details["judged"] = list(range(first, first + count))
+                checks.write(self.folder(suite, part), result, details)
+            self.assertIn("seeds in multiple parts: 95000", self.problems(suite))
+            self.assertIn("unjudged: 100000", self.problems(suite))
+
     def test_fresh_limits(self):
         for seed in ("3400", "-1", "1; false", "999999999999999999999"):
             with mock.patch.dict(os.environ, FIRST_SEED=seed), self.assertRaises(SystemExit):
