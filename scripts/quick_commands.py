@@ -1,6 +1,6 @@
-"""Read the Python commands of the jobs `quick*` from ci.yml, for a computer with Git and Python only.
+"""Read the Python and Node commands of the jobs `quick*` from ci.yml.
 
-ci.yml is the one place where a step lives. LEFT_OUT names the files that stay out, NEEDS the tool
+ci.yml is the one place where a step lives. LEFT_OUT names the files that stay out, NEEDS the tools
 without which a file stays out, PART the test class that runs without that tool, and PICKED the quick
 tests of a file that no quick job runs.
 """
@@ -17,19 +17,23 @@ WHITESPACE = "git diff --check HEAD^1 HEAD"
 RUNNER = "scripts/run-python-tests.py"
 SLOW = "takes more than 30 seconds"
 PACKAGES = "sdk/typescript/node_modules"
-NPM = "needs the npm packages of sdk/typescript"
+NPM = "needs the npm packages of "
+BASED = "runs only with --base"
 LEFT_OUT = {
     "scripts/job_time.py": "measures a job on GitHub",
     "scripts/run-other-tests.py": "takes some minutes",
     "tests/test_rehearse_quick.py": SLOW,
-    "tests/test_compiler_identity.py": SLOW,
+    "tests/test_compiler_identity.py": "takes more than a minute",
     "tests/test_scalar_review.py": SLOW,
     "tests/test_lean_coupling.py": SLOW,
     "tests/test_sdk_host_conformance.py": SLOW,
     "tests/test_evidence_overlap.py": SLOW,
     "tests/test_check_either_key.py": SLOW,
-    "sdk/typescript/test/check-bundle-pins.py": NPM,
-    "tests/test_host_recovery_record.py": NPM,
+    "sdk/typescript/test/check-bundle-pins.py": NPM + "sdk/typescript",
+    "tests/test_host_recovery_record.py": NPM + "sdk/typescript",
+    "tests/check-unbound-names.test.mjs": NPM + "sdk/typescript",
+    "scripts/check-unbound-names.mjs": NPM + "sdk/typescript",
+    "scripts/preview/funding.test.mjs": NPM + "scripts/preview",
 }
 NEEDS = {
     "scripts/check-code-rules.py": "cargo",
@@ -55,6 +59,7 @@ NEEDS = {
     "tests/test_partial_observer.py": "node",
     "tests/test_proof_source_closure.py": "lean",
     "tests/test_run_c_programs.py": "cc",
+    "tests/test_rehearse_quick.py": "lake lean node npm python3.12 ruby",
     "tests/test_run_compact_comparisons.py": "node",
     "tests/test_runtime_suites.py": "cargo",
 }
@@ -111,6 +116,10 @@ def read(root, base):
             command = words if words[0] == "uv" else words[2:]
             expanded(file_of(command), root)
             found.append(command)
+        elif re.match(r"node (--test )?[^-\s]", line) and "$" not in line:
+            start = 2 if line.startswith("node --test ") else 1
+            words = line.split()
+            found.append((*words[:start], *(name for word in words[start:] for name in expanded(word, root))))
         elif line != WHITESPACE and not CONTROL.fullmatch(line):
             other.append(line)
     return list(dict.fromkeys(found)), list(dict.fromkeys(other))
@@ -118,16 +127,18 @@ def read(root, base):
 
 def file_of(command):
     """Return the file that a command runs."""
-    return next(word for word in command if word.endswith(".py") and word != RUNNER)
+    return next(word for word in command if word.endswith((".py", ".mjs", ".ts")) and word != RUNNER)
 
 
-def choose(command, packages=False):
+def choose(command, base=None, packages=False):
     """Return the command to run here, or None, and what stays out with the reason."""
     file = file_of(command)
     why = LEFT_OUT.get(file)
-    if why and not (why == NPM and packages):
+    if why and not (base and (why == SLOW or packages and why.startswith(NPM))):
         return None, f"{file}: {why}"
-    needed = [tool for tool in ("uv" if command[0] == "uv" else None, NEEDS.get(file)) if tool]
+    if command[0] == "node" and not base:
+        return None, f"{' '.join(command)}: {BASED}"
+    needed = [tool for tool in (command[0] if command[0] in ("uv", "node") else None, *NEEDS.get(file, "").split()) if tool]
     tool = next((tool for tool in needed if shutil.which(tool) is None), None)
     if tool is None:
         return command, None
@@ -138,7 +149,7 @@ def choose(command, packages=False):
 
 def absent_tool(output):
     """Return the program of NEEDS that a failed command did not find on this computer, or None."""
-    for tool in sorted(set(NEEDS.values())):
+    for tool in sorted({tool for tools in NEEDS.values() for tool in tools.split()}):
         if shutil.which(tool) is None and re.search(
                 rf"No such file or directory: '{tool}'|\b{tool}: (?:command )?not found", output):
             return tool
