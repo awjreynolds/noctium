@@ -3526,7 +3526,7 @@
       "record": "scripts/proofs/check-sdk-operation-registry.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "069dae12565706f354513477030dfa9fc962161ae8ab96514024edd1cebd63ce"
+      "digest": "81fc38f4283c556652d7de5edb785d9b4de9ea650c4ffea5b431c5bd005801de"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-abi.py",
@@ -4120,7 +4120,7 @@
       "record": "sdk/typescript/test/operation-profile.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "1f7f41a47eaa32fd1dfa02f1ae87379d8038616fa4aa95a632fd21e0549feb1c"
+      "digest": "4b8dab3def8b6b42a6dfffebf6233ff565a1e993a4fa4e2e00132a85089b3be6"
     },
     {
       "record": "sdk/typescript/test/pair-config.test.mjs",
@@ -4138,7 +4138,7 @@
       "record": "sdk/typescript/test/prepare-qualification.py",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "4816c4cf3e9b49e0e864b281d6b3d769df357e74d32ae9b05bf3b6b611d7e12e"
+      "digest": "1068e0d7953653dcf14f8004ef1b6c0171896f434b3fa7f427eeb3d7647e6213"
     },
     {
       "record": "sdk/typescript/test/proof/counter-config.mjs",
@@ -4162,7 +4162,7 @@
       "record": "sdk/typescript/test/proof/scalar-fixture.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "117c65303a4f812655f95aff075375d0f3ffb43a891f16f0c26bbf96529172d1"
+      "digest": "eddf4bb863ee8affcc078647c76913449fe5165ff7adac730282dfa0ed373bc4"
     },
     {
       "record": "sdk/typescript/test/replay_browser_inspect.py",
@@ -4186,7 +4186,7 @@
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
       "reason": "Reviewed inputs await a successful run of their step.",
-      "digest": "844180340e9a0bcc850b432feadb988e960af9cd8daee3d7e22d6678f62fa550"
+      "digest": "33969546423e69cafb0046af97cb11225d901b76f00e543068fd7b420670d43d"
     },
     {
       "record": "sdk/typescript/test/replay_pair_hosts.py",
@@ -4354,7 +4354,7 @@
       "record": "tests/fixtures/scalar-witness/states.json",
       "step": "R5",
       "reason": "No completed run of R5 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "940961c848f71333dfea2f18c4952a9adeafffae5c77f74907514ffabbf1d157"
+      "digest": "d2d2fa835c2cdc82c51cce16980e8b960fff091eedea665e834759ccfc624a2c"
     },
     {
       "record": "tests/helpers/helper-prove-evidence.json",
@@ -8809,12 +8809,6 @@
       "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
-      "record": "pin:scripts/proofs/reviewed-inputs.json#sdk/typescript/test/proof/scalar-fixture.mjs@000000000000",
-      "step": "R16-review",
-      "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
       "record": "pin:scripts/proofs/reviewed-inputs.json#sdk/web/tests/transaction-replay.mjs@000000000000",
       "step": "R16-review",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
@@ -8867,12 +8861,6 @@
       "step": "R6-i0",
       "reason": "Reviewed SDK inputs await a successful run of their step.",
       "digest": "300c92503031851e9cb594bc8ea24ef62f41cfe75cf4586f2a74b24aa8c8ed50"
-    },
-    {
-      "record": "pin:sdk/typescript/test/replay_graph.py#sdk/typescript/test/proof/scalar-fixture.mjs@117c65303a4f",
-      "step": "R6-i0",
-      "reason": "Reviewed SDK inputs await a successful run of their step.",
-      "digest": "117c65303a4f812655f95aff075375d0f3ffb43a891f16f0c26bbf96529172d1"
     },
     {
       "record": "pin:tests/check-private-claim-current.py#docs/development/private-claim-ledger-review-2026-12-18.json@000000000000",

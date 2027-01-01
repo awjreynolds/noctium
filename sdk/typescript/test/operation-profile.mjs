@@ -6,7 +6,7 @@ import {isDeepStrictEqual} from "node:util"
 import {scalarFixture, planSha256} from "./proof/scalar-fixture.mjs"
 
 const operation = "TypedWitness.ScalarWitness.claim"
-const registrySha256 = "cac7cc07920fab00685930e807ea7e70fa06b9b27462674a4ce984c00fb918d0"
+const registrySha256 = "be9a2ffdb8ce5c55ea22cc0a69bfccf1aed90e418c28c642a54e33475964afb0"
 const metadataSha256 = "168b590c8f6993ab95e7a379e6338bd15113eaa9d444d197f076ab0f15ae3501"
 const sha = bytes => createHash("sha256").update(bytes).digest("hex")
 function checked(path, digest, role) {

@@ -533,7 +533,7 @@
   ["R6-i0", "sdk/typescript/src/index.ts", "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998", "scripts/proofs/check-sdk-pair-readback.py"],
   ["R6-i0", "sdk/typescript/src/index.ts", "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998", "scripts/proofs/check-sdk-scalar-host-inputs.py"],
   ["R6-i0", "sdk/typescript/test/generated/pair-abi.mjs", "f4fe4b12f91eee6f0657e0a50f534288a66a2d212085ba729f40dd8ed924b263", "scripts/proofs/check-sdk-pair-abi.py"],
-  ["R6-i0", "sdk/typescript/test/proof/scalar-fixture.mjs", "117c65303a4f812655f95aff075375d0f3ffb43a891f16f0c26bbf96529172d1", "sdk/typescript/test/replay_graph.py"],
+  ["R6-i0", "sdk/typescript/test/proof/scalar-fixture.mjs", "eddf4bb863ee8affcc078647c76913449fe5165ff7adac730282dfa0ed373bc4", "sdk/typescript/test/replay_graph.py"],
   ["R6-i0", "sdk/web/tests/run-localnet.py", "511395efb63d30050e74cbec9bad2396b04f5c74d5c1d18ef5331a4fb2037a4a", "sdk/typescript/test/replay_corpus.py"],
   ["R6-i0", "sdk/web/tests/transaction-replay.mjs", "b1a327a562edc88b8b7e8f2769e077fe75314f297fe568cb63f8782ee7aa5d0d", "sdk/typescript/test/replay_corpus.py"],
   ["R6-i0", "contracts/ConstructorPreflight.lean", "dd5f231ee0c348e788dc4d69b1f3fe44de4d1d407eb362625a2819157e5c8681", "scripts/proofs/check-sdk-constructor-source.py"],
