@@ -27,7 +27,7 @@
   "runtime/src/bin/noctium-replay/statement_tests.rs": "71096d881725f4b913a408071e442f3924b4b814d4e8d8c45324e533e02c9f48",
   "runtime/src/bin/noctium-replay/wires.rs": "9b1563524770511a30d1fb59648cbe60d7585e3475cf1763fbdb922f5c0ddf60",
   "runtime/src/bin/noctium-replay/wires_tests.rs": "4c635f289c41118bfb6d5e2a23d0b64fe5ed8fb237ee45efb488ca353ff1e27c",
-  "tests/compact/usual-contracts.mjs": "041a869165cd2f7b293f0d54dea20fa514a75fc190e5001d385806eff5f19c58",
+  "tests/compact/usual-contracts.mjs": "10ecdcb1e2a65564e45e6c1bf5bc276c3d8dc0b7ed2944609f43b5180dc77fcf",
   "tests/compact/usual/Ballot.compact": "2779b7efcfe4166f308b118672b280e3f892572f099cd7f05639b5c59b8ba018",
   "tests/compact/usual/Calls.lean": "ee01b36b0d73ff2c9601c3d12d9d235d7cc29e890586c221d5cfbfb47bf18014",
   "tests/compact/usual/Escrow.compact": "28dc79958b95afc89e0fc646e39b6b6d784d13c798448b04c1469c6376dfd96c",
@@ -38,18 +38,18 @@
   "tests/compact/usual/Token.compact": "a2fcc1064d2c086492c47279551e3ceac0fc417dfdbc8a26da3b326a2305afd9",
   "tests/compact/usual/Vault.compact": "02a089711e6983b916e4acb10a6f3ec14376121da1de46a66d81cef57903a32d",
   "tests/compact/usual/calls.mjs": "a96a3badfd12047eb207baf1518b79d8ea58930963b63b2cda9fb8fbfd859c05",
-  "tests/compact/usual/compact-side.mjs": "3efb80e756449e91da358af26bfa8689e815b58756f1d7210b9213657c4dfd57",
-  "tests/compact/usual/compare.mjs": "7457d81a20f71cd76f67317b9b08904fbda9451ed5b48d98936cae871e89ca5b",
+  "tests/compact/usual/compact-side.mjs": "71d04bf78958887b82457f78171437e7e4ab616dd5a8766e6d298e7654acd435",
+  "tests/compact/usual/compare.mjs": "733a0389bbc4106896351658619578f9d26c8ed376ec27b08c52c463c3a603af",
   "tests/compact/usual/contracts.mjs": "90a55741b3d87b07e6994f5fc92ac2215f11da41371769efef585ef40105615f",
   "tests/compact/usual/differences.json": "32eb3f419596f56f354995a0a3105ba1e84277c87a959447c4fd2b11a0a15984",
-  "tests/compact/usual/inventory.mjs": "606405245bdb4a5cdf2b58ece1a633e29992ae519afe4f5b54ec279fb215fa20",
-  "tests/compact/usual/noctium-side.mjs": "036a5b5cd4f871469be03ac80ef27e9048212f0871533805584aebef46fb7ede",
+  "tests/compact/usual/inventory.mjs": "6392d6caf9eabd42f5590ce6a9fde19d95629c4a2eb50c94dbc252e7c619c9a1",
+  "tests/compact/usual/noctium-side.mjs": "4132d15f2a92a4c383ab2090e2934f00b1e17d43adefbe4ea99eec3ad6375c3d",
   "tests/compact/usual/not-copied.json": "67e912e64772beae1598fd422972ce17f56504e9675f0f4450b3be76d38049eb",
   "tests/compact/usual/plants.mjs": "723feae1fcb0b0b5f8aebf328fac05681dd7b66c290fbfbbefeddf91aafeec22",
   "tests/compact/usual/public-actions.mjs": "21993f628681f4123a92c057f12ba37878408575f801b142fff0ece3357d482f",
   "tests/compact/usual/public.json": "4634edb5509b31f29c9224ec82c3095c072d33655d24f04dc809fdbe27da6416",
   "tests/compact/usual/source-text.mjs": "f0e59c313969fe98056361a7a576f56acb001c8f1364280779a67df36199cbfa",
-  "tests/compact/usual/table.mjs": "bffec99a7ff7e560379fb0810b6b1b2a5e2c70bd4ed6800d91aa04fbf945ca11",
+  "tests/compact/usual/table.mjs": "1f75b181972ca6cb58c168aa10f30b1d51dc8b0a7baef43d15838604306c1b7f",
   "tests/compact/usual/value-plants.mjs": "dcfce0ce966f17ec9017e2cfbb2e979ccae9e0fff1ba0a5b6cd43eb42460f467"
  },
  "differences": [
@@ -112,7 +112,7 @@
    "twin": "tests/compact/usual/Token.compact",
    "seconds": {
     "compact": 0.2,
-    "noctium": 1
+    "noctium": 1.1
    },
    "lines": {
     "compact": 14,
@@ -262,7 +262,7 @@
    "twin": "tests/compact/usual/Vault.compact",
    "seconds": {
     "compact": 0.3,
-    "noctium": 1.5
+    "noctium": 1.9
    },
    "lines": {
     "compact": 29,
@@ -364,7 +364,7 @@
    "source": "examples/Escrow/Contract.lean",
    "twin": "tests/compact/usual/Escrow.compact",
    "seconds": {
-    "compact": 0.3,
+    "compact": 0.4,
     "noctium": 1.5
    },
    "lines": {
@@ -475,8 +475,8 @@
    "source": "examples/Ballot/Contract.lean",
    "twin": "tests/compact/usual/Ballot.compact",
    "seconds": {
-    "compact": 0.3,
-    "noctium": 1.4
+    "compact": 0.4,
+    "noctium": 2.4
    },
    "lines": {
     "compact": 52,
@@ -601,8 +601,8 @@
    "source": "tests/compact/usual/Pausable/Contract.lean",
    "twin": "tests/compact/usual/Pausable.compact",
    "seconds": {
-    "compact": 0.2,
-    "noctium": 1
+    "compact": 0.3,
+    "noctium": 1.1
    },
    "lines": {
     "compact": 22,
