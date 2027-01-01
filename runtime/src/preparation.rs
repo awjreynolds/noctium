@@ -61,7 +61,7 @@ pub fn ledger_refuses(
     let mut cursor = PreparationCursor::from_context(plan, inputs, context, params, has_block_time)
         .context(crate::PreparationOperation::Setup)?;
     cursor.replay = true;
-    refused_by_ledger(cursor, &step)
+    refused_by_ledger(cursor, step.index, step.later_assertions)
 }
 
 #[cfg(any(test, feature = "localnet"))]
