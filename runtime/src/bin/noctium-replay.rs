@@ -359,6 +359,34 @@ struct Size {
     k: u8,
 }
 
+fn circuit_size(circuit: &CheckedCircuit) -> Json {
+    let model = circuit.model();
+    serde_json::json!({"k": circuit.k(), "modelK": model.k(), "rows": model.rows()})
+}
+
+fn compare_sizes(ops: &Operations, compact: &Path) -> Result<()> {
+    let mut sizes = BTreeMap::new();
+    for (name, op) in ops {
+        let (_, entry) = name.rsplit_once('.').context("missing entry name")?;
+        let file = format!("{entry}.zkir");
+        ensure!(
+            Path::new(&file).file_name() == Some(file.as_ref()),
+            "invalid entry name"
+        );
+        let bytes = read_artifact(compact, &file, "Compact circuit")?;
+        let twin = noctium_runtime::load_circuit(bytes.as_slice()).with_context(|| file)?;
+        sizes.insert(
+            name,
+            serde_json::json!({
+                "compact": circuit_size(&twin),
+                "noctium": circuit_size(&op.circuit),
+            }),
+        );
+    }
+    println!("{}", serde_json::to_string(&sizes)?);
+    Ok(())
+}
+
 fn cost(ops: &Operations, args: &[String]) -> Result<()> {
     println!("Circuit size is not a ledger fee.");
     let mut sizes = Vec::new();
@@ -1024,6 +1052,7 @@ fn run() -> Result<()> {
     let transcripts = rest == ["--transcripts"];
     ensure!(
         match command.as_str() {
+            "compare-sizes" => rest.len() == 1,
             "cost" =>
                 rest.is_empty()
                     || matches!(rest, [flag, _] if flag == "--save" || flag == "--baseline"),
@@ -1040,6 +1069,10 @@ fn run() -> Result<()> {
             "Build files: {error}. Recompile into a new directory and use files from one build."
         )
     })?;
+    if command == "compare-sizes" {
+        PHASE.set(("circuit sizes", 0));
+        return compare_sizes(&ops, Path::new(&rest[0]));
+    }
     if command == "cost" {
         PHASE.set(("cost comparison", 0));
         return cost(&ops, rest);

@@ -52,10 +52,10 @@ export function level(contract, entry, changed = [], onLedger = false) {
 const beside = pair => `${pair.compact} / ${pair.noctium}`;
 
 function row(contract, entry, changed, onLedger) {
-  const { calls, accepted, refused, k, rows, form } = contract.entries[entry];
+  const { calls, accepted, refused, k, modelK, rows, form } = contract.entries[entry];
   const { circuit, host, source } = refused;
   return [`\`${contract.name}.${entry}\``, level(contract, entry, changed, onLedger), calls, accepted, circuit, host,
-    source, beside(k), beside(rows), form];
+    source, beside(k), beside(modelK), beside(rows), form];
 }
 
 function contractRow(contract) {
@@ -139,10 +139,10 @@ In each pair the first number is Compact's. The refusals are Noctium's:
 - Before it: the host refused while it prepared the call, so no circuit ran. An example is a read of a missing entry.
 - By source only: the source refused, and there was no call for the circuit. Examples are an argument outside its type, a sum that does not fit where no \`assert\` refused, and a second vote that an \`assert\` refused before the check for a present entry. These calls say nothing about the circuit.
 
-"Rows" is the number of rows that the circuit uses, as Midnight's own tools count them. The circuit is proved in a table of 2 to the power k rows, so k grows by one when the size of that table doubles.
+"Key k" is the exponent Midnight’s default key generator selects for each circuit. The comparison calls the same selector on both compiled circuits without generating keys. A table has 2 to the power k rows. "Model k" is the smallest exponent the row model reports as fitting. "Rows" counts work rows and excludes custom gates and lookups.
 
 ${table(['Entry', 'Level', 'Calls', 'Accepted', 'Refused by circuit',
-    'Refused before it', 'Refused by source only', 'k', 'Rows', 'Noctium form'], entries)}
+    'Refused before it', 'Refused by source only', 'Key k', 'Model k', 'Rows', 'Noctium form'], entries)}
 
 "Condition repeated" means that the Noctium contract states the condition of an \`assert\` again with \`when\` on a line below it. "Stated once" means that it does not. Compact never needs the repetition.
 

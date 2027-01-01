@@ -172,11 +172,7 @@ export function noctiumAnswers(contract, sequences, { artifacts, scratch }, sear
   });
 }
 
-/** Returns k and rows of each entry of a compiled Noctium contract. */
-export function noctiumSizes({ name, entries }, { artifacts }) {
-  const said = run(REPLAY, ['cost', artifacts]);
-  return Object.fromEntries(Object.keys(entries).map(entry => {
-    const [, rows, k] = said.match(new RegExp(`^${name}\\.${entry} rows=(\\d+) k=(\\d+)`, 'm'));
-    return [entry, { k: Number(k), rows: Number(rows) }];
-  }));
+/** Measures both circuits with the same key selector and row model. */
+export function circuitSizes({ noctium, twin }) {
+  return JSON.parse(run(REPLAY, ['compare-sizes', noctium.artifacts, join(twin.output, 'zkir')]));
 }

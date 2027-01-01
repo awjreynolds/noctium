@@ -46,6 +46,24 @@ test('the page follows from the record and the files of this checkout', () => {
     `${relative(ROOT, RECORD)}: ${relative(ROOT, PAGE)} is stale${reason}, ${COMMAND}`);
 });
 
+test('the key generator and row model give separate sizes for both circuits', () => {
+  const entries = record.contracts.flatMap(contract => Object.values(contract.entries));
+  assert.equal(entries.length, 11);
+  for (const { k, modelK } of entries) {
+    for (const side of ['compact', 'noctium']) {
+      assert.ok(Number.isInteger(k[side]) && Number.isInteger(modelK?.[side]));
+      assert.ok(k[side] >= modelK[side]);
+    }
+  }
+  const { balanceOf } = record.contracts.find(contract => contract.name === 'Pausable').entries;
+  assert.deepEqual(balanceOf.k, { compact: 9, noctium: 9 });
+  assert.deepEqual(balanceOf.modelK, { compact: 6, noctium: 6 });
+  assert.deepEqual(balanceOf.rows, { compact: 48, noctium: 41 });
+  const text = page(record, []);
+  assert.match(text, /\| Key k \| Model k \| Rows \|/);
+  assert.match(text, /Pausable\.balanceOf.*\| 9 \/ 9 \| 6 \/ 6 \| 48 \/ 41 \|/);
+});
+
 test('a changed contract takes the level from its own entries only', () => {
   const [first, second] = record.contracts;
   const names = ({ entries }) => Object.keys(entries)[0];
