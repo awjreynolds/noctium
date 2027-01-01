@@ -37,6 +37,7 @@ LOADS = {
     "runtime/src/assembly/replay/tests.rs": (2, "the import and loader for ordered sibling fixtures from one compiler run"),
     "runtime/src/assembly/tests.rs": (3, "circuit fixtures in unit tests"),
     "runtime/src/bin/noctium-bundle.rs": (2, "only the size, from the bundle it just made"),
+    "runtime/src/bin/noctium-replay.rs": (1, "size only, from the Compact twin by entry name, never paired with a plan"),
     "runtime/src/localnet_store/live_project.rs": (1, "the circuit role of a verified bundle"),
     "runtime/src/localnet/live_contract.rs": (2, "test code, from a verified bundle"),
     "runtime/examples/claim_deployment/mod.rs": (2, "only its size; the assembler checks it"),

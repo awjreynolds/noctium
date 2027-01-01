@@ -1,6 +1,7 @@
 // Preload for the programs in tests/compact. Counts what a program compiles and compares.
 // scripts/run-compact-comparisons.py loads this file and reads the counts.
 import { createRequire } from 'node:module';
+import { promisify } from 'node:util';
 import { writeFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
@@ -23,10 +24,8 @@ for (const name of ['deepEqual', 'deepStrictEqual', 'doesNotMatch', 'equal', 'ma
 }
 
 // spawn and spawnSync report a failed compile only through a status, which the program must check.
-for (const [name, checksStatus] of [
-  ['execFileSync', false], ['spawn', true], ['spawnSync', true]]) {
-  const start = childProcess[name];
-  childProcess[name] = (command, options, ...rest) => {
+function counted(start, checksStatus) {
+  return (command, options, ...rest) => {
     const sources = command === compiler && Array.isArray(options)
       ? options.map(String).filter(option => option.endsWith('.compact')) : [];
     if (sources.length > 0) {
@@ -36,6 +35,15 @@ for (const [name, checksStatus] of [
     }
     return start(command, options, ...rest);
   };
+}
+
+for (const [name, checksStatus] of [
+  ['execFile', false], ['execFileSync', false], ['spawn', true], ['spawnSync', true]]) {
+  const start = childProcess[name];
+  childProcess[name] = counted(start, checksStatus);
+  if (start[promisify.custom]) {
+    childProcess[name][promisify.custom] = counted(start[promisify.custom], checksStatus);
+  }
 }
 
 process.on('exit', () => {

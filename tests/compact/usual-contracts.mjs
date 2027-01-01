@@ -4,10 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { join, relative, resolve } from 'node:path';
 import { SEED, sequences } from './usual/calls.mjs';
 import { compare, missedChecks, statedChecks } from './usual/compare.mjs';
-import { compactAnswers, compactSizes, compileTwin } from './usual/compact-side.mjs';
+import { compactAnswers, compileTwin } from './usual/compact-side.mjs';
 import { CONTRACTS, account, commit, key } from './usual/contracts.mjs';
 import { ROOT, inventory } from './usual/inventory.mjs';
-import { compileNoctium, noctiumAnswers, noctiumSizes, prepareLean }
+import { circuitSizes, compileNoctium, noctiumAnswers, prepareLean }
   from './usual/noctium-side.mjs';
 import { plants } from './usual/plants.mjs';
 import { entryNames, form, lines, writtenAt } from './usual/source-text.mjs';
@@ -112,17 +112,19 @@ async function judge(contract, scratch, search) {
   const problems = [...unlisted.map(({ text }) => text),
     ...missedChecks(contract, lists, noctium)];
   const names = Object.keys(contract.entries);
-  const sizes = pair(compactSizes(built.twin, compiler, names),
-    noctiumSizes(contract, built.noctium));
+  const sizes = circuitSizes(built);
   const evidence = name => {
     const { texts: _, ...count } = counts[name];
     return { ...count, unlisted: unlisted.filter(({ entry }) => entry === name).length };
   };
-  const entries = Object.fromEntries(names.map(name => [name, {
-    ...evidence(name), form: form(source, name),
-    k: pair(sizes.compact[name].k, sizes.noctium[name].k),
-    rows: pair(sizes.compact[name].rows, sizes.noctium[name].rows),
-  }]));
+  const entries = Object.fromEntries(names.map(name => {
+    const { compact, noctium } = sizes[`${contract.name}.${name}`];
+    return [name, {
+      ...evidence(name), form: form(source, name),
+      k: pair(compact.k, noctium.k), modelK: pair(compact.modelK, noctium.modelK),
+      rows: pair(compact.rows, noctium.rows),
+    }];
+  }));
   const planted = await plantAll(contract, twinSource, lists, noctium, scratch);
   return { problems, evidence: {
     name: contract.name, source: contract.noctium, twin: relative(ROOT, twinPath),
